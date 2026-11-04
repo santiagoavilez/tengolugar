@@ -31,7 +31,7 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 | Slice | Branch | Content |
 |---|---|---|
 | S1 | `feat/phase-1-s1-schema` | T1 |
-| S2 | `feat/phase-1-s2-db-integration` | T2 |
+| S2 | `feat/phase-1-s2-db-integration` | T2, T8 |
 | S3 | `feat/phase-1-s3-availability` | T3, T4 |
 | S4 | `feat/phase-1-s4-admin-catalog` | T5 |
 | S5 | `feat/phase-1-s5-admin-schedules` | T6, T7 |
@@ -40,13 +40,14 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [ ] |
+| T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [x] |
 | T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [ ] |
 | T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [ ] |
 | T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [ ] |
 | T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
 | T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
 | T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
+| T8 | Versioned migrations workflow: `db:generate` (with `--custom` for SQL Drizzle cannot express), `db:migrate` tracked in `drizzle.__drizzle_migrations`, integration tests apply the same migrations, GitHub Actions job runs `db:migrate` against Supabase on push to `main` (direct URL in a repo secret, never in the Vercel build), `db:push` banned for shared databases | delegated | [ ] |
 
 ## Acceptance criteria
 
@@ -58,7 +59,9 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 ## Progress / evidence
 
 - 2026-11-04: tracker branch `feat/phase-1` created from `main` (`1997426`).
+- 2026-11-04: T8 added at the user's request (Fulbbo applies SQL migrations by hand; this project must not). Drizzle has no down migrations: a revert is a new forward migration.
+- 2026-11-04 S1 / T1 done (`50bc35e`): 8 tables, Zod schemas, migrations `0000_base_schema` + `0001_booking_no_overlap`. RED 7 failed → GREEN 26 passed (`@acme/db`). format, lint, typecheck, test, build pass (writer). Parent spot check: db tests 26 passed; both migrations applied cleanly to a throwaway Postgres 17 container and `booking_no_overlap` exists. About 906 authored lines (generated snapshots and lockfile excluded), slightly over the 800 budget; tests and docs kept.
 
 ## Next step
 
-S1: schema and migration.
+S2: integration harness, concurrency tests and migrations workflow (T2, T8).
