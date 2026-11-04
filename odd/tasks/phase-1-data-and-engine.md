@@ -41,13 +41,13 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 | ID | Task | Route | Status |
 |---|---|---|---|
 | T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [x] |
-| T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [ ] |
+| T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [x] |
 | T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [ ] |
 | T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [ ] |
 | T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
 | T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
 | T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
-| T8 | Versioned migrations workflow: `db:generate` (with `--custom` for SQL Drizzle cannot express), `db:migrate` tracked in `drizzle.__drizzle_migrations`, integration tests apply the same migrations, GitHub Actions job runs `db:migrate` against Supabase on push to `main` (direct URL in a repo secret, never in the Vercel build), `db:push` banned for shared databases | delegated | [ ] |
+| T8 | Versioned migrations workflow: `db:generate` (with `--custom` for SQL Drizzle cannot express), `db:migrate` tracked in `drizzle.__drizzle_migrations`, integration tests apply the same migrations, GitHub Actions job runs `db:migrate` against Supabase on push to `main` (direct URL in a repo secret, never in the Vercel build), `db:push` banned for shared databases | delegated | [x] |
 
 ## Acceptance criteria
 
@@ -62,6 +62,8 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 - 2026-11-04: T8 added at the user's request (Fulbbo applies SQL migrations by hand; this project must not). Drizzle has no down migrations: a revert is a new forward migration.
 - 2026-11-04 S1 / T1 done (`50bc35e`): 8 tables, Zod schemas, migrations `0000_base_schema` + `0001_booking_no_overlap`. RED 7 failed → GREEN 26 passed (`@acme/db`). format, lint, typecheck, test, build pass (writer). Parent spot check: db tests 26 passed; both migrations applied cleanly to a throwaway Postgres 17 container and `booking_no_overlap` exists. About 906 authored lines (generated snapshots and lockfile excluded), slightly over the 800 budget; tests and docs kept.
 
+- 2026-11-04 S2 / T2 + T8 done (`7c6186b`, `36eedb2`): harness in `packages/db/src/testing/` applies the real migrations with `migrate()` on Docker Postgres 17 (port 5433, `pnpm db:test:up`), refuses non-localhost URLs (unit-tested). 10 integration tests pass. RED: modules missing → GREEN 10 passed. Parent mutation check: with `0001_booking_no_overlap` emptied, 4 tests fail (overlap, block, revive cancelled, 10-way concurrency) and the 6 allowed-case tests still pass, so the tests depend on the constraint. `db:push` removed; `db:generate`/`db:migrate` added; CI `integration` job (Postgres service) and `migrate` job (push to `main`, secret `SUPABASE_MIGRATIONS_URL` = Supabase Session pooler, warns and skips when unset). About 397 authored lines. The `migrate` job has not run on GitHub yet.
+
 ## Next step
 
-S2: integration harness, concurrency tests and migrations workflow (T2, T8).
+S3: availability engine (T3, T4).
