@@ -61,6 +61,19 @@ export const createAccountService = ({
     }
   };
 
+  const checkSlug = async (
+    slug: string,
+  ): Promise<{
+    available: boolean;
+    reason?: "invalid" | "reserved" | "taken";
+  }> => {
+    const problem = slugProblem(slug);
+    if (problem) return { available: false, reason: problem };
+    if (await repository.isSlugTaken(slug))
+      return { available: false, reason: "taken" };
+    return { available: true };
+  };
+
   const updateProfile = async (
     accountId: string,
     professionalId: string,
@@ -84,6 +97,6 @@ export const createAccountService = ({
     return row;
   };
 
-  return { me, onboard, updateProfile, updateSettings };
+  return { me, onboard, checkSlug, updateProfile, updateSettings };
 };
 export type AccountService = ReturnType<typeof createAccountService>;

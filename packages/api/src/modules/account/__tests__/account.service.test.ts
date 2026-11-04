@@ -8,6 +8,7 @@ const createTestService = () => {
     onboard: vi.fn(),
     updateProfessional: vi.fn(),
     updateAccount: vi.fn(),
+    isSlugTaken: vi.fn(),
   };
   const photos = {
     prefixFor: vi.fn((id: string) => `dev/professionals/${id}/`),
@@ -141,6 +142,41 @@ describe("account service", () => {
     });
     await expect(service.updateSettings("a", {})).rejects.toMatchObject({
       code: "NOT_FOUND",
+    });
+  });
+
+  describe("checkSlug", () => {
+    it("is available when the format is valid, not reserved and not taken", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(false);
+
+      expect(await service.checkSlug("ciro")).toEqual({ available: true });
+      expect(repository.isSlugTaken).toHaveBeenCalledWith("ciro");
+    });
+
+    it("reports taken from the repository", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(true);
+
+      expect(await service.checkSlug("ciro")).toEqual({
+        available: false,
+        reason: "taken",
+      });
+    });
+
+    it.each([
+      ["Ciro Perez", "invalid"],
+      ["", "invalid"],
+      ["a".repeat(41), "invalid"],
+      ["agenda", "reserved"],
+    ])("rejects %j as %s without a database query", async (slug, reason) => {
+      const { service, repository } = createTestService();
+
+      expect(await service.checkSlug(slug)).toEqual({
+        available: false,
+        reason,
+      });
+      expect(repository.isSlugTaken).not.toHaveBeenCalled();
     });
   });
 });

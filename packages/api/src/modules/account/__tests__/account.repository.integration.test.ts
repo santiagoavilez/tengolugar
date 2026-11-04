@@ -73,6 +73,13 @@ describe("account repository (real Postgres)", () => {
     expect(await repo().findContextByClerkUserId("user_1")).toBeNull();
   });
 
+  it("isSlugTaken sees a slug across accounts", async () => {
+    await repo().onboard("user_1", input);
+
+    expect(await repo().isSlugTaken("juan")).toBe(true);
+    expect(await repo().isSlugTaken("otro")).toBe(false);
+  });
+
   it("a second onboarding for the same Clerk user is rejected", async () => {
     await repo().onboard("user_1", input);
 

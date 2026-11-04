@@ -6,6 +6,7 @@ import { createAccountRouter } from "../account.router";
 const mockService = vi.hoisted(() => ({
   me: vi.fn(),
   onboard: vi.fn(),
+  checkSlug: vi.fn(),
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
 }));
@@ -73,8 +74,31 @@ describe("account router", () => {
     });
   });
 
+  it("checkSlug delegates the slug and returns the verdict", async () => {
+    mockService.checkSlug.mockResolvedValue({ available: true });
+
+    expect(await as("user_1").checkSlug({ slug: "ciro" })).toEqual({
+      available: true,
+    });
+    expect(mockService.checkSlug).toHaveBeenCalledWith("ciro");
+  });
+
+  it("checkSlug lets a malformed slug reach the service (it answers invalid)", async () => {
+    mockService.checkSlug.mockResolvedValue({
+      available: false,
+      reason: "invalid",
+    });
+
+    await as("user_1").checkSlug({ slug: "Ciro Perez!" });
+
+    expect(mockService.checkSlug).toHaveBeenCalledWith("Ciro Perez!");
+  });
+
   it("rejects unauthenticated callers", async () => {
     await expect(as(null).me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(as(null).checkSlug({ slug: "a" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
     await expect(as(null).updateProfile({})).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });

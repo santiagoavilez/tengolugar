@@ -2,6 +2,7 @@ import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 
 import {
+  CheckSlugSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
@@ -40,6 +41,9 @@ export const createAccountRouter = () =>
     onboard: protectedProcedure
       .input(OnboardSchema)
       .mutation(({ ctx, input }) => service.onboard(ctx.auth.userId, input)),
+    checkSlug: protectedProcedure
+      .input(CheckSlugSchema)
+      .query(({ input }) => service.checkSlug(input.slug)),
     // The slug is not editable: changing it would break shared links.
     updateProfile: professionalProcedure
       .input(UpdateProfileSchema)

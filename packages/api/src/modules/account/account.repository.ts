@@ -60,6 +60,16 @@ export const createAccountRepository = (db: DbType) => {
       return { account, professional };
     });
 
+  /** Slugs are unique across ALL accounts (public links share one namespace). */
+  const isSlugTaken = async (slug: string) => {
+    const [row] = await db
+      .select({ id: Professional.id })
+      .from(Professional)
+      .where(eq(Professional.slug, slug))
+      .limit(1);
+    return !!row;
+  };
+
   const updateProfessional = async (
     accountId: string,
     professionalId: string,
@@ -93,6 +103,7 @@ export const createAccountRepository = (db: DbType) => {
   return {
     findContextByClerkUserId,
     onboard,
+    isSlugTaken,
     updateProfessional,
     updateAccount,
   };

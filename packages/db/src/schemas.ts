@@ -208,6 +208,9 @@ export const OnboardSchema = z.object({
   photoPublicId: z.string().trim().min(1, "Subí tu foto").max(255),
 });
 
+/** Loose on purpose: a malformed slug is answered with `reason: "invalid"`, not an error. */
+export const CheckSlugSchema = z.object({ slug: z.string().max(100) });
+
 // Activation has its own procedure, so `isActive` is not editable via update.
 export const UpdateServiceInputSchema = z.object({
   id: z.string().uuid(),
