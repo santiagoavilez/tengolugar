@@ -19,9 +19,10 @@ drizzle.config.ts
 
 ```bash
 pnpm --filter @acme/db db:generate # offline; writes migrations/ (inline dummy POSTGRES_URL is fine)
-pnpm db:push                       # from the repo root; needs POSTGRES_URL in .env
+POSTGRES_URL=<localhost url> pnpm --filter @acme/db db:migrate # applies pending migrations; ALWAYS pass an explicit URL
 pnpm db:studio
 pnpm --filter @acme/db test
+pnpm db:test:up && pnpm test:integration && pnpm db:test:down # real Postgres 17 on :5433 (Docker)
 pnpm --filter @acme/db typecheck
 ```
 
@@ -41,7 +42,17 @@ pnpm --filter @acme/db typecheck
 
 ## How to test
 
-Vitest, node environment, `src/**/*.test.ts`. Unit tests must not need a database. Tests that need Postgres are integration tests and run separately (added in the next slice).
+Vitest, node environment, `src/**/*.test.ts`. Unit tests must not need a database.
+
+Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm test`, run with `pnpm test:integration` (config `vitest.integration.config.ts`) against `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5433/turno_barberia_test`, started by `pnpm db:test:up`). The harness in `src/testing/` refuses any host other than localhost/127.0.0.1/postgres, drops and recreates `public` and `drizzle`, applies the REAL `migrations/` with Drizzle's `migrate()`, and truncates between tests. Never point it at a shared database.
+
+## Migrations workflow
+
+1. Edit `src/schema/`, run `db:generate`, commit the SQL and `meta/`.
+2. SQL Drizzle cannot express (EXCLUDE, triggers, REVOKE, seed data): `drizzle-kit generate --custom --name <name>`.
+3. Merging to `main` applies pending migrations (CI `migrate` job, tracked in `drizzle.__drizzle_migrations`).
+4. No down migrations: a revert is a new forward migration. Never edit an applied one.
+5. `db:push` is banned for any shared database.
 
 ## Do NOT
 
