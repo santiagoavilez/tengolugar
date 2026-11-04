@@ -40,6 +40,14 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 | T8 | Polished onboarding UI with React Hook Form + zod resolver: photo first (large preview), name, link with live availability, WhatsApp, address, optional shop name, optional bio; mobile-first; profile summary shows photo and bio | delegated || [x] |
 | T9 | Docs: Cloudinary setup and env vars in `README.md`, Clerk "Membership optional" (replaces the stale "Organizations enabled, membership limit >= 9" line), `.env.example` placeholders | delegated || [x] |
 
+### Round 3 — multi-step onboarding and code principles (user request, 2026-11-04)
+
+| ID | Task | Route | Status |
+|---|---|---|---|
+| T10 | Multi-step onboarding: step 1 photo + name + link, step 2 WhatsApp + address + optional shop name, step 3 optional bio + review and submit; one form instance across steps, per-step validation, declarative step config so a new field is added to the schema and to one step only | delegated | [ ] |
+| T11 | Code principles in the root `CLAUDE.md`: concrete SOLID, KISS, YAGNI and DRY rules for this codebase (what each means here, with examples), applied to the onboarding code | delegated | [ ] |
+| T12 | Read-only audit of the whole repo against those principles; findings ranked, fixes proposed to the user before any change | delegated (read-only) | [ ] |
+
 ## Acceptance criteria
 
 - `pnpm dev:local` starts the app against the local DB with migrations applied.
