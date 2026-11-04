@@ -41,8 +41,8 @@ Everything (services, schedules, bookings, clients) belongs to the account. Each
 | S2 | `feat/phase-1-s2-db-integration` | T2, T8 | #4 |
 | S3 | `feat/phase-1-s3-availability` | T3, T4 | #5 |
 | ~~S4a/S4b/S5~~ | superseded | ~~T5, T6~~ | ~~#6, #7~~ closed |
-| R1 | `feat/phase-1-r1-accounts` | T10 | Remodel to accounts: `Account` (`kind` individual/shop, `name`, `clerkOrgId` unique nullable for shops, `ownerClerkUserId` for individuals, `timezone`, `slotStepMin`, `holdMinutes`, `locationName`/`locationAddress` nullable); `Professional` (`accountId`, `clerkUserId` nullable, unique `(account_id, clerk_user_id)`, globally unique `slug`, deposit/alias, `minLeadMinutes`, `cancellationNote`, `isActive`); `Service` per professional with duration and price; `WeeklySchedule`, `ScheduleException` (per professional), `Booking` (location snapshot); every table carries `accountId`; drop `Tenant`, `ProfessionalService`, `Resource`, whole-shop exceptions; regenerate migrations from scratch (never applied anywhere); adapt harness and integration tests; ADR for the account model | delegated | [ ] |
-| T11 | |
+| R1 | `feat/phase-1-r1-accounts` | T10 | |
+| R2 | `feat/phase-1-r2-profile-services` | T11 | |
 | R3 | `feat/phase-1-r3-schedules` | T12, T9, T7 | |
 
 ## Tasks
@@ -57,8 +57,8 @@ Everything (services, schedules, bookings, clients) belongs to the account. Each
 | T6 | ~~Schedules API with owner/barber roles~~ — superseded by T12 | delegated | superseded |
 | T7 | Docs: architecture (data model, time model, double-booking guarantee, tenant isolation), ADR for the time model, CLAUDE.md updates | delegated | [ ] |
 | T8 | Versioned migrations workflow (`db:generate`, `db:migrate`, CI `integration` and `migrate` jobs, `db:push` banned) | delegated | [x] |
-| T9 | Repository integration tests on Docker Postgres proving tenant scoping per professional (another barber's ids are never read or modified) | delegated | [ ] |
-| T10 | Remodel to barber-as-tenant: schema (`Professional` holds `clerkUserId` unique, global unique `slug`, `timezone`, `slotStepMin`, `holdMinutes`, deposit/alias, `minLeadMinutes`, `cancellationNote`, `shopName`/`shopAddress` nullable); `Service` per professional with duration and price; drop `Tenant`, `ProfessionalService`, `Resource`, whole-shop exceptions; `Booking` keyed by `professionalId` with a location snapshot; regenerate migrations from scratch (never applied anywhere); adapt harness and integration tests; remove the any-barber engine; remove Clerk org capabilities and `orgProcedure`; ADR for the model change | delegated | [ ] |
+| T9 | Repository integration tests on Docker Postgres proving tenant scoping per account (another account's ids are never read or modified) | delegated | [ ] |
+| T10 | Remodel to accounts: `Account` (`kind` individual/shop, `name`, `clerkOrgId` unique nullable for shops, `ownerClerkUserId` for individuals, `timezone`, `slotStepMin`, `holdMinutes`, `locationName`/`locationAddress` nullable); `Professional` (`accountId`, `clerkUserId` nullable, unique `(account_id, clerk_user_id)`, globally unique `slug`, deposit/alias, `minLeadMinutes`, `cancellationNote`, `isActive`); `Service` per professional with duration and price; `WeeklySchedule`, `ScheduleException` (per professional), `Booking` (location snapshot); every table carries `accountId`; drop `Tenant`, `ProfessionalService`, `Resource`, whole-shop exceptions; regenerate migrations from scratch (never applied anywhere); adapt harness and integration tests; ADR for the account model | delegated | [ ] |
 | T11 | API for the signed-in individual barber: `professionalProcedure` (resolves account and professional from `ctx.auth.userId`); onboarding (creates an `individual` account and its professional in one transaction), profile and account update including location name/address (changing shop = editing it), services CRUD with duration and price | delegated | [ ] |
 | T12 | API for the signed-in barber: weekly schedule (atomic replace, no overlapping rows) and exceptions (own only) | delegated | [ ] |
 
