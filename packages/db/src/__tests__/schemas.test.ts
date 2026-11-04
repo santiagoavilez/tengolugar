@@ -6,8 +6,12 @@ import {
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
+  OnboardSchema,
+  SetServiceActiveSchema,
   UpdateAccountSettingsSchema,
   UpdateProfessionalSchema,
+  UpdateProfileSchema,
+  UpdateServiceInputSchema,
   UpdateServiceSchema,
 } from "../schemas";
 
@@ -243,5 +247,64 @@ describe("CreateScheduleExceptionSchema", () => {
       CreateScheduleExceptionSchema.safeParse({ ...base, kind: "party" })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("OnboardSchema", () => {
+  const base = { name: "Juan", slug: "juan-barber" };
+  it("applies the Argentina timezone by default", () => {
+    expect(OnboardSchema.parse(base).timezone).toBe(
+      "America/Argentina/Buenos_Aires",
+    );
+  });
+  it("requires a valid slug and rejects server-owned fields", () => {
+    expect(OnboardSchema.safeParse({ ...base, slug: "Juan B" }).success).toBe(
+      false,
+    );
+    expect(OnboardSchema.safeParse({ name: "Juan" }).success).toBe(false);
+    const r = OnboardSchema.parse({ ...base, kind: "shop", accountId: uuid });
+    expect(r).not.toHaveProperty("kind");
+    expect(r).not.toHaveProperty("accountId");
+  });
+  it("accepts optional whatsapp and location", () => {
+    expect(
+      OnboardSchema.parse({
+        ...base,
+        whatsapp: "+5492984000000",
+        locationName: "Barbería Centro",
+        locationAddress: "Roca 123",
+      }).locationName,
+    ).toBe("Barbería Centro");
+  });
+});
+
+describe("UpdateProfileSchema", () => {
+  it("does not allow changing the slug or activation", () => {
+    const r = UpdateProfileSchema.parse({
+      name: "Nuevo",
+      slug: "otro",
+      isActive: false,
+      minLeadMinutes: 15,
+    });
+    expect(r).toEqual({ name: "Nuevo", minLeadMinutes: 15 });
+  });
+});
+
+describe("service input schemas", () => {
+  it("UpdateServiceInputSchema requires a uuid id and ignores isActive", () => {
+    expect(
+      UpdateServiceInputSchema.safeParse({ id: "x", data: {} }).success,
+    ).toBe(false);
+    const r = UpdateServiceInputSchema.parse({
+      id: uuid,
+      data: { price: 9000, isActive: false },
+    });
+    expect(r.data).toEqual({ price: 9000 });
+  });
+  it("SetServiceActiveSchema requires id and boolean", () => {
+    expect(SetServiceActiveSchema.parse({ id: uuid, isActive: false })).toEqual(
+      { id: uuid, isActive: false },
+    );
+    expect(SetServiceActiveSchema.safeParse({ id: uuid }).success).toBe(false);
   });
 });

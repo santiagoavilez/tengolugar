@@ -136,3 +136,33 @@ export const UpdateScheduleExceptionSchema =
       v.endsAt > v.startsAt,
     endsAfterStarts,
   );
+
+/** Slug is not editable after onboarding: changing it would break shared links. */
+export const UpdateProfileSchema = UpdateProfessionalSchema.pick({
+  name: true,
+  whatsapp: true,
+  minLeadMinutes: true,
+  transferAlias: true,
+  depositAmount: true,
+  cancellationNote: true,
+});
+
+/** Onboarding of an individual barber: kind and Clerk ids are set by the server. */
+export const OnboardSchema = z.object({
+  name: NAME,
+  slug: SLUG,
+  timezone: IANA_TIMEZONE.default("America/Argentina/Buenos_Aires"),
+  whatsapp: professionalRefine.whatsapp,
+  locationName: accountRefine.locationName,
+  locationAddress: accountRefine.locationAddress,
+});
+
+// Activation has its own procedure, so `isActive` is not editable via update.
+export const UpdateServiceInputSchema = z.object({
+  id: z.string().uuid(),
+  data: UpdateServiceSchema.omit({ isActive: true }),
+});
+export const SetServiceActiveSchema = z.object({
+  id: z.string().uuid(),
+  isActive: z.boolean(),
+});

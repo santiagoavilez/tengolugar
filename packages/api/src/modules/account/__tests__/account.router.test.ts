@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createCallerFactory, createTRPCRouter } from "../../../trpc";
+import { createAccountRouter } from "../account.router";
+
+const mockService = vi.hoisted(() => ({
+  me: vi.fn(),
+  onboard: vi.fn(),
+  updateProfile: vi.fn(),
+  updateSettings: vi.fn(),
+}));
+const mockRepo = vi.hoisted(() => ({ findContextByClerkUserId: vi.fn() }));
+
+vi.mock("@acme/db/client", () => ({ db: {} }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("../account.repository", () => ({
+  createAccountRepository: vi.fn(() => mockRepo),
+}));
+vi.mock("../account.service", () => ({
+  createAccountService: vi.fn(() => mockService),
+}));
+
+const createCaller = createCallerFactory(
+  createTRPCRouter({ account: createAccountRouter() }),
+);
+const as = (userId: string | null): any =>
+  createCaller({ auth: { userId }, db: {} } as any).account;
+
+describe("account router", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRepo.findContextByClerkUserId.mockResolvedValue({
+      account: { id: "acc_1" },
+      professional: { id: "pro_1" },
+    });
+  });
+
+  it("me and onboard delegate with the Clerk user id", async () => {
+    mockService.me.mockResolvedValue(null);
+
+    await as("user_1").me();
+    await as("user_1").onboard({ name: "Juan", slug: "juan" });
+
+    expect(mockService.me).toHaveBeenCalledWith("user_1");
+    expect(mockService.onboard).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({ slug: "juan" }),
+    );
+  });
+
+  it("updateProfile and updateSettings use the ids from context, never from input", async () => {
+    await as("user_1").updateProfile({
+      name: "N",
+      accountId: "evil",
+      professionalId: "evil",
+    } as any);
+    await as("user_1").updateSettings({
+      slotStepMin: 15,
+      accountId: "evil",
+    } as any);
+
+    expect(mockService.updateProfile).toHaveBeenCalledWith("acc_1", "pro_1", {
+      name: "N",
+    });
+    expect(mockService.updateSettings).toHaveBeenCalledWith("acc_1", {
+      slotStepMin: 15,
+    });
+  });
+
+  it("rejects unauthenticated callers", async () => {
+    await expect(as(null).me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(as(null).updateProfile({})).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    expect(mockService.me).not.toHaveBeenCalled();
+  });
+
+  it("updates fail with PRECONDITION_FAILED before onboarding", async () => {
+    mockRepo.findContextByClerkUserId.mockResolvedValue(null);
+
+    await expect(as("user_1").updateSettings({})).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(mockService.updateSettings).not.toHaveBeenCalled();
+  });
+});
