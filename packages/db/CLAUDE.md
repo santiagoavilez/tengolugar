@@ -9,7 +9,8 @@ src/
   client.ts       # `db` (node-postgres locally, postgres.js against the Supabase pooler); import from @acme/db/client
   timeouts.ts     # statement/lock timeouts applied to every connection
   schema/         # account, catalog, schedule, booking, relations; barrel in index.ts
-  schemas.ts      # drizzle-zod Create/Update schemas for admin-managed tables
+  schemas.ts      # drizzle-zod Create/Update schemas for admin-managed tables; OnboardSchema, CheckSlugSchema
+  onboarding-rules.ts # pure rules shared by API and web: slugify, RESERVED_SLUGS, slugProblem, normalizeArgentineWhatsapp
   index.ts        # re-exports drizzle-orm helpers + schema; `db` is exported as a TYPE only
   testing/        # integration harness, exported as @acme/db/testing
 migrations/       # raw SQL that Drizzle cannot express (see migrations/README.md)
@@ -32,6 +33,7 @@ pnpm --filter @acme/db typecheck
 - EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). No exceptions; a table without it is a cross-business data leak waiting to happen. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
 - Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, accountId, timestamps). Update schemas are the create schema made `.partial()`.
+- Onboarding rules (slug, reserved words, Argentine WhatsApp) are pure functions in `src/onboarding-rules.ts` with their own tests; `OnboardSchema` has Spanish messages because the web form shows them as-is. `professional.photo_public_id` and `bio` are nullable in the DB (a barber invited by a shop may not have a photo yet) but required by onboarding.
 - Primary keys are `uuid().primaryKey().defaultRandom()`; FKs use `onDelete: "restrict"`; deletion is soft (`isActive`).
 - Money is an integer in whole currency units (ARS has no practical cents). Never floats.
 - Schedules are minutes since local midnight (`startMinute`/`endMinute`, 0..1440) plus `dayOfWeek` (0 = Sunday), wall-clock in `Account.timezone`. Absolute moments are always `timestamptz`.

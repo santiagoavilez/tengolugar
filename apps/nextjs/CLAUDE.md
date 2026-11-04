@@ -15,9 +15,10 @@ src/
     sign-in/[[...sign-in]]/page.tsx
     agenda/              # signed-in barber area (private via middleware)
       page.tsx           # server shell, renders the container
-      _components/       # agenda-container (data), onboarding-form + profile-summary (presentational)
+      _components/       # agenda-container (data), onboarding-form + photo-upload + profile-summary (presentational)
     offline/page.tsx     # shown by the service worker when navigation fails
     api/trpc/[trpc]/route.ts
+  lib/                   # cloudinary.ts (delivery URL builder), use-debounced-value.ts
   test/setup.ts          # jsdom setup, next/navigation and Clerk mocks
 public/manifest.json     # PWA manifest (start_url /agenda)
 public/sw.js             # service worker: offline fallback ONLY
@@ -36,7 +37,9 @@ pnpm --filter @acme/nextjs typecheck
 ## Conventions
 
 - Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts`. TODO: the future public booking routes (customer-facing, no login) are added there, each one documented here.
-- `/agenda`: the container (`agenda-container.tsx`) owns data (`account.me`, `account.onboard`) and passes props to presentational components. No account -> onboarding form (validated client-side with `OnboardSchema` from `@acme/db`; server errors such as a taken link are shown as-is); account -> profile summary. Follow this split for new screens.
+- `/agenda`: the container (`agenda-container.tsx`) owns data (`account.me`, `account.onboard`) and passes props to presentational components. No account -> onboarding form; account -> profile summary.
+- Onboarding form: React Hook Form + `zodResolver(OnboardSchema)` (Spanish messages live in the shared schema; `z.input` is the form type, `z.output` the submitted one, e.g. normalized WhatsApp). The link auto-follows the name (`slugify`) until the barber edits it. The form debounces the slug (400 ms) and reports it through `onSlugSettled`; the container runs `account.checkSlug` and passes the verdict back as `slugCheck`; an unavailable verdict becomes an RHF field error plus a toast, and submit is blocked while checking or unavailable. Server errors such as a taken link are shown as-is.
+- Photo: `PhotoUpload` asks `account.signPhotoUpload` for signed params and POSTs the file directly to Cloudinary (client checks: image, <= 5 MB). Delivery goes through `photoUrl()` (face-centred, `f_auto`, `q_auto`) using the public `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`. Never put the API secret in client code. Follow this split for new screens.
 - Read environment variables only through `~/env` (lint enforces it; `process.env` is allowed only in `env.ts`).
 - Server data: prefetch in Server Components with `~/trpc/server`, consume in Client Components with `useTRPC`. Components stay presentational; data and logic belong to `packages/api`.
 - UI primitives come from `@acme/ui`. UI copy is Spanish (Argentina); code and comments are English.

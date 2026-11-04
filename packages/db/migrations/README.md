@@ -22,6 +22,8 @@ Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
   `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
   `cancelled`/`completed`/`no_show` rows do not block.
 
+- `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+
 Rules:
 
 - Pre-release exception: these two files were regenerated from scratch (the
