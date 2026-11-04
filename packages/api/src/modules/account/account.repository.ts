@@ -5,10 +5,11 @@ type DbType = typeof DbClient;
 interface OnboardInput {
   name: string;
   slug: string;
-  timezone: string;
-  whatsapp?: string | null;
-  locationName?: string | null;
-  locationAddress?: string | null;
+  whatsapp: string;
+  locationAddress: string;
+  locationName?: string;
+  bio?: string;
+  photoPublicId: string;
 }
 
 export const createAccountRepository = (db: DbType) => {
@@ -38,7 +39,6 @@ export const createAccountRepository = (db: DbType) => {
           kind: "individual",
           ownerClerkUserId: clerkUserId,
           name: input.name,
-          timezone: input.timezone,
           locationName: input.locationName,
           locationAddress: input.locationAddress,
         })
@@ -52,6 +52,8 @@ export const createAccountRepository = (db: DbType) => {
           slug: input.slug,
           name: input.name,
           whatsapp: input.whatsapp,
+          photoPublicId: input.photoPublicId,
+          bio: input.bio,
         })
         .returning();
       if (!professional) throw new Error("Professional insert returned no row");

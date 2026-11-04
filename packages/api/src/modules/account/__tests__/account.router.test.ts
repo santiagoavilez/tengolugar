@@ -39,12 +39,18 @@ describe("account router", () => {
     mockService.me.mockResolvedValue(null);
 
     await as("user_1").me();
-    await as("user_1").onboard({ name: "Juan", slug: "juan" });
+    await as("user_1").onboard({
+      name: "Juan",
+      slug: "juan",
+      whatsapp: "2984 123456",
+      locationAddress: "Roca 123",
+      photoPublicId: "dev/professionals/user_1/abc",
+    });
 
     expect(mockService.me).toHaveBeenCalledWith("user_1");
     expect(mockService.onboard).toHaveBeenCalledWith(
       "user_1",
-      expect.objectContaining({ slug: "juan" }),
+      expect.objectContaining({ slug: "juan", whatsapp: "5492984123456" }),
     );
   });
 

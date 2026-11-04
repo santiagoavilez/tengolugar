@@ -254,30 +254,75 @@ describe("CreateScheduleExceptionSchema", () => {
 });
 
 describe("OnboardSchema", () => {
-  const base = { name: "Juan", slug: "juan-barber" };
-  it("applies the Argentina timezone by default", () => {
-    expect(OnboardSchema.parse(base).timezone).toBe(
-      "America/Argentina/Buenos_Aires",
-    );
+  const base = {
+    name: "Juan",
+    slug: "juan-barber",
+    whatsapp: "2984 123456",
+    locationAddress: "Roca 123, Neuquen",
+    photoPublicId: "dev/professionals/user_1/abc",
+  };
+  const messageFor = (input: object, path: string) =>
+    OnboardSchema.safeParse(input).error?.issues.find((i) => i.path[0] === path)
+      ?.message;
+
+  it("parses the minimum input, normalizes the WhatsApp and has no timezone", () => {
+    const r = OnboardSchema.parse(base);
+    expect(r.whatsapp).toBe("5492984123456");
+    expect(r).not.toHaveProperty("timezone");
+    expect(r.locationName).toBeUndefined();
+    expect(r.bio).toBeUndefined();
   });
   it("requires a valid slug and rejects server-owned fields", () => {
     expect(OnboardSchema.safeParse({ ...base, slug: "Juan B" }).success).toBe(
       false,
     );
-    expect(OnboardSchema.safeParse({ name: "Juan" }).success).toBe(false);
-    const r = OnboardSchema.parse({ ...base, kind: "shop", accountId: uuid });
+    expect(
+      OnboardSchema.safeParse({ ...base, slug: "a".repeat(41) }).success,
+    ).toBe(false);
+    const r = OnboardSchema.parse({
+      ...base,
+      kind: "shop",
+      accountId: uuid,
+      timezone: "America/Bogota",
+    });
     expect(r).not.toHaveProperty("kind");
     expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("timezone");
   });
-  it("accepts optional whatsapp and location", () => {
+  it.each(["whatsapp", "locationAddress", "photoPublicId"])(
+    "requires %s",
+    (key) => {
+      const input: Record<string, unknown> = { ...base };
+      delete input[key];
+      expect(OnboardSchema.safeParse(input).success).toBe(false);
+      expect(OnboardSchema.safeParse({ ...input, [key]: "  " }).success).toBe(
+        false,
+      );
+    },
+  );
+  it("tells the user how to write the WhatsApp number", () => {
     expect(
-      OnboardSchema.parse({
-        ...base,
-        whatsapp: "+5492984000000",
-        locationName: "Barbería Centro",
-        locationAddress: "Roca 123",
-      }).locationName,
-    ).toBe("Barbería Centro");
+      messageFor({ ...base, whatsapp: "0298 15 4123456" }, "whatsapp"),
+    ).toMatch(/sin el 0 y sin el 15.*2984 123456/);
+  });
+  it("trims the address and treats blank shop name and bio as absent", () => {
+    const r = OnboardSchema.parse({
+      ...base,
+      locationAddress: "  Roca 123  ",
+      locationName: "  ",
+      bio: "",
+    });
+    expect(r.locationAddress).toBe("Roca 123");
+    expect(r.locationName).toBeUndefined();
+    expect(r.bio).toBeUndefined();
+  });
+  it("caps the bio at 280 characters", () => {
+    expect(
+      OnboardSchema.safeParse({ ...base, bio: "x".repeat(280) }).success,
+    ).toBe(true);
+    expect(
+      OnboardSchema.safeParse({ ...base, bio: "x".repeat(281) }).success,
+    ).toBe(false);
   });
 });
 

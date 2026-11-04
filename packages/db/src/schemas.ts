@@ -2,6 +2,12 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 import {
+  BIO_MAX_LENGTH,
+  normalizeArgentineWhatsapp,
+  SLUG_MAX_LENGTH,
+  slugProblem,
+} from "./onboarding-rules";
+import {
   Account,
   Professional,
   ScheduleException,
@@ -62,6 +68,8 @@ const professionalRefine = {
   slug: SLUG,
   name: NAME,
   whatsapp: z.string().trim().max(32).nullable().optional(),
+  photoPublicId: z.string().trim().max(255).nullable().optional(),
+  bio: z.string().trim().max(BIO_MAX_LENGTH).nullable().optional(),
   transferAlias: z.string().trim().max(255).nullable().optional(),
   depositAmount: MONEY.nullable().optional(),
   minLeadMinutes: z.number().int().min(0).max(10080).optional(),
@@ -147,14 +155,57 @@ export const UpdateProfileSchema = UpdateProfessionalSchema.pick({
   cancellationNote: true,
 });
 
-/** Onboarding of an individual barber: kind and Clerk ids are set by the server. */
+/** Blank optional text becomes absent, so the DB stores NULL instead of "". */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .transform((v) => v || undefined)
+    .optional();
+
+/**
+ * Onboarding of an individual barber: kind, Clerk ids and timezone (DB default,
+ * Argentina) are set by the server. Messages are Spanish: the form shows them as-is.
+ * Reserved slugs are rejected by the service, which owns that user-facing message.
+ */
 export const OnboardSchema = z.object({
-  name: NAME,
-  slug: SLUG,
-  timezone: IANA_TIMEZONE.default("America/Argentina/Buenos_Aires"),
-  whatsapp: professionalRefine.whatsapp,
-  locationName: accountRefine.locationName,
-  locationAddress: accountRefine.locationAddress,
+  name: z
+    .string()
+    .trim()
+    .min(1, "Ingresá tu nombre")
+    .max(255, "Máximo 255 caracteres"),
+  slug: z
+    .string()
+    .trim()
+    .min(1, "Elegí tu link")
+    .max(SLUG_MAX_LENGTH, `Máximo ${SLUG_MAX_LENGTH} caracteres`)
+    .refine(
+      (v) => slugProblem(v) !== "invalid",
+      "Usá solo minúsculas, números y guiones",
+    ),
+  whatsapp: z
+    .string()
+    .trim()
+    .min(1, "Ingresá tu WhatsApp")
+    .transform((value, ctx) => {
+      const normalized = normalizeArgentineWhatsapp(value);
+      if (normalized) return normalized;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Escribí tu número sin el 0 y sin el 15, por ejemplo 2984 123456",
+      });
+      return z.NEVER;
+    }),
+  locationAddress: z
+    .string()
+    .trim()
+    .min(5, "Ingresá la dirección donde atendés")
+    .max(500, "Máximo 500 caracteres"),
+  locationName: optionalText(255),
+  bio: optionalText(BIO_MAX_LENGTH),
+  photoPublicId: z.string().trim().min(1, "Subí tu foto").max(255),
 });
 
 // Activation has its own procedure, so `isActive` is not editable via update.

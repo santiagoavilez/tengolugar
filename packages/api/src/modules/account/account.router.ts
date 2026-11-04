@@ -1,4 +1,5 @@
 import type { TRPCRouterRecord } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
 
 import {
   OnboardSchema,
@@ -7,12 +8,29 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { createPhotoUploads } from "../../lib/photo-upload";
 import { professionalProcedure, protectedProcedure } from "../../trpc";
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
+// Env is read here, not in the Next app: this package has no access to `~/env`.
+const photos = createPhotoUploads({
+  folder: process.env.CLOUDINARY_FOLDER,
+  credentials: () => {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
+    if (!cloudName || !apiKey || !apiSecret)
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "La subida de fotos no está configurada",
+      });
+    return { cloudName, apiKey, apiSecret };
+  },
+});
 const service = createAccountService({
   repository: createAccountRepository(db),
+  photos,
 });
 
 // No return annotation: it would erase the procedure types the web client infers.

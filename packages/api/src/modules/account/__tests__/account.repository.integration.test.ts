@@ -19,7 +19,10 @@ const repo = () =>
 const input = {
   name: "Juan",
   slug: "juan",
-  timezone: "America/Argentina/Buenos_Aires",
+  whatsapp: "5492984123456",
+  locationAddress: "Roca 123",
+  photoPublicId: "dev/professionals/user_1/abc",
+  bio: "Cortes clasicos",
 };
 
 const totals = async () => {
@@ -41,9 +44,14 @@ describe("account repository (real Postgres)", () => {
       kind: "individual",
       ownerClerkUserId: "user_1",
       locationName: "Centro",
+      locationAddress: "Roca 123",
+      timezone: "America/Argentina/Buenos_Aires",
     });
     expect(ctx?.professional).toMatchObject({
       slug: "juan",
+      whatsapp: "5492984123456",
+      photoPublicId: "dev/professionals/user_1/abc",
+      bio: "Cortes clasicos",
       clerkUserId: "user_1",
       accountId: ctx?.account.id,
     });
