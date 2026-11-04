@@ -1,0 +1,53 @@
+# availability
+
+Pure slot engine in `domain/`. No database, no `Date.now()`, no tRPC: the caller
+(the Phase 2 service) maps DB rows into plain inputs and injects `now`.
+
+```ts
+computeProfessionalSlots(input): { startsAt: Date; endsAt: Date }[]
+computeAnyProfessionalSlots(inputs): { startsAt: Date; candidates: { professionalId; endsAt; price }[] }[]
+```
+
+## Rules (each has a test)
+
+1. Candidate starts sit on a grid aligned to **local midnight** every `slotStepMin`
+   (a 09:15 shift with a 30 min step first offers 09:30).
+2. A slot `[start, start + duration)` must fit inside ONE shift of that weekday.
+   Split shifts never merge; ending exactly at the shift end is allowed.
+3. Durations longer than the step are fine; they only need to fit.
+4. Exceptions block any overlapping slot. Intervals are half-open: touching edges do not overlap.
+5. Bookings block when `confirmed`, or `pending_deposit` with `holdExpiresAt` null or `> now`.
+   Expired holds, `cancelled`, `completed` and `no_show` do not block.
+6. A slot is dropped if `start < now + minLeadMinutes`.
+7. No schedule row for the weekday gives an empty result.
+8. Invalid input (bad or impossible date, step/duration <= 0, negative lead, unknown
+   timezone) throws `AvailabilityInputError`.
+
+## Time model
+
+Wall-clock rules (shifts, grid) are evaluated in the tenant IANA timezone with
+`@date-fns/tz` (`TZDate`); outputs are absolute instants. The weekday comes from the
+calendar date itself, not from an instant. Shift end uses real elapsed time, so
+slot fit is checked in instants.
+
+DST decisions:
+
+- **Spring forward**: a candidate whose wall-clock time does not exist is skipped
+  (Santiago 2026-09-06 has no 00:00-00:59, so a 00:00-03:00 shift starts at 01:00).
+- **Fall back**: a repeated wall-clock hour is offered once, at its first
+  occurrence. Never duplicated, never throws. The last elapsed hour of the repeat
+  is not offered; accepted limitation for a rare edge.
+
+## "Any barber"
+
+Slots from all barbers are merged by start. `candidates` are ordered by
+`professionalId` (string comparison), independent of input order. Each candidate
+keeps its own `endsAt` and `price`.
+
+## Relationship with the database
+
+The engine is advisory: it is computed from a snapshot and can be stale by the
+time the customer confirms. The real guarantee against double booking is the
+`booking_no_overlap` EXCLUDE constraint in Postgres. In Phase 2 the booking insert
+tries the candidates in order; on `23P01` (exclusion violation) it moves to the
+next candidate for the same start, and only reports "slot taken" once all are exhausted.

@@ -17,6 +17,8 @@ src/
     __tests__/
 ```
 
+`modules/availability/` holds the pure slot engine (`domain/`, see its README); Phase 2 adds service/repository/router around it.
+
 `modules/health/` is the living example. It has no repository because it has no persistence: add one the moment a module touches the database.
 
 ## Commands
