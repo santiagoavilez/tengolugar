@@ -11,6 +11,7 @@ src/
   schema/         # account, catalog, schedule, booking, relations; barrel in index.ts
   schemas.ts      # drizzle-zod Create/Update schemas for admin-managed tables
   index.ts        # re-exports drizzle-orm helpers + schema; `db` is exported as a TYPE only
+  testing/        # integration harness, exported as @acme/db/testing
 migrations/       # raw SQL that Drizzle cannot express (see migrations/README.md)
 drizzle.config.ts
 ```
@@ -38,6 +39,7 @@ pnpm --filter @acme/db typecheck
 - Constraints Drizzle cannot express (for example `EXCLUDE USING gist` against double-booking, which needs `btree_gist`) go in a custom migration (`drizzle-kit generate --custom --name <name>`); never edit an applied one. `booking_no_overlap` is the double-booking guarantee; see `migrations/README.md`. Do not apply migrations to a remote DB without explicit authorization.
 - Coordinates and similar loose values: decide the type once per ADR, do not improvise.
 - Never re-export `./client` as a value from `index.ts`: it opens a live connection and would leak Node-only code into client bundles.
+- `./testing` subpath (`@acme/db/testing`): the integration harness (`testDb`, `setupTestDb`, `truncateAll`, `seedAccount`, `seedProfessional`, `seedBooking`, `pgErrorCode`) for other packages. Test-only; never export it from the main barrel.
 - Never pass a raw `Date` into a Drizzle `sql` template (breaks on one of the two drivers); use `.toISOString()` with an explicit `::timestamptz` cast.
 
 ## How to test

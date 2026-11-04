@@ -6,7 +6,7 @@ tRPC v11 backend as a modular monolith (vertical slice + service layer). Consume
 
 ```
 src/
-  trpc.ts                 # context (Clerk auth + db), publicProcedure, protectedProcedure, orgProcedure(capability)
+  trpc.ts                 # context (Clerk auth + db), publicProcedure, protectedProcedure, professionalProcedure, orgProcedure(capability)
   root.ts                 # appRouter: one entry per module
   index.ts                # public exports (appRouter, createCaller, types)
   auth/capabilities.ts    # pure role policy: ORG_CAPABILITIES + hasCapability(role, capability)
@@ -19,7 +19,7 @@ src/
 
 `modules/availability/` holds the pure slot engine (`domain/`, see its README); Phase 2 adds service/repository/router around it.
 
-`modules/health/` is the living example. It has no repository because it has no persistence: add one the moment a module touches the database.
+`modules/account/` (onboarding, `me`, profile and account settings of the signed-in individual barber) and `modules/service/` (the barber's own services) are the persistence examples; `modules/health/` is the minimal one with no repository.
 
 ## Commands
 
@@ -53,3 +53,14 @@ pnpm --filter @acme/api build
 - Define Zod schemas inline in routers.
 - Use `as any` in production code.
 - Import Fulbbo code.
+
+## Individual barber API (ADR 0003)
+
+- `professionalProcedure` = `protectedProcedure` + a resolver that maps `ctx.auth.userId` to the individual `Account` (`ownerClerkUserId`) and its professional, adding `ctx.accountId` and `ctx.professionalId`. Not onboarded: `PRECONDITION_FAILED` ("Todavía no creaste tu cuenta"). `createProfessionalProcedure(resolve)` takes the resolver so the middleware is unit-tested without a DB.
+- Tenant-scoping rule: `accountId` and `professionalId` always come from `ctx`, never from input (Zod strips unknown keys; routers pass only ctx ids). Every barber-owned repository query filters by BOTH. Another barber's row is "not found" (`NOT_FOUND`), never "forbidden".
+- `account.me` / `account.onboard` use `protectedProcedure` (no account exists yet). Onboarding creates account + professional in one transaction; unique violations (`lib/pg-errors.ts`, constraint name) become `CONFLICT`.
+- The slug is NOT editable after onboarding (`UpdateProfileSchema` omits it): a change would break shared `/{slug}` links. Changing shop = `account.updateSettings` with a new `locationName`/`locationAddress`.
+
+## Integration tests
+
+Repository tests against real Postgres live in `src/modules/<domain>/__tests__/*.integration.test.ts`, excluded from `pnpm test`. They use the harness from `@acme/db/testing` (`testDb`, `setupTestDb`, `truncateAll`, `seed*`). Run `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` from the root (db suite, then api suite, sequentially: they share one database). Cast the harness db with `as unknown as Parameters<typeof createXRepository>[0]`.

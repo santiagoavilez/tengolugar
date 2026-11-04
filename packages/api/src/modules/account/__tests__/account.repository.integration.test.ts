@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { Account, count, Professional } from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  seedProfessional,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+import { createAccountRepository } from "../account.repository";
+
+const repo = () =>
+  createAccountRepository(
+    testDb() as unknown as Parameters<typeof createAccountRepository>[0],
+  );
+const input = {
+  name: "Juan",
+  slug: "juan",
+  timezone: "America/Argentina/Buenos_Aires",
+};
+
+const totals = async () => {
+  const [a] = await testDb().select({ n: count() }).from(Account);
+  const [p] = await testDb().select({ n: count() }).from(Professional);
+  return { accounts: a?.n, professionals: p?.n };
+};
+
+describe("account repository (real Postgres)", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  it("onboard creates the individual account and its professional, found by Clerk user", async () => {
+    await repo().onboard("user_1", { ...input, locationName: "Centro" });
+
+    const ctx = await repo().findContextByClerkUserId("user_1");
+    expect(ctx?.account).toMatchObject({
+      kind: "individual",
+      ownerClerkUserId: "user_1",
+      locationName: "Centro",
+    });
+    expect(ctx?.professional).toMatchObject({
+      slug: "juan",
+      clerkUserId: "user_1",
+      accountId: ctx?.account.id,
+    });
+    expect(await repo().findContextByClerkUserId("user_2")).toBeNull();
+  });
+
+  it("onboard is atomic: a taken slug leaves no orphan account", async () => {
+    const other = await seedAccount("other");
+    await seedProfessional(other.id, "juan");
+    const before = await totals();
+
+    await expect(repo().onboard("user_1", input)).rejects.toSatisfy(
+      (e) =>
+        (e as { cause?: { code?: string } }).cause?.code === "23505" ||
+        (e as { code?: string }).code === "23505",
+    );
+
+    expect(await totals()).toEqual(before);
+    expect(await repo().findContextByClerkUserId("user_1")).toBeNull();
+  });
+
+  it("a second onboarding for the same Clerk user is rejected", async () => {
+    await repo().onboard("user_1", input);
+
+    await expect(
+      repo().onboard("user_1", { ...input, slug: "juan-2" }),
+    ).rejects.toThrow();
+    expect((await totals()).accounts).toBe(1);
+  });
+
+  it("updates only touch the given account and professional", async () => {
+    const a = await repo().onboard("user_a", { ...input, slug: "a" });
+    const b = await repo().onboard("user_b", { ...input, slug: "b" });
+
+    await repo().updateProfessional(a.account.id, a.professional.id, {
+      name: "A2",
+    });
+    await repo().updateAccount(a.account.id, { slotStepMin: 15 });
+    // Cross-account: B's professional id with A's account id matches nothing.
+    expect(
+      await repo().updateProfessional(a.account.id, b.professional.id, {
+        name: "hack",
+      }),
+    ).toBeNull();
+
+    const ctxB = await repo().findContextByClerkUserId("user_b");
+    expect(ctxB?.professional.name).toBe("Juan");
+    expect(ctxB?.account.slotStepMin).toBe(30);
+    expect(
+      (await repo().findContextByClerkUserId("user_a"))?.professional.name,
+    ).toBe("A2");
+  });
+});

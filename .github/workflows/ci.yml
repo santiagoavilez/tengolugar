@@ -114,7 +114,7 @@ jobs:
       - name: Setup
         uses: ./tooling/github/setup
 
-      - name: DB integration tests
+      - name: DB and API integration tests
         run: pnpm test:integration
 
   # Applies versioned SQL migrations to Supabase after everything is green.

@@ -16,6 +16,10 @@
       "types": "./dist/timeouts.d.ts",
       "default": "./src/timeouts.ts"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./src/testing/index.ts"
+    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "default": "./src/schema/index.ts"
