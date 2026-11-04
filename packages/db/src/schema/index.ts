@@ -1,6 +1,6 @@
-// Every table except Tenant MUST carry a `tenantId` column (FK to Tenant.id,
-// which maps 1:1 to a Clerk organization) so data is isolated per business.
-export * from "./tenant";
+// Every table except Account MUST carry an `accountId` column (FK to Account.id)
+// so data is isolated per account (an individual barber or a shop).
+export * from "./account";
 export * from "./catalog";
 export * from "./schedule";
 export * from "./booking";

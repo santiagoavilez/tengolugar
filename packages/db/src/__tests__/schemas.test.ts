@@ -1,15 +1,86 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CreateAccountSettingsSchema,
   CreateProfessionalSchema,
-  CreateProfessionalServiceSchema,
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
+  UpdateAccountSettingsSchema,
   UpdateProfessionalSchema,
+  UpdateServiceSchema,
 } from "../schemas";
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
+
+describe("CreateAccountSettingsSchema", () => {
+  const base = { name: "Barbería Juan" };
+  it("accepts a name and applies no kind or ids", () => {
+    const r = CreateAccountSettingsSchema.parse({
+      ...base,
+      kind: "shop",
+      clerkOrgId: "org_1",
+      ownerClerkUserId: "user_1",
+    });
+    expect(r).not.toHaveProperty("kind");
+    expect(r).not.toHaveProperty("clerkOrgId");
+    expect(r).not.toHaveProperty("ownerClerkUserId");
+  });
+  it("accepts a valid IANA timezone and rejects an invalid one", () => {
+    expect(
+      CreateAccountSettingsSchema.safeParse({
+        ...base,
+        timezone: "America/Argentina/Buenos_Aires",
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateAccountSettingsSchema.safeParse({ ...base, timezone: "Mars/Base" })
+        .success,
+    ).toBe(false);
+  });
+  it("bounds slotStepMin and holdMinutes", () => {
+    expect(
+      CreateAccountSettingsSchema.safeParse({ ...base, slotStepMin: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateAccountSettingsSchema.safeParse({ ...base, holdMinutes: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateAccountSettingsSchema.safeParse({
+        ...base,
+        slotStepMin: 15,
+        holdMinutes: 45,
+      }).success,
+    ).toBe(true);
+  });
+  it("accepts a location and trims it", () => {
+    const r = CreateAccountSettingsSchema.parse({
+      ...base,
+      locationName: "  Barbería Centro ",
+      locationAddress: "Roca 123",
+    });
+    expect(r.locationName).toBe("Barbería Centro");
+  });
+  it("rejects a blank name", () => {
+    expect(CreateAccountSettingsSchema.safeParse({ name: " " }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("UpdateAccountSettingsSchema", () => {
+  it("allows partial input but still validates it", () => {
+    expect(UpdateAccountSettingsSchema.safeParse({}).success).toBe(true);
+    expect(
+      UpdateAccountSettingsSchema.safeParse({ locationAddress: null }).success,
+    ).toBe(true);
+    expect(
+      UpdateAccountSettingsSchema.safeParse({ timezone: "nope" }).success,
+    ).toBe(false);
+  });
+});
 
 describe("CreateProfessionalSchema", () => {
   it("accepts valid input and trims the name", () => {
@@ -43,10 +114,12 @@ describe("CreateProfessionalSchema", () => {
     const r = CreateProfessionalSchema.parse({
       slug: "juan",
       name: "J",
-      tenantId: uuid,
+      accountId: uuid,
+      clerkUserId: "user_1",
       id: uuid,
     });
-    expect(r).not.toHaveProperty("tenantId");
+    expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("clerkUserId");
     expect(r).not.toHaveProperty("id");
   });
 });
@@ -65,37 +138,44 @@ describe("UpdateProfessionalSchema", () => {
 });
 
 describe("CreateServiceSchema", () => {
-  it("rejects a blank name", () => {
-    expect(CreateServiceSchema.safeParse({ name: " " }).success).toBe(false);
-  });
-});
-
-describe("CreateProfessionalServiceSchema", () => {
-  const base = {
-    professionalId: uuid,
-    serviceId: uuid,
-    durationMin: 30,
-    price: 0,
-  };
+  const base = { name: "Corte", durationMin: 30, price: 0 };
   it("accepts a free service", () => {
-    expect(CreateProfessionalServiceSchema.safeParse(base).success).toBe(true);
+    expect(CreateServiceSchema.safeParse(base).success).toBe(true);
+  });
+  it("rejects a blank name", () => {
+    expect(CreateServiceSchema.safeParse({ ...base, name: " " }).success).toBe(
+      false,
+    );
   });
   it("rejects durationMin 0", () => {
     expect(
-      CreateProfessionalServiceSchema.safeParse({ ...base, durationMin: 0 })
-        .success,
+      CreateServiceSchema.safeParse({ ...base, durationMin: 0 }).success,
     ).toBe(false);
   });
   it("rejects a negative price", () => {
-    expect(
-      CreateProfessionalServiceSchema.safeParse({ ...base, price: -5 }).success,
-    ).toBe(false);
+    expect(CreateServiceSchema.safeParse({ ...base, price: -5 }).success).toBe(
+      false,
+    );
+  });
+  it("does not accept ownership fields", () => {
+    const r = CreateServiceSchema.parse({
+      ...base,
+      accountId: uuid,
+      professionalId: uuid,
+    });
+    expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("professionalId");
+  });
+  it("update is partial but still validates", () => {
+    expect(UpdateServiceSchema.safeParse({ price: 100 }).success).toBe(true);
+    expect(UpdateServiceSchema.safeParse({ durationMin: 0 }).success).toBe(
+      false,
+    );
   });
 });
 
 describe("CreateWeeklyScheduleSchema", () => {
   const base = {
-    professionalId: uuid,
     dayOfWeek: 1,
     startMinute: 540,
     endMinute: 1080,
@@ -134,12 +214,11 @@ describe("CreateWeeklyScheduleSchema", () => {
 
 describe("CreateScheduleExceptionSchema", () => {
   const base = {
-    professionalId: null,
     startsAt: new Date("2026-12-01T10:00:00Z"),
     endsAt: new Date("2026-12-01T11:00:00Z"),
     kind: "break" as const,
   };
-  it("accepts a whole-shop exception", () => {
+  it("accepts a valid exception", () => {
     expect(CreateScheduleExceptionSchema.safeParse(base).success).toBe(true);
   });
   it("rejects endsAt <= startsAt", () => {
@@ -149,6 +228,15 @@ describe("CreateScheduleExceptionSchema", () => {
         endsAt: base.startsAt,
       }).success,
     ).toBe(false);
+  });
+  it("does not accept ownership fields", () => {
+    const r = CreateScheduleExceptionSchema.parse({
+      ...base,
+      accountId: uuid,
+      professionalId: uuid,
+    });
+    expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("professionalId");
   });
   it("rejects an unknown kind", () => {
     expect(

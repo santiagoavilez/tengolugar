@@ -4,52 +4,62 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  Account,
   Booking,
   Professional,
-  ProfessionalService,
-  Resource,
   ScheduleException,
   Service,
-  Tenant,
   WeeklySchedule,
 } from "../schema";
 
-const tenantScoped = [
+const accountOwned = [
   Professional,
   Service,
-  ProfessionalService,
   WeeklySchedule,
   ScheduleException,
-  Resource,
+  Booking,
+];
+const professionalChildren = [
+  Service,
+  WeeklySchedule,
+  ScheduleException,
   Booking,
 ];
 
+const cols = (names: { name: string }[]) => names.map((c) => c.name).join(",");
+
 describe("table configs", () => {
-  it("every table except Tenant has a tenantId column", () => {
-    for (const t of tenantScoped) {
+  it("every table except Account has an accountId column", () => {
+    for (const t of accountOwned) {
       expect(getTableConfig(t).columns.map((c) => c.name)).toContain(
-        "tenantId",
+        "accountId",
       );
     }
-    expect(getTableConfig(Tenant).columns.map((c) => c.name)).not.toContain(
-      "tenantId",
+    expect(getTableConfig(Account).columns.map((c) => c.name)).not.toContain(
+      "accountId",
     );
   });
 
-  it("Professional has unique(tenant, slug) and unique(tenant, clerk user)", () => {
-    const names = getTableConfig(Professional).uniqueConstraints.map((u) =>
-      u.columns.map((c) => c.name).join(","),
-    );
-    expect(names).toContain("tenantId,slug");
-    expect(names).toContain("tenantId,clerkUserId");
+  it("every professional child has the composite tenant FK", () => {
+    for (const t of professionalChildren) {
+      const fks = getTableConfig(t).foreignKeys.map((fk) => {
+        const r = fk.reference();
+        return `${cols(r.columns)}->${cols(r.foreignColumns)}`;
+      });
+      expect(fks).toContain("accountId,professionalId->accountId,id");
+    }
   });
 
-  it("ProfessionalService has unique(professional, service) and checks", () => {
-    const cfg = getTableConfig(ProfessionalService);
-    expect(
-      cfg.uniqueConstraints.map((u) => u.columns.map((c) => c.name).join(",")),
-    ).toContain("professionalId,serviceId");
-    expect(cfg.checks.length).toBeGreaterThanOrEqual(2);
+  it("Professional has a global slug and unique(account, id) and (account, clerk user)", () => {
+    const cfg = getTableConfig(Professional);
+    expect(cfg.columns.find((c) => c.name === "slug")?.isUnique).toBe(true);
+    const names = cfg.uniqueConstraints.map((u) => cols(u.columns));
+    expect(names).toContain("accountId,id");
+    expect(names).toContain("accountId,clerkUserId");
+  });
+
+  it("Service has duration and price checks", () => {
+    expect(getTableConfig(Service).checks.length).toBeGreaterThanOrEqual(2);
   });
 
   it("WeeklySchedule, ScheduleException and Booking have range checks", () => {
@@ -62,17 +72,29 @@ describe("table configs", () => {
     expect(getTableConfig(Booking).checks.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("Tenant has unique clerk org and slug", () => {
-    const cols = getTableConfig(Tenant).columns;
-    expect(cols.find((c) => c.name === "clerkOrgId")?.isUnique).toBe(true);
-    expect(cols.find((c) => c.name === "slug")?.isUnique).toBe(true);
+  it("Account has unique clerk org, the kind checks and the individual-owner index", () => {
+    const cfg = getTableConfig(Account);
+    expect(cfg.columns.find((c) => c.name === "clerkOrgId")?.isUnique).toBe(
+      true,
+    );
+    expect(cfg.checks.map((c) => c.name)).toEqual(
+      expect.arrayContaining([
+        "account_shop_has_org",
+        "account_individual_has_owner",
+      ]),
+    );
+    expect(cfg.indexes.map((i) => i.config.name)).toContain(
+      "account_individual_owner_unique",
+    );
   });
 
-  it("Booking has the availability lookup index", () => {
-    const idx = getTableConfig(Booking).indexes.map((i) =>
+  it("Booking has the availability lookup index and no resourceId", () => {
+    const cfg = getTableConfig(Booking);
+    const idx = cfg.indexes.map((i) =>
       i.config.columns.map((c) => ("name" in c ? c.name : "")).join(","),
     );
-    expect(idx).toContain("tenantId,professionalId,startsAt");
+    expect(idx).toContain("professionalId,startsAt");
+    expect(cfg.columns.map((c) => c.name)).not.toContain("resourceId");
   });
 });
 

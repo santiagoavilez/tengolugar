@@ -33,8 +33,8 @@ pnpm --filter @acme/api build
 
 - Router: validate input with a shared Zod schema, call the service, return. No logic.
 - Service: `createXService({ repository, ...ports })`. Receives everything through its factory; never imports `db`. Throws `TRPCError` with Spanish, user-facing messages.
-- Repository: `createXRepository(db)`, Drizzle only. EVERY query is filtered by `tenantId` (= `ctx.auth.orgId`).
-- Authorization: gate procedures with `orgProcedure("<capability>")`. Add capabilities in `auth/capabilities.ts`; never inspect roles inside a procedure.
+- Repository: `createXRepository(db)`, Drizzle only. EVERY query is filtered by `accountId`, resolved server-side from the Clerk session, never from input.
+- Authorization: shop-account procedures are gated with `orgProcedure("<capability>")` (unused until shop accounts exist; individual barbers need no roles). Add capabilities in `auth/capabilities.ts`; never inspect roles inside a procedure.
 - Cross-module calls go through ports (interfaces owned by the consumer), not imports of another module's internals.
 - Clerk ids vs DB ids: `ctx.auth.userId` / `orgId` are Clerk ids. Resolve to DB ids before comparing with FK columns.
 - Contexts are typed explicitly (`TRPCContext`) so declaration emit stays portable.
@@ -49,7 +49,7 @@ pnpm --filter @acme/api build
 ## Do NOT
 
 - Put Drizzle in services or logic in routers.
-- Query without a `tenantId` filter.
+- Query without an `accountId` filter.
 - Define Zod schemas inline in routers.
 - Use `as any` in production code.
 - Import Fulbbo code.

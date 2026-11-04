@@ -4,8 +4,9 @@
 Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
 (Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
 
-- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs,
-  uniques, CHECKs, the availability index).
+- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs
+  including the composite `(account_id, professional_id)` tenant FKs, uniques,
+  CHECKs, the availability index).
 - `0001_booking_no_overlap.sql`: CUSTOM, hand-written
   (`drizzle-kit generate --custom --name <name>`). Drizzle's DSL cannot express
   `EXCLUDE USING gist`, so it enables `btree_gist` and adds
@@ -23,6 +24,10 @@ Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
 
 Rules:
 
+- Pre-release exception: these two files were regenerated from scratch (the
+  account remodel, ADR 0003) ONLY because no migration had ever been applied to
+  a shared database. After the first deploy to `main` runs the `migrate` job,
+  migrations are append-only and this exception is gone.
 - Never edit an applied migration; add a new one.
 - Anything Drizzle cannot express (extensions, EXCLUDE constraints, triggers,
   seed data) goes in a custom migration, never in ad-hoc SQL.

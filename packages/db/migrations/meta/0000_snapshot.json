@@ -1,11 +1,11 @@
 {
-  "id": "1d0ca9cf-ca65-4d57-8679-f9b076f4db13",
+  "id": "146eaf16-37d8-49a9-a751-7376e3b11892",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.tenant": {
-      "name": "tenant",
+    "public.account": {
+      "name": "account",
       "schema": "",
       "columns": {
         "id": {
@@ -15,15 +15,10 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "clerk_org_id": {
-          "name": "clerk_org_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
+        "kind": {
+          "name": "kind",
+          "type": "account_kind",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -32,6 +27,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "clerk_org_id": {
+          "name": "clerk_org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_clerk_user_id": {
+          "name": "owner_clerk_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "timezone": {
           "name": "timezone",
@@ -54,6 +61,18 @@
           "notNull": true,
           "default": 30
         },
+        "location_name": {
+          "name": "location_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_address": {
+          "name": "location_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -69,23 +88,44 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "account_individual_owner_unique": {
+          "name": "account_individual_owner_unique",
+          "columns": [
+            {
+              "expression": "owner_clerk_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"account\".\"kind\" = 'individual'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "tenant_clerk_org_id_unique": {
-          "name": "tenant_clerk_org_id_unique",
+        "account_clerk_org_id_unique": {
+          "name": "account_clerk_org_id_unique",
           "nullsNotDistinct": false,
           "columns": ["clerk_org_id"]
-        },
-        "tenant_slug_unique": {
-          "name": "tenant_slug_unique",
-          "nullsNotDistinct": false,
-          "columns": ["slug"]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "account_shop_has_org": {
+          "name": "account_shop_has_org",
+          "value": "\"account\".\"kind\" <> 'shop' or \"account\".\"clerk_org_id\" is not null"
+        },
+        "account_individual_has_owner": {
+          "name": "account_individual_has_owner",
+          "value": "\"account\".\"kind\" <> 'individual' or \"account\".\"owner_clerk_user_id\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.professional": {
@@ -99,8 +139,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "tenant_id": {
-          "name": "tenant_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -178,11 +218,11 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "professional_tenant_id_tenant_id_fk": {
-          "name": "professional_tenant_id_tenant_id_fk",
+        "professional_account_id_account_id_fk": {
+          "name": "professional_account_id_account_id_fk",
           "tableFrom": "professional",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -190,182 +230,29 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "professional_tenant_slug_unique": {
-          "name": "professional_tenant_slug_unique",
+        "professional_slug_unique": {
+          "name": "professional_slug_unique",
           "nullsNotDistinct": false,
-          "columns": ["tenant_id", "slug"]
+          "columns": ["slug"]
         },
-        "professional_tenant_clerk_user_unique": {
-          "name": "professional_tenant_clerk_user_unique",
+        "professional_account_id_unique": {
+          "name": "professional_account_id_unique",
           "nullsNotDistinct": false,
-          "columns": ["tenant_id", "clerk_user_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.professional_service": {
-      "name": "professional_service",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "columns": ["account_id", "id"]
         },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_id": {
-          "name": "service_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "duration_min": {
-          "name": "duration_min",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price": {
-          "name": "price",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "professional_service_tenant_id_tenant_id_fk": {
-          "name": "professional_service_tenant_id_tenant_id_fk",
-          "tableFrom": "professional_service",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "professional_service_professional_id_professional_id_fk": {
-          "name": "professional_service_professional_id_professional_id_fk",
-          "tableFrom": "professional_service",
-          "tableTo": "professional",
-          "columnsFrom": ["professional_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "professional_service_service_id_service_id_fk": {
-          "name": "professional_service_service_id_service_id_fk",
-          "tableFrom": "professional_service",
-          "tableTo": "service",
-          "columnsFrom": ["service_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "professional_service_pair_unique": {
-          "name": "professional_service_pair_unique",
+        "professional_account_clerk_user_unique": {
+          "name": "professional_account_clerk_user_unique",
           "nullsNotDistinct": false,
-          "columns": ["professional_id", "service_id"]
+          "columns": ["account_id", "clerk_user_id"]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "professional_service_duration_positive": {
-          "name": "professional_service_duration_positive",
-          "value": "\"professional_service\".\"duration_min\" > 0"
-        },
-        "professional_service_price_non_negative": {
-          "name": "professional_service_price_non_negative",
-          "value": "\"professional_service\".\"price\" >= 0"
+        "professional_slug_format": {
+          "name": "professional_slug_format",
+          "value": "\"professional\".\"slug\" ~ '^[a-z0-9-]+$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.resource": {
-      "name": "resource",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "resource_tenant_id_tenant_id_fk": {
-          "name": "resource_tenant_id_tenant_id_fk",
-          "tableFrom": "resource",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.service": {
@@ -379,8 +266,14 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "tenant_id": {
-          "name": "tenant_id",
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -388,6 +281,18 @@
         "name": {
           "name": "name",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration_min": {
+          "name": "duration_min",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
@@ -415,12 +320,21 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "service_tenant_id_tenant_id_fk": {
-          "name": "service_tenant_id_tenant_id_fk",
+        "service_account_id_account_id_fk": {
+          "name": "service_account_id_account_id_fk",
           "tableFrom": "service",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "service_professional_fk": {
+          "name": "service_professional_fk",
+          "tableFrom": "service",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -428,7 +342,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "service_duration_positive": {
+          "name": "service_duration_positive",
+          "value": "\"service\".\"duration_min\" > 0"
+        },
+        "service_price_non_negative": {
+          "name": "service_price_non_negative",
+          "value": "\"service\".\"price\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.schedule_exception": {
@@ -442,8 +365,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "tenant_id": {
-          "name": "tenant_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -452,7 +375,7 @@
           "name": "professional_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "starts_at": {
           "name": "starts_at",
@@ -496,21 +419,21 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "schedule_exception_tenant_id_tenant_id_fk": {
-          "name": "schedule_exception_tenant_id_tenant_id_fk",
+        "schedule_exception_account_id_account_id_fk": {
+          "name": "schedule_exception_account_id_account_id_fk",
           "tableFrom": "schedule_exception",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "schedule_exception_professional_id_professional_id_fk": {
-          "name": "schedule_exception_professional_id_professional_id_fk",
+        "schedule_exception_professional_fk": {
+          "name": "schedule_exception_professional_fk",
           "tableFrom": "schedule_exception",
           "tableTo": "professional",
-          "columnsFrom": ["professional_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -537,8 +460,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "tenant_id": {
-          "name": "tenant_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -584,21 +507,21 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "weekly_schedule_tenant_id_tenant_id_fk": {
-          "name": "weekly_schedule_tenant_id_tenant_id_fk",
+        "weekly_schedule_account_id_account_id_fk": {
+          "name": "weekly_schedule_account_id_account_id_fk",
           "tableFrom": "weekly_schedule",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "weekly_schedule_professional_id_professional_id_fk": {
-          "name": "weekly_schedule_professional_id_professional_id_fk",
+        "weekly_schedule_professional_fk": {
+          "name": "weekly_schedule_professional_fk",
           "tableFrom": "weekly_schedule",
           "tableTo": "professional",
-          "columnsFrom": ["professional_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -629,8 +552,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "tenant_id": {
-          "name": "tenant_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -647,9 +570,15 @@
           "primaryKey": false,
           "notNull": false
         },
-        "resource_id": {
-          "name": "resource_id",
-          "type": "uuid",
+        "location_name": {
+          "name": "location_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_address": {
+          "name": "location_address",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -768,15 +697,9 @@
         }
       },
       "indexes": {
-        "booking_tenant_professional_starts_idx": {
-          "name": "booking_tenant_professional_starts_idx",
+        "booking_professional_starts_idx": {
+          "name": "booking_professional_starts_idx",
           "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
             {
               "expression": "professional_id",
               "isExpression": false,
@@ -797,20 +720,11 @@
         }
       },
       "foreignKeys": {
-        "booking_tenant_id_tenant_id_fk": {
-          "name": "booking_tenant_id_tenant_id_fk",
+        "booking_account_id_account_id_fk": {
+          "name": "booking_account_id_account_id_fk",
           "tableFrom": "booking",
-          "tableTo": "tenant",
-          "columnsFrom": ["tenant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "booking_professional_id_professional_id_fk": {
-          "name": "booking_professional_id_professional_id_fk",
-          "tableFrom": "booking",
-          "tableTo": "professional",
-          "columnsFrom": ["professional_id"],
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -824,12 +738,12 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "booking_resource_id_resource_id_fk": {
-          "name": "booking_resource_id_resource_id_fk",
+        "booking_professional_fk": {
+          "name": "booking_professional_fk",
           "tableFrom": "booking",
-          "tableTo": "resource",
-          "columnsFrom": ["resource_id"],
-          "columnsTo": ["id"],
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -853,6 +767,11 @@
     }
   },
   "enums": {
+    "public.account_kind": {
+      "name": "account_kind",
+      "schema": "public",
+      "values": ["individual", "shop"]
+    },
     "public.schedule_exception_kind": {
       "name": "schedule_exception_kind",
       "schema": "public",

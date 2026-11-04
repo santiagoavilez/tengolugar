@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { createdAt, id, timestamptz, updatedAt } from "./_common";
-import { Professional, Resource, Service, tenantIdColumn } from "./catalog";
+import { accountIdColumn, professionalFk, Service } from "./catalog";
 
 export const bookingKind = pgEnum("booking_kind", ["appointment", "block"]);
 export const bookingStatus = pgEnum("booking_status", [
@@ -34,12 +34,12 @@ export const Booking = pgTable(
   "booking",
   {
     id: id(),
-    tenantId: tenantIdColumn(),
-    professionalId: uuid()
-      .notNull()
-      .references(() => Professional.id, { onDelete: "restrict" }),
+    accountId: accountIdColumn(),
+    professionalId: uuid().notNull(),
     serviceId: uuid().references(() => Service.id, { onDelete: "restrict" }),
-    resourceId: uuid().references(() => Resource.id, { onDelete: "restrict" }),
+    /** Snapshot of the account location at booking time. */
+    locationName: text(),
+    locationAddress: text(),
     kind: bookingKind().notNull(),
     startsAt: timestamptz().notNull(),
     endsAt: timestamptz().notNull(),
@@ -62,11 +62,8 @@ export const Booking = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    professionalFk("booking_professional_fk", t),
     check("booking_range", sql`${t.endsAt} > ${t.startsAt}`),
-    index("booking_tenant_professional_starts_idx").on(
-      t.tenantId,
-      t.professionalId,
-      t.startsAt,
-    ),
+    index("booking_professional_starts_idx").on(t.professionalId, t.startsAt),
   ],
 );

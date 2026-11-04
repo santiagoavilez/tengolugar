@@ -1,7 +1,9 @@
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   integer,
   pgTable,
   smallint,
@@ -11,21 +13,26 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { createdAt, id, updatedAt } from "./_common";
-import { Tenant } from "./tenant";
+import { Account } from "./account";
 
-/** Shared FK column: every tenant-scoped table uses this. */
-export const tenantIdColumn = () =>
+/** Shared FK column: every account-owned table uses this. */
+export const accountIdColumn = () =>
   uuid()
     .notNull()
-    .references(() => Tenant.id, { onDelete: "restrict" });
+    .references(() => Account.id, { onDelete: "restrict" });
 
+/**
+ * A barber. `slug` is global because the public link is `/{slug}`.
+ * `unique(account_id, id)` lets child tables reference the barber with a
+ * composite FK, so a row can never point at another account's barber.
+ */
 export const Professional = pgTable(
   "professional",
   {
     id: id(),
-    tenantId: tenantIdColumn(),
+    accountId: accountIdColumn(),
     clerkUserId: text(),
-    slug: text().notNull(),
+    slug: text().notNull().unique("professional_slug_unique"),
     name: text().notNull(),
     whatsapp: text(),
     transferAlias: text(),
@@ -38,55 +45,47 @@ export const Professional = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    unique("professional_tenant_slug_unique").on(t.tenantId, t.slug),
-    unique("professional_tenant_clerk_user_unique").on(
-      t.tenantId,
+    unique("professional_account_id_unique").on(t.accountId, t.id),
+    unique("professional_account_clerk_user_unique").on(
+      t.accountId,
       t.clerkUserId,
     ),
+    check("professional_slug_format", sql`${t.slug} ~ '^[a-z0-9-]+$'`),
   ],
 );
 
-export const Service = pgTable("service", {
-  id: id(),
-  tenantId: tenantIdColumn(),
-  name: text().notNull(),
-  isActive: boolean().notNull().default(true),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+/**
+ * Composite FK `(account_id, professional_id) -> professional(account_id, id)`:
+ * the database rejects a row whose account differs from its barber's account.
+ */
+export const professionalFk = (
+  name: string,
+  t: { accountId: AnyPgColumn; professionalId: AnyPgColumn },
+) =>
+  foreignKey({
+    name,
+    columns: [t.accountId, t.professionalId],
+    foreignColumns: [Professional.accountId, Professional.id],
+  }).onDelete("restrict");
 
-export const ProfessionalService = pgTable(
-  "professional_service",
+/** A service one barber offers, with that barber's own duration and price. */
+export const Service = pgTable(
+  "service",
   {
     id: id(),
-    tenantId: tenantIdColumn(),
-    professionalId: uuid()
-      .notNull()
-      .references(() => Professional.id, { onDelete: "restrict" }),
-    serviceId: uuid()
-      .notNull()
-      .references(() => Service.id, { onDelete: "restrict" }),
+    accountId: accountIdColumn(),
+    professionalId: uuid().notNull(),
+    name: text().notNull(),
     durationMin: smallint().notNull(),
     /** Whole currency units. */
     price: integer().notNull(),
+    isActive: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    unique("professional_service_pair_unique").on(
-      t.professionalId,
-      t.serviceId,
-    ),
-    check("professional_service_duration_positive", sql`${t.durationMin} > 0`),
-    check("professional_service_price_non_negative", sql`${t.price} >= 0`),
+    professionalFk("service_professional_fk", t),
+    check("service_duration_positive", sql`${t.durationMin} > 0`),
+    check("service_price_non_negative", sql`${t.price} >= 0`),
   ],
 );
-
-/** Unused in v1 (chairs/rooms); kept so bookings can reference it later. */
-export const Resource = pgTable("resource", {
-  id: id(),
-  tenantId: tenantIdColumn(),
-  name: text().notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});

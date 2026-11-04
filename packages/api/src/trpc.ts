@@ -19,7 +19,10 @@ import { hasCapability } from "./auth/capabilities";
  * 1. CONTEXT
  *
  * Built per request. `auth` is the Clerk session; `db` is the Drizzle client.
- * `auth.orgId` is the tenant: every query must be scoped by it.
+ * The tenant is an Account (`account.id`), resolved server-side from the Clerk
+ * user (individual barber) or organization (shop), never from client input.
+ * `auth.orgId` identifies a SHOP account only; every query must be scoped by
+ * the resolved `accountId`.
  */
 export interface TRPCContext {
   auth: Awaited<ReturnType<typeof clerkAuth>>;
@@ -104,5 +107,9 @@ const orgCapabilityMiddleware = (capability: Capability) =>
     return next({ ctx: { ...ctx, auth: ctx.auth } });
   });
 
+/**
+ * Gates a procedure by organization role. For SHOP accounts only (ADR 0003);
+ * nothing uses it yet. Individual barbers get their own procedure in T11.
+ */
 export const orgProcedure = (capability: Capability) =>
   protectedProcedure.use(orgCapabilityMiddleware(capability));
