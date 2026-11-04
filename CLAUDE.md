@@ -2,14 +2,14 @@
 
 Guidance for AI agents and contributors working in this repository.
 
-## Non-negotiable rule: every feature merged via PR must be documented AND tested — enforced by the `pr-guard` CI job
+## Non-negotiable rule: every feature merged via PR must be documented AND tested — enforced by the pr-guard step of the CI
 
 If a PR changes production source (`apps/*/src/**` or `packages/*/src/**`, excluding test files) it MUST also change:
 
 1. at least one test file (`**/*.test.ts(x)`, `**/__tests__/**`, `**/e2e/**`), and
 2. at least one documentation file (`docs/**`, any `CLAUDE.md`, any `README.md`, `odd/**`).
 
-The `pr-guard` job in `.github/workflows/ci.yml` runs `scripts/pr-guard` and fails the PR otherwise. Docs-only, test-only and tooling-only PRs pass. Do not weaken the rule; satisfy it. Details: `scripts/pr-guard/CLAUDE.md`.
+The pr-guard step of the `ci` job in `.github/workflows/ci.yml` runs `scripts/pr-guard` on every PR into `main` and fails it otherwise. CI does not run on PRs between feature branches (Actions minutes on a private repo), so before pushing any slice run locally: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build` and `pnpm test:integration` (with `pnpm db:test:up`); `pnpm --filter @acme/pr-guard check <base-branch>` checks the rule locally. Docs-only, test-only and tooling-only PRs pass. Do not weaken the rule; satisfy it. Details: `scripts/pr-guard/CLAUDE.md`.
 
 ## Vertical slices, local first
 

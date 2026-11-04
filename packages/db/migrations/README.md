@@ -42,8 +42,8 @@ Rules:
 1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
 2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
    express (EXCLUDE, triggers, REVOKE, seed data).
-3. Merging to `main` runs the CI `migrate` job (after quality, build, test and
-   integration are green), which runs `db:migrate` against Supabase. Jobs are
+3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
+   green), which runs `db:migrate` against Supabase. Jobs are
    serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
    build.
 4. There are no down migrations. To revert, add a new forward migration.

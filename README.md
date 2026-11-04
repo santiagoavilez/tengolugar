@@ -56,7 +56,7 @@ Without these variables the app still builds and runs, but uploading a photo fai
 - Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
-- Create the Vercel project and the GitHub repository, then add a branch ruleset requiring the CI checks (`quality`, `build`, `test`, `pr-guard`).
+- Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
 
 ## Rule
 
