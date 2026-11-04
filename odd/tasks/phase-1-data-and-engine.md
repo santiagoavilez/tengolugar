@@ -42,7 +42,8 @@ Everything (services, schedules, bookings, clients) belongs to the account. Each
 | S3 | `feat/phase-1-s3-availability` | T3, T4 | #5 |
 | ~~S4a/S4b/S5~~ | superseded | ~~T5, T6~~ | ~~#6, #7~~ closed |
 | R1 | `feat/phase-1-r1-accounts` | T10 | #8 |
-| R2 | `feat/phase-1-r2-profile-services` | T11 | |
+| R2a | `feat/phase-1-r2a-onboarding` | T11 (procedure, onboarding, profile, settings) | |
+| R2b | `feat/phase-1-r2b-services` | T11 (services), part of T9 | |
 | R3 | `feat/phase-1-r3-schedules` | T12, T9, T7 | |
 
 ## Tasks
@@ -59,7 +60,7 @@ Everything (services, schedules, bookings, clients) belongs to the account. Each
 | T8 | Versioned migrations workflow (`db:generate`, `db:migrate`, CI `integration` and `migrate` jobs, `db:push` banned) | delegated | [x] |
 | T9 | Repository integration tests on Docker Postgres proving tenant scoping per account (another account's ids are never read or modified) | delegated | [ ] |
 | T10 | Remodel to accounts: `Account` (`kind` individual/shop, `name`, `clerkOrgId` unique nullable for shops, `ownerClerkUserId` for individuals, `timezone`, `slotStepMin`, `holdMinutes`, `locationName`/`locationAddress` nullable); `Professional` (`accountId`, `clerkUserId` nullable, unique `(account_id, clerk_user_id)`, globally unique `slug`, deposit/alias, `minLeadMinutes`, `cancellationNote`, `isActive`); `Service` per professional with duration and price; `WeeklySchedule`, `ScheduleException` (per professional), `Booking` (location snapshot); every table carries `accountId`; drop `Tenant`, `ProfessionalService`, `Resource`, whole-shop exceptions; regenerate migrations from scratch (never applied anywhere); adapt harness and integration tests; ADR for the account model | delegated || [x] |
-| T11 | API for the signed-in individual barber: `professionalProcedure` (resolves account and professional from `ctx.auth.userId`); onboarding (creates an `individual` account and its professional in one transaction), profile and account update including location name/address (changing shop = editing it), services CRUD with duration and price | delegated | [ ] |
+| T11 | API for the signed-in individual barber: `professionalProcedure` (resolves account and professional from `ctx.auth.userId`); onboarding (creates an `individual` account and its professional in one transaction), profile and account update including location name/address (changing shop = editing it), services CRUD with duration and price | delegated || [x] |
 | T12 | API for the signed-in barber: weekly schedule (atomic replace, no overlapping rows) and exceptions (own only) | delegated | [ ] |
 
 ### Decisions taken without asking (review)
@@ -93,6 +94,8 @@ Everything (services, schedules, bookings, clients) belongs to the account. Each
 
 - 2026-11-04 R1 / T10 done (`17e095f`, `f7b9253`, `3cc77b4`, `72fa2dd`): `Account` (individual/shop) with kind CHECKs and one individual account per Clerk user; global slug with format CHECK; composite FKs `(account_id, professional_id)` on every child table and `(professional_id, service_id)` on bookings, so the database rejects cross-account and cross-barber references (`23503`); migrations regenerated from scratch; ADR 0003. RED: schemas collection failure, 24/24 integration failing on old migrations, then 1 failing for the service FK → GREEN db unit 43, integration 27. format, lint, typecheck, test, build pass (writer); parent re-ran integration (27 passed). About 1040 authored lines including the two plan rewrites; over budget, kept as one remodel unit.
 
+- 2026-11-04 R2 / T11 done, split into two PRs (about 1138 lines): R2a `6ef4c36` (`professionalProcedure` resolving `ctx.accountId`/`ctx.professionalId` from `ctx.auth.userId` through an injected resolver; `account.me`, `onboard` creating the individual account and its professional in one transaction, `updateProfile` without slug, `updateSettings`; Spanish `CONFLICT` messages chosen by constraint name) and R2b `b604c02` + `eb4fe8b` (service CRUD per barber; `@acme/db/testing` subpath; api integration suite run by the root `test:integration` after the db suite). RED: 6 schema tests and 5 api test files failing → GREEN db 49, api 75. Mutation check: removing the `accountId` filter from the service repository was first NOT caught (professionalId alone scoped the query); a test pairing account A with barber B's id was added and now fails without the filter. Parent re-ran integration: db 27, api 9. Not covered: two concurrent onboardings of the same user (the unique index guards it, untested). Open for Phase 2: services of an inactive barber are still listable and editable.
+
 ## Next step
 
-R2: onboarding, profile and services API for the individual barber (T11).
+R3: schedules and exceptions API, remaining tenant-scoping tests, docs (T12, T9, T7).
