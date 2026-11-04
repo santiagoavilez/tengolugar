@@ -31,7 +31,7 @@ pnpm --filter @acme/db typecheck
 
 - EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). No exceptions; a table without it is a cross-business data leak waiting to happen. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
-- Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, tenantId, timestamps). Update schemas are the create schema made `.partial()`.
+- Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, accountId, timestamps). Update schemas are the create schema made `.partial()`.
 - Primary keys are `uuid().primaryKey().defaultRandom()`; FKs use `onDelete: "restrict"`; deletion is soft (`isActive`).
 - Money is an integer in whole currency units (ARS has no practical cents). Never floats.
 - Schedules are minutes since local midnight (`startMinute`/`endMinute`, 0..1440) plus `dayOfWeek` (0 = Sunday), wall-clock in `Account.timezone`. Absolute moments are always `timestamptz`.

@@ -65,6 +65,8 @@ pnpm --filter @acme/api build
 
 Repository tests against real Postgres live in `src/modules/<domain>/__tests__/*.integration.test.ts`, excluded from `pnpm test`. They use the harness from `@acme/db/testing` (`testDb`, `setupTestDb`, `truncateAll`, `seed*`). Run `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` from the root (db suite, then api suite, sequentially: they share one database). Cast the harness db with `as unknown as Parameters<typeof createXRepository>[0]`.
 
+Coverage: every repository (account, service, schedule) has a case per scoping condition: another account's rows, another barber's rows in the same account, and the mismatched "account A + barber B" pair. `replaceWeekly` atomicity is tested by forcing a CHECK failure mid-transaction. Add a case whenever a repository method is added, and mutation-check it (drop one `accountId`/`professionalId` condition, expect a red test).
+
 ## Schedule module
 
 - `schedule.getWeekly` / `setWeekly({ rows })` / `listExceptions({ from, to })` / `createException` / `deleteException({ id })`, all `professionalProcedure`, own data only.
