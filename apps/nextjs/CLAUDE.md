@@ -2,6 +2,8 @@
 
 Web app (Next.js 15 App Router) and PWA for owners, barbers and, later, customers. Clerk, the tRPC client, a home page, sign-in, `/agenda` (onboarding and profile), offline page and PWA assets.
 
+Code principles (SOLID, KISS, YAGNI, DRY): see the root `CLAUDE.md`, section "Code principles".
+
 ## Structure
 
 ```

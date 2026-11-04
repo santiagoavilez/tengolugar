@@ -2,6 +2,8 @@
 
 Drizzle ORM client and schema over PostgreSQL (Supabase). Phase 1 schema: accounts (individual barber or shop), barbers, services, schedules and bookings, with a database-level double-booking guarantee.
 
+Code principles (SOLID, KISS, YAGNI, DRY): see the root `CLAUDE.md`, section "Code principles".
+
 ## Structure
 
 ```

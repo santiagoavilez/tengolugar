@@ -2,6 +2,8 @@
 
 tRPC v11 backend as a modular monolith (vertical slice + service layer). Consumed by `apps/nextjs`.
 
+Code principles (SOLID, KISS, YAGNI, DRY): see the root `CLAUDE.md`, section "Code principles".
+
 ## Structure
 
 ```
