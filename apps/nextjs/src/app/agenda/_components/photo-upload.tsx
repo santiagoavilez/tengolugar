@@ -14,6 +14,7 @@ export interface SignedUpload {
   apiKey: string;
   timestamp: number;
   allowedFormats: string;
+  assetFolder: string;
   publicId: string;
   signature: string;
 }
@@ -58,6 +59,7 @@ export function PhotoUpload(props: {
       body.append("signature", signed.signature);
       body.append("public_id", signed.publicId);
       body.append("allowed_formats", signed.allowedFormats);
+      body.append("asset_folder", signed.assetFolder);
       const res = await fetch(
         `https://api.cloudinary.com/v1_1/${signed.cloudName}/image/upload`,
         { method: "POST", body },

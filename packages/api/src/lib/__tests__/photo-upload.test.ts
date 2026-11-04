@@ -40,8 +40,9 @@ describe("createPhotoUploads", () => {
       apiKey: "key_1",
       timestamp: 1700000000,
       allowedFormats: "jpg,jpeg,png,webp,heic",
+      assetFolder: "dev/professionals/user_1",
       publicId: "dev/professionals/user_1/0123abcd",
-      signature: "b83c0c889e7f88bc8e0fa31eafdffc25d3d94f4e",
+      signature: "a9e168ebc418748fc1367cd0d871b43fb2acd497",
     });
   });
 

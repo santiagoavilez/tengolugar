@@ -11,6 +11,7 @@ const signed = {
   apiKey: "key_1",
   timestamp: 1700000000,
   allowedFormats: "jpg,png",
+  assetFolder: "dev/professionals/user_1",
   publicId: "dev/professionals/user_1/abc",
   signature: "sig",
 };
@@ -65,6 +66,7 @@ describe("photo upload", () => {
     expect(body.get("signature")).toBe("sig");
     expect(body.get("public_id")).toBe(signed.publicId);
     expect(body.get("allowed_formats")).toBe("jpg,png");
+    expect(body.get("asset_folder")).toBe("dev/professionals/user_1");
     expect(body.get("file")).toBeInstanceOf(File);
     expect(screen.getByAltText(/tu foto/i)).toHaveAttribute(
       "src",

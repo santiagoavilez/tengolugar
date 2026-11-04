@@ -18,6 +18,8 @@ export interface SignedPhotoUpload {
   apiKey: string;
   timestamp: number;
   allowedFormats: string;
+  /** Folder shown in the Cloudinary console (dynamic-folder accounts). */
+  assetFolder: string;
   publicId: string;
   signature: string;
 }
@@ -57,10 +59,12 @@ export const createPhotoUploads = (deps: {
   const sign = (clerkUserId: string): SignedPhotoUpload => {
     const { cloudName, apiKey, apiSecret } = deps.credentials();
     const timestamp = now();
+    const assetFolder = prefixFor(clerkUserId).slice(0, -1);
     const publicId = `${prefixFor(clerkUserId)}${randomId()}`;
     const signature = signCloudinaryParams(
       {
         allowed_formats: ALLOWED_FORMATS,
+        asset_folder: assetFolder,
         public_id: publicId,
         timestamp,
       },
@@ -71,6 +75,7 @@ export const createPhotoUploads = (deps: {
       apiKey,
       timestamp,
       allowedFormats: ALLOWED_FORMATS,
+      assetFolder,
       publicId,
       signature,
     };
