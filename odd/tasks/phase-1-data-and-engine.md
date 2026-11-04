@@ -42,8 +42,8 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 |---|---|---|---|
 | T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [x] |
 | T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [x] |
-| T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [ ] |
-| T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [ ] |
+| T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [x] |
+| T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [x] |
 | T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
 | T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
 | T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
@@ -64,6 +64,9 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 
 - 2026-11-04 S2 / T2 + T8 done (`7c6186b`, `36eedb2`): harness in `packages/db/src/testing/` applies the real migrations with `migrate()` on Docker Postgres 17 (port 5433, `pnpm db:test:up`), refuses non-localhost URLs (unit-tested). 10 integration tests pass. RED: modules missing → GREEN 10 passed. Parent mutation check: with `0001_booking_no_overlap` emptied, 4 tests fail (overlap, block, revive cancelled, 10-way concurrency) and the 6 allowed-case tests still pass, so the tests depend on the constraint. `db:push` removed; `db:generate`/`db:migrate` added; CI `integration` job (Postgres service) and `migrate` job (push to `main`, secret `SUPABASE_MIGRATIONS_URL` = Supabase Session pooler, warns and skips when unset). About 397 authored lines. The `migrate` job has not run on GitHub yet.
 
+- 2026-11-04 S2 rewritten (`74c6cbe`): GitGuardian flagged the throwaway test DB password (`POSTGRES_PASSWORD: postgres`) as a generic secret. Test containers now use `POSTGRES_HOST_AUTH_METHOD: trust`; the two S2 commits were autosquashed and force-pushed. CI green, including the `integration` job on GitHub.
+- 2026-11-04 S3 / T3 + T4 done (`1520868`, rebased onto rewritten S2): pure engine in `packages/api/src/modules/availability/domain/` using `@date-fns/tz` (`TZDate`). RED: modules missing → GREEN 37 engine tests (api total 55). Writer mutation checks: ignoring hold expiry fails 2, inclusive overlap fails 4, not skipping DST-gap times fails 1. DST: nonexistent wall-clock times skipped; repeated fall-back hour offered once (first occurrence). Any-barber candidates sorted by `professionalId`. format, lint, typecheck, test, build pass (writer); parent re-ran api tests (55) and typecheck after the rebase. 665 authored lines.
+
 ## Next step
 
-S3: availability engine (T3, T4).
+S4: admin API for tenant bootstrap, barbers and services (T5).
