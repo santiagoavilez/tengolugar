@@ -166,3 +166,20 @@ export const SetServiceActiveSchema = z.object({
   id: z.string().uuid(),
   isActive: z.boolean(),
 });
+
+/** Replaces the caller's whole week. 70 rows = 7 days x 10 shifts, a generous cap. */
+export const SetWeeklyScheduleSchema = z.object({
+  rows: z.array(CreateWeeklyScheduleSchema).max(70),
+});
+
+/** Exceptions overlapping the half-open range [from, to). */
+export const ListScheduleExceptionsSchema = z
+  .object({ from: z.date(), to: z.date() })
+  .refine((v) => v.to > v.from, {
+    message: "to must be after from",
+    path: ["to"],
+  });
+
+export const DeleteScheduleExceptionSchema = z.object({
+  id: z.string().uuid(),
+});

@@ -6,8 +6,11 @@ import {
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
+  DeleteScheduleExceptionSchema,
+  ListScheduleExceptionsSchema,
   OnboardSchema,
   SetServiceActiveSchema,
+  SetWeeklyScheduleSchema,
   UpdateAccountSettingsSchema,
   UpdateProfessionalSchema,
   UpdateProfileSchema,
@@ -18,7 +21,7 @@ import {
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
 describe("CreateAccountSettingsSchema", () => {
-  const base = { name: "Barbería Juan" };
+  const base = { name: "Barberï¿½a Juan" };
   it("accepts a name and applies no kind or ids", () => {
     const r = CreateAccountSettingsSchema.parse({
       ...base,
@@ -62,10 +65,10 @@ describe("CreateAccountSettingsSchema", () => {
   it("accepts a location and trims it", () => {
     const r = CreateAccountSettingsSchema.parse({
       ...base,
-      locationName: "  Barbería Centro ",
+      locationName: "  Barberï¿½a Centro ",
       locationAddress: "Roca 123",
     });
-    expect(r.locationName).toBe("Barbería Centro");
+    expect(r.locationName).toBe("Barberï¿½a Centro");
   });
   it("rejects a blank name", () => {
     expect(CreateAccountSettingsSchema.safeParse({ name: " " }).success).toBe(
@@ -306,5 +309,47 @@ describe("service input schemas", () => {
       { id: uuid, isActive: false },
     );
     expect(SetServiceActiveSchema.safeParse({ id: uuid }).success).toBe(false);
+  });
+});
+
+describe("schedule input schemas", () => {
+  const shift = { dayOfWeek: 1, startMinute: 540, endMinute: 780 };
+  it("SetWeeklyScheduleSchema accepts rows, an empty week, and strips ownership", () => {
+    expect(SetWeeklyScheduleSchema.parse({ rows: [] })).toEqual({ rows: [] });
+    const r = SetWeeklyScheduleSchema.parse({
+      rows: [{ ...shift, accountId: uuid, professionalId: uuid }],
+    });
+    expect(r.rows).toEqual([shift]);
+  });
+  it("SetWeeklyScheduleSchema rejects an invalid row and absurd sizes", () => {
+    expect(
+      SetWeeklyScheduleSchema.safeParse({
+        rows: [{ ...shift, endMinute: 540 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      SetWeeklyScheduleSchema.safeParse({ rows: Array(71).fill(shift) })
+        .success,
+    ).toBe(false);
+  });
+  it("ListScheduleExceptionsSchema requires to after from", () => {
+    const from = new Date("2026-12-01T00:00:00Z");
+    expect(
+      ListScheduleExceptionsSchema.safeParse({
+        from,
+        to: new Date("2026-12-31T00:00:00Z"),
+      }).success,
+    ).toBe(true);
+    expect(
+      ListScheduleExceptionsSchema.safeParse({ from, to: from }).success,
+    ).toBe(false);
+  });
+  it("DeleteScheduleExceptionSchema requires a uuid", () => {
+    expect(DeleteScheduleExceptionSchema.safeParse({ id: "x" }).success).toBe(
+      false,
+    );
+    expect(DeleteScheduleExceptionSchema.parse({ id: uuid })).toEqual({
+      id: uuid,
+    });
   });
 });

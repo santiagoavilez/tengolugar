@@ -19,7 +19,7 @@ src/
 
 `modules/availability/` holds the pure slot engine (`domain/`, see its README); Phase 2 adds service/repository/router around it.
 
-`modules/account/` (onboarding, `me`, profile and account settings of the signed-in individual barber) and `modules/service/` (the barber's own services) are the persistence examples; `modules/health/` is the minimal one with no repository.
+`modules/account/` (onboarding, `me`, profile and account settings of the signed-in individual barber), `modules/service/` (the barber's own services) and `modules/schedule/` (weekly schedule and exceptions) are the persistence examples; `modules/health/` is the minimal one with no repository.
 
 ## Commands
 
@@ -64,3 +64,9 @@ pnpm --filter @acme/api build
 ## Integration tests
 
 Repository tests against real Postgres live in `src/modules/<domain>/__tests__/*.integration.test.ts`, excluded from `pnpm test`. They use the harness from `@acme/db/testing` (`testDb`, `setupTestDb`, `truncateAll`, `seed*`). Run `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` from the root (db suite, then api suite, sequentially: they share one database). Cast the harness db with `as unknown as Parameters<typeof createXRepository>[0]`.
+
+## Schedule module
+
+- `schedule.getWeekly` / `setWeekly({ rows })` / `listExceptions({ from, to })` / `createException` / `deleteException({ id })`, all `professionalProcedure`, own data only.
+- `setWeekly` replaces the whole week in ONE transaction (delete + insert), so a failing row keeps the previous week. Rows on the same day must not overlap (`BAD_REQUEST`); touching rows (09:00-13:00 + 13:00-18:00) are adjacent and allowed. An empty `rows` clears the week.
+- `listExceptions` returns exceptions overlapping the half-open range `[from, to)`. Another barber's exception id on `deleteException` is `NOT_FOUND`.
