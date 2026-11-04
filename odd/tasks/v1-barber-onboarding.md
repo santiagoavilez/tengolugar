@@ -34,11 +34,11 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T5 | Schema (additive migration `0002`): `Professional.photoPublicId`, `Professional.bio`; onboarding input: WhatsApp required (Argentine mobile, normalized for `wa.me`), address required, shop name optional (barbers may work from home), timezone removed from the form (accounts default to `America/Argentina/Buenos_Aires`), photo required, bio optional; reserved slugs that collide with app routes (`agenda`, `sign-in`, `api`, `offline`, …) | delegated | [ ] |
-| T6 | `account.checkSlug` (debounced from the form): format, reserved words and uniqueness; slug auto-generated from the name (accents stripped) until the barber edits it (e.g. Manuel → `manuel`, edited to `ciro`); unavailable → toast error + React Hook Form field error | delegated | [ ] |
-| T7 | Photo upload to Cloudinary (new account, separate from Fulbbo): server-signed direct upload from the browser into `{CLOUDINARY_FOLDER}/professionals/{clerkUserId}/…`; the server rejects a `photoPublicId` outside the caller's prefix; served with face-centred crop, `f_auto`, `q_auto`; local dev uses the `dev` folder | delegated | [ ] |
-| T8 | Polished onboarding UI with React Hook Form + zod resolver: photo first (large preview), name, link with live availability, WhatsApp, address, optional shop name, optional bio; mobile-first; profile summary shows photo and bio | delegated | [ ] |
-| T9 | Docs: Cloudinary setup and env vars in `README.md`, Clerk "Membership optional" (replaces the stale "Organizations enabled, membership limit >= 9" line), `.env.example` placeholders | delegated | [ ] |
+| T5 | Schema (additive migration `0002`): `Professional.photoPublicId`, `Professional.bio`; onboarding input: WhatsApp required (Argentine mobile, normalized for `wa.me`), address required, shop name optional (barbers may work from home), timezone removed from the form (accounts default to `America/Argentina/Buenos_Aires`), photo required, bio optional; reserved slugs that collide with app routes (`agenda`, `sign-in`, `api`, `offline`, …) | delegated || [x] |
+| T6 | `account.checkSlug` (debounced from the form): format, reserved words and uniqueness; slug auto-generated from the name (accents stripped) until the barber edits it (e.g. Manuel → `manuel`, edited to `ciro`); unavailable → toast error + React Hook Form field error | delegated || [x] |
+| T7 | Photo upload to Cloudinary (new account, separate from Fulbbo): server-signed direct upload from the browser into `{CLOUDINARY_FOLDER}/professionals/{clerkUserId}/…`; the server rejects a `photoPublicId` outside the caller's prefix; served with face-centred crop, `f_auto`, `q_auto`; local dev uses the `dev` folder | delegated || [x] |
+| T8 | Polished onboarding UI with React Hook Form + zod resolver: photo first (large preview), name, link with live availability, WhatsApp, address, optional shop name, optional bio; mobile-first; profile summary shows photo and bio | delegated || [x] |
+| T9 | Docs: Cloudinary setup and env vars in `README.md`, Clerk "Membership optional" (replaces the stale "Organizations enabled, membership limit >= 9" line), `.env.example` placeholders | delegated || [x] |
 
 ## Acceptance criteria
 
@@ -65,6 +65,18 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 
 - 2026-11-04 User tried V1: Clerk forced organization creation (instance default "Membership required"; fixed in the Clerk dashboard with "Membership optional", no code change). User asked for a polished onboarding (round 2: T5–T9). Photo storage: Cloudinary, new account (user choice).
 
+- 2026-11-04 Round 2 (T5–T9) done (`381ff00`, `411b1ce`, `009f123`, `dd8170e`, `570c8e7`, `6985c26`).
+  - Migration `0002_professional_photo_bio` is additive.
+  - `OnboardSchema` validates with Spanish messages, and WhatsApp numbers are normalized to `549` plus 10 digits.
+  - Reserved slugs are rejected in the service.
+  - `account.checkSlug` runs from a debounced hook.
+  - Photos use a Cloudinary signed upload (`public_id` and `asset_folder` under `{folder}/professionals/{clerkUserId}`, allowed formats signed, 5 MB checked client-side), with a prefix check on onboard and a face-crop delivery URL.
+  - The onboarding form uses React Hook Form, with the photo first. `Textarea` was added to `@acme/ui`.
+  - Docs cover Cloudinary setup and the Clerk "Membership optional" setting.
+  - TDD: RED-then-GREEN for rules, schemas, service/router, debounce, URL builder, PhotoUpload, form, summary and the asset_folder signature. Some UI and doc units were written alongside their tests.
+  - Writer verification: format, lint, typecheck, test (db 88, api 111, nextjs 28), build and integration (27 + 22) pass. The dev DB has the new columns, home returns 200, and `/agenda` redirects with 307 to Clerk. Parent re-ran `pnpm test`.
+  - Not verified: a real Cloudinary upload (no keys yet) and the screen in a real browser. Accounts created before round 2 have no photo or WhatsApp until V2 adds profile editing.
+
 ## Next step
 
-T5–T9 via one writer, then the user tries the onboarding again locally.
+User adds Cloudinary keys and confirms Clerk "Membership optional", then tries onboarding locally. Next slice: V2 — edit profile, photo, bio and location.
