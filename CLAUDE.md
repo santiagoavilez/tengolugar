@@ -39,7 +39,8 @@ pnpm format / format:fix # prettier check / write
 pnpm lint / lint:ws      # eslint / sherif (workspace consistency)
 pnpm typecheck
 pnpm test                # all Vitest suites
-pnpm db:push             # push the Drizzle schema (needs POSTGRES_URL)
+pnpm db:generate         # generate a SQL migration from the schema (db:push is banned)
+pnpm db:test:up          # local Postgres for pnpm test:integration (db:test:down to stop)
 pnpm db:studio
 ```
 

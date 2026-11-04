@@ -88,6 +88,62 @@ jobs:
       - name: PR guard tests
         run: pnpm --filter @acme/pr-guard test
 
+  # Real Postgres: applies the actual migrations and exercises the
+  # double-booking EXCLUDE constraint, including concurrent inserts.
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: turno_barberia_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d turno_barberia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/turno_barberia_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: DB integration tests
+        run: pnpm test:integration
+
+  # Applies versioned SQL migrations to Supabase after everything is green.
+  # Never run from the Vercel build. The secret must be the Supabase SESSION
+  # pooler string (port 5432, IPv4): the direct host is IPv6-only.
+  migrate:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [quality, build, test, integration]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: db-migrate
+      cancel-in-progress: false
+    env:
+      POSTGRES_URL: ${{ secrets.SUPABASE_MIGRATIONS_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Apply migrations
+        shell: bash
+        run: |
+          if [ -z "$POSTGRES_URL" ]; then
+            echo "::warning::SUPABASE_MIGRATIONS_URL is not set; skipping db:migrate"
+            exit 0
+          fi
+          pnpm --filter @acme/db db:migrate
+
   # Enforces the repository rule: production source changes must ship with a
   # test change AND a documentation change. Only meaningful on PRs.
   pr-guard:
