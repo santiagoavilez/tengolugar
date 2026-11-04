@@ -179,4 +179,14 @@ describe("account service", () => {
       expect(repository.isSlugTaken).not.toHaveBeenCalled();
     });
   });
+
+  it("signPhotoUpload signs for the Clerk user's own folder", () => {
+    const { service, photos } = createTestService();
+    photos.sign.mockReturnValue({ publicId: "dev/professionals/user_1/x" });
+
+    expect(service.signPhotoUpload("user_1")).toEqual({
+      publicId: "dev/professionals/user_1/x",
+    });
+    expect(photos.sign).toHaveBeenCalledWith("user_1");
+  });
 });

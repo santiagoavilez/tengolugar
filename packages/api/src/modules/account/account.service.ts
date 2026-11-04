@@ -74,6 +74,9 @@ export const createAccountService = ({
     return { available: true };
   };
 
+  /** Parameters for a direct browser -> Cloudinary upload into the caller's folder. */
+  const signPhotoUpload = (clerkUserId: string) => photos.sign(clerkUserId);
+
   const updateProfile = async (
     accountId: string,
     professionalId: string,
@@ -97,6 +100,13 @@ export const createAccountService = ({
     return row;
   };
 
-  return { me, onboard, checkSlug, updateProfile, updateSettings };
+  return {
+    me,
+    onboard,
+    checkSlug,
+    signPhotoUpload,
+    updateProfile,
+    updateSettings,
+  };
 };
 export type AccountService = ReturnType<typeof createAccountService>;

@@ -12,19 +12,19 @@ describe("useDebouncedValue", () => {
     expect(result.current).toBe("a");
   });
 
-  it("only publishes the last value after the quiet period", () => {
+  it("only publishes the last value after the quiet period", async () => {
     const { result, rerender } = renderHook(
       ({ value }) => useDebouncedValue(value, 400),
       { initialProps: { value: "a" } },
     );
 
     rerender({ value: "ab" });
-    act(() => vi.advanceTimersByTime(300));
+    await act(() => vi.advanceTimersByTimeAsync(300));
     rerender({ value: "abc" });
-    act(() => vi.advanceTimersByTime(300));
+    await act(() => vi.advanceTimersByTimeAsync(300));
     expect(result.current).toBe("a");
 
-    act(() => vi.advanceTimersByTime(100));
+    await act(() => vi.advanceTimersByTimeAsync(100));
     expect(result.current).toBe("abc");
   });
 });

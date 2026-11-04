@@ -44,6 +44,10 @@ export const createAccountRouter = () =>
     checkSlug: protectedProcedure
       .input(CheckSlugSchema)
       .query(({ input }) => service.checkSlug(input.slug)),
+    // A mutation (not a query): every call mints a fresh public id and signature.
+    signPhotoUpload: protectedProcedure.mutation(({ ctx }) =>
+      service.signPhotoUpload(ctx.auth.userId),
+    ),
     // The slug is not editable: changing it would break shared links.
     updateProfile: professionalProcedure
       .input(UpdateProfileSchema)

@@ -55,6 +55,11 @@ jobs:
       POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/turno_barberia
       CLERK_SECRET_KEY: sk_test_ci_placeholder
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+      CLOUDINARY_CLOUD_NAME: ci-placeholder
+      CLOUDINARY_API_KEY: ci-placeholder
+      CLOUDINARY_API_SECRET: ci-placeholder
+      CLOUDINARY_FOLDER: dev
+      NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ci-placeholder
     steps:
       - uses: actions/checkout@v4
 

@@ -7,6 +7,7 @@ const mockService = vi.hoisted(() => ({
   me: vi.fn(),
   onboard: vi.fn(),
   checkSlug: vi.fn(),
+  signPhotoUpload: vi.fn(),
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
 }));
@@ -94,8 +95,19 @@ describe("account router", () => {
     expect(mockService.checkSlug).toHaveBeenCalledWith("Ciro Perez!");
   });
 
+  it("signPhotoUpload signs for the caller, never for an id from input", async () => {
+    mockService.signPhotoUpload.mockReturnValue({ publicId: "p" });
+
+    await as("user_1").signPhotoUpload({ clerkUserId: "evil" });
+
+    expect(mockService.signPhotoUpload).toHaveBeenCalledWith("user_1");
+  });
+
   it("rejects unauthenticated callers", async () => {
     await expect(as(null).me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(as(null).signPhotoUpload()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
     await expect(as(null).checkSlug({ slug: "a" })).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
