@@ -63,11 +63,11 @@ __tests__/               # router test (vi.hoisted) + service test (createTestSe
 
 ## Multitenancy
 
-`tenantId` is the Clerk organization id (`ctx.auth.orgId`). Every table carries `tenantId` and every query is filtered by it. A missing filter is a data leak between businesses: treat it as a blocker in review.
+The tenant is the **Account** (`kind` = `individual` barber who pays for themselves, or `shop` = an owner's Clerk organization billed per barber; see `docs/adr/0003-accounts-individual-and-shop.md`). Every table except `Account` carries `accountId` and every query is filtered by it. The account is resolved on the server from the Clerk session (`ctx.auth.userId` for individuals, `ctx.auth.orgId` for shops), never from client input. A missing filter is a data leak between businesses: treat it as a blocker in review.
 
 ## Auth and roles
 
-Roles come from Clerk organizations: `org:admin` = owner, `org:member` = barber. Policy lives in ONE place, `packages/api/src/auth/capabilities.ts` (`hasCapability(role, capability)`), enforced by `orgProcedure(capability)`. Never check roles ad hoc in a procedure.
+Roles apply to shop accounts only (an individual barber owns their account and needs none). They come from Clerk organizations: `org:admin` = owner, `org:member` = barber. Policy lives in ONE place, `packages/api/src/auth/capabilities.ts` (`hasCapability(role, capability)`), enforced by `orgProcedure(capability)`. Never check roles ad hoc in a procedure.
 
 ## Conventions
 

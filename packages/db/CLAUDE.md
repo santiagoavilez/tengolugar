@@ -1,6 +1,6 @@
 # packages/db
 
-Drizzle ORM client and schema over PostgreSQL (Supabase). Phase 1 schema: booking domain with a database-level double-booking guarantee.
+Drizzle ORM client and schema over PostgreSQL (Supabase). Phase 1 schema: accounts (individual barber or shop), barbers, services, schedules and bookings, with a database-level double-booking guarantee.
 
 ## Structure
 
@@ -8,7 +8,7 @@ Drizzle ORM client and schema over PostgreSQL (Supabase). Phase 1 schema: bookin
 src/
   client.ts       # `db` (node-postgres locally, postgres.js against the Supabase pooler); import from @acme/db/client
   timeouts.ts     # statement/lock timeouts applied to every connection
-  schema/         # tenant, catalog, schedule, booking, relations; barrel in index.ts
+  schema/         # account, catalog, schedule, booking, relations; barrel in index.ts
   schemas.ts      # drizzle-zod Create/Update schemas for admin-managed tables
   index.ts        # re-exports drizzle-orm helpers + schema; `db` is exported as a TYPE only
 migrations/       # raw SQL that Drizzle cannot express (see migrations/README.md)
@@ -28,12 +28,12 @@ pnpm --filter @acme/db typecheck
 
 ## Conventions
 
-- EVERY table has a `tenantId` column (the Clerk organization id). No exceptions; a table without it is a cross-business data leak waiting to happen.
+- EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). No exceptions; a table without it is a cross-business data leak waiting to happen. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
 - Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, tenantId, timestamps). Update schemas are the create schema made `.partial()`.
 - Primary keys are `uuid().primaryKey().defaultRandom()`; FKs use `onDelete: "restrict"`; deletion is soft (`isActive`).
 - Money is an integer in whole currency units (ARS has no practical cents). Never floats.
-- Schedules are minutes since local midnight (`startMinute`/`endMinute`, 0..1440) plus `dayOfWeek` (0 = Sunday), wall-clock in `Tenant.timezone`. Absolute moments are always `timestamptz`.
+- Schedules are minutes since local midnight (`startMinute`/`endMinute`, 0..1440) plus `dayOfWeek` (0 = Sunday), wall-clock in `Account.timezone`. Absolute moments are always `timestamptz`.
 - Name unique constraints explicitly: unnamed ones embed the camelCase key.
 - Constraints Drizzle cannot express (for example `EXCLUDE USING gist` against double-booking, which needs `btree_gist`) go in a custom migration (`drizzle-kit generate --custom --name <name>`); never edit an applied one. `booking_no_overlap` is the double-booking guarantee; see `migrations/README.md`. Do not apply migrations to a remote DB without explicit authorization.
 - Coordinates and similar loose values: decide the type once per ADR, do not improvise.
@@ -48,6 +48,7 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 ## Migrations workflow
 
+0. Pre-release only: the migrations were regenerated from scratch while nothing had been applied anywhere. After the first `main` deploy they are append-only (see `migrations/README.md`).
 1. Edit `src/schema/`, run `db:generate`, commit the SQL and `meta/`.
 2. SQL Drizzle cannot express (EXCLUDE, triggers, REVOKE, seed data): `drizzle-kit generate --custom --name <name>`.
 3. Merging to `main` applies pending migrations (CI `migrate` job, tracked in `drizzle.__drizzle_migrations`).
@@ -56,7 +57,7 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 ## Do NOT
 
-- Add a table without `tenantId`.
+- Add a table without `accountId`.
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
 - Import Fulbbo schema or code.

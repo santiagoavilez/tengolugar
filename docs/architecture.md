@@ -32,11 +32,11 @@ Dependencies are injected through factory functions (`createXService({ repositor
 
 ## Multitenancy
 
-A tenant is a Clerk organization. `tenantId` = `ctx.auth.orgId`. Every table has a `tenantId` column and every repository query filters by it. Customer-facing public routes (future) resolve the tenant from the URL, never from a client-supplied id they could tamper with.
+The tenant and billing unit is the **Account** (ADR 0003): `individual` (one self-employed barber; their shop is only location text) or `shop` (an owner's Clerk organization with barbers, billed per active barber; data model only in Phase 1). Every table except `Account` has an `accountId` column and every repository query filters by it. The server resolves the account from the Clerk session, never from client input. Barber-owned rows (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also carry the composite FK `(account_id, professional_id) -> professional(account_id, id)`, so the database itself rejects a row pointing at another account's barber. Each barber has a globally unique `slug` for the public link `/{slug}`; customer-facing routes resolve the barber from it, never from a client-supplied account id. A booking stores a snapshot of the location at booking time.
 
 ## Auth and capabilities
 
-Clerk provides identity and organizations. Roles: `org:admin` (owner) and `org:member` (barber). The role policy is a pure map in `packages/api/src/auth/capabilities.ts`; `orgProcedure(capability)` enforces it. Current capabilities: `view_all_agendas`, `manage_staff`, `manage_services` (owner); `manage_own_agenda`, `approve_own_deposits` (owner + barber).
+Clerk provides identity and organizations. Roles apply to shop accounts only (individual barbers own their account and have no roles; nothing calls the role code yet). Roles: `org:admin` (owner) and `org:member` (barber). The role policy is a pure map in `packages/api/src/auth/capabilities.ts`; `orgProcedure(capability)` enforces it. Current capabilities: `view_all_agendas`, `manage_staff`, `manage_services` (owner); `manage_own_agenda`, `approve_own_deposits` (owner + barber).
 
 ## Middleware
 
