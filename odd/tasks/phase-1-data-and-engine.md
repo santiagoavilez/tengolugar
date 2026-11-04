@@ -1,0 +1,64 @@
+# Phase 1 — Data model and availability engine
+
+## Objective
+
+Persist the booking domain (tenants, barbers, services, schedules, bookings) with a database-level guarantee against double booking, compute available slots correctly, and expose the admin API that the panel (Phase 3) and public booking (Phase 2) will consume.
+
+## Problem / why
+
+Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model and slot calculation. Double booking must be impossible even under concurrent requests, so it is enforced by Postgres, not only by application code. See `docs/evaluation-2026-11.md` sections 5 and 6.
+
+## Scope
+
+- In: Drizzle schema for `Tenant`, `Professional`, `Service`, `ProfessionalService`, `WeeklySchedule`, `ScheduleException`, `Resource`, `Booking`; Zod schemas; SQL migration with `btree_gist` and the `EXCLUDE` constraint; integration test harness on local Docker Postgres with a concurrency test; pure availability engine (single barber and "any barber"); tRPC admin API for tenant bootstrap, barbers, services/prices, weekly schedules and exceptions; docs and CLAUDE.md updates.
+- Out: public booking endpoints, deposit flow, booking insert with `23P01` retry (Phase 2); any UI (Phase 3); applying migrations to the Supabase project (needs explicit user authorization).
+
+## Constraints
+
+- Every table carries `tenantId`; the tenant maps 1:1 to a Clerk organization.
+- All instants are `timestamptz`; wall-clock times are converted with `Tenant.timezone`. Never pass a raw `Date` into Drizzle `sql` templates.
+- No logic in routers, no Drizzle in services (router → service → repository).
+- User-facing `TRPCError` messages in Spanish; code, docs and identifiers in English.
+- TDD: strict, observed RED before GREEN. Runner: Vitest (source: global orchestrator config).
+- Every PR documented and tested (enforced by `pr-guard`).
+
+## Delivery
+
+- Strategy: feature branch chain (user choice, 2026-11-04). Tracker branch `feat/phase-1`, draft tracker PR into `main`; slice 1 targets `feat/phase-1`, each later slice targets the previous slice branch.
+- Budget: about 800 authored changed lines per PR (user's standing budget), generated migration snapshots excluded.
+- Forecast: about 2500–3000 authored lines in 5 slices.
+
+| Slice | Branch | Content |
+|---|---|---|
+| S1 | `feat/phase-1-s1-schema` | T1 |
+| S2 | `feat/phase-1-s2-db-integration` | T2 |
+| S3 | `feat/phase-1-s3-availability` | T3, T4 |
+| S4 | `feat/phase-1-s4-admin-catalog` | T5 |
+| S5 | `feat/phase-1-s5-admin-schedules` | T6, T7 |
+
+## Tasks
+
+| ID | Task | Route | Status |
+|---|---|---|---|
+| T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [ ] |
+| T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [ ] |
+| T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [ ] |
+| T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [ ] |
+| T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
+| T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
+| T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
+
+## Acceptance criteria
+
+- Postgres rejects an overlapping active booking for the same barber, including under concurrent inserts (integration test).
+- The engine returns exactly the free slots for a barber and day, honoring every rule in T3, with tests per rule.
+- Owner can manage every barber; a barber can manage only their own schedule (router + service tests).
+- `pnpm format`, `lint`, `typecheck`, `test`, `build` pass; integration tests pass locally; CI green on every slice.
+
+## Progress / evidence
+
+- 2026-11-04: tracker branch `feat/phase-1` created from `main` (`1997426`).
+
+## Next step
+
+S1: schema and migration.
