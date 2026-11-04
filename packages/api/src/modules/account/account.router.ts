@@ -15,18 +15,22 @@ const service = createAccountService({
   repository: createAccountRepository(db),
 });
 
-export const createAccountRouter = (): TRPCRouterRecord => ({
-  me: protectedProcedure.query(({ ctx }) => service.me(ctx.auth.userId)),
-  onboard: protectedProcedure
-    .input(OnboardSchema)
-    .mutation(({ ctx, input }) => service.onboard(ctx.auth.userId, input)),
-  // The slug is not editable: changing it would break shared links.
-  updateProfile: professionalProcedure
-    .input(UpdateProfileSchema)
-    .mutation(({ ctx, input }) =>
-      service.updateProfile(ctx.accountId, ctx.professionalId, input),
-    ),
-  updateSettings: professionalProcedure
-    .input(UpdateAccountSettingsSchema)
-    .mutation(({ ctx, input }) => service.updateSettings(ctx.accountId, input)),
-});
+// No return annotation: it would erase the procedure types the web client infers.
+export const createAccountRouter = () =>
+  ({
+    me: protectedProcedure.query(({ ctx }) => service.me(ctx.auth.userId)),
+    onboard: protectedProcedure
+      .input(OnboardSchema)
+      .mutation(({ ctx, input }) => service.onboard(ctx.auth.userId, input)),
+    // The slug is not editable: changing it would break shared links.
+    updateProfile: professionalProcedure
+      .input(UpdateProfileSchema)
+      .mutation(({ ctx, input }) =>
+        service.updateProfile(ctx.accountId, ctx.professionalId, input),
+      ),
+    updateSettings: professionalProcedure
+      .input(UpdateAccountSettingsSchema)
+      .mutation(({ ctx, input }) =>
+        service.updateSettings(ctx.accountId, input),
+      ),
+  }) satisfies TRPCRouterRecord;
