@@ -2,21 +2,23 @@
 
 ## Objective
 
-Persist the booking domain (tenants, barbers, services, schedules, bookings) with a database-level guarantee against double booking, compute available slots correctly, and expose the admin API that the panel (Phase 3) and public booking (Phase 2) will consume.
+Persist the booking domain with a database-level guarantee against double booking, compute available slots correctly, and expose the API a barber uses to set up their profile, services and schedule. Phase 2 (public booking) and Phase 3 (panel) build on it.
 
 ## Problem / why
 
-Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model and slot calculation. Double booking must be impossible even under concurrent requests, so it is enforced by Postgres, not only by application code. See `docs/evaluation-2026-11.md` sections 5 and 6.
+Double booking must be impossible even under concurrent requests, so it is enforced by Postgres, not only by application code. See `docs/evaluation-2026-11.md` sections 5 and 6.
+
+**Model change (user decision, 2026-11-04):** the barber is the account, the tenant and the billing unit. In General Roca barbers are self-employed (monotributistas), rent a chair or box, and move between shops often; the first clients are 4 barbers in one shop whose owner does not use the app. A barbershop is only profile data of the barber (name and address), not an entity: no shop page, no "any barber", no Clerk organizations, no owner role. A shop entity with an owner (employed barbers in big cities) may be added later on top of this model.
 
 ## Scope
 
-- In: Drizzle schema for `Tenant`, `Professional`, `Service`, `ProfessionalService`, `WeeklySchedule`, `ScheduleException`, `Resource`, `Booking`; Zod schemas; SQL migration with `btree_gist` and the `EXCLUDE` constraint; integration test harness on local Docker Postgres with a concurrency test; pure availability engine (single barber and "any barber"); tRPC admin API for tenant bootstrap, barbers, services/prices, weekly schedules and exceptions; docs and CLAUDE.md updates.
-- Out: public booking endpoints, deposit flow, booking insert with `23P01` retry (Phase 2); any UI (Phase 3); applying migrations to the Supabase project (needs explicit user authorization).
+- In: Drizzle schema (`Professional` as tenant, `Service`, `WeeklySchedule`, `ScheduleException`, `Booking`); Zod schemas; SQL migrations with `btree_gist` and the `EXCLUDE` constraint; integration harness on local Docker Postgres with a concurrency test; versioned migrations workflow; pure availability engine for one barber; tRPC API for a signed-in barber to create and edit their own profile, services, weekly schedule and exceptions; docs.
+- Out: public booking endpoints, deposit flow, booking insert (Phase 2); any UI (Phase 3); billing/subscriptions; shop entity and owner role; applying migrations to Supabase (the `migrate` CI job does it after merge to `main`, once the secret exists).
 
 ## Constraints
 
-- Every table carries `tenantId`; the tenant maps 1:1 to a Clerk organization.
-- All instants are `timestamptz`; wall-clock times are converted with `Tenant.timezone`. Never pass a raw `Date` into Drizzle `sql` templates.
+- `professionalId` is the tenant key: every tenant-owned table carries it and every query filters by it. The professional is resolved from `ctx.auth.userId` (Clerk user), never from client input.
+- All instants are `timestamptz`; wall-clock rules use `Professional.timezone`. Never pass a raw `Date` into Drizzle `sql` templates.
 - No logic in routers, no Drizzle in services (router → service → repository).
 - User-facing `TRPCError` messages in Spanish; code, docs and identifiers in English.
 - TDD: strict, observed RED before GREEN. Runner: Vitest (source: global orchestrator config).
@@ -24,37 +26,51 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 
 ## Delivery
 
-- Strategy: feature branch chain (user choice, 2026-11-04). Tracker branch `feat/phase-1`, draft tracker PR into `main`; slice 1 targets `feat/phase-1`, each later slice targets the previous slice branch.
-- Budget: about 800 authored changed lines per PR (user's standing budget), generated migration snapshots excluded.
-- Forecast: about 2500–3000 authored lines in 5 slices.
+- Strategy: feature branch chain (user choice, 2026-11-04). Tracker branch `feat/phase-1`, draft tracker PR #2 into `main`.
+- Budget: about 800 authored changed lines per PR, generated migration snapshots excluded.
+- After the model change, S4a (#6), S4b (#7) and S5 (never opened) are superseded: #6 and #7 are closed; S5 commits stay on their branch unmerged. R1–R3 continue the chain on top of S3.
 
-| Slice | Branch | Content |
-|---|---|---|
-| S1 | `feat/phase-1-s1-schema` | T1 |
-| S2 | `feat/phase-1-s2-db-integration` | T2, T8 |
-| S3 | `feat/phase-1-s3-availability` | T3, T4 |
-| S4 | `feat/phase-1-s4-admin-catalog` | T5 |
-| S5 | `feat/phase-1-s5-admin-schedules` | T6, T7 |
+| Slice | Branch | Content | PR |
+|---|---|---|---|
+| S1 | `feat/phase-1-s1-schema` | T1 | #3 |
+| S2 | `feat/phase-1-s2-db-integration` | T2, T8 | #4 |
+| S3 | `feat/phase-1-s3-availability` | T3, T4 | #5 |
+| ~~S4a/S4b/S5~~ | superseded | ~~T5, T6~~ | ~~#6, #7~~ closed |
+| R1 | `feat/phase-1-r1-barber-tenant` | T10 | |
+| R2 | `feat/phase-1-r2-profile-services` | T11 | |
+| R3 | `feat/phase-1-r3-schedules` | T12, T9, T7 | |
 
 ## Tasks
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T1 | Drizzle schema for all tables + Zod schemas + SQL migration (`btree_gist`, `EXCLUDE USING gist` on `(professional_id, tstzrange(starts_at, ends_at))` for `pending_deposit`/`confirmed`, `CHECK ends_at > starts_at`) + schema unit tests | delegated (writer trigger) | [x] |
-| T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [x] |
-| T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [x] |
-| T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [x] |
-| T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
-| T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
-| T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
-| T8 | Versioned migrations workflow: `db:generate` (with `--custom` for SQL Drizzle cannot express), `db:migrate` tracked in `drizzle.__drizzle_migrations`, integration tests apply the same migrations, GitHub Actions job runs `db:migrate` against Supabase on push to `main` (direct URL in a repo secret, never in the Vercel build), `db:push` banned for shared databases | delegated | [x] |
+| T1 | Drizzle schema + Zod schemas + SQL migration with `btree_gist` and `EXCLUDE` (org-tenant version, reworked by T10) | delegated | [x] |
+| T2 | Integration harness on local Docker Postgres; double-booking and concurrency tests | delegated | [x] |
+| T3 | Pure availability engine for one barber | delegated | [x] |
+| T4 | "Any barber" availability — **removed by T10** (no shop entity, so nothing calls it) | delegated | [x] → reverted |
+| T5 | ~~Admin API: tenant from Clerk org, barbers, services~~ — superseded by T11 | delegated | superseded |
+| T6 | ~~Schedules API with owner/barber roles~~ — superseded by T12 | delegated | superseded |
+| T7 | Docs: architecture (data model, time model, double-booking guarantee, tenant isolation), ADR for the time model, CLAUDE.md updates | delegated | [ ] |
+| T8 | Versioned migrations workflow (`db:generate`, `db:migrate`, CI `integration` and `migrate` jobs, `db:push` banned) | delegated | [x] |
+| T9 | Repository integration tests on Docker Postgres proving tenant scoping per professional (another barber's ids are never read or modified) | delegated | [ ] |
+| T10 | Remodel to barber-as-tenant: schema (`Professional` holds `clerkUserId` unique, global unique `slug`, `timezone`, `slotStepMin`, `holdMinutes`, deposit/alias, `minLeadMinutes`, `cancellationNote`, `shopName`/`shopAddress` nullable); `Service` per professional with duration and price; drop `Tenant`, `ProfessionalService`, `Resource`, whole-shop exceptions; `Booking` keyed by `professionalId` with a location snapshot; regenerate migrations from scratch (never applied anywhere); adapt harness and integration tests; remove the any-barber engine; remove Clerk org capabilities and `orgProcedure`; ADR for the model change | delegated | [ ] |
+| T11 | API for the signed-in barber: `professionalProcedure` (resolves the professional from `ctx.auth.userId`); onboarding (create own profile), profile update including shop name/address (changing shop = editing it), services CRUD with duration and price | delegated | [ ] |
+| T12 | API for the signed-in barber: weekly schedule (atomic replace, no overlapping rows) and exceptions (own only) | delegated | [ ] |
+
+### Decisions taken without asking (review)
+
+- `slug` is globally unique, because the public link is `/{barbero}`.
+- Each booking stores a snapshot of the shop name and address at booking time, so a client sees the right address after the barber moves. No shop history table.
+- Timezone, grid step and hold minutes move from the old `Tenant` to `Professional`.
+- The any-barber engine code is deleted rather than kept unused; git history keeps it for when a shop entity exists.
+- Clerk organizations are not used at all; the Clerk membership-limit risk disappears.
 
 ## Acceptance criteria
 
 - Postgres rejects an overlapping active booking for the same barber, including under concurrent inserts (integration test).
 - The engine returns exactly the free slots for a barber and day, honoring every rule in T3, with tests per rule.
-- Owner can manage every barber; a barber can manage only their own schedule (router + service tests).
-- `pnpm format`, `lint`, `typecheck`, `test`, `build` pass; integration tests pass locally; CI green on every slice.
+- A barber can read and change only their own profile, services, schedule and exceptions (service tests and real-DB integration tests).
+- `pnpm format`, `lint`, `typecheck`, `test`, `build` and `test:integration` pass; CI green on every slice.
 
 ## Progress / evidence
 
@@ -67,6 +83,8 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 - 2026-11-04 S2 rewritten (`74c6cbe`): GitGuardian flagged the throwaway test DB password (`POSTGRES_PASSWORD: postgres`) as a generic secret. Test containers now use `POSTGRES_HOST_AUTH_METHOD: trust`; the two S2 commits were autosquashed and force-pushed. CI green, including the `integration` job on GitHub.
 - 2026-11-04 S3 / T3 + T4 done (`1520868`, rebased onto rewritten S2): pure engine in `packages/api/src/modules/availability/domain/` using `@date-fns/tz` (`TZDate`). RED: modules missing → GREEN 37 engine tests (api total 55). Writer mutation checks: ignoring hold expiry fails 2, inclusive overlap fails 4, not skipping DST-gap times fails 1. DST: nonexistent wall-clock times skipped; repeated fall-back hour offered once (first occurrence). Any-barber candidates sorted by `professionalId`. format, lint, typecheck, test, build pass (writer); parent re-ran api tests (55) and typecheck after the rebase. 665 authored lines.
 
+- 2026-11-04 Model change (user): barber = tenant and billing unit; shop is profile data only. S5 writer stopped (its commits `227aa9e`, `f10abde`, `22e5d6b` stay on `feat/phase-1-s5-admin-schedules`; uncommitted docs in `git stash` "s5 docs WIP"). Plan rewritten: R1 (T10), R2 (T11), R3 (T12, T9, T7). PRs #6 and #7 to be closed.
+
 ## Next step
 
-S4: admin API for tenant bootstrap, barbers and services (T5).
+R1: remodel to barber-as-tenant (T10).
