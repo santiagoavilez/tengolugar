@@ -14,6 +14,21 @@ cp .env.example .env        # then fill in real values
 pnpm dev:next               # http://localhost:3000
 ```
 
+## Run locally
+
+Everything runs against a local Postgres in Docker; Supabase is never touched.
+
+Prerequisites: Docker, pnpm, and Clerk **development** keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`; Google login enabled in Clerk).
+
+```bash
+pnpm install
+pnpm dev:local              # starts the dev DB, migrates it, runs Next
+```
+
+Open http://localhost:3000, click "Ingresar", sign in with Google and you land on `/agenda`: create your account (name, public link, time zone) and see your profile.
+
+`dev:local` forces `POSTGRES_URL=postgres://postgres@localhost:5434/turno_barberia_dev`, which wins over whatever `.env` says. Data persists between runs (`pnpm db:dev:down` stops the container and keeps the volume). Reset the dev DB with `docker compose -f docker-compose.dev.yml down -v`.
+
 Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 
 ## Pending on the project owner (cannot be done from code)

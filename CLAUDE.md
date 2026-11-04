@@ -11,6 +11,10 @@ If a PR changes production source (`apps/*/src/**` or `packages/*/src/**`, exclu
 
 The `pr-guard` job in `.github/workflows/ci.yml` runs `scripts/pr-guard` and fails the PR otherwise. Docs-only, test-only and tooling-only PRs pass. Do not weaken the rule; satisfy it. Details: `scripts/pr-guard/CLAUDE.md`.
 
+## Vertical slices, local first
+
+Every slice goes DB -> API -> UI and is complete when you can use it. It ships its local run instructions (README "Run locally") and is tried locally with `pnpm dev:local` before it reaches production. No horizontal layer phases (an API with no screen is not done).
+
 ## Product
 
 Appointment scheduling for small service businesses (barbershops first), for the Argentine market. Owners manage staff, services and availability; barbers manage their own agenda; customers book slots. The business case and market evaluation live in `docs/evaluation-2026-11.md`.
