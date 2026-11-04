@@ -85,6 +85,8 @@ export const Service = pgTable(
   },
   (t) => [
     professionalFk("service_professional_fk", t),
+    // Lets booking reference (professional_id, id): a booking's service must be its barber's.
+    unique("service_professional_id_unique").on(t.professionalId, t.id),
     check("service_duration_positive", sql`${t.durationMin} > 0`),
     check("service_price_non_negative", sql`${t.price} >= 0`),
   ],

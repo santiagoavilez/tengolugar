@@ -51,6 +51,7 @@ CREATE TABLE "service" (
 	"is_active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "service_professional_id_unique" UNIQUE("professional_id","id"),
 	CONSTRAINT "service_duration_positive" CHECK ("service"."duration_min" > 0),
 	CONSTRAINT "service_price_non_negative" CHECK ("service"."price" >= 0)
 );
@@ -118,7 +119,7 @@ ALTER TABLE "schedule_exception" ADD CONSTRAINT "schedule_exception_professional
 ALTER TABLE "weekly_schedule" ADD CONSTRAINT "weekly_schedule_account_id_account_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."account"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "weekly_schedule" ADD CONSTRAINT "weekly_schedule_professional_fk" FOREIGN KEY ("account_id","professional_id") REFERENCES "public"."professional"("account_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "booking" ADD CONSTRAINT "booking_account_id_account_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."account"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "booking" ADD CONSTRAINT "booking_service_id_service_id_fk" FOREIGN KEY ("service_id") REFERENCES "public"."service"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "booking" ADD CONSTRAINT "booking_professional_fk" FOREIGN KEY ("account_id","professional_id") REFERENCES "public"."professional"("account_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "booking" ADD CONSTRAINT "booking_service_fk" FOREIGN KEY ("professional_id","service_id") REFERENCES "public"."service"("professional_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "account_individual_owner_unique" ON "account" USING btree ("owner_clerk_user_id") WHERE "account"."kind" = 'individual';--> statement-breakpoint
 CREATE INDEX "booking_professional_starts_idx" ON "booking" USING btree ("professional_id","starts_at");

@@ -24,7 +24,7 @@ Status: accepted (2026-11-04). Supersedes the "tenant = Clerk organization" mode
 
 - Every query is scoped by `accountId`, resolved server-side from the Clerk session.
 - The any-barber availability engine and the organization capabilities (`capabilities.ts`, `orgProcedure`) stay in the code but are unused until shop accounts exist.
-- `booking.service_id` is not tied to the booking's barber: a booking could reference a service of another barber of the same account. The API must check it; a composite FK can be added if it proves a risk.
+- `booking (professional_id, service_id)` references `service (professional_id, id)`, so the database guarantees a booking's service is its own barber's. A NULL `service_id` (manual blocks) is allowed: the default MATCH SIMPLE skips the check.
 - Migrations were regenerated from scratch because none had ever been applied; from the first `main` deploy they are append-only.
 - Moving a barber between accounts is a data problem to solve when it happens (new record, no history transfer).
 

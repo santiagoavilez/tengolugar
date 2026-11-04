@@ -1,6 +1,6 @@
 {
-  "id": "11adc698-f84b-4958-86dd-46e333631f3a",
-  "prevId": "146eaf16-37d8-49a9-a751-7376e3b11892",
+  "id": "9d536345-bbfb-49c3-8610-3d012fef50ec",
+  "prevId": "113c7462-4d65-4de4-ac4c-917e089bd842",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -340,7 +340,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "service_professional_id_unique": {
+          "name": "service_professional_id_unique",
+          "columns": ["professional_id", "id"],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "service_duration_positive": {
@@ -729,21 +735,21 @@
           "onUpdate": "no action",
           "onDelete": "restrict"
         },
-        "booking_service_id_service_id_fk": {
-          "name": "booking_service_id_service_id_fk",
-          "tableFrom": "booking",
-          "columnsFrom": ["service_id"],
-          "tableTo": "service",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
         "booking_professional_fk": {
           "name": "booking_professional_fk",
           "tableFrom": "booking",
           "columnsFrom": ["account_id", "professional_id"],
           "tableTo": "professional",
           "columnsTo": ["account_id", "id"],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "booking_service_fk": {
+          "name": "booking_service_fk",
+          "tableFrom": "booking",
+          "columnsFrom": ["professional_id", "service_id"],
+          "tableTo": "service",
+          "columnsTo": ["professional_id", "id"],
           "onUpdate": "no action",
           "onDelete": "restrict"
         }

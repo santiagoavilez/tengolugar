@@ -177,6 +177,78 @@ describe("account model constraints (real migrations on Postgres)", () => {
       ).rejects.toSatisfy(code(FK));
     });
 
+    it("rejects a booking whose service belongs to another barber of the same account", async () => {
+      const a = await seedAccount("a");
+      const barber1 = await seedProfessional(a.id, "barber-1");
+      const barber2 = await seedProfessional(a.id, "barber-2");
+      const [service] = await testDb()
+        .insert(Service)
+        .values({
+          accountId: a.id,
+          professionalId: barber2.id,
+          name: "Corte",
+          durationMin: 30,
+          price: 1000,
+        })
+        .returning();
+      await expect(
+        testDb()
+          .insert(Booking)
+          .values({
+            accountId: a.id,
+            professionalId: barber1.id,
+            serviceId: service?.id,
+            kind: "appointment",
+            status: "confirmed",
+            ...when,
+          }),
+      ).rejects.toSatisfy(code(FK));
+    });
+
+    it("accepts a booking with a NULL service (MATCH SIMPLE skips the check)", async () => {
+      const a = await seedAccount("a");
+      const barber = await seedProfessional(a.id, "barber-1");
+      await expect(
+        testDb()
+          .insert(Booking)
+          .values({
+            accountId: a.id,
+            professionalId: barber.id,
+            serviceId: null,
+            kind: "block",
+            status: "confirmed",
+            ...when,
+          }),
+      ).resolves.toBeDefined();
+    });
+
+    it("accepts a booking with the barber's own service", async () => {
+      const a = await seedAccount("a");
+      const barber = await seedProfessional(a.id, "barber-1");
+      const [service] = await testDb()
+        .insert(Service)
+        .values({
+          accountId: a.id,
+          professionalId: barber.id,
+          name: "Corte",
+          durationMin: 30,
+          price: 1000,
+        })
+        .returning();
+      await expect(
+        testDb()
+          .insert(Booking)
+          .values({
+            accountId: a.id,
+            professionalId: barber.id,
+            serviceId: service?.id,
+            kind: "appointment",
+            status: "confirmed",
+            ...when,
+          }),
+      ).resolves.toBeDefined();
+    });
+
     it("accepts the same rows with the matching account", async () => {
       const { b, barberOfB } = await setup();
       await expect(

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -36,7 +37,7 @@ export const Booking = pgTable(
     id: id(),
     accountId: accountIdColumn(),
     professionalId: uuid().notNull(),
-    serviceId: uuid().references(() => Service.id, { onDelete: "restrict" }),
+    serviceId: uuid(),
     /** Snapshot of the account location at booking time. */
     locationName: text(),
     locationAddress: text(),
@@ -63,6 +64,12 @@ export const Booking = pgTable(
   },
   (t) => [
     professionalFk("booking_professional_fk", t),
+    // MATCH SIMPLE: a NULL service_id (blocks) skips the check.
+    foreignKey({
+      name: "booking_service_fk",
+      columns: [t.professionalId, t.serviceId],
+      foreignColumns: [Service.professionalId, Service.id],
+    }).onDelete("restrict"),
     check("booking_range", sql`${t.endsAt} > ${t.startsAt}`),
     index("booking_professional_starts_idx").on(t.professionalId, t.startsAt),
   ],
