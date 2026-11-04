@@ -33,8 +33,9 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 | S1 | `feat/phase-1-s1-schema` | T1 |
 | S2 | `feat/phase-1-s2-db-integration` | T2, T8 |
 | S3 | `feat/phase-1-s3-availability` | T3, T4 |
-| S4 | `feat/phase-1-s4-admin-catalog` | T5 |
-| S5 | `feat/phase-1-s5-admin-schedules` | T6, T7 |
+| S4a | `feat/phase-1-s4a-tenant-barbers` | T5 (tenant, barbers) |
+| S4b | `feat/phase-1-s4b-services` | T5 (services, per-barber offerings) |
+| S5 | `feat/phase-1-s5-admin-schedules` | T6, T7, T9 |
 
 ## Tasks
 
@@ -44,9 +45,10 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 | T2 | Integration harness on local Docker Postgres (separate `test:integration` script, excluded from `pnpm test`); tests: overlap rejected with `23P01`, concurrent inserts let exactly one win, cancelled/completed do not block, adjacent slots allowed, cross-barber overlap allowed | delegated | [x] |
 | T3 | Pure availability engine: weekly schedule (split shifts), exceptions (barber and whole shop), existing bookings and blocks, service duration per barber, 30-min step from tenant, min lead per barber, timezone conversion, day boundaries | delegated | [x] |
 | T4 | "Any barber" availability: union of slots across barbers offering the service, with the candidate list per slot | delegated | [x] |
-| T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [ ] |
+| T5 | Admin API: tenant bootstrap from Clerk org, barbers CRUD, services CRUD and per-barber duration/price, guarded by capabilities | delegated | [x] |
 | T6 | Admin API: weekly schedules and exceptions (owner for all, barber for own) | delegated | [ ] |
 | T7 | Docs: architecture (data model, time model, double-booking guarantee), ADR for the time model, CLAUDE.md updates in `packages/db` and `packages/api` | delegated | [ ] |
+| T9 | Repository integration tests on Docker Postgres proving tenant scoping (another tenant's id is not found / not updated) for tenant, professional, service and offering repositories; export `@acme/db/testing` | delegated | [ ] |
 | T8 | Versioned migrations workflow: `db:generate` (with `--custom` for SQL Drizzle cannot express), `db:migrate` tracked in `drizzle.__drizzle_migrations`, integration tests apply the same migrations, GitHub Actions job runs `db:migrate` against Supabase on push to `main` (direct URL in a repo secret, never in the Vercel build), `db:push` banned for shared databases | delegated | [x] |
 
 ## Acceptance criteria
@@ -67,6 +69,8 @@ Phase 2 (public booking) and Phase 3 (panel) both depend on a correct data model
 - 2026-11-04 S2 rewritten (`74c6cbe`): GitGuardian flagged the throwaway test DB password (`POSTGRES_PASSWORD: postgres`) as a generic secret. Test containers now use `POSTGRES_HOST_AUTH_METHOD: trust`; the two S2 commits were autosquashed and force-pushed. CI green, including the `integration` job on GitHub.
 - 2026-11-04 S3 / T3 + T4 done (`1520868`, rebased onto rewritten S2): pure engine in `packages/api/src/modules/availability/domain/` using `@date-fns/tz` (`TZDate`). RED: modules missing → GREEN 37 engine tests (api total 55). Writer mutation checks: ignoring hold expiry fails 2, inclusive overlap fails 4, not skipping DST-gap times fails 1. DST: nonexistent wall-clock times skipped; repeated fall-back hour offered once (first occurrence). Any-barber candidates sorted by `professionalId`. format, lint, typecheck, test, build pass (writer); parent re-ran api tests (55) and typecheck after the rebase. 665 authored lines.
 
+- 2026-11-04 S4 / T5 done in two commits, split into two PRs because the slice reached 1508 lines: S4a `753db8e` (tenant bootstrap, barbers, `@acme/db` schemas, `orgProcedure` puts `ctx.orgId` in context, `isUniqueViolation`; ~937 lines, over budget, tests and docs kept) and S4b `b033d31` (services, per-barber offerings; ~582 lines). RED: 6 missing modules (api) and 5 failing schema tests (db) → GREEN api 100, db 38. Parent re-ran `pnpm test` (pr-guard 9, db 38, api 100, nextjs 5) and checked every repository query filters by `tenantId`. Gap: tenant scoping is tested only with mocked repositories, so a repository that forgets the filter would pass; T9 added to S5 to close it with real-DB tests. Member-level reads use `manage_own_agenda`. Open: `professional.me` with no tenant returns `PRECONDITION_FAILED` rather than `null`.
+
 ## Next step
 
-S4: admin API for tenant bootstrap, barbers and services (T5).
+S5: schedules and exceptions API, docs, repository tenant-scoping integration tests (T6, T7, T9).
