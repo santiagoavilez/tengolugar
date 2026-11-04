@@ -44,9 +44,9 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T10 | Multi-step onboarding: step 1 photo + name + link, step 2 WhatsApp + address + optional shop name, step 3 optional bio + review and submit; one form instance across steps, per-step validation, declarative step config so a new field is added to the schema and to one step only | delegated | [ ] |
-| T11 | Code principles in the root `CLAUDE.md`: concrete SOLID, KISS, YAGNI and DRY rules for this codebase (what each means here, with examples), applied to the onboarding code | delegated | [ ] |
-| T12 | Read-only audit of the whole repo against those principles; findings ranked, fixes proposed to the user before any change | delegated (read-only) | [ ] |
+| T10 | Multi-step onboarding: step 1 photo + name + link, step 2 WhatsApp + address + optional shop name, step 3 optional bio + review and submit; one form instance across steps, per-step validation, declarative step config so a new field is added to the schema and to one step only | delegated || [x] |
+| T11 | Code principles in the root `CLAUDE.md`: concrete SOLID, KISS, YAGNI and DRY rules for this codebase (what each means here, with examples), applied to the onboarding code | delegated || [x] |
+| T12 | Read-only audit of the whole repo against those principles; findings ranked, fixes proposed to the user before any change | delegated (read-only) || [x] report delivered; fixes await user |
 
 ## Acceptance criteria
 
@@ -85,6 +85,18 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
   - Writer verification: format, lint, typecheck, test (db 88, api 111, nextjs 28), build and integration (27 + 22) pass. The dev DB has the new columns, home returns 200, and `/agenda` redirects with 307 to Clerk. Parent re-ran `pnpm test`.
   - Not verified: a real Cloudinary upload (no keys yet) and the screen in a real browser. Accounts created before round 2 have no photo or WhatsApp until V2 adds profile editing.
 
+- 2026-11-04 Round 3 done (`c7f98bf`, `76599d0`, `ee2d10a`):
+  - Generic `useMultiStepForm({ steps, validate })`, with 6 tests.
+  - Declarative `ONBOARDING_STEPS`: profile (photo, name, slug), contact (WhatsApp, address, shop name) and about (bio, plus a review). One React Hook Form instance validates per step with `trigger`.
+  - A server `CONFLICT` returns the user to step 1.
+  - "Code principles" section added to the root `CLAUDE.md`, with pointers in the package docs.
+  - Writer checks: format, lint, typecheck, test (db 88, api 111, nextjs 40), build and integration (27 + 22) pass.
+  - Parent mutation check: with `bio` removed from the steps, "assigns every schema field to exactly one step" fails, and it passes once restored.
+  - Not verified: the flow in a real browser.
+- 2026-11-04 T12 audit (read-only, excluding `app/agenda`): layering is sound.
+  - Fix now: (1) the `TRPCRouterRecord` annotation erases types in the schedule, service and health routers; (2) the slug regex and max length are duplicated and inconsistent (100 vs 40); (3) unused schemas; (4) dead `if (!row)` branches after inserts; (5) duplicated router-test setup across 3 modules.
+  - Fix when touched: Cloudinary wiring in `account.router`, a shared `notFound`, a scope object instead of loose ids, splitting `onboard`, the hardcoded table list in `truncateAll`, and the `DEFAULT_TIMEZONE` literal repeated 3 times.
+
 ## Next step
 
-User adds Cloudinary keys and confirms Clerk "Membership optional", then tries onboarding locally. Next slice: V2 — edit profile, photo, bio and location.
+The user tries the 3-step onboarding locally. Then, with the user's approval, a small PR with the five "fix now" audit items. Then V2.
