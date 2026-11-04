@@ -1,3 +1,4 @@
+name: turno-barberia-dev
 # Persistent local Postgres for `pnpm dev:local` (host port 5434).
 # Separate from the throwaway test DB (docker-compose.test.yml, port 5433).
 services:
