@@ -19,6 +19,20 @@ src/
 
 `modules/availability/` holds the pure slot engine (`domain/`, see its README); Phase 2 adds service/repository/router around it.
 
+## Modules and capability matrix
+
+Tenant isolation is the core invariant. The tenant is resolved from `ctx.orgId` (the Clerk org id, set by `orgProcedure`) through `tenantPort.resolveTenantId(orgId)` (throws `PRECONDITION_FAILED` when the org has no tenant). It is never read from client input. Every repository method takes `tenantId` and filters by it, so an id from another tenant behaves as not found (`NOT_FOUND`). Unique violations (Postgres `23505`) are mapped to a Spanish `CONFLICT` in the service via `lib/pg-errors.ts`.
+
+| Procedure | Capability | Who |
+| --- | --- | --- |
+| `tenant.current`, `professional.list`, `professional.me`, `service.list`, `service.listOfferings` | `manage_own_agenda` | owner and barber (lowest capability = any org member) |
+| `tenant.create`, `tenant.update`, `professional.create/update/setActive` | `manage_staff` | owner |
+| `service.create/update/setActive`, `service.setOffering/removeOffering` | `manage_services` | owner |
+
+- `tenant`: bootstrap (1:1 with the Clerk org), settings, and `TenantPort` for the other modules.
+- `professional`: barbers (soft delete via `setActive`). A `clerkUserId` is verified through `OrgMembershipPort` (`clerk-org-membership.ts`, Clerk Backend API) before it is stored.
+- `service`: services and per-barber offerings (duration and price, upserted on `(professionalId, serviceId)`). Both ids must belong to the tenant; the barber side goes through `ProfessionalPort`.
+
 `modules/health/` is the living example. It has no repository because it has no persistence: add one the moment a module touches the database.
 
 ## Commands
