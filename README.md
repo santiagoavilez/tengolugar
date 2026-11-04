@@ -1,6 +1,6 @@
-# barber-scheduler
+# turno-barberia
 
-Appointment scheduling for barbershops and similar small service businesses (working name; the product name is undecided). Owners manage staff, services and availability, barbers manage their own agenda, customers book slots.
+Appointment scheduling for barbershops and similar small service businesses. Owners manage staff, services and availability, barbers manage their own agenda, customers book slots.
 
 Stack: Next.js 15, React 19, tRPC 11, Drizzle + PostgreSQL (Supabase), Clerk, Turbo + pnpm, Vitest. See [CLAUDE.md](CLAUDE.md) and [docs/](docs/README.md).
 
