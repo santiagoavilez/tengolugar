@@ -1,0 +1,26 @@
+import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
+
+import type { AppRouter } from "./root";
+import { appRouter } from "./root";
+import { createCallerFactory, createTRPCClerkContext } from "./trpc";
+
+/**
+ * Server-side caller for the tRPC API.
+ * @example
+ * const caller = createCaller(await createTRPCClerkContext());
+ * const res = await caller.health.check();
+ */
+const createCaller = createCallerFactory(appRouter);
+
+/** Inference helper for router inputs, e.g. `RouterInputs["health"]["check"]`. */
+type RouterInputs = inferRouterInputs<AppRouter>;
+
+/** Inference helper for router outputs, e.g. `RouterOutputs["health"]["check"]`. */
+type RouterOutputs = inferRouterOutputs<AppRouter>;
+
+// NOTE: the capability map is intentionally NOT re-exported here. Client code
+// imports it from `@acme/api/capabilities` (a pure module) so the client bundle
+// never pulls `appRouter`, the DB client or the Clerk server SDK.
+
+export { appRouter, createCaller, createTRPCClerkContext };
+export type { AppRouter, RouterInputs, RouterOutputs };

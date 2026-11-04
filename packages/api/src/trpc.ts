@@ -1,0 +1,108 @@
+/**
+ * tRPC server setup: context, initialization and the procedure builders.
+ *
+ * You rarely need to edit this file. Touch it only to change the request
+ * context or to add a new kind of procedure/middleware.
+ */
+import type { SignedInAuthObject } from "@clerk/backend/internal";
+import { auth as clerkAuth } from "@clerk/nextjs/server";
+import { initTRPC, TRPCError } from "@trpc/server";
+import superjson from "superjson";
+import { ZodError } from "zod";
+
+import { db } from "@acme/db/client";
+
+import type { Capability } from "./auth/capabilities";
+import { hasCapability } from "./auth/capabilities";
+
+/**
+ * 1. CONTEXT
+ *
+ * Built per request. `auth` is the Clerk session; `db` is the Drizzle client.
+ * `auth.orgId` is the tenant: every query must be scoped by it.
+ */
+export interface TRPCContext {
+  auth: Awaited<ReturnType<typeof clerkAuth>>;
+  db: typeof db;
+}
+
+export const createTRPCClerkContext = async (): Promise<TRPCContext> => {
+  return { auth: await clerkAuth(), db };
+};
+
+/**
+ * 2. INITIALIZATION
+ */
+const t = initTRPC.context<TRPCContext>().create({
+  transformer: superjson,
+  errorFormatter: ({ shape, error }) => ({
+    ...shape,
+    data: {
+      ...shape.data,
+      zodError: error.cause instanceof ZodError ? error.cause.flatten() : null,
+    },
+  }),
+});
+
+/**
+ * Server-side caller factory.
+ * @see https://trpc.io/docs/server/server-side-calls
+ */
+export const createCallerFactory = t.createCallerFactory;
+
+/**
+ * 3. ROUTER & PROCEDURES
+ */
+export const createTRPCRouter = t.router;
+
+/**
+ * Public (unauthenticated) procedure. Session data is still available in the
+ * context when the caller happens to be signed in.
+ */
+export const publicProcedure = t.procedure;
+
+interface BaseContext {
+  auth: SignedInAuthObject;
+}
+
+const authMiddleware = t.middleware<BaseContext>(({ ctx, next }) => {
+  if (!ctx.auth.userId) {
+    throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+
+  return next({ ctx: { ...ctx, auth: ctx.auth } });
+});
+
+/**
+ * Protected procedure: requires a signed-in user.
+ */
+export const protectedProcedure = t.procedure.use(authMiddleware);
+
+/**
+ * Capability gate. Requires (1) an active organization and (2) that the
+ * session's org role (`ctx.auth.orgRole`, provided by Clerk server-side) is
+ * allowed to run the capability. The policy lives ONLY in
+ * `auth/capabilities.ts`; this middleware decides nothing by itself.
+ */
+const orgCapabilityMiddleware = (capability: Capability) =>
+  t.middleware<BaseContext>(({ ctx, next }) => {
+    if (!ctx.auth.userId) {
+      throw new TRPCError({ code: "UNAUTHORIZED" });
+    }
+    if (!ctx.auth.orgId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Se requiere un negocio activo",
+      });
+    }
+    if (!hasCapability(ctx.auth.orgRole, capability)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "No tenés permisos para realizar esta acción",
+      });
+    }
+    return next({ ctx: { ...ctx, auth: ctx.auth } });
+  });
+
+export const orgProcedure = (capability: Capability) =>
+  protectedProcedure.use(orgCapabilityMiddleware(capability));

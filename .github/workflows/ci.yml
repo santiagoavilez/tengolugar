@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  pull_request:
+    # `**` crosses slashes; `*` does not. With `*`, a chained PR whose base is
+    # another branch (`fix/something`) would not trigger CI at all.
+    branches: ["**"]
+  push:
+    branches: ["main"]
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  FORCE_COLOR: 3
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+
+jobs:
+  # format + lint + typecheck share one runner: every separate job pays
+  # checkout + setup + install. The three steps run even if one fails, so no
+  # signal is lost to ordering.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      # `steps.env.conclusion == 'success'` implies Setup also succeeded.
+      # Without that guard a failed install would make Lint/Typecheck run
+      # against an incomplete node_modules and bury the real cause in noise.
+      - name: Copy env
+        id: env
+        shell: bash
+        run: cp .env.example .env
+
+      - name: Format
+        run: pnpm format
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
+        run: pnpm lint && pnpm lint:ws
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
+        run: pnpm typecheck
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/barber_scheduler
+      CLERK_SECRET_KEY: sk_test_ci_placeholder
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Build
+        run: pnpm build
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Copy env
+        shell: bash
+        run: cp .env.example .env
+
+      - name: API tests
+        run: pnpm --filter @acme/api test
+
+      - name: DB tests
+        run: pnpm --filter @acme/db test
+
+      - name: Web tests
+        run: pnpm --filter @acme/nextjs test
+
+      - name: PR guard tests
+        run: pnpm --filter @acme/pr-guard test
+
+  # Enforces the repository rule: production source changes must ship with a
+  # test change AND a documentation change. Only meaningful on PRs.
+  pr-guard:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The guard diffs origin/<base>...HEAD, so it needs full history.
+          fetch-depth: 0
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Check tests and docs accompany source changes
+        run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}
