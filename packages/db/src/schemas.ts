@@ -6,6 +6,7 @@ import {
   ProfessionalService,
   ScheduleException,
   Service,
+  Tenant,
   WeeklySchedule,
 } from "./schema";
 
@@ -127,4 +128,59 @@ export const UpdateScheduleExceptionSchema = ScheduleExceptionBase.omit({
       v.endsAt === undefined ||
       v.endsAt > v.startsAt,
     endsAfterStarts,
+  );
+
+// --- Tenant bootstrap (the tenant is resolved from the Clerk org, never input).
+const TIMEZONE = z.string().refine(
+  (tz) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: "Invalid IANA timezone" },
+);
+
+const tenantRefine = {
+  name: NAME,
+  slug: SLUG,
+  timezone: TIMEZONE.default("America/Argentina/Buenos_Aires"),
+  slotStepMin: z.number().int().min(5).max(240).optional(),
+  holdMinutes: z.number().int().min(1).max(1440).optional(),
+};
+const TenantBase = createInsertSchema(Tenant, tenantRefine).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  clerkOrgId: true,
+});
+export const CreateTenantSchema = TenantBase.omit({ holdMinutes: true });
+// The slug is public identity and never changes after creation.
+export const UpdateTenantSchema = TenantBase.omit({ slug: true }).partial();
+
+// --- Generic admin inputs.
+export const IdSchema = z.object({ id: z.string().uuid() });
+export const SetActiveSchema = IdSchema.extend({ isActive: z.boolean() });
+export const UpdateProfessionalInputSchema = IdSchema.extend({
+  data: UpdateProfessionalSchema,
+});
+export const UpdateServiceInputSchema = IdSchema.extend({
+  data: UpdateServiceSchema,
+});
+export const RemoveOfferingSchema = z.object({
+  professionalId: z.string().uuid(),
+  serviceId: z.string().uuid(),
+});
+export const ListOfferingsSchema = z
+  .object({
+    professionalId: z.string().uuid().optional(),
+    serviceId: z.string().uuid().optional(),
+  })
+  .refine(
+    (v) => (v.professionalId === undefined) !== (v.serviceId === undefined),
+    {
+      message: "Provide exactly one of professionalId or serviceId",
+    },
   );

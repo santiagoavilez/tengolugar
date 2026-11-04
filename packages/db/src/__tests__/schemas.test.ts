@@ -5,8 +5,12 @@ import {
   CreateProfessionalServiceSchema,
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
+  CreateTenantSchema,
   CreateWeeklyScheduleSchema,
+  ListOfferingsSchema,
+  SetActiveSchema,
   UpdateProfessionalSchema,
+  UpdateTenantSchema,
 } from "../schemas";
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
@@ -153,6 +157,57 @@ describe("CreateScheduleExceptionSchema", () => {
   it("rejects an unknown kind", () => {
     expect(
       CreateScheduleExceptionSchema.safeParse({ ...base, kind: "party" })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("tenant admin schemas", () => {
+  it("applies the default timezone and trims the name", () => {
+    const r = CreateTenantSchema.parse({ name: " Barber ", slug: "barber-1" });
+    expect(r).toMatchObject({
+      name: "Barber",
+      timezone: "America/Argentina/Buenos_Aires",
+    });
+  });
+  it("rejects a bad slug and an invalid IANA timezone", () => {
+    expect(
+      CreateTenantSchema.safeParse({ name: "B", slug: "Bad Slug" }).success,
+    ).toBe(false);
+    expect(
+      CreateTenantSchema.safeParse({
+        name: "B",
+        slug: "b",
+        timezone: "Mars/Base",
+      }).success,
+    ).toBe(false);
+  });
+  it("update is partial and rejects out-of-range steps", () => {
+    expect(UpdateTenantSchema.safeParse({ holdMinutes: 15 }).success).toBe(
+      true,
+    );
+    expect(UpdateTenantSchema.safeParse({ slotStepMin: 0 }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("admin helper schemas", () => {
+  it("SetActiveSchema needs a uuid and a boolean", () => {
+    expect(
+      SetActiveSchema.safeParse({ id: uuid, isActive: false }).success,
+    ).toBe(true);
+    expect(SetActiveSchema.safeParse({ id: "x", isActive: true }).success).toBe(
+      false,
+    );
+  });
+  it("ListOfferingsSchema requires exactly one filter", () => {
+    expect(ListOfferingsSchema.safeParse({ serviceId: uuid }).success).toBe(
+      true,
+    );
+    expect(ListOfferingsSchema.safeParse({}).success).toBe(false);
+    expect(
+      ListOfferingsSchema.safeParse({ serviceId: uuid, professionalId: uuid })
         .success,
     ).toBe(false);
   });

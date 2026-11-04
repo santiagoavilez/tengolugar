@@ -84,12 +84,10 @@ export const protectedProcedure = t.procedure.use(authMiddleware);
  * allowed to run the capability. The policy lives ONLY in
  * `auth/capabilities.ts`; this middleware decides nothing by itself.
  */
-const orgCapabilityMiddleware = (capability: Capability) =>
-  t.middleware<BaseContext>(({ ctx, next }) => {
-    if (!ctx.auth.userId) {
-      throw new TRPCError({ code: "UNAUTHORIZED" });
-    }
-    if (!ctx.auth.orgId) {
+export const orgProcedure = (capability: Capability) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    const orgId = ctx.auth.orgId;
+    if (!orgId) {
       throw new TRPCError({
         code: "FORBIDDEN",
         message: "Se requiere un negocio activo",
@@ -101,8 +99,6 @@ const orgCapabilityMiddleware = (capability: Capability) =>
         message: "No tenés permisos para realizar esta acción",
       });
     }
-    return next({ ctx: { ...ctx, auth: ctx.auth } });
+    // The tenant key: services resolve the tenant from this, never from input.
+    return next({ ctx: { orgId } });
   });
-
-export const orgProcedure = (capability: Capability) =>
-  protectedProcedure.use(orgCapabilityMiddleware(capability));

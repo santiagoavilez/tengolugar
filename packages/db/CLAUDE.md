@@ -30,7 +30,7 @@ pnpm --filter @acme/db typecheck
 
 - EVERY table has a `tenantId` column (the Clerk organization id). No exceptions; a table without it is a cross-business data leak waiting to happen.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
-- Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, tenantId, timestamps). Update schemas are the create schema made `.partial()`.
+- Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, tenantId, timestamps). Update schemas are the create schema made `.partial()`. `CreateTenantSchema`/`UpdateTenantSchema` and the small admin inputs (`IdSchema`, `SetActiveSchema`, `ListOfferingsSchema`, ...) live there too, never inline in routers.
 - Primary keys are `uuid().primaryKey().defaultRandom()`; FKs use `onDelete: "restrict"`; deletion is soft (`isActive`).
 - Money is an integer in whole currency units (ARS has no practical cents). Never floats.
 - Schedules are minutes since local midnight (`startMinute`/`endMinute`, 0..1440) plus `dayOfWeek` (0 = Sunday), wall-clock in `Tenant.timezone`. Absolute moments are always `timestamptz`.
