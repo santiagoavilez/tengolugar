@@ -27,7 +27,7 @@ Appointment scheduling for small service businesses (barbershops first), for the
 | Monorepo | Turbo + pnpm workspaces                               |
 | Testing  | Vitest                                                |
 
-Packages: `apps/nextjs`, `packages/api`, `packages/db`, `packages/ui`, `tooling/*`, `scripts/pr-guard`. The package scope is `@acme/*` on purpose (product name undecided; renaming later is one find-and-replace).
+Packages: `apps/nextjs`, `packages/api`, `packages/db`, `packages/ui`, `tooling/*`, `scripts/pr-guard`. The package scope is `@acme/*` on purpose (kept from the template; renaming it is one find-and-replace).
 
 ## Commands
 

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Bootstrap the barber-scheduler monorepo so Phase 1 (data model + availability engine) can start on a clean, documented, tested base.
+Bootstrap the turno-barberia monorepo so Phase 1 (data model + availability engine) can start on a clean, documented, tested base.
 
 ## Problem / why
 

@@ -52,7 +52,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/barber_scheduler
+      POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/turno_barberia
       CLERK_SECRET_KEY: sk_test_ci_placeholder
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
     steps:
