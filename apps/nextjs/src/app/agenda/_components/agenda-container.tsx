@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -13,6 +14,7 @@ import { ProfileSummary } from "./profile-summary";
 const linkHost = env.NEXT_PUBLIC_APP_URL
   ? new URL(env.NEXT_PUBLIC_APP_URL).host
   : "turnobarberia.com";
+const cloudName = env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
 
 export function AgendaContainer() {
   const trpc = useTRPC();
@@ -24,6 +26,14 @@ export function AgendaContainer() {
         queryClient.invalidateQueries({ queryKey: trpc.account.me.queryKey() }),
     }),
   );
+
+  const signPhoto = useMutation(trpc.account.signPhotoUpload.mutationOptions());
+  // The form reports the slug once typing pauses; only then do we ask the server.
+  const [slug, setSlug] = useState("");
+  const slugQuery = useQuery(
+    trpc.account.checkSlug.queryOptions({ slug }, { enabled: slug !== "" }),
+  );
+  const slugCheck = slug && slugQuery.data ? { slug, ...slugQuery.data } : null;
 
   if (me.isPending) return <Skeleton className="h-64 w-full" />;
   if (me.isError)
@@ -39,6 +49,10 @@ export function AgendaContainer() {
         <h1 className="text-2xl font-bold">Creá tu cuenta</h1>
         <OnboardingForm
           linkHost={linkHost}
+          cloudName={cloudName}
+          signUpload={() => signPhoto.mutateAsync()}
+          slugCheck={slugCheck}
+          onSlugSettled={setSlug}
           isPending={onboard.isPending}
           errorMessage={onboard.error?.message}
           onSubmit={(values) => onboard.mutate(values)}
@@ -53,8 +67,11 @@ export function AgendaContainer() {
       <ProfileSummary
         name={professional.name}
         slug={professional.slug}
-        timezone={account.timezone}
         linkHost={linkHost}
+        whatsapp={professional.whatsapp}
+        photoPublicId={professional.photoPublicId}
+        cloudName={cloudName}
+        bio={professional.bio}
         locationName={account.locationName}
         locationAddress={account.locationAddress}
       />

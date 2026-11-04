@@ -8,9 +8,30 @@ import { AgendaContainer } from "../_components/agenda-container";
 const api = vi.hoisted(() => ({
   me: vi.fn(),
   onboard: vi.fn(),
+  checkSlug: vi.fn(),
+  sign: vi.fn(),
 }));
 
-vi.mock("~/env", () => ({ env: { NEXT_PUBLIC_APP_URL: undefined } }));
+vi.mock("@acme/ui/toast", () => ({ toast: { error: vi.fn() } }));
+vi.mock("~/lib/use-debounced-value", () => ({
+  useDebouncedValue: (value: unknown) => value,
+}));
+vi.mock("../_components/photo-upload", () => ({
+  PhotoUpload: (props: { onUploaded: (id: string) => void }) => (
+    <button
+      type="button"
+      onClick={() => props.onUploaded("dev/professionals/user_1/abc")}
+    >
+      Elegir foto
+    </button>
+  ),
+}));
+vi.mock("~/env", () => ({
+  env: {
+    NEXT_PUBLIC_APP_URL: undefined,
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: "demo",
+  },
+}));
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
@@ -20,6 +41,16 @@ vi.mock("~/trpc/react", () => ({
       },
       onboard: {
         mutationOptions: (o: object) => ({ mutationFn: api.onboard, ...o }),
+      },
+      signPhotoUpload: {
+        mutationOptions: () => ({ mutationFn: api.sign }),
+      },
+      checkSlug: {
+        queryOptions: (input: { slug: string }, o: object) => ({
+          queryKey: ["checkSlug", input.slug],
+          queryFn: () => api.checkSlug(input),
+          ...o,
+        }),
       },
     },
   }),
@@ -39,19 +70,28 @@ const wrap = (ui: ReactNode) =>
 describe("agenda container", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("shows the onboarding form when there is no account and the server conflict on submit", async () => {
+  it("checks the link as it settles and shows the server conflict on submit", async () => {
     api.me.mockResolvedValue(null);
+    api.checkSlug.mockResolvedValue({ available: true });
     api.onboard.mockRejectedValue(
       new Error("Ese link ya está en uso, elegí otro"),
     );
     wrap(<AgendaContainer />);
 
-    fireEvent.change(await screen.findByLabelText(/nombre$/i), {
+    fireEvent.click(
+      await screen.findByRole("button", { name: /elegir foto/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/^tu nombre/i), {
       target: { value: "Juan" },
     });
-    fireEvent.change(screen.getByLabelText(/link público/i), {
-      target: { value: "juan" },
+    fireEvent.change(screen.getByLabelText(/whatsapp/i), {
+      target: { value: "2984 123456" },
     });
+    fireEvent.change(screen.getByLabelText(/dirección/i), {
+      target: { value: "Roca 123" },
+    });
+    expect(await screen.findByText(/disponible/i)).toBeInTheDocument();
+    expect(api.checkSlug).toHaveBeenCalledWith({ slug: "juan" });
     fireEvent.click(screen.getByRole("button", { name: /crear mi cuenta/i }));
 
     await waitFor(() =>
@@ -60,7 +100,11 @@ describe("agenda container", () => {
       ),
     );
     expect(api.onboard).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Juan", slug: "juan" }),
+      expect.objectContaining({
+        name: "Juan",
+        slug: "juan",
+        whatsapp: "5492984123456",
+      }),
       expect.anything(),
     );
   });
@@ -69,17 +113,23 @@ describe("agenda container", () => {
     api.me.mockResolvedValue({
       account: {
         name: "Juan",
-        timezone: "America/Argentina/Buenos_Aires",
         locationName: null,
-        locationAddress: null,
+        locationAddress: "Roca 123",
       },
-      professional: { name: "Juan", slug: "juan" },
+      professional: {
+        name: "Juan",
+        slug: "juan",
+        whatsapp: "5492984123456",
+        photoPublicId: "dev/professionals/user_1/abc",
+        bio: null,
+      },
     });
     wrap(<AgendaContainer />);
 
     expect(
       await screen.findByText("turnobarberia.com/juan"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Sin local cargado")).toBeInTheDocument();
+    expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
+    expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
   });
 });
