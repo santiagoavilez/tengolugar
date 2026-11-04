@@ -25,10 +25,10 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T1 | Local dev DB: `docker-compose.dev.yml` (Postgres 17, port 5434, named volume), `db:dev:up` / `db:dev:down`, `db:migrate` with `with-env`, `dev:local` that migrates and starts Next against the local DB without editing `.env` | delegated | [ ] |
-| T2 | `/agenda`: signed-in page; no account → onboarding form calling `account.onboard` (Spanish errors shown, e.g. link taken); account → profile summary with the public link `/{slug}` and location | delegated | [ ] |
-| T3 | Tests (form validation, conflict error, summary rendering) and docs: "Run locally" in `README.md`, vertical-slice rule in root `CLAUDE.md` | delegated | [ ] |
-| T4 | Parent check: app boots with `dev:local`, `/agenda` redirects to sign-in when signed out, the page compiles; user tries the Google flow | parent | [ ] |
+| T1 | Local dev DB: `docker-compose.dev.yml` (Postgres 17, port 5434, named volume), `db:dev:up` / `db:dev:down`, `db:migrate` with `with-env`, `dev:local` that migrates and starts Next against the local DB without editing `.env` | delegated || [x] |
+| T2 | `/agenda`: signed-in page; no account → onboarding form calling `account.onboard` (Spanish errors shown, e.g. link taken); account → profile summary with the public link `/{slug}` and location | delegated || [x] |
+| T3 | Tests (form validation, conflict error, summary rendering) and docs: "Run locally" in `README.md`, vertical-slice rule in root `CLAUDE.md` | delegated || [x] |
+| T4 | Parent check: app boots with `dev:local`, `/agenda` redirects to sign-in when signed out, the page compiles; user tries the Google flow | parent || [~] boot/redirect checked; Google flow pending on user |
 
 ## Acceptance criteria
 
@@ -50,6 +50,9 @@ User rule (2026-11-04): work in thin vertical slices that go DB → API → UI a
 
 - 2026-11-04: branch `feat/v1-barber-onboarding` from `feat/phase-1-r3-schedules`.
 
+- 2026-11-04 T1–T3 done (`bf7c40c`, `da12d73`, `8d8eee6`, `55f101a`): `docker-compose.dev.yml` (project `turno-barberia-dev`, port 5434, named volume, trust auth), `db:dev:up/down`, `db:migrate` via `with-env`, `pnpm dev:local` (`scripts/dev-local.mjs`). dotenv-cli does not override variables already set, proven against a fake `.env`, so the inline local URL wins. `/agenda` uses a container for the data and presentational components for the onboarding form and the profile summary, and the form validates with the same Zod schema as the API. `account.router.ts` uses `satisfies` instead of a `TRPCRouterRecord` annotation that erased procedure types for the client; `service`, `schedule` and `health` routers need the same change when a screen uses them. RED: 3 agenda test files missing components → GREEN 10 tests. Writer: format, lint, typecheck, test (nextjs 15), build, integration (27 + 21) pass.
+- 2026-11-04 T4 parent check: `pnpm dev:local` migrated the dev DB and Next was ready. The local DB has the 6 tables and 2 rows in `drizzle.__drizzle_migrations`, so nothing went to Supabase. Home returned 200. `/agenda` with a browser-style request returned 307 to the Clerk handshake. Plain curl gets 404 from Clerk for non-browser requests. The Google sign-in flow and the phone layout are still to be tried by the user.
+
 ## Next step
 
-T1–T3 via one writer.
+User tries V1 locally (README "Run locally"). Then V2 — edit profile and location.
