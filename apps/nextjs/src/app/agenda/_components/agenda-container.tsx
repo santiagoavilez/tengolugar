@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -35,6 +35,14 @@ export function AgendaContainer() {
   );
   const slugCheck = slug && slugQuery.data ? { slug, ...slugQuery.data } : null;
 
+  const submitError = useMemo(
+    () =>
+      onboard.error
+        ? { message: onboard.error.message, code: onboard.error.data?.code }
+        : undefined,
+    [onboard.error],
+  );
+
   if (me.isPending) return <Skeleton className="h-64 w-full" />;
   if (me.isError)
     return (
@@ -54,7 +62,7 @@ export function AgendaContainer() {
           slugCheck={slugCheck}
           onSlugSettled={setSlug}
           isPending={onboard.isPending}
-          errorMessage={onboard.error?.message}
+          submitError={submitError}
           onSubmit={(values) => onboard.mutate(values)}
         />
       </>

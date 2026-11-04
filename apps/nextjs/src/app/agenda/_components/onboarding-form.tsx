@@ -1,56 +1,39 @@
 "use client";
 
-import type { ChangeEvent } from "react";
-import type { z } from "zod";
+import type { FormEvent } from "react";
 import { useEffect, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { BIO_MAX_LENGTH, OnboardSchema, slugify, slugProblem } from "@acme/db";
+import { OnboardSchema } from "@acme/db";
 import { Button } from "@acme/ui/button";
-import { Input } from "@acme/ui/input";
-import { Label } from "@acme/ui/label";
-import { Textarea } from "@acme/ui/textarea";
-import { toast } from "@acme/ui/toast";
 
+import type {
+  OnboardField,
+  OnboardInput,
+  OnboardValues,
+} from "./onboarding/types";
+import type { SlugCheck } from "./onboarding/use-slug-availability";
 import type { SignedUpload } from "./photo-upload";
-import { useDebouncedValue } from "~/lib/use-debounced-value";
-import { PhotoUpload } from "./photo-upload";
+import { useMultiStepForm } from "~/lib/use-multi-step-form";
+import { ONBOARDING_STEPS } from "./onboarding/onboarding-steps";
+import { StepProgress } from "./onboarding/step-progress";
+import { useSlugAvailability } from "./onboarding/use-slug-availability";
 
-type FormInput = z.input<typeof OnboardSchema>;
-export type OnboardValues = z.output<typeof OnboardSchema>;
-
-/** Server verdict for one slug (`account.checkSlug`). */
-export interface SlugCheck {
-  slug: string;
-  available: boolean;
-  reason?: "invalid" | "reserved" | "taken";
-}
-
-const SLUG_DEBOUNCE_MS = 400;
-const UNAVAILABLE = "Ese link no está disponible";
+export type { OnboardValues, SlugCheck };
 
 export function OnboardingForm(props: {
   onSubmit: (values: OnboardValues) => void;
   isPending: boolean;
-  errorMessage?: string;
+  /** `code` is the tRPC error code; a CONFLICT is a taken link. */
+  submitError?: { message: string; code?: string };
   linkHost: string;
   cloudName?: string;
   signUpload: () => Promise<SignedUpload>;
-  /** Latest availability verdict; only used when it matches the slug in the field. */
   slugCheck: SlugCheck | null;
-  /** Called with the slug once it stopped changing (debounced), to be checked. */
   onSlugSettled: (slug: string) => void;
 }) {
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    setError,
-    clearErrors,
-    formState: { errors },
-  } = useForm<FormInput, unknown, OnboardValues>({
+  const form = useForm<OnboardInput, unknown, OnboardValues>({
     resolver: zodResolver(OnboardSchema),
     mode: "onTouched",
     defaultValues: {
@@ -63,221 +46,116 @@ export function OnboardingForm(props: {
       photoPublicId: "",
     },
   });
+  const slug = useSlugAvailability({
+    form,
+    slugCheck: props.slugCheck,
+    onSlugSettled: props.onSlugSettled,
+  });
 
-  // Once the barber edits the link by hand, it stops following the name.
-  const slugEdited = useRef(false);
+  // A step with the link cannot be left while the verdict is pending or negative.
+  const slugBlocks = (fields: readonly OnboardField[]) =>
+    fields.includes("slug") &&
+    (slug.state === "checking" || slug.state === "unavailable");
 
-  const slug = watch("slug");
-  const debouncedSlug = useDebouncedValue(slug, SLUG_DEBOUNCE_MS);
-  const { onSlugSettled } = props;
+  const wizard = useMultiStepForm({
+    steps: ONBOARDING_STEPS,
+    validate: async (fields) =>
+      (await form.trigger([...fields], { shouldFocus: true })) &&
+      !slugBlocks(fields),
+  });
+  const { Component } = wizard.step;
+
+  // Move focus to the new step's heading so keyboard and screen-reader users land on it.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
   useEffect(() => {
-    if (debouncedSlug && slugProblem(debouncedSlug) !== "invalid")
-      onSlugSettled(debouncedSlug);
-  }, [debouncedSlug, onSlugSettled]);
+    if (firstRender.current) firstRender.current = false;
+    else headingRef.current?.focus();
+  }, [wizard.index]);
 
-  const checked = props.slugCheck?.slug === slug ? props.slugCheck : null;
-  const slugState =
-    !slug || slugProblem(slug) === "invalid"
-      ? "idle"
-      : !checked
-        ? "checking"
-        : checked.available
-          ? "available"
-          : "unavailable";
-
-  const slugErrorType = errors.slug?.type;
-  const toastedFor = useRef<string | null>(null);
+  // A taken link is fixed on step 1, whichever step submitted it.
+  const { submitError } = props;
+  const { setError } = form;
+  const { goToField } = wizard;
   useEffect(() => {
-    if (slugState === "unavailable") {
-      // A blur re-runs the resolver and wipes this manual error: put it back.
-      if (slugErrorType !== "unavailable")
-        setError("slug", { type: "unavailable", message: UNAVAILABLE });
-      if (toastedFor.current !== slug) toast.error(UNAVAILABLE);
-      toastedFor.current = slug;
-      return;
-    }
-    toastedFor.current = null;
-    if (slugState === "available" && slugErrorType === "unavailable")
-      clearErrors("slug");
-  }, [slugState, slug, slugErrorType, setError, clearErrors]);
+    if (submitError?.code !== "CONFLICT") return;
+    setError("slug", { type: "server", message: submitError.message });
+    goToField("slug");
+  }, [submitError, setError, goToField]);
 
-  const nameField = register("name");
-  const slugField = register("slug");
-
-  const handleName = (event: ChangeEvent<HTMLInputElement>) => {
-    void nameField.onChange(event);
-    if (!slugEdited.current) setValue("slug", slugify(event.target.value));
-  };
-  const handleSlug = (event: ChangeEvent<HTMLInputElement>) => {
-    event.target.value = event.target.value.toLowerCase().replace(/\s+/g, "-");
-    // Clearing the field hands control back to the name.
-    slugEdited.current = event.target.value !== "";
-    void slugField.onChange(event);
+  const submit = form.handleSubmit((values) => props.onSubmit(values));
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (wizard.isLast) return void submit(event);
+    // Enter inside a field moves forward instead of submitting early.
+    event.preventDefault();
+    void wizard.next();
   };
 
-  const bioLength = (watch("bio") ?? "").length;
-  const submitBlocked =
-    props.isPending || slugState === "checking" || slugState === "unavailable";
+  const showAlert = submitError && submitError.code !== "CONFLICT";
 
   return (
-    <form
-      onSubmit={handleSubmit((values) => props.onSubmit(values))}
-      noValidate
-      className="space-y-6"
-    >
-      <PhotoUpload
-        publicId={watch("photoPublicId") || null}
+    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      <StepProgress current={wizard.index + 1} total={wizard.count} />
+      <header className="space-y-1">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-xl font-semibold outline-none"
+        >
+          {wizard.step.title}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {wizard.step.description}
+        </p>
+      </header>
+
+      <Component
+        form={form}
+        slug={slug}
+        linkHost={props.linkHost}
         cloudName={props.cloudName}
         signUpload={props.signUpload}
-        onUploaded={(id) =>
-          setValue("photoPublicId", id, {
-            shouldValidate: true,
-            shouldDirty: true,
-          })
-        }
-        error={errors.photoPublicId?.message}
       />
 
-      <Field label="Tu nombre" id="name" error={errors.name?.message}>
-        <Input
-          id="name"
-          placeholder="Manuel Pérez"
-          autoComplete="name"
-          aria-invalid={!!errors.name}
-          {...nameField}
-          onChange={handleName}
-        />
-      </Field>
-
-      <Field
-        label="Tu link"
-        id="slug"
-        error={errors.slug?.message}
-        hint="Es el link que compartís con tus clientes. Podés cambiarlo, por ejemplo por tu apodo."
-      >
-        <div className="flex items-center rounded-md border border-input shadow-sm focus-within:ring-1 focus-within:ring-ring">
-          <span className="select-none pl-3 text-sm text-muted-foreground">
-            {props.linkHost}/
-          </span>
-          <Input
-            id="slug"
-            placeholder="manuel-perez"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={!!errors.slug}
-            className="border-0 pl-0 shadow-none focus-visible:ring-0"
-            {...slugField}
-            onChange={handleSlug}
-          />
-        </div>
-        <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
-          {slugState === "checking" && "Revisando..."}
-          {slugState === "available" && (
-            <span className="text-emerald-600">Disponible</span>
-          )}
-        </p>
-      </Field>
-
-      <Field
-        label="WhatsApp"
-        id="whatsapp"
-        error={errors.whatsapp?.message}
-        hint="Sin el 0 y sin el 15. Por ejemplo 2984 123456."
-      >
-        <Input
-          id="whatsapp"
-          type="tel"
-          inputMode="tel"
-          placeholder="2984 123456"
-          autoComplete="tel"
-          aria-invalid={!!errors.whatsapp}
-          {...register("whatsapp")}
-        />
-      </Field>
-
-      <Field
-        label="Dirección donde atendés"
-        id="locationAddress"
-        error={errors.locationAddress?.message}
-      >
-        <Input
-          id="locationAddress"
-          placeholder="Roca 123, Neuquén"
-          autoComplete="street-address"
-          aria-invalid={!!errors.locationAddress}
-          {...register("locationAddress")}
-        />
-      </Field>
-
-      <Field
-        label="Nombre del local (opcional)"
-        id="locationName"
-        error={errors.locationName?.message}
-        hint="Si atendés en tu casa, dejalo vacío."
-      >
-        <Input
-          id="locationName"
-          placeholder="Barbería Centro"
-          {...register("locationName")}
-        />
-      </Field>
-
-      <Field label="Sobre vos (opcional)" id="bio" error={errors.bio?.message}>
-        <Textarea
-          id="bio"
-          rows={3}
-          placeholder="Contales a tus clientes qué hacés mejor."
-          aria-invalid={!!errors.bio}
-          {...register("bio")}
-        />
-        <p
-          className={
-            bioLength > BIO_MAX_LENGTH
-              ? "text-right text-sm text-destructive"
-              : "text-right text-sm text-muted-foreground"
-          }
-        >
-          {bioLength}/{BIO_MAX_LENGTH}
-        </p>
-      </Field>
-
-      {props.errorMessage && (
+      {showAlert && (
         <p role="alert" className="text-sm text-destructive">
-          {props.errorMessage}
+          {submitError.message}
         </p>
       )}
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full"
-        disabled={submitBlocked}
-      >
-        {props.isPending ? "Creando..." : "Crear mi cuenta"}
-      </Button>
+
+      <div className="sticky bottom-0 -mx-4 flex gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
+        {!wizard.isFirst && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={wizard.back}
+          >
+            Atrás
+          </Button>
+        )}
+        {wizard.isLast ? (
+          <Button
+            key="submit"
+            type="submit"
+            size="lg"
+            className="flex-1"
+            disabled={props.isPending}
+          >
+            {props.isPending ? "Creando..." : "Crear mi cuenta"}
+          </Button>
+        ) : (
+          <Button
+            key="next"
+            type="submit"
+            size="lg"
+            className="flex-1"
+            disabled={slugBlocks(wizard.step.fields)}
+          >
+            Siguiente
+          </Button>
+        )}
+      </div>
     </form>
-  );
-}
-
-function Field(props: {
-  label: string;
-  id: string;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={props.id}>{props.label}</Label>
-      {props.children}
-      {props.hint && (
-        <p className="text-sm text-muted-foreground">{props.hint}</p>
-      )}
-      {props.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {props.error}
-        </p>
-      )}
-    </div>
   );
 }

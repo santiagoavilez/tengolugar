@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgendaContainer } from "../_components/agenda-container";
@@ -70,11 +70,13 @@ const wrap = (ui: ReactNode) =>
 describe("agenda container", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("checks the link as it settles and shows the server conflict on submit", async () => {
+  it("checks the link as it settles and sends the user back to step 1 on a taken link", async () => {
     api.me.mockResolvedValue(null);
     api.checkSlug.mockResolvedValue({ available: true });
     api.onboard.mockRejectedValue(
-      new Error("Ese link ya está en uso, elegí otro"),
+      Object.assign(new Error("Ese link ya está en uso, elegí otro"), {
+        data: { code: "CONFLICT" },
+      }),
     );
     wrap(<AgendaContainer />);
 
@@ -84,21 +86,25 @@ describe("agenda container", () => {
     fireEvent.change(screen.getByLabelText(/^tu nombre/i), {
       target: { value: "Juan" },
     });
+    expect(await screen.findByText(/disponible/i)).toBeInTheDocument();
+    expect(api.checkSlug).toHaveBeenCalledWith({ slug: "juan" });
+    fireEvent.click(screen.getByRole("button", { name: /siguiente/i }));
+
+    await screen.findByText("Paso 2 de 3");
     fireEvent.change(screen.getByLabelText(/whatsapp/i), {
       target: { value: "2984 123456" },
     });
     fireEvent.change(screen.getByLabelText(/dirección/i), {
       target: { value: "Roca 123" },
     });
-    expect(await screen.findByText(/disponible/i)).toBeInTheDocument();
-    expect(api.checkSlug).toHaveBeenCalledWith({ slug: "juan" });
+    fireEvent.click(screen.getByRole("button", { name: /siguiente/i }));
+    await screen.findByText("Paso 3 de 3");
     fireEvent.click(screen.getByRole("button", { name: /crear mi cuenta/i }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Ese link ya está en uso, elegí otro",
-      ),
-    );
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ese link ya está en uso, elegí otro"),
+    ).toBeInTheDocument();
     expect(api.onboard).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Juan",

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 /**
  * Step navigation for a form that spans several screens. It only knows which
@@ -14,7 +14,8 @@ export function useMultiStepForm<
 }) {
   const { steps, validate } = options;
   const [index, setIndex] = useState(0);
-  const step = steps[index] as TStep;
+  const step = steps[index];
+  if (!step) throw new Error("useMultiStepForm needs at least one step");
   const isLast = index === steps.length - 1;
 
   const next = async () => {
@@ -24,10 +25,13 @@ export function useMultiStepForm<
     return true;
   };
   const back = () => setIndex((current) => Math.max(0, current - 1));
-  const goToField = (field: TStep["fields"][number]) => {
-    const owner = steps.findIndex((s) => s.fields.includes(field));
-    if (owner !== -1) setIndex(owner);
-  };
+  const goToField = useCallback(
+    (field: TStep["fields"][number]) => {
+      const owner = steps.findIndex((s) => s.fields.includes(field));
+      if (owner !== -1) setIndex(owner);
+    },
+    [steps],
+  );
 
   return {
     index,

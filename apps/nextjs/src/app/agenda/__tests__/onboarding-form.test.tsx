@@ -28,10 +28,9 @@ vi.mock("../_components/photo-upload", () => ({
 }));
 
 type Props = Parameters<typeof OnboardingForm>[0];
-const onSubmitDefault = vi.fn();
 const onSlugSettled = vi.fn();
 const baseProps: Props = {
-  onSubmit: onSubmitDefault,
+  onSubmit: vi.fn(),
   isPending: false,
   linkHost: "turnobarberia.com",
   signUpload: vi.fn(),
@@ -48,43 +47,53 @@ const setup = (props: Partial<Props> = {}) => {
       view.rerender(<OnboardingForm {...merged} {...next} />),
   };
 };
+type Update = ReturnType<typeof setup>["update"];
 
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const submitButton = () =>
-  screen.getByRole("button", { name: /crear mi cuenta|creando/i });
-const submit = () => fireEvent.click(submitButton());
-const fillValid = () => {
-  fireEvent.click(screen.getByRole("button", { name: /elegir foto/i }));
+const click = (name: RegExp) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const next = () => click(/siguiente/i);
+const heading = () => screen.getByRole("heading", { level: 2 });
+const available = (slug = "manuel-perez") => ({
+  slugCheck: { slug, available: true },
+});
+
+const fillStep1 = () => {
+  click(/elegir foto/i);
   type(/^tu nombre/i, "Manuel Pérez");
+};
+const fillStep2 = () => {
   type(/whatsapp/i, "+54 9 2984 123456");
   type(/dirección/i, "  Roca 123, Neuquén ");
+};
+const goToStep2 = async (update: Update) => {
+  fillStep1();
+  update(available());
+  next();
+  await screen.findByText("Paso 2 de 3");
+};
+const goToStep3 = async (update: Update) => {
+  await goToStep2(update);
+  fillStep2();
+  next();
+  await screen.findByText("Paso 3 de 3");
 };
 
 describe("onboarding form", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("shows Spanish field errors and does not submit an empty form", async () => {
+  it("starts on step 1 with the progress and only that step's fields", () => {
     setup();
-    submit();
 
-    expect(await screen.findByText("Ingresá tu nombre")).toBeInTheDocument();
-    expect(screen.getByText("Ingresá tu WhatsApp")).toBeInTheDocument();
+    expect(screen.getByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Tu perfil");
+    expect(screen.getByLabelText(/^tu nombre/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/whatsapp/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /atrás/i })).toBeNull();
     expect(
-      screen.getByText("Ingresá la dirección donde atendés"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Subí tu foto")).toBeInTheDocument();
-    expect(onSubmitDefault).not.toHaveBeenCalled();
-  });
-
-  it("tells the user how to write a WhatsApp number that does not fit", async () => {
-    setup();
-    type(/whatsapp/i, "0298 15 4123456");
-    submit();
-
-    expect(
-      await screen.findByText(/sin el 0 y sin el 15, por ejemplo 2984 123456/),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /crear mi cuenta/i }),
+    ).toBeNull();
   });
 
   it("generates the link from the name until the barber edits it", () => {
@@ -106,20 +115,40 @@ describe("onboarding form", () => {
     expect(onSlugSettled).toHaveBeenLastCalledWith("ciro");
   });
 
-  it("shows checking, then available, and blocks submit only while unresolved", () => {
-    const { update } = setup();
-    type(/tu link/i, "ciro");
-    expect(screen.getByText(/revisando/i)).toBeInTheDocument();
-    expect(submitButton()).toBeDisabled();
+  it("blocks step 1 on a missing photo and a missing name", async () => {
+    setup();
+    next();
 
-    update({ slugCheck: { slug: "ciro", available: true } });
-
-    expect(screen.getByText(/disponible/i)).toBeInTheDocument();
-    expect(submitButton()).toBeEnabled();
+    expect(await screen.findByText("Ingresá tu nombre")).toBeInTheDocument();
+    expect(screen.getByText("Subí tu foto")).toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Tu perfil");
   });
 
-  it("flags an unavailable link as a field error and a toast, and disables submit", async () => {
+  it("blocks step 1 without a photo even when the link is available", async () => {
     const { update } = setup();
+    type(/^tu nombre/i, "Manuel Pérez");
+    update(available());
+    next();
+
+    expect(await screen.findByText("Subí tu foto")).toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Tu perfil");
+  });
+
+  it("shows checking, then available, and gates Next on the verdict", () => {
+    const { update } = setup();
+    fillStep1();
+    expect(screen.getByText(/revisando/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /siguiente/i })).toBeDisabled();
+
+    update(available());
+
+    expect(screen.getByText(/disponible/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /siguiente/i })).toBeEnabled();
+  });
+
+  it("flags an unavailable link as a field error and a toast, and stays on step 1", async () => {
+    const { update } = setup();
+    fillStep1();
     type(/tu link/i, "agenda");
 
     update({
@@ -130,7 +159,8 @@ describe("onboarding form", () => {
       await screen.findByText("Ese link no está disponible"),
     ).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("Ese link no está disponible");
-    expect(submitButton()).toBeDisabled();
+    expect(screen.getByRole("button", { name: /siguiente/i })).toBeDisabled();
+    expect(heading()).toHaveTextContent("Tu perfil");
   });
 
   it("clears the field error once the link becomes available", async () => {
@@ -156,21 +186,67 @@ describe("onboarding form", () => {
     expect(screen.getByText(/revisando/i)).toBeInTheDocument();
   });
 
-  it("counts the bio characters", () => {
-    setup();
-    type(/sobre vos/i, "Cortes clásicos");
+  it("moves to step 2, focuses its heading and validates only its fields", async () => {
+    const { update } = setup();
+    await goToStep2(update);
 
-    expect(screen.getByText("15/280")).toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Contacto y ubicación");
+    expect(heading()).toHaveFocus();
+
+    type(/whatsapp/i, "0298 15 4123456");
+    next();
+
+    expect(
+      await screen.findByText(/sin el 0 y sin el 15, por ejemplo 2984 123456/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Ingresá la dirección donde atendés"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Paso 2 de 3")).toBeInTheDocument();
   });
 
-  it("submits the normalized values", async () => {
+  it("keeps the values when going back and forward", async () => {
+    const { update } = setup();
+    await goToStep2(update);
+    fillStep2();
+
+    click(/atrás/i);
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^tu nombre/i)).toHaveValue("Manuel Pérez");
+    expect(screen.getByLabelText(/tu link/i)).toHaveValue("manuel-perez");
+
+    next();
+    await screen.findByText("Paso 2 de 3");
+    expect(screen.getByLabelText(/whatsapp/i)).toHaveValue("+54 9 2984 123456");
+    expect(screen.getByLabelText(/dirección/i)).toHaveValue(
+      "  Roca 123, Neuquén ",
+    );
+  });
+
+  it("reviews the values on step 3, counts the bio and offers submit", async () => {
+    const { update } = setup();
+    await goToStep3(update);
+
+    expect(screen.getByText("turnobarberia.com/manuel-perez")).toBeVisible();
+    expect(screen.getByText("Roca 123, Neuquén")).toBeInTheDocument();
+    expect(screen.getByText("Atiendo en mi domicilio")).toBeInTheDocument();
+    type(/sobre vos/i, "Cortes clásicos");
+    expect(screen.getByText("15/280")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /siguiente/i })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /crear mi cuenta/i }),
+    ).toBeEnabled();
+  });
+
+  it("submits the normalized values once, only from the last step", async () => {
     const onSubmit = vi.fn();
     const { update } = setup({ onSubmit });
-    fillValid();
-    update({ slugCheck: { slug: "manuel-perez", available: true } });
-    submit();
+    await goToStep3(update);
+    expect(onSubmit).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    click(/crear mi cuenta/i);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0]).toEqual({
       name: "Manuel Pérez",
       slug: "manuel-perez",
@@ -182,15 +258,35 @@ describe("onboarding form", () => {
     });
   });
 
-  it("shows the server error and disables the button while submitting", () => {
-    setup({
-      errorMessage: "Ese link ya está en uso, elegí otro",
+  it("returns to step 1 with the field error when the server reports a taken link", async () => {
+    const { update } = setup();
+    await goToStep3(update);
+
+    update({
+      ...available(),
+      submitError: {
+        code: "CONFLICT",
+        message: "Ese link ya está en uso, elegí otro",
+      },
+    });
+
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ese link ya está en uso, elegí otro"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows other server errors on the last step and disables submit while pending", async () => {
+    const { update } = setup();
+    await goToStep3(update);
+
+    update({
+      ...available(),
+      submitError: { message: "Algo salió mal" },
       isPending: true,
     });
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Ese link ya está en uso, elegí otro",
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Algo salió mal");
     expect(screen.getByRole("button", { name: /creando/i })).toBeDisabled();
   });
 });
