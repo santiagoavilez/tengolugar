@@ -25,6 +25,7 @@
   "scripts": {
     "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "db:generate": "drizzle-kit generate",
     "dev": "tsc",
     "format": "prettier --check . --ignore-path ../../.gitignore",
     "lint": "eslint",
@@ -36,6 +37,7 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.43.1",
+    "drizzle-zod": "^0.7.1",
     "pg": "^8.21.0",
     "postgres": "^3.4.4",
     "zod": "catalog:"

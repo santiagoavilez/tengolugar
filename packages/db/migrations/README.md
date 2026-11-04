@@ -1,17 +1,31 @@
-# Raw SQL migrations
+# Migrations
 
-Drizzle's schema DSL cannot express everything this product needs. The most
-important example is the `EXCLUDE USING gist` constraint that prevents
-overlapping appointments for the same barber (it needs the `btree_gist`
-extension). Constraints, triggers, extensions and seed data of that kind live
-here as plain `.sql` files, applied by hand (or by the deploy pipeline) after
-`pnpm db:push`.
+`drizzle-kit generate` writes SQL migrations (and `meta/` snapshots) here.
+Generating is offline; applying them to a database is a separate, explicit
+step that is NOT part of this repo's scripts yet.
 
-Conventions:
+- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs,
+  uniques, CHECKs, the availability index).
+- `0001_booking_no_overlap.sql`: CUSTOM, hand-written
+  (`drizzle-kit generate --custom --name <name>`). Drizzle's DSL cannot express
+  `EXCLUDE USING gist`, so it enables `btree_gist` and adds
+  `booking_no_overlap`:
 
-- One file per change, numbered: `0001_enable_btree_gist.sql`.
-- Idempotent where possible (`CREATE EXTENSION IF NOT EXISTS`, `IF NOT EXISTS`).
-- Every tenant-scoped table keeps a `tenant_id` column (Clerk organization id).
-- Never edit an applied file; add a new one.
+  ```sql
+  EXCLUDE USING gist (professional_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)
+  WHERE (status IN ('pending_deposit', 'confirmed'))
+  ```
 
-`db:push` does not run these files. Phase 1 adds the first ones.
+  This constraint IS the double-booking guarantee. Application code only
+  pre-filters slots; Postgres rejects the loser of a race with SQLSTATE
+  `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
+  `cancelled`/`completed`/`no_show` rows do not block.
+
+Rules:
+
+- Never edit an applied migration; add a new one.
+- Anything Drizzle cannot express (extensions, EXCLUDE constraints, triggers,
+  seed data) goes in a custom migration, never in ad-hoc SQL.
+- Keep custom SQL idempotent where possible (`IF NOT EXISTS`).
+- Regenerate with `pnpm --filter @acme/db db:generate` (needs `POSTGRES_URL`
+  set only to satisfy the config; it never connects).

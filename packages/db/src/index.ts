@@ -6,3 +6,4 @@ export * from "drizzle-orm";
 // re-exported so `typeof DbClient` keeps working (erased at compile time).
 export type { db } from "./client";
 export * from "./schema";
+export * from "./schemas";
