@@ -66,9 +66,16 @@ export function OnboardingForm(props: {
 
   const wizard = useMultiStepForm({
     steps: ONBOARDING_STEPS,
-    validate: async (fields) =>
-      (await form.trigger([...fields], { shouldFocus: true })) &&
-      !slugBlocks(fields),
+    validate: async (fields) => {
+      // trigger() does not touch fields: without this, "onTouched" would not
+      // re-validate the errored ones while the barber fixes them.
+      for (const field of fields)
+        form.setValue(field, form.getValues(field), { shouldTouch: true });
+      return (
+        (await form.trigger([...fields], { shouldFocus: true })) &&
+        !slugBlocks(fields)
+      );
+    },
   });
   const { Component } = wizard.step;
 
@@ -104,16 +111,7 @@ export function OnboardingForm(props: {
     <form onSubmit={handleSubmit} noValidate>
       <Card className="border-0 bg-transparent shadow-none sm:border sm:bg-card sm:shadow">
         <CardHeader className="space-y-5 px-0 sm:px-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className="flex size-7 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
-              >
-                T
-              </span>
-              <span className="font-semibold tracking-tight">Turnos</span>
-            </div>
+          <div className="flex justify-end">
             <Badge variant="secondary">
               Paso {wizard.index + 1} de {wizard.count}
             </Badge>
@@ -121,7 +119,7 @@ export function OnboardingForm(props: {
           <StepProgress steps={ONBOARDING_STEPS} index={wizard.index} />
         </CardHeader>
 
-        <CardContent className="space-y-6 px-0 sm:px-6">
+        <CardContent className="space-y-6 px-0 pb-28 sm:px-6 sm:pb-6">
           <header className="space-y-1">
             <h2
               ref={headingRef}
@@ -137,7 +135,7 @@ export function OnboardingForm(props: {
 
           <div
             key={wizard.index}
-            className="duration-300 animate-in fade-in slide-in-from-right-4 motion-reduce:animate-none"
+            className="duration-300 animate-in fade-in slide-in-from-right-4 motion-reduce:animate-none [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28"
           >
             <Component
               form={form}

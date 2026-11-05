@@ -124,6 +124,30 @@ describe("onboarding form", () => {
     expect(heading()).toHaveTextContent("Tu perfil");
   });
 
+  it("clears the step 1 errors as soon as the fields become valid, without blurring", async () => {
+    setup();
+    next();
+    await screen.findByText("Ingresá tu nombre");
+    expect(screen.getByText("Elegí tu link")).toBeInTheDocument();
+
+    click(/elegir foto/i);
+    type(/^tu nombre/i, "Manuel Pérez");
+
+    await waitFor(() => {
+      expect(screen.queryByText("Ingresá tu nombre")).toBeNull();
+      expect(screen.queryByText("Elegí tu link")).toBeNull();
+    });
+    expect(screen.queryByText("Subí tu foto")).toBeNull();
+  });
+
+  it("does not validate on first typing before any attempt", () => {
+    setup();
+    type(/^tu nombre/i, "M");
+    type(/^tu nombre/i, "");
+
+    expect(screen.queryByText("Ingresá tu nombre")).toBeNull();
+  });
+
   it("blocks step 1 without a photo even when the link is available", async () => {
     const { update } = setup();
     type(/^tu nombre/i, "Manuel Pérez");

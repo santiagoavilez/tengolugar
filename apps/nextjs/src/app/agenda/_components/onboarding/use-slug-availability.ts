@@ -30,7 +30,8 @@ export function useSlugAvailability(args: {
   onSlugSettled: (slug: string) => void;
 }) {
   const { form, slugCheck, onSlugSettled } = args;
-  const { register, watch, setValue, setError, clearErrors } = form;
+  const { register, watch, setValue, setError, clearErrors, getFieldState } =
+    form;
 
   // Once the barber edits the link by hand, it stops following the name.
   const slugEdited = useRef(false);
@@ -77,7 +78,11 @@ export function useSlugAvailability(args: {
       ...nameField,
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         void nameField.onChange(event);
-        if (!slugEdited.current) setValue("slug", slugify(event.target.value));
+        if (!slugEdited.current)
+          setValue("slug", slugify(event.target.value), {
+            // The auto-filled link must clear its own error once step 1 was attempted.
+            shouldValidate: getFieldState("slug").isTouched,
+          });
       },
     },
     slugProps: {
