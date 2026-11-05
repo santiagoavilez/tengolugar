@@ -84,10 +84,22 @@ const ProfessionalBase = createInsertSchema(
 ).omit({ ...OMIT, clerkUserId: true });
 export const UpdateProfessionalSchema = ProfessionalBase.partial();
 
+// Spanish messages: the service form shows them as-is.
 const serviceRefine = {
-  name: NAME,
-  durationMin: z.number().int().min(1).max(1440),
-  price: MONEY,
+  name: z
+    .string()
+    .trim()
+    .min(1, "Ingresá el nombre del servicio")
+    .max(255, "Máximo 255 caracteres"),
+  durationMin: z
+    .number({ invalid_type_error: "Ingresá la duración en minutos" })
+    .int("Ingresá la duración en minutos")
+    .min(1, "La duración debe ser de al menos 1 minuto")
+    .max(1440, "La duración no puede superar las 24 horas"),
+  price: z
+    .number({ invalid_type_error: "Ingresá el precio" })
+    .int("Ingresá el precio en pesos, sin centavos")
+    .min(0, "El precio no puede ser negativo"),
 };
 const ServiceBase = createInsertSchema(Service, serviceRefine).omit(OMIT_OWNED);
 export const CreateServiceSchema = ServiceBase;

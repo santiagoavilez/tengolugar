@@ -32,6 +32,7 @@ The dev DB (5434) holds your local data and must never be wiped. The integration
 
 - Sign in with `signInAsE2EUser(page)` (`helpers/auth.ts`, email sign-in-token flow, no password).
 - Call `resetUserData(requireE2EUserId())` (`helpers/db.ts`) to start from a clean account. It only deletes rows of that one user's account.
+- Call `seedOnboardedBarber(requireE2EUserId())` instead when the spec only needs an onboarded barber (account + professional inserted directly, much faster than the wizard). It resets first, so it is scoped to that one user too.
 - Never delete or truncate rows you do not own: other specs share the database.
 - Navigate with `page.goto(url, { waitUntil: "commit" })` and then wait for a concrete locator. Routes with Suspense/streaming never fire `domcontentloaded`, and `goto` hangs for the whole timeout.
 - A spec must be able to fail: after writing one, break the asserted behavior once and confirm it goes red.

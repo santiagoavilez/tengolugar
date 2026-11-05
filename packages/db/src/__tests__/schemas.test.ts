@@ -172,6 +172,29 @@ describe("CreateServiceSchema", () => {
       false,
     );
   });
+  it("reports Spanish messages for the service form", () => {
+    const messages = (input: object) =>
+      CreateServiceSchema.safeParse({ ...base, ...input }).error?.issues.map(
+        (i) => i.message,
+      );
+    expect(messages({ name: " " })).toEqual(["Ingresá el nombre del servicio"]);
+    expect(messages({ durationMin: 0 })).toEqual([
+      "La duración debe ser de al menos 1 minuto",
+    ]);
+    expect(messages({ durationMin: 1441 })).toEqual([
+      "La duración no puede superar las 24 horas",
+    ]);
+    expect(messages({ durationMin: NaN })).toEqual([
+      "Ingresá la duración en minutos",
+    ]);
+    expect(messages({ price: NaN })).toEqual(["Ingresá el precio"]);
+    expect(messages({ price: -5 })).toEqual([
+      "El precio no puede ser negativo",
+    ]);
+    expect(messages({ price: 1.5 })).toEqual([
+      "Ingresá el precio en pesos, sin centavos",
+    ]);
+  });
   it("does not accept ownership fields", () => {
     const r = CreateServiceSchema.parse({
       ...base,
