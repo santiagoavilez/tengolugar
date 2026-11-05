@@ -31,6 +31,10 @@ Open http://localhost:3000, click "Ingresar", sign in with Google and you land o
 
 Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 
+## E2E
+
+Playwright signs in as a real Clerk dev test user against a separate database on the test Postgres. Run `pnpm test:e2e`; see [apps/nextjs/e2e/README.md](apps/nextjs/e2e/README.md).
+
 ## Cloudinary setup
 
 Profile photos are uploaded from the browser straight to Cloudinary with parameters signed by the server (`account.signPhotoUpload`).
