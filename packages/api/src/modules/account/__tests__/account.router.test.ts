@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  callerAs,
+  professionalContext,
+} from "../../../testing/professional-caller";
+import { createAccountRouter } from "../account.router";
+
+const mockService = vi.hoisted(() => ({
+  me: vi.fn(),
+  onboard: vi.fn(),
+  checkSlug: vi.fn(),
+  signPhotoUpload: vi.fn(),
+  updateProfile: vi.fn(),
+  updateSettings: vi.fn(),
+}));
+const mockRepo = vi.hoisted(() => ({ findContextByClerkUserId: vi.fn() }));
+
+vi.mock("@acme/db/client", () => ({ db: {} }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("../account.repository", () => ({
+  createAccountRepository: vi.fn(() => mockRepo),
+}));
+vi.mock("../account.service", () => ({
+  createAccountService: vi.fn(() => mockService),
+}));
+
+const as = callerAs("account", createAccountRouter());
+
+describe("account router", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRepo.findContextByClerkUserId.mockResolvedValue(professionalContext);
+  });
+
+  it("me and onboard delegate with the Clerk user id", async () => {
+    mockService.me.mockResolvedValue(null);
+
+    await as("user_1").me();
+    await as("user_1").onboard({
+      name: "Juan",
+      slug: "juan",
+      whatsapp: "2984 123456",
+      locationAddress: "Roca 123",
+      photoPublicId: "dev/professionals/user_1/abc",
+    });
+
+    expect(mockService.me).toHaveBeenCalledWith("user_1");
+    expect(mockService.onboard).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({ slug: "juan", whatsapp: "5492984123456" }),
+    );
+  });
+
+  it("updateProfile and updateSettings use the ids from context, never from input", async () => {
+    await as("user_1").updateProfile({
+      name: "N",
+      accountId: "evil",
+      professionalId: "evil",
+    } as any);
+    await as("user_1").updateSettings({
+      slotStepMin: 15,
+      accountId: "evil",
+    } as any);
+
+    expect(mockService.updateProfile).toHaveBeenCalledWith("acc_1", "pro_1", {
+      name: "N",
+    });
+    expect(mockService.updateSettings).toHaveBeenCalledWith("acc_1", {
+      slotStepMin: 15,
+    });
+  });
+
+  it("checkSlug delegates the slug and returns the verdict", async () => {
+    mockService.checkSlug.mockResolvedValue({ available: true });
+
+    expect(await as("user_1").checkSlug({ slug: "ciro" })).toEqual({
+      available: true,
+    });
+    expect(mockService.checkSlug).toHaveBeenCalledWith("ciro");
+  });
+
+  it("checkSlug lets a malformed slug reach the service (it answers invalid)", async () => {
+    mockService.checkSlug.mockResolvedValue({
+      available: false,
+      reason: "invalid",
+    });
+
+    await as("user_1").checkSlug({ slug: "Ciro Perez!" });
+
+    expect(mockService.checkSlug).toHaveBeenCalledWith("Ciro Perez!");
+  });
+
+  it("signPhotoUpload signs for the caller, never for an id from input", async () => {
+    mockService.signPhotoUpload.mockReturnValue({ publicId: "p" });
+
+    await as("user_1").signPhotoUpload({ clerkUserId: "evil" });
+
+    expect(mockService.signPhotoUpload).toHaveBeenCalledWith("user_1");
+  });
+
+  it("rejects unauthenticated callers", async () => {
+    await expect(as(null).me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(as(null).signPhotoUpload()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(as(null).checkSlug({ slug: "a" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(as(null).updateProfile({})).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    expect(mockService.me).not.toHaveBeenCalled();
+  });
+
+  it("updates fail with PRECONDITION_FAILED before onboarding", async () => {
+    mockRepo.findContextByClerkUserId.mockResolvedValue(null);
+
+    await expect(as("user_1").updateSettings({})).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(mockService.updateSettings).not.toHaveBeenCalled();
+  });
+});

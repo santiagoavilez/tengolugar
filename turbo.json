@@ -32,10 +32,6 @@
     "//#clean": {
       "cache": false
     },
-    "push": {
-      "cache": false,
-      "interactive": true
-    },
     "studio": {
       "cache": false,
       "persistent": true
@@ -47,13 +43,25 @@
     "ui-add": {
       "cache": false,
       "interactive": true
+    },
+    "db:generate": {
+      "cache": false
+    },
+    "db:migrate": {
+      "cache": false
     }
   },
   "globalEnv": [
     "POSTGRES_URL",
+    "TEST_DATABASE_URL",
     "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
     "CLERK_SECRET_KEY",
     "NEXT_PUBLIC_APP_URL",
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET",
+    "CLOUDINARY_FOLDER",
+    "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
     "PORT"
   ],
   "globalPassThroughEnv": [
