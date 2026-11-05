@@ -1,46 +1,34 @@
 import { relations } from "drizzle-orm";
 
+import { Account } from "./account";
 import { Booking } from "./booking";
-import { Professional, ProfessionalService, Service } from "./catalog";
+import { Professional, Service } from "./catalog";
 import { ScheduleException, WeeklySchedule } from "./schedule";
-import { Tenant } from "./tenant";
 
-export const TenantRelations = relations(Tenant, ({ many }) => ({
+export const AccountRelations = relations(Account, ({ many }) => ({
   professionals: many(Professional),
-  services: many(Service),
 }));
 
 export const ProfessionalRelations = relations(
   Professional,
   ({ one, many }) => ({
-    tenant: one(Tenant, {
-      fields: [Professional.tenantId],
-      references: [Tenant.id],
+    account: one(Account, {
+      fields: [Professional.accountId],
+      references: [Account.id],
     }),
-    services: many(ProfessionalService),
+    services: many(Service),
     weeklySchedules: many(WeeklySchedule),
     scheduleExceptions: many(ScheduleException),
     bookings: many(Booking),
   }),
 );
 
-export const ServiceRelations = relations(Service, ({ many }) => ({
-  professionals: many(ProfessionalService),
-}));
-
-export const ProfessionalServiceRelations = relations(
-  ProfessionalService,
-  ({ one }) => ({
-    professional: one(Professional, {
-      fields: [ProfessionalService.professionalId],
-      references: [Professional.id],
-    }),
-    service: one(Service, {
-      fields: [ProfessionalService.serviceId],
-      references: [Service.id],
-    }),
+export const ServiceRelations = relations(Service, ({ one }) => ({
+  professional: one(Professional, {
+    fields: [Service.professionalId],
+    references: [Professional.id],
   }),
-);
+}));
 
 export const WeeklyScheduleRelations = relations(WeeklySchedule, ({ one }) => ({
   professional: one(Professional, {

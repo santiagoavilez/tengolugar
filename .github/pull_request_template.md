@@ -21,6 +21,6 @@
 ## Checklist
 
 - [ ] Local gate passes: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] Every table I added or touched carries `tenantId` and every query is scoped by it
+- [ ] Every table I added or touched carries `accountId` and every query is scoped by it
 - [ ] No Fulbbo code or branding was imported or referenced
 - [ ] The `pr-guard` CI job is green (source changes need tests AND docs)

@@ -5,9 +5,9 @@ import { Booking } from "../../schema";
 import {
   closeTestDb,
   pgErrorCode,
+  seedAccount,
   seedBooking,
   seedProfessional,
-  seedTenant,
   setupTestDb,
   testDb,
   truncateAll,
@@ -16,15 +16,15 @@ import {
 const at = (hhmm: string) => new Date(`2030-01-07T${hhmm}:00.000Z`);
 
 describe("booking_no_overlap (real migrations on Postgres)", () => {
-  let tenantId: string;
+  let accountId: string;
   let professionalId: string;
 
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(async () => {
     await truncateAll();
-    tenantId = (await seedTenant()).id;
-    professionalId = (await seedProfessional(tenantId)).id;
+    accountId = (await seedAccount()).id;
+    professionalId = (await seedProfessional(accountId)).id;
   });
 
   const book = (
@@ -33,7 +33,7 @@ describe("booking_no_overlap (real migrations on Postgres)", () => {
       to: string;
     },
   ) =>
-    seedBooking(tenantId, professionalId, {
+    seedBooking(accountId, professionalId, {
       startsAt: at(over.from),
       endsAt: at(over.to),
       ...over,
@@ -72,10 +72,10 @@ describe("booking_no_overlap (real migrations on Postgres)", () => {
   );
 
   it("allows the same time for a different professional", async () => {
-    const other = await seedProfessional(tenantId, "other");
+    const other = await seedProfessional(accountId, "other");
     await book({ from: "10:00", to: "11:00" });
     await expect(
-      seedBooking(tenantId, other.id, {
+      seedBooking(accountId, other.id, {
         startsAt: at("10:00"),
         endsAt: at("11:00"),
       }),

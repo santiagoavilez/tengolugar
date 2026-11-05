@@ -15,7 +15,7 @@ A PR that changes production source (`apps/*/src/**`, `packages/*/src/**`) must 
 
 ## Code rules
 
-See root `CLAUDE.md`: vertical slice + service layer, DI, `tenantId` on every table and query, capabilities via `orgProcedure`, English code and docs, Spanish UI copy and `TRPCError` messages, no `as any` in production code.
+See root `CLAUDE.md`: vertical slice + service layer, DI, `accountId` on every table and query, capabilities via `orgProcedure` (shop accounts), English code and docs, Spanish UI copy and `TRPCError` messages, no `as any` in production code.
 
 Never import or reference Fulbbo code: it is a separate product.
 
