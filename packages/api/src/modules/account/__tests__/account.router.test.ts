@@ -30,10 +30,7 @@ const as = callerAs("account", createAccountRouter());
 describe("account router", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRepo.findContextByClerkUserId.mockResolvedValue({
-      account: { id: "acc_1" },
-      professional: { id: "pro_1" },
-    });
+    mockRepo.findContextByClerkUserId.mockResolvedValue(professionalContext);
   });
 
   it("me and onboard delegate with the Clerk user id", async () => {

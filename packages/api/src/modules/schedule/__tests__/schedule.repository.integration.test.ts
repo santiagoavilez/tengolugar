@@ -166,11 +166,7 @@ describe("schedule repository (real Postgres): account scoping", () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const b = await repo().insertException(accB.id, proB.id, exception(10));
 
-      const deleted = await repo().deleteException(
-        accA.id,
-        proA.id,
-        b?.id ?? "",
-      );
+      const deleted = await repo().deleteException(accA.id, proA.id, b.id);
 
       expect(deleted).toBe(false);
       expect(
@@ -185,9 +181,7 @@ describe("schedule repository (real Postgres): account scoping", () => {
       expect(
         await repo().listExceptions(accA.id, proB.id, range.from, range.to),
       ).toEqual([]);
-      expect(await repo().deleteException(accA.id, proB.id, b?.id ?? "")).toBe(
-        false,
-      );
+      expect(await repo().deleteException(accA.id, proB.id, b.id)).toBe(false);
     });
 
     it("deleteException never deletes a same-account exception of another barber", async () => {
@@ -200,12 +194,12 @@ describe("schedule repository (real Postgres): account scoping", () => {
         exception(10),
       );
 
-      expect(
-        await repo().deleteException(accA.id, first.id, row?.id ?? ""),
-      ).toBe(false);
-      expect(
-        await repo().deleteException(accA.id, second.id, row?.id ?? ""),
-      ).toBe(true);
+      expect(await repo().deleteException(accA.id, first.id, row.id)).toBe(
+        false,
+      );
+      expect(await repo().deleteException(accA.id, second.id, row.id)).toBe(
+        true,
+      );
     });
 
     it("insertException rejects a barber that belongs to another account (composite FK)", async () => {

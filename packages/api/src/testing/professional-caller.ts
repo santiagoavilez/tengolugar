@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument -- test helper: procedures are called loosely, as the router tests always did */
 import type { TRPCRouterRecord } from "@trpc/server";
 
 import { createCallerFactory, createTRPCRouter } from "../trpc";
@@ -8,11 +9,11 @@ export const professionalContext = {
   professional: { id: "pro_1" },
 };
 
-/** A caller factory for one router, as a Clerk user (or signed out with null). */
+/** A caller for one router as a Clerk user (null = signed out). */
 export const callerAs = (name: string, router: TRPCRouterRecord) => {
   const createCaller = createCallerFactory(
     createTRPCRouter({ [name]: router }),
   );
   return (userId: string | null): any =>
-    (createCaller({ auth: { userId }, db: {} } as any) as any)[name];
+    createCaller({ auth: { userId }, db: {} } as any)[name];
 };

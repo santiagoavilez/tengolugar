@@ -35,10 +35,9 @@ const as = callerAs("service", createServiceRouter());
 describe("service router", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
-      account: { id: "acc_1" },
-      professional: { id: "pro_1" },
-    });
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
   });
 
   it("delegates with the ids from context, never from input", async () => {
