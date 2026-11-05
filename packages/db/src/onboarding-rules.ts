@@ -1,6 +1,8 @@
 /** Pure onboarding rules shared by the API (authority) and the web form (feedback). */
 
 export const SLUG_MAX_LENGTH = 40;
+/** The one slug format: lowercase letters, digits and hyphens. */
+export const SLUG_PATTERN = /^[a-z0-9-]+$/;
 export const BIO_MAX_LENGTH = 280;
 
 /** Slugs that collide with app routes or are held for future ones. */
@@ -36,7 +38,7 @@ export const slugify = (value: string): string =>
 
 /** Format and reserved-word check; uniqueness needs the database. */
 export const slugProblem = (slug: string): "invalid" | "reserved" | null => {
-  if (!/^[a-z0-9-]+$/.test(slug) || slug.length > SLUG_MAX_LENGTH)
+  if (!SLUG_PATTERN.test(slug) || slug.length > SLUG_MAX_LENGTH)
     return "invalid";
   return RESERVED_SLUGS.includes(slug) ? "reserved" : null;
 };

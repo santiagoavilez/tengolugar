@@ -16,33 +16,34 @@ const schedule = createScheduleService({
   repository: createScheduleRepository(db),
 });
 
-export const createScheduleRouter = (): TRPCRouterRecord => ({
-  getWeekly: professionalProcedure.query(({ ctx }) =>
-    schedule.getWeekly(ctx.accountId, ctx.professionalId),
-  ),
-  setWeekly: professionalProcedure
-    .input(SetWeeklyScheduleSchema)
-    .mutation(({ ctx, input }) =>
-      schedule.setWeekly(ctx.accountId, ctx.professionalId, input.rows),
+export const createScheduleRouter = () =>
+  ({
+    getWeekly: professionalProcedure.query(({ ctx }) =>
+      schedule.getWeekly(ctx.accountId, ctx.professionalId),
     ),
-  listExceptions: professionalProcedure
-    .input(ListScheduleExceptionsSchema)
-    .query(({ ctx, input }) =>
-      schedule.listExceptions(
-        ctx.accountId,
-        ctx.professionalId,
-        input.from,
-        input.to,
+    setWeekly: professionalProcedure
+      .input(SetWeeklyScheduleSchema)
+      .mutation(({ ctx, input }) =>
+        schedule.setWeekly(ctx.accountId, ctx.professionalId, input.rows),
       ),
-    ),
-  createException: professionalProcedure
-    .input(CreateScheduleExceptionSchema)
-    .mutation(({ ctx, input }) =>
-      schedule.createException(ctx.accountId, ctx.professionalId, input),
-    ),
-  deleteException: professionalProcedure
-    .input(DeleteScheduleExceptionSchema)
-    .mutation(({ ctx, input }) =>
-      schedule.deleteException(ctx.accountId, ctx.professionalId, input.id),
-    ),
-});
+    listExceptions: professionalProcedure
+      .input(ListScheduleExceptionsSchema)
+      .query(({ ctx, input }) =>
+        schedule.listExceptions(
+          ctx.accountId,
+          ctx.professionalId,
+          input.from,
+          input.to,
+        ),
+      ),
+    createException: professionalProcedure
+      .input(CreateScheduleExceptionSchema)
+      .mutation(({ ctx, input }) =>
+        schedule.createException(ctx.accountId, ctx.professionalId, input),
+      ),
+    deleteException: professionalProcedure
+      .input(DeleteScheduleExceptionSchema)
+      .mutation(({ ctx, input }) =>
+        schedule.deleteException(ctx.accountId, ctx.professionalId, input.id),
+      ),
+  }) satisfies TRPCRouterRecord;

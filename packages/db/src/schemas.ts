@@ -5,6 +5,7 @@ import {
   BIO_MAX_LENGTH,
   normalizeArgentineWhatsapp,
   SLUG_MAX_LENGTH,
+  SLUG_PATTERN,
   slugProblem,
 } from "./onboarding-rules";
 import {
@@ -30,8 +31,8 @@ const SLUG = z
   .string()
   .trim()
   .min(1)
-  .max(100)
-  .regex(/^[a-z0-9-]+$/, "Slug may only contain a-z, 0-9 and hyphens");
+  .max(SLUG_MAX_LENGTH)
+  .regex(SLUG_PATTERN, "Slug may only contain a-z, 0-9 and hyphens");
 const MONEY = z.number().int().min(0);
 // Cheap IANA check: Intl throws RangeError on an unknown zone.
 const IANA_TIMEZONE = z.string().refine((tz) => {
@@ -61,7 +62,6 @@ const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   clerkOrgId: true,
   ownerClerkUserId: true,
 });
-export const CreateAccountSettingsSchema = AccountSettingsBase;
 export const UpdateAccountSettingsSchema = AccountSettingsBase.partial();
 
 const professionalRefine = {
@@ -82,7 +82,6 @@ const ProfessionalBase = createInsertSchema(
   Professional,
   professionalRefine,
 ).omit({ ...OMIT, clerkUserId: true });
-export const CreateProfessionalSchema = ProfessionalBase;
 export const UpdateProfessionalSchema = ProfessionalBase.partial();
 
 const serviceRefine = {
@@ -112,13 +111,6 @@ export const CreateWeeklyScheduleSchema = WeeklyScheduleBase.refine(
   (v) => v.endMinute > v.startMinute,
   endAfterStart,
 );
-export const UpdateWeeklyScheduleSchema = WeeklyScheduleBase.partial().refine(
-  (v) =>
-    v.startMinute === undefined ||
-    v.endMinute === undefined ||
-    v.endMinute > v.startMinute,
-  endAfterStart,
-);
 
 const exceptionRefine = {
   note: z.string().trim().max(1000).nullable().optional(),
@@ -136,14 +128,6 @@ export const CreateScheduleExceptionSchema = ScheduleExceptionBase.refine(
   (v) => v.endsAt > v.startsAt,
   endsAfterStarts,
 );
-export const UpdateScheduleExceptionSchema =
-  ScheduleExceptionBase.partial().refine(
-    (v) =>
-      v.startsAt === undefined ||
-      v.endsAt === undefined ||
-      v.endsAt > v.startsAt,
-    endsAfterStarts,
-  );
 
 /** Slug is not editable after onboarding: changing it would break shared links. */
 export const UpdateProfileSchema = UpdateProfessionalSchema.pick({
