@@ -2,7 +2,9 @@
 
 `drizzle-kit generate` writes SQL migrations (and `meta/` snapshots) here.
 Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
-(Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
+(`src/migrate-cli.ts`, Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
+It prints `Applied: <tags>` or `Nothing to apply (N migrations already applied)`,
+and on failure the full error (message, pg `code`/`detail`) to stderr with exit 1.
 
 - `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs
   including the composite `(account_id, professional_id)` tenant FKs, uniques,
