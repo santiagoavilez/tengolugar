@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCallerFactory, createTRPCRouter } from "../../../trpc";
+import {
+  callerAs,
+  professionalContext,
+} from "../../../testing/professional-caller";
 import { createServiceRouter } from "../service.router";
 
 const mockService = vi.hoisted(() => ({
@@ -27,11 +30,7 @@ vi.mock("../service.service", () => ({
   createServiceService: vi.fn(() => mockService),
 }));
 
-const createCaller = createCallerFactory(
-  createTRPCRouter({ service: createServiceRouter() }),
-);
-const as = (userId: string | null): any =>
-  createCaller({ auth: { userId }, db: {} } as any).service;
+const as = callerAs("service", createServiceRouter());
 
 describe("service router", () => {
   beforeEach(() => {
