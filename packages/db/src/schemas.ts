@@ -62,7 +62,6 @@ const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   clerkOrgId: true,
   ownerClerkUserId: true,
 });
-export const CreateAccountSettingsSchema = AccountSettingsBase;
 export const UpdateAccountSettingsSchema = AccountSettingsBase.partial();
 
 const professionalRefine = {
@@ -83,7 +82,6 @@ const ProfessionalBase = createInsertSchema(
   Professional,
   professionalRefine,
 ).omit({ ...OMIT, clerkUserId: true });
-export const CreateProfessionalSchema = ProfessionalBase;
 export const UpdateProfessionalSchema = ProfessionalBase.partial();
 
 const serviceRefine = {
@@ -113,13 +111,6 @@ export const CreateWeeklyScheduleSchema = WeeklyScheduleBase.refine(
   (v) => v.endMinute > v.startMinute,
   endAfterStart,
 );
-export const UpdateWeeklyScheduleSchema = WeeklyScheduleBase.partial().refine(
-  (v) =>
-    v.startMinute === undefined ||
-    v.endMinute === undefined ||
-    v.endMinute > v.startMinute,
-  endAfterStart,
-);
 
 const exceptionRefine = {
   note: z.string().trim().max(1000).nullable().optional(),
@@ -137,14 +128,6 @@ export const CreateScheduleExceptionSchema = ScheduleExceptionBase.refine(
   (v) => v.endsAt > v.startsAt,
   endsAfterStarts,
 );
-export const UpdateScheduleExceptionSchema =
-  ScheduleExceptionBase.partial().refine(
-    (v) =>
-      v.startsAt === undefined ||
-      v.endsAt === undefined ||
-      v.endsAt > v.startsAt,
-    endsAfterStarts,
-  );
 
 /** Slug is not editable after onboarding: changing it would break shared links. */
 export const UpdateProfileSchema = UpdateProfessionalSchema.pick({
