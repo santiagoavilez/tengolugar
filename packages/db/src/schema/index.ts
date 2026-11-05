@@ -1,4 +1,7 @@
-// Phase 0: intentionally empty.
-// Phase 1 adds the domain tables here. Every table MUST carry a `tenantId`
-// column (the Clerk organization id) so data is isolated per business.
-export {};
+// Every table except Account MUST carry an `accountId` column (FK to Account.id)
+// so data is isolated per account (an individual barber or a shop).
+export * from "./account";
+export * from "./catalog";
+export * from "./schedule";
+export * from "./booking";
+export * from "./relations";

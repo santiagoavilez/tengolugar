@@ -16,6 +16,10 @@
       "types": "./dist/timeouts.d.ts",
       "default": "./src/timeouts.ts"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./src/testing/index.ts"
+    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "default": "./src/schema/index.ts"
@@ -25,17 +29,20 @@
   "scripts": {
     "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "pnpm with-env drizzle-kit migrate",
     "dev": "tsc",
     "format": "prettier --check . --ignore-path ../../.gitignore",
     "lint": "eslint",
-    "push": "pnpm with-env drizzle-kit push",
     "studio": "pnpm with-env drizzle-kit studio",
     "test": "vitest run",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
     "typecheck": "tsc --noEmit --emitDeclarationOnly false",
     "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
     "drizzle-orm": "^0.43.1",
+    "drizzle-zod": "^0.7.1",
     "pg": "^8.21.0",
     "postgres": "^3.4.4",
     "zod": "catalog:"

@@ -16,6 +16,12 @@ export const env = createEnv({
   server: {
     POSTGRES_URL: z.string().url(),
     CLERK_SECRET_KEY: z.string().min(1),
+    // Photo uploads. Optional so the app still builds without them; signing
+    // fails with a clear message until they are set (see README).
+    CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+    CLOUDINARY_API_KEY: z.string().min(1).optional(),
+    CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+    CLOUDINARY_FOLDER: z.string().min(1).default("dev"),
   },
   /**
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).
@@ -23,6 +29,8 @@ export const env = createEnv({
   client: {
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
     NEXT_PUBLIC_APP_URL: z.string().url().optional(),
+    // Public (not a secret): used to build photo delivery URLs in the browser.
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
   },
   /**
    * Destructure client/shared variables so they are not tree-shaken away.
@@ -32,6 +40,8 @@ export const env = createEnv({
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
       process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:
+      process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
   },
   // CI builds run with placeholder values; `lint` must not need a real env.
   skipValidation:

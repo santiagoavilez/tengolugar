@@ -1,17 +1,59 @@
-# Raw SQL migrations
+# Migrations
 
-Drizzle's schema DSL cannot express everything this product needs. The most
-important example is the `EXCLUDE USING gist` constraint that prevents
-overlapping appointments for the same barber (it needs the `btree_gist`
-extension). Constraints, triggers, extensions and seed data of that kind live
-here as plain `.sql` files, applied by hand (or by the deploy pipeline) after
-`pnpm db:push`.
+`drizzle-kit generate` writes SQL migrations (and `meta/` snapshots) here.
+Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
+(Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
 
-Conventions:
+- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs
+  including the composite `(account_id, professional_id)` tenant FKs, uniques,
+  CHECKs, the availability index).
+- `0001_booking_no_overlap.sql`: CUSTOM, hand-written
+  (`drizzle-kit generate --custom --name <name>`). Drizzle's DSL cannot express
+  `EXCLUDE USING gist`, so it enables `btree_gist` and adds
+  `booking_no_overlap`:
 
-- One file per change, numbered: `0001_enable_btree_gist.sql`.
-- Idempotent where possible (`CREATE EXTENSION IF NOT EXISTS`, `IF NOT EXISTS`).
-- Every tenant-scoped table keeps a `tenant_id` column (Clerk organization id).
-- Never edit an applied file; add a new one.
+  ```sql
+  EXCLUDE USING gist (professional_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)
+  WHERE (status IN ('pending_deposit', 'confirmed'))
+  ```
 
-`db:push` does not run these files. Phase 1 adds the first ones.
+  This constraint IS the double-booking guarantee. Application code only
+  pre-filters slots; Postgres rejects the loser of a race with SQLSTATE
+  `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
+  `cancelled`/`completed`/`no_show` rows do not block.
+
+- `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+
+Rules:
+
+- Pre-release exception: these two files were regenerated from scratch (the
+  account remodel, ADR 0003) ONLY because no migration had ever been applied to
+  a shared database. After the first deploy to `main` runs the `migrate` job,
+  migrations are append-only and this exception is gone.
+- Never edit an applied migration; add a new one.
+- Anything Drizzle cannot express (extensions, EXCLUDE constraints, triggers,
+  seed data) goes in a custom migration, never in ad-hoc SQL.
+- Keep custom SQL idempotent where possible (`IF NOT EXISTS`).
+- Regenerate with `pnpm --filter @acme/db db:generate` (needs `POSTGRES_URL`
+  set only to satisfy the config; it never connects).
+
+## Workflow
+
+1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
+2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
+   express (EXCLUDE, triggers, REVOKE, seed data).
+3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
+   green), which runs `db:migrate` against Supabase. Jobs are
+   serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
+   build.
+4. There are no down migrations. To revert, add a new forward migration.
+5. `db:push` is banned for any shared database: it skips history and custom SQL.
+6. Integration tests (`pnpm test:integration`) apply these same files to a
+   throwaway Postgres, so what CI tests is what production gets.
+
+### Secret `SUPABASE_MIGRATIONS_URL`
+
+Repo secret read by the `migrate` job as `POSTGRES_URL`. It must be the
+Supabase **Session pooler** connection string (port 5432, IPv4). The direct
+`db.<ref>.supabase.co` host is IPv6-only and GitHub runners cannot reach it. If
+the secret is empty the job prints a `::warning::` and exits 0.
