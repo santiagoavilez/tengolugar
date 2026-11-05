@@ -21,4 +21,12 @@ describe("onboarding steps", () => {
       expect(step.description).not.toBe("");
     }
   });
+
+  it("gives every step an icon and a short label", () => {
+    for (const step of ONBOARDING_STEPS) {
+      expect(step.icon).toBeDefined();
+      expect(step.label).not.toBe("");
+      expect(step.label.length).toBeLessThanOrEqual(12);
+    }
+  });
 });
