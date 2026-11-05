@@ -1,4 +1,4 @@
-[x] db34de3 |[x] 80da5aa |[x] cdec922 |[x] 620dd45 |[x] 30f39ee |# Audit fixes — "fi[x] 30f39ee |now" items
+# Audit fixes — "fix now" items
 
 ## Objective
 
@@ -41,3 +41,4 @@ User approval on 2026-11-05. The findings break the root `CLAUDE.md` "Code princ
 - A3 (cdec922): removed 4 unused schemas; tests now use the Update variants for the shared field rules.
 - A4 (80da5aa): services no longer throw INTERNAL; the repository asserts the inserted row (same style as `onboard`).
 - A5 (db34de3): `testing/professional-caller.ts` shared by the account, schedule and service router tests.
+- Parent check: `pnpm --filter @acme/api test` 110 passed. `gentle-ai review assess --base-ref dc13319 --committed-only`: medium, 362 changed lines, `review_due: false` (`under_budget`).
