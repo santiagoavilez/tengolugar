@@ -429,3 +429,40 @@ describe("schedule input schemas", () => {
     });
   });
 });
+
+describe("schedule schema messages are Spanish", () => {
+  const firstMessage = (r: {
+    error?: { issues: { message: string }[] };
+  }): string | undefined => r.error?.issues[0]?.message;
+  const at = new Date("2026-12-01T10:00:00Z");
+
+  it("weekly row end before start", () => {
+    expect(
+      firstMessage(
+        CreateWeeklyScheduleSchema.safeParse({
+          dayOfWeek: 1,
+          startMinute: 600,
+          endMinute: 600,
+        }),
+      ),
+    ).toBe("La hora de fin debe ser posterior a la de inicio");
+  });
+  it("exception end before start", () => {
+    expect(
+      firstMessage(
+        CreateScheduleExceptionSchema.safeParse({
+          kind: "break",
+          startsAt: at,
+          endsAt: at,
+        }),
+      ),
+    ).toBe("El fin debe ser posterior al inicio");
+  });
+  it("list range end before start", () => {
+    expect(
+      firstMessage(
+        ListScheduleExceptionsSchema.safeParse({ from: at, to: at }),
+      ),
+    ).toBe("El fin del rango debe ser posterior al inicio");
+  });
+});

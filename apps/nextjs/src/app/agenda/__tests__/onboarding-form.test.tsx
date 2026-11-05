@@ -215,7 +215,8 @@ describe("onboarding form", () => {
     await goToStep2(update);
 
     expect(heading()).toHaveTextContent("Contacto y ubicación");
-    expect(heading()).toHaveFocus();
+    // Focus moves in an effect after the step renders; slow CI runners can assert before it runs.
+    await waitFor(() => expect(heading()).toHaveFocus());
 
     type(/whatsapp/i, "0298 15 4123456");
     next();

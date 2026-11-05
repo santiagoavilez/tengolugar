@@ -15,6 +15,10 @@ describe("agenda nav", () => {
       "href",
       "/agenda/servicios",
     );
+    expect(screen.getByRole("link", { name: "Horarios" })).toHaveAttribute(
+      "href",
+      "/agenda/horarios",
+    );
     expect(screen.getByRole("link", { name: "Servicios" })).toHaveAttribute(
       "aria-current",
       "page",

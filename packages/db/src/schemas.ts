@@ -111,7 +111,7 @@ const weeklyRefine = {
   endMinute: MINUTE_OF_DAY,
 };
 const endAfterStart = {
-  message: "endMinute must be greater than startMinute",
+  message: "La hora de fin debe ser posterior a la de inicio",
   path: ["endMinute"],
 };
 
@@ -128,7 +128,7 @@ const exceptionRefine = {
   note: z.string().trim().max(1000).nullable().optional(),
 };
 const endsAfterStarts = {
-  message: "endsAt must be after startsAt",
+  message: "El fin debe ser posterior al inicio",
   path: ["endsAt"],
 };
 
@@ -226,7 +226,7 @@ export const SetWeeklyScheduleSchema = z.object({
 export const ListScheduleExceptionsSchema = z
   .object({ from: z.date(), to: z.date() })
   .refine((v) => v.to > v.from, {
-    message: "to must be after from",
+    message: "El fin del rango debe ser posterior al inicio",
     path: ["to"],
   });
 
