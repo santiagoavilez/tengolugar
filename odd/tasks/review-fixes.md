@@ -41,7 +41,7 @@ Fix every finding that the native gentle-ai review (lens: reliability) reported 
 - After each work-unit commit, run the gentle-ai review preflight.
 
 ## Progress
-### Web commit (T8-T15)
+### Web commit (T8-T15), 7052fc9
 - T8: RED observed ("shows the error state, not a skeleton, when the me query fails"). Error branch now checks `me.isError || services.isError` before the skeleton.
 - T9: RED observed ("disables the toggles while a deactivate is pending"). `ServiceList` takes `isToggling`; both toggles are disabled while `setActive` is pending.
 - T10: RED observed (schedule container test with a zod-shaped TRPCClientError). The errorFormatter in `packages/api/src/trpc.ts` exposes `data.zodError = flatten()`; new helper `lib/trpc-error.ts` (`errorMessage`, unit tested) is used by schedule, services and day containers (the same `error.message` pattern existed there).
