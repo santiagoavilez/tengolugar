@@ -26,6 +26,11 @@ vi.mock("../_components/photo-upload", () => ({
     </button>
   ),
 }));
+vi.mock("../_components/day/day-agenda-container", () => ({
+  DayAgendaContainer: (props: { timeZone: string; slotStepMin: number }) => (
+    <p>{`day agenda ${props.timeZone} ${props.slotStepMin}`}</p>
+  ),
+}));
 vi.mock("~/env", () => ({
   env: {
     NEXT_PUBLIC_APP_URL: undefined,
@@ -115,27 +120,22 @@ describe("agenda container", () => {
     );
   });
 
-  it("shows the summary when the account exists", async () => {
+  it("shows the day agenda inside Tu agenda when the account exists", async () => {
     api.me.mockResolvedValue({
-      account: {
-        name: "Juan",
-        locationName: null,
-        locationAddress: "Roca 123",
-      },
-      professional: {
-        name: "Juan",
-        slug: "juan",
-        whatsapp: "5492984123456",
-        photoPublicId: "dev/professionals/user_1/abc",
-        bio: null,
-      },
+      account: { timezone: "America/Santiago", slotStepMin: 15 },
+      professional: { name: "Juan" },
     });
     wrap(<AgendaContainer />);
 
     expect(
-      await screen.findByText("turnobarberia.com/juan"),
+      await screen.findByRole("heading", { name: "Tu agenda" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
-    expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
+    expect(
+      await screen.findByText("day agenda America/Santiago 15"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });

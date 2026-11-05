@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AgendaContainer } from "./_components/agenda-container";
 
@@ -9,7 +10,10 @@ export const metadata: Metadata = {
 export default function AgendaPage() {
   return (
     <main className="mx-auto w-full max-w-md space-y-6 px-4 py-8">
-      <AgendaContainer />
+      {/* useSearchParams (the ?fecha= date) needs a Suspense boundary. */}
+      <Suspense>
+        <AgendaContainer />
+      </Suspense>
     </main>
   );
 }
