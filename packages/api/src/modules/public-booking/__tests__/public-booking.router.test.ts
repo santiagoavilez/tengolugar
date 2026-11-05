@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { callerAs } from "../../../testing/professional-caller";
+import { createPublicBookingRouter } from "../public-booking.router";
+
+const mockService = vi.hoisted(() => ({
+  profile: vi.fn(),
+  slots: vi.fn(),
+  create: vi.fn(),
+  get: vi.fn(),
+  cancel: vi.fn(),
+}));
+
+const uuid = "123e4567-e89b-42d3-a456-426614174000";
+const token = "a".repeat(43);
+
+vi.mock("@acme/db/client", () => ({ db: {} }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("../public-booking.repository", () => ({
+  createPublicBookingRepository: vi.fn(() => ({})),
+}));
+vi.mock("../public-booking.service", () => ({
+  createPublicBookingService: vi.fn(() => mockService),
+}));
+
+// A visitor: no Clerk session at all.
+const visitor = callerAs("publicBooking", createPublicBookingRouter())(null);
+
+describe("public booking router", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("serves every procedure without a session and delegates", async () => {
+    const startsAt = new Date("2026-11-09T13:00:00Z");
+
+    await visitor.profile({ slug: "manuel" });
+    await visitor.slots({
+      slug: "manuel",
+      serviceId: uuid,
+      date: "2026-11-09",
+    });
+    await visitor.create({
+      slug: "manuel",
+      serviceId: uuid,
+      startsAt,
+      clientName: "Juan",
+      clientPhone: "2984 111222",
+      status: "confirmed",
+      accountId: "evil",
+    });
+    await visitor.get({ token });
+    await visitor.cancel({ token });
+
+    expect(mockService.profile).toHaveBeenCalledWith("manuel");
+    expect(mockService.slots).toHaveBeenCalledWith(
+      "manuel",
+      uuid,
+      "2026-11-09",
+    );
+    // The phone arrives normalized and unknown keys never reach the service.
+    expect(mockService.create).toHaveBeenCalledWith({
+      slug: "manuel",
+      serviceId: uuid,
+      startsAt,
+      clientName: "Juan",
+      clientPhone: "5492984111222",
+    });
+    expect(mockService.get).toHaveBeenCalledWith(token);
+    expect(mockService.cancel).toHaveBeenCalledWith(token);
+  });
+
+  it("rejects malformed input before reaching the service", async () => {
+    await expect(visitor.get({ token: "short" })).rejects.toThrow();
+    await expect(
+      visitor.slots({ slug: "manuel", serviceId: "x", date: "2026-11-09" }),
+    ).rejects.toThrow();
+    await expect(
+      visitor.create({
+        slug: "manuel",
+        serviceId: uuid,
+        startsAt: new Date(),
+        clientName: "Juan",
+        clientPhone: "123",
+      }),
+    ).rejects.toThrow();
+    expect(mockService.get).not.toHaveBeenCalled();
+    expect(mockService.slots).not.toHaveBeenCalled();
+    expect(mockService.create).not.toHaveBeenCalled();
+  });
+});

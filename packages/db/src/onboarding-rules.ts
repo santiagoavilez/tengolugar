@@ -23,6 +23,8 @@ export const RESERVED_SLUGS: readonly string[] = [
   "privacidad",
   "cuenta",
   "perfil",
+  // Public client booking link: /reserva/<token>.
+  "reserva",
 ];
 
 /** "Manuel Pérez" -> "manuel-perez": accents stripped, spaces to hyphens. */

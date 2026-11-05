@@ -53,6 +53,7 @@ describe("slugProblem", () => {
         "app",
         "manifest.json",
         "sw.js",
+        "reserva",
         "_next",
         "ayuda",
         "precios",
