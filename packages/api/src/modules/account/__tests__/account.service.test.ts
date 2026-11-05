@@ -8,9 +8,14 @@ const createTestService = () => {
     onboard: vi.fn(),
     updateProfessional: vi.fn(),
     updateAccount: vi.fn(),
+    isSlugTaken: vi.fn(),
   };
-  const service = createAccountService({ repository: repository });
-  return { service, repository };
+  const photos = {
+    prefixFor: vi.fn((id: string) => `dev/professionals/${id}/`),
+    sign: vi.fn(),
+  };
+  const service = createAccountService({ repository, photos });
+  return { service, repository, photos };
 };
 
 const pgError = (constraint: string) =>
@@ -19,7 +24,9 @@ const pgError = (constraint: string) =>
 const input = {
   name: "Juan",
   slug: "juan",
-  timezone: "America/Argentina/Buenos_Aires",
+  whatsapp: "5492984123456",
+  locationAddress: "Roca 123",
+  photoPublicId: "dev/professionals/user_1/abc",
 };
 
 describe("account service", () => {
@@ -45,6 +52,37 @@ describe("account service", () => {
     await service.onboard("user_1", input);
 
     expect(repository.onboard).toHaveBeenCalledWith("user_1", input);
+  });
+
+  it.each(["agenda", "sign-in", "api"])(
+    "onboard rejects the reserved slug %s without touching the database",
+    async (slug) => {
+      const { service, repository } = createTestService();
+
+      await expect(
+        service.onboard("user_1", { ...input, slug }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "Ese link no está disponible",
+      });
+      expect(repository.onboard).not.toHaveBeenCalled();
+    },
+  );
+
+  it("onboard rejects a photo outside the caller's folder", async () => {
+    const { service, repository } = createTestService();
+
+    for (const photoPublicId of [
+      "dev/professionals/user_2/abc",
+      "dev/professionals/user_1", // no trailing id
+      "dev/professionals/user_10/abc", // prefix of another user id
+      "prod/professionals/user_1/abc",
+    ]) {
+      await expect(
+        service.onboard("user_1", { ...input, photoPublicId }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+    expect(repository.onboard).not.toHaveBeenCalled();
   });
 
   it("onboard maps a taken slug to CONFLICT", async () => {
@@ -105,5 +143,50 @@ describe("account service", () => {
     await expect(service.updateSettings("a", {})).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+  });
+
+  describe("checkSlug", () => {
+    it("is available when the format is valid, not reserved and not taken", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(false);
+
+      expect(await service.checkSlug("ciro")).toEqual({ available: true });
+      expect(repository.isSlugTaken).toHaveBeenCalledWith("ciro");
+    });
+
+    it("reports taken from the repository", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(true);
+
+      expect(await service.checkSlug("ciro")).toEqual({
+        available: false,
+        reason: "taken",
+      });
+    });
+
+    it.each([
+      ["Ciro Perez", "invalid"],
+      ["", "invalid"],
+      ["a".repeat(41), "invalid"],
+      ["agenda", "reserved"],
+    ])("rejects %j as %s without a database query", async (slug, reason) => {
+      const { service, repository } = createTestService();
+
+      expect(await service.checkSlug(slug)).toEqual({
+        available: false,
+        reason,
+      });
+      expect(repository.isSlugTaken).not.toHaveBeenCalled();
+    });
+  });
+
+  it("signPhotoUpload signs for the Clerk user's own folder", () => {
+    const { service, photos } = createTestService();
+    photos.sign.mockReturnValue({ publicId: "dev/professionals/user_1/x" });
+
+    expect(service.signPhotoUpload("user_1")).toEqual({
+      publicId: "dev/professionals/user_1/x",
+    });
+    expect(photos.sign).toHaveBeenCalledWith("user_1");
   });
 });

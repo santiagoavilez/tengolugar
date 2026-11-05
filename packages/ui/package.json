@@ -13,6 +13,7 @@
     "./label": "./src/label.tsx",
     "./separator": "./src/separator.tsx",
     "./skeleton": "./src/skeleton.tsx",
+    "./textarea": "./src/textarea.tsx",
     "./toast": "./src/toast.tsx"
   },
   "license": "UNLICENSED",

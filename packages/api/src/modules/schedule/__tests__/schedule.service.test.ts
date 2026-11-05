@@ -113,19 +113,6 @@ describe("schedule service", () => {
     expect(repository.insertException).toHaveBeenCalledWith("a", "p", input);
   });
 
-  it("createException fails with an internal error if nothing was inserted", async () => {
-    const { service, repository } = createTestService();
-    repository.insertException.mockResolvedValue(null);
-
-    await expect(
-      service.createException("a", "p", {
-        kind: "break",
-        startsAt: new Date("2026-12-01T10:00:00Z"),
-        endsAt: new Date("2026-12-01T11:00:00Z"),
-      }),
-    ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
-  });
-
   it("deleteException deletes the caller's own exception", async () => {
     const { service, repository } = createTestService();
     repository.deleteException.mockResolvedValue(true);

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CreateAccountSettingsSchema,
-  CreateProfessionalSchema,
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
@@ -20,10 +18,10 @@ import {
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
-describe("CreateAccountSettingsSchema", () => {
+describe("UpdateAccountSettingsSchema (fields)", () => {
   const base = { name: "Barber�a Juan" };
   it("accepts a name and applies no kind or ids", () => {
-    const r = CreateAccountSettingsSchema.parse({
+    const r = UpdateAccountSettingsSchema.parse({
       ...base,
       kind: "shop",
       clerkOrgId: "org_1",
@@ -35,27 +33,27 @@ describe("CreateAccountSettingsSchema", () => {
   });
   it("accepts a valid IANA timezone and rejects an invalid one", () => {
     expect(
-      CreateAccountSettingsSchema.safeParse({
+      UpdateAccountSettingsSchema.safeParse({
         ...base,
         timezone: "America/Argentina/Buenos_Aires",
       }).success,
     ).toBe(true);
     expect(
-      CreateAccountSettingsSchema.safeParse({ ...base, timezone: "Mars/Base" })
+      UpdateAccountSettingsSchema.safeParse({ ...base, timezone: "Mars/Base" })
         .success,
     ).toBe(false);
   });
   it("bounds slotStepMin and holdMinutes", () => {
     expect(
-      CreateAccountSettingsSchema.safeParse({ ...base, slotStepMin: 0 })
+      UpdateAccountSettingsSchema.safeParse({ ...base, slotStepMin: 0 })
         .success,
     ).toBe(false);
     expect(
-      CreateAccountSettingsSchema.safeParse({ ...base, holdMinutes: 0 })
+      UpdateAccountSettingsSchema.safeParse({ ...base, holdMinutes: 0 })
         .success,
     ).toBe(false);
     expect(
-      CreateAccountSettingsSchema.safeParse({
+      UpdateAccountSettingsSchema.safeParse({
         ...base,
         slotStepMin: 15,
         holdMinutes: 45,
@@ -63,7 +61,7 @@ describe("CreateAccountSettingsSchema", () => {
     ).toBe(true);
   });
   it("accepts a location and trims it", () => {
-    const r = CreateAccountSettingsSchema.parse({
+    const r = UpdateAccountSettingsSchema.parse({
       ...base,
       locationName: "  Barber�a Centro ",
       locationAddress: "Roca 123",
@@ -71,7 +69,7 @@ describe("CreateAccountSettingsSchema", () => {
     expect(r.locationName).toBe("Barber�a Centro");
   });
   it("rejects a blank name", () => {
-    expect(CreateAccountSettingsSchema.safeParse({ name: " " }).success).toBe(
+    expect(UpdateAccountSettingsSchema.safeParse({ name: " " }).success).toBe(
       false,
     );
   });
@@ -89,9 +87,9 @@ describe("UpdateAccountSettingsSchema", () => {
   });
 });
 
-describe("CreateProfessionalSchema", () => {
+describe("UpdateProfessionalSchema (fields)", () => {
   it("accepts valid input and trims the name", () => {
-    const r = CreateProfessionalSchema.parse({
+    const r = UpdateProfessionalSchema.parse({
       slug: "juan-1",
       name: "  Juan  ",
     });
@@ -99,18 +97,28 @@ describe("CreateProfessionalSchema", () => {
   });
   it("rejects a bad slug", () => {
     expect(
-      CreateProfessionalSchema.safeParse({ slug: "Juan Perez", name: "J" })
+      UpdateProfessionalSchema.safeParse({ slug: "Juan Perez", name: "J" })
         .success,
     ).toBe(false);
   });
+  it("rejects a slug over the shared 40-char limit", () => {
+    expect(
+      UpdateProfessionalSchema.safeParse({ slug: "a".repeat(41), name: "J" })
+        .success,
+    ).toBe(false);
+    expect(
+      UpdateProfessionalSchema.safeParse({ slug: "a".repeat(40), name: "J" })
+        .success,
+    ).toBe(true);
+  });
   it("rejects a blank name", () => {
     expect(
-      CreateProfessionalSchema.safeParse({ slug: "juan", name: "   " }).success,
+      UpdateProfessionalSchema.safeParse({ slug: "juan", name: "   " }).success,
     ).toBe(false);
   });
   it("rejects a negative deposit", () => {
     expect(
-      CreateProfessionalSchema.safeParse({
+      UpdateProfessionalSchema.safeParse({
         slug: "juan",
         name: "J",
         depositAmount: -1,
@@ -118,7 +126,7 @@ describe("CreateProfessionalSchema", () => {
     ).toBe(false);
   });
   it("does not accept server-owned fields", () => {
-    const r = CreateProfessionalSchema.parse({
+    const r = UpdateProfessionalSchema.parse({
       slug: "juan",
       name: "J",
       accountId: uuid,
@@ -254,30 +262,75 @@ describe("CreateScheduleExceptionSchema", () => {
 });
 
 describe("OnboardSchema", () => {
-  const base = { name: "Juan", slug: "juan-barber" };
-  it("applies the Argentina timezone by default", () => {
-    expect(OnboardSchema.parse(base).timezone).toBe(
-      "America/Argentina/Buenos_Aires",
-    );
+  const base = {
+    name: "Juan",
+    slug: "juan-barber",
+    whatsapp: "2984 123456",
+    locationAddress: "Roca 123, Neuquen",
+    photoPublicId: "dev/professionals/user_1/abc",
+  };
+  const messageFor = (input: object, path: string) =>
+    OnboardSchema.safeParse(input).error?.issues.find((i) => i.path[0] === path)
+      ?.message;
+
+  it("parses the minimum input, normalizes the WhatsApp and has no timezone", () => {
+    const r = OnboardSchema.parse(base);
+    expect(r.whatsapp).toBe("5492984123456");
+    expect(r).not.toHaveProperty("timezone");
+    expect(r.locationName).toBeUndefined();
+    expect(r.bio).toBeUndefined();
   });
   it("requires a valid slug and rejects server-owned fields", () => {
     expect(OnboardSchema.safeParse({ ...base, slug: "Juan B" }).success).toBe(
       false,
     );
-    expect(OnboardSchema.safeParse({ name: "Juan" }).success).toBe(false);
-    const r = OnboardSchema.parse({ ...base, kind: "shop", accountId: uuid });
+    expect(
+      OnboardSchema.safeParse({ ...base, slug: "a".repeat(41) }).success,
+    ).toBe(false);
+    const r = OnboardSchema.parse({
+      ...base,
+      kind: "shop",
+      accountId: uuid,
+      timezone: "America/Bogota",
+    });
     expect(r).not.toHaveProperty("kind");
     expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("timezone");
   });
-  it("accepts optional whatsapp and location", () => {
+  it.each(["whatsapp", "locationAddress", "photoPublicId"])(
+    "requires %s",
+    (key) => {
+      const input: Record<string, unknown> = { ...base };
+      delete input[key];
+      expect(OnboardSchema.safeParse(input).success).toBe(false);
+      expect(OnboardSchema.safeParse({ ...input, [key]: "  " }).success).toBe(
+        false,
+      );
+    },
+  );
+  it("tells the user how to write the WhatsApp number", () => {
     expect(
-      OnboardSchema.parse({
-        ...base,
-        whatsapp: "+5492984000000",
-        locationName: "Barbería Centro",
-        locationAddress: "Roca 123",
-      }).locationName,
-    ).toBe("Barbería Centro");
+      messageFor({ ...base, whatsapp: "0298 15 4123456" }, "whatsapp"),
+    ).toMatch(/sin el 0 y sin el 15.*2984 123456/);
+  });
+  it("trims the address and treats blank shop name and bio as absent", () => {
+    const r = OnboardSchema.parse({
+      ...base,
+      locationAddress: "  Roca 123  ",
+      locationName: "  ",
+      bio: "",
+    });
+    expect(r.locationAddress).toBe("Roca 123");
+    expect(r.locationName).toBeUndefined();
+    expect(r.bio).toBeUndefined();
+  });
+  it("caps the bio at 280 characters", () => {
+    expect(
+      OnboardSchema.safeParse({ ...base, bio: "x".repeat(280) }).success,
+    ).toBe(true);
+    expect(
+      OnboardSchema.safeParse({ ...base, bio: "x".repeat(281) }).success,
+    ).toBe(false);
   });
 });
 

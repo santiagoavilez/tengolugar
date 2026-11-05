@@ -22,11 +22,11 @@ Server Components call the same router in-process through `~/trpc/server`; Clien
 
 ## Layers inside a module
 
-| Layer | Responsibility | May import |
-| --- | --- | --- |
-| Router | Input validation (Zod), calls the service | service, `trpc.ts` |
-| Service | Business rules; throws `TRPCError` (Spanish messages) | repository type, ports |
-| Repository | Drizzle queries only | `@acme/db` |
+| Layer      | Responsibility                                        | May import             |
+| ---------- | ----------------------------------------------------- | ---------------------- |
+| Router     | Input validation (Zod), calls the service             | service, `trpc.ts`     |
+| Service    | Business rules; throws `TRPCError` (Spanish messages) | repository type, ports |
+| Repository | Drizzle queries only                                  | `@acme/db`             |
 
 Dependencies are injected through factory functions (`createXService({ repository, ... })`), wired once at the top of the router file. Modules collaborate through ports: the consumer defines the interface, the provider implements an adapter.
 
@@ -81,10 +81,10 @@ Versioned SQL migrations applied with `db:migrate`; `db:push` is banned for shar
 
 ## Testing layers
 
-| Layer | Where | Needs | Command |
-| --- | --- | --- | --- |
-| Unit (schemas, engine, services, routers) | `src/**/*.test.ts` | nothing | `pnpm test` |
-| Integration (real Postgres 17: constraints, concurrency, tenant scoping) | `src/**/*.integration.test.ts` | Docker | `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` |
+| Layer                                                                    | Where                          | Needs   | Command                                                         |
+| ------------------------------------------------------------------------ | ------------------------------ | ------- | --------------------------------------------------------------- |
+| Unit (schemas, engine, services, routers)                                | `src/**/*.test.ts`             | nothing | `pnpm test`                                                     |
+| Integration (real Postgres 17: constraints, concurrency, tenant scoping) | `src/**/*.integration.test.ts` | Docker  | `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` |
 
 The harness (`@acme/db/testing`) applies the real migrations and refuses non-localhost URLs. The db and api integration suites run sequentially because they share one database.
 
@@ -102,7 +102,7 @@ Clerk provides identity and organizations. Roles apply to shop accounts only (in
 
 ## Quality gate
 
-CI jobs: `quality` (format, lint, lint:ws, typecheck), `build`, `test`, `integration` (real Postgres: db and api suites), `migrate` (push to `main`), `pr-guard` (PRs only). Rule and rationale: root `CLAUDE.md`.
+CI (`.github/workflows/ci.yml`) runs only on PRs into `main`, pushes to `main` and by hand (`workflow_dispatch`): one `ci` job (format, lint, lint:ws, typecheck, unit tests, integration tests on a Postgres service, build, and the pr-guard step on PRs) and `migrate` (push to `main`, after `ci`). PRs between feature branches don't run CI to save Actions minutes; each slice is checked locally before pushing. Rule and rationale: root `CLAUDE.md`.
 
 ## Status
 

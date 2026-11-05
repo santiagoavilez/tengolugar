@@ -30,7 +30,8 @@ export const createServiceRepository = (db: DbType) => {
       .insert(Service)
       .values({ ...data, accountId, professionalId })
       .returning();
-    return row ?? null;
+    if (!row) throw new Error("Service insert returned no row");
+    return row;
   };
 
   const update = async (

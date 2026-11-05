@@ -19,7 +19,10 @@ const repo = () =>
 const input = {
   name: "Juan",
   slug: "juan",
-  timezone: "America/Argentina/Buenos_Aires",
+  whatsapp: "5492984123456",
+  locationAddress: "Roca 123",
+  photoPublicId: "dev/professionals/user_1/abc",
+  bio: "Cortes clasicos",
 };
 
 const totals = async () => {
@@ -41,9 +44,14 @@ describe("account repository (real Postgres)", () => {
       kind: "individual",
       ownerClerkUserId: "user_1",
       locationName: "Centro",
+      locationAddress: "Roca 123",
+      timezone: "America/Argentina/Buenos_Aires",
     });
     expect(ctx?.professional).toMatchObject({
       slug: "juan",
+      whatsapp: "5492984123456",
+      photoPublicId: "dev/professionals/user_1/abc",
+      bio: "Cortes clasicos",
       clerkUserId: "user_1",
       accountId: ctx?.account.id,
     });
@@ -63,6 +71,13 @@ describe("account repository (real Postgres)", () => {
 
     expect(await totals()).toEqual(before);
     expect(await repo().findContextByClerkUserId("user_1")).toBeNull();
+  });
+
+  it("isSlugTaken sees a slug across accounts", async () => {
+    await repo().onboard("user_1", input);
+
+    expect(await repo().isSlugTaken("juan")).toBe(true);
+    expect(await repo().isSlugTaken("otro")).toBe(false);
   });
 
   it("a second onboarding for the same Clerk user is rejected", async () => {
