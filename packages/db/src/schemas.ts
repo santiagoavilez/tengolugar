@@ -5,6 +5,7 @@ import {
   BIO_MAX_LENGTH,
   normalizeArgentineWhatsapp,
   SLUG_MAX_LENGTH,
+  SLUG_PATTERN,
   slugProblem,
 } from "./onboarding-rules";
 import {
@@ -30,8 +31,8 @@ const SLUG = z
   .string()
   .trim()
   .min(1)
-  .max(100)
-  .regex(/^[a-z0-9-]+$/, "Slug may only contain a-z, 0-9 and hyphens");
+  .max(SLUG_MAX_LENGTH)
+  .regex(SLUG_PATTERN, "Slug may only contain a-z, 0-9 and hyphens");
 const MONEY = z.number().int().min(0);
 // Cheap IANA check: Intl throws RangeError on an unknown zone.
 const IANA_TIMEZONE = z.string().refine((tz) => {

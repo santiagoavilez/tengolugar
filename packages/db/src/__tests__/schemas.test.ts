@@ -103,6 +103,16 @@ describe("CreateProfessionalSchema", () => {
         .success,
     ).toBe(false);
   });
+  it("rejects a slug over the shared 40-char limit", () => {
+    expect(
+      CreateProfessionalSchema.safeParse({ slug: "a".repeat(41), name: "J" })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateProfessionalSchema.safeParse({ slug: "a".repeat(40), name: "J" })
+        .success,
+    ).toBe(true);
+  });
   it("rejects a blank name", () => {
     expect(
       CreateProfessionalSchema.safeParse({ slug: "juan", name: "   " }).success,
