@@ -15,28 +15,29 @@ const service = createServiceService({
   repository: createServiceRepository(db),
 });
 
-export const createServiceRouter = (): TRPCRouterRecord => ({
-  list: professionalProcedure.query(({ ctx }) =>
-    service.list(ctx.accountId, ctx.professionalId),
-  ),
-  create: professionalProcedure
-    .input(CreateServiceSchema)
-    .mutation(({ ctx, input }) =>
-      service.create(ctx.accountId, ctx.professionalId, input),
+export const createServiceRouter = () =>
+  ({
+    list: professionalProcedure.query(({ ctx }) =>
+      service.list(ctx.accountId, ctx.professionalId),
     ),
-  update: professionalProcedure
-    .input(UpdateServiceInputSchema)
-    .mutation(({ ctx, input }) =>
-      service.update(ctx.accountId, ctx.professionalId, input.id, input.data),
-    ),
-  setActive: professionalProcedure
-    .input(SetServiceActiveSchema)
-    .mutation(({ ctx, input }) =>
-      service.setActive(
-        ctx.accountId,
-        ctx.professionalId,
-        input.id,
-        input.isActive,
+    create: professionalProcedure
+      .input(CreateServiceSchema)
+      .mutation(({ ctx, input }) =>
+        service.create(ctx.accountId, ctx.professionalId, input),
       ),
-    ),
-});
+    update: professionalProcedure
+      .input(UpdateServiceInputSchema)
+      .mutation(({ ctx, input }) =>
+        service.update(ctx.accountId, ctx.professionalId, input.id, input.data),
+      ),
+    setActive: professionalProcedure
+      .input(SetServiceActiveSchema)
+      .mutation(({ ctx, input }) =>
+        service.setActive(
+          ctx.accountId,
+          ctx.professionalId,
+          input.id,
+          input.isActive,
+        ),
+      ),
+  }) satisfies TRPCRouterRecord;
