@@ -23,11 +23,11 @@ User approval on 2026-11-05. The findings break the root `CLAUDE.md` "Code princ
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| A1 | `schedule`, `service`, `health` routers: `satisfies TRPCRouterRecord` instead of a return annotation, so client types survive | delegated (writer, 5+ files) | [ ] |
-| A2 | One slug rule: a single regex and `SLUG_MAX_LENGTH` (40) used by the DB schemas and the onboarding rules | delegated | [ ] |
-| A3 | Delete unused schemas (`UpdateWeeklyScheduleSchema`, `UpdateScheduleExceptionSchema`, Create schemas only tests use) | delegated | [ ] |
-| A4 | Remove dead `if (!row) throw INTERNAL` branches after inserts in schedule and service services | delegated | [ ] |
-| A5 | Shared router-test setup `packages/api/src/testing/professional-caller.ts` used by the router tests that duplicate it | delegated | [ ] |
+| A1 | `schedule`, `service`, `health` routers: `satisfies TRPCRouterRecord` instead of a return annotation, so client types survive | delegated (writer, 5+ files) | [x] 30f39ee |
+| A2 | One slug rule: a single regex and `SLUG_MAX_LENGTH` (40) used by the DB schemas and the onboarding rules | delegated | [x] 620dd45 |
+| A3 | Delete unused schemas (`UpdateWeeklyScheduleSchema`, `UpdateScheduleExceptionSchema`, Create schemas only tests use) | delegated | [x] cdec922 |
+| A4 | Remove dead `if (!row) throw INTERNAL` branches after inserts in schedule and service services | delegated | [x] 80da5aa |
+| A5 | Shared router-test setup `packages/api/src/testing/professional-caller.ts` used by the router tests that duplicate it | delegated | [x] db34de3 |
 
 ## Checks
 
