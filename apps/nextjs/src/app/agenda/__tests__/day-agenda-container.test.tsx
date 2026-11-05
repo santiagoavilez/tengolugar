@@ -145,6 +145,46 @@ describe("day agenda container", () => {
     expect(screen.getByRole("button", { name: "Hoy" })).toBeDisabled();
   });
 
+  it("'Hoy' from another day pushes the bare pathname, without ?fecha=", async () => {
+    api.search = new URLSearchParams("fecha=2020-01-06");
+    wrap();
+    await screen.findByText("Lunes 6 de enero");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hoy" }));
+
+    expect(api.push).toHaveBeenCalledTimes(1);
+    expect(api.push).toHaveBeenCalledWith("/agenda");
+  });
+
+  it("clears the server error of one tab when switching to the other", async () => {
+    api.createAppointment.mockRejectedValue(
+      new Error("Ese horario ya está ocupado"),
+    );
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nombre del cliente"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Guardar turno" }),
+    );
+    expect(
+      await within(dialog).findByText("Ese horario ya está ocupado"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Bloquear" }));
+
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByText("Ese horario ya está ocupado"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("enters an appointment from a tapped slot with the right instants, then refreshes", async () => {
     api.createAppointment.mockResolvedValue({ id: "b1" });
     wrap();

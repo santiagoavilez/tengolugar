@@ -131,6 +131,49 @@ describe("schedule container", () => {
     );
   });
 
+  it("shows a readable Spanish message for an input-validation failure", async () => {
+    api.setWeekly.mockRejectedValue(
+      Object.assign(new Error('[{"code":"too_small","path":["rows"]}]'), {
+        data: {
+          code: "BAD_REQUEST",
+          zodError: {
+            formErrors: [],
+            fieldErrors: { rows: ["Cargá al menos un horario"] },
+          },
+        },
+      }),
+    );
+    wrap();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /usar horario sugerido/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Guardar horarios" }));
+    await waitFor(() =>
+      expect(api.toast.error).toHaveBeenCalledWith("Cargá al menos un horario"),
+    );
+  });
+
+  it("moves the 90-day window after local midnight without a reload", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // 23:59 in Buenos Aires (UTC-3) on 2026-11-05.
+      vi.setSystemTime(new Date("2026-11-06T02:59:00Z"));
+      wrap();
+      await waitFor(() => expect(api.listExceptions).toHaveBeenCalledTimes(1));
+      const first = api.listExceptions.mock.calls[0]?.[0] as { from: Date };
+      expect(first.from.toISOString()).toBe("2026-11-05T03:00:00.000Z");
+
+      vi.setSystemTime(new Date("2026-11-06T03:01:00Z"));
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      await waitFor(() => expect(api.listExceptions).toHaveBeenCalledTimes(2));
+      const second = api.listExceptions.mock.calls[1]?.[0] as { from: Date };
+      expect(second.from.toISOString()).toBe("2026-11-06T03:00:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("loads the saved week and lists exceptions asking the next 90 days in the account zone", async () => {
     api.getWeekly.mockResolvedValue([
       { dayOfWeek: 6, startMinute: 600, endMinute: 780, id: "w1" },

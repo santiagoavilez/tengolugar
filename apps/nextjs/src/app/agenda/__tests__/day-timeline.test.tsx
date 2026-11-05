@@ -111,6 +111,57 @@ describe("day timeline", () => {
     expect(screen.getByText("Pausa")).toBeInTheDocument();
   });
 
+  it("does not draw exceptions that fall outside the visible rows", () => {
+    // Rows run 08:00-14:00 local: 05:00 and 20:00 are out of sight.
+    const exception = (
+      id: string,
+      kind: "break" | "vacation",
+      from: string,
+      to: string,
+    ) => ({ id, kind, startsAt: z(from), endsAt: z(to), note: null });
+    renderTimeline({
+      exceptions: [
+        exception("before", "vacation", "08:00", "09:00"),
+        exception("after", "vacation", "23:00", "23:30"),
+        exception("inside", "break", "14:00", "14:30"),
+      ],
+    });
+
+    expect(screen.getByText("Pausa")).toBeInTheDocument();
+    expect(screen.queryByText("Vacaciones")).not.toBeInTheDocument();
+  });
+
+  it("renders a DST fall-back day without duplicate keys", () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      // Santiago 2026-04-04: 23:00-24:00 happens twice. 01:00Z-04:00Z = evening.
+      renderTimeline({
+        date: "2026-04-04",
+        timeZone: "America/Santiago",
+        openRanges: [
+          {
+            startsAt: new Date("2026-04-05T01:00:00Z"),
+            endsAt: new Date("2026-04-05T04:00:00Z"),
+          },
+        ],
+        exceptions: [],
+        bookings: [],
+        now: new Date("2026-04-01T12:00:00Z"),
+      });
+
+      expect(
+        screen.getAllByRole("button", { name: "Agregar a las 23:00" }),
+      ).toHaveLength(2);
+      expect(
+        error.mock.calls.filter((call) => String(call[0]).includes("same key")),
+      ).toEqual([]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("draws the now line only when viewing the day it belongs to", () => {
     renderTimeline({ now: z("14:00") });
     expect(screen.getByTestId("now-line")).toBeInTheDocument();

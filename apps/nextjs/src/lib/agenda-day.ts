@@ -96,6 +96,15 @@ export const computeWindow = (
   };
 };
 
+/** True when any part of the span falls inside the visible rows. */
+export const intersectsWindow = (
+  span: Span,
+  dayStart: Date,
+  window: DayWindow,
+): boolean =>
+  minutesFrom(dayStart, span.endsAt) > window.startMin &&
+  minutesFrom(dayStart, span.startsAt) < window.endMin;
+
 /** Pixel box of a span inside the window; clipped, never shorter than MIN_ITEM_PX. */
 export const spanLayout = (span: Span, dayStart: Date, window: DayWindow) => {
   const from = Math.max(minutesFrom(dayStart, span.startsAt), window.startMin);

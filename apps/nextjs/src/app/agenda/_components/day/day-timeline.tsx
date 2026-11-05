@@ -7,6 +7,7 @@ import {
   dayBounds,
   formatRange,
   hourMarks,
+  intersectsWindow,
   nowOffsetPx,
   PX_PER_MIN,
   slotTimes,
@@ -76,23 +77,26 @@ export function DayTimeline(props: {
           />
         ))}
 
-        {props.exceptions.map((exception) => {
-          const box = spanLayout(exception, start, window);
-          return (
-            <div
-              key={exception.id}
-              className="pointer-events-none absolute inset-x-0 border-y border-dashed border-amber-500/60 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-800 dark:text-amber-300"
-              style={{ top: box.top, height: box.height }}
-            >
-              {KIND_LABEL[exception.kind]}
-              {exception.note ? ` · ${exception.note}` : ""}
-            </div>
-          );
-        })}
+        {props.exceptions
+          .filter((e) => intersectsWindow(e, start, window))
+          .map((exception) => {
+            const box = spanLayout(exception, start, window);
+            return (
+              <div
+                key={exception.id}
+                className="pointer-events-none absolute inset-x-0 border-y border-dashed border-amber-500/60 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-800 dark:text-amber-300"
+                style={{ top: box.top, height: box.height }}
+              >
+                {KIND_LABEL[exception.kind]}
+                {exception.note ? ` · ${exception.note}` : ""}
+              </div>
+            );
+          })}
 
         {slotTimes(start, window, props.stepMin, props.timeZone).map((slot) => (
           <button
-            key={slot.label}
+            // By instant: the wall-clock label repeats on a DST fall-back day.
+            key={slot.at.toISOString()}
             type="button"
             aria-label={`Agregar a las ${slot.label}`}
             onClick={() => props.onSlotTap(slot.at)}
