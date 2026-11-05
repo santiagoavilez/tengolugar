@@ -6,6 +6,7 @@ import {
   Booking,
   eq,
   gt,
+  inArray,
   isNull,
   lt,
   lte,
@@ -17,6 +18,7 @@ import {
 } from "@acme/db";
 
 type DbType = typeof DbClient;
+export type TxType = Parameters<Parameters<DbType["transaction"]>[0]>[0];
 
 export type BookingData = Omit<
   typeof Booking.$inferInsert,
@@ -129,13 +131,17 @@ export const createBookingRepository = (db: DbType) => {
   // ADR 0004: an expired deposit hold still blocks in Postgres until it is
   // cancelled, so cancel the ones overlapping the new range right before the
   // insert, in the same transaction. A 23P01 on insert rolls both back.
+  // `guard` runs first in that transaction (e.g. a serialized limit check);
+  // throwing from it aborts the insert.
   const insertBooking = (
     accountId: string,
     professionalId: string,
     data: BookingData,
     now: Date,
+    guard?: (tx: TxType) => Promise<void>,
   ) =>
     db.transaction(async (tx) => {
+      await guard?.(tx);
       await tx
         .update(Booking)
         .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
@@ -181,7 +187,14 @@ export const createBookingRepository = (db: DbType) => {
         cancelledAt: now,
         updatedAt: now,
       })
-      .where(and(owned(accountId, professionalId), eq(Booking.id, id)))
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.id, id),
+          // A concurrent completed/no_show (or cancel) must lose, not be overwritten.
+          inArray(Booking.status, ["confirmed", "pending_deposit"]),
+        ),
+      )
       .returning();
     return row ?? null;
   };

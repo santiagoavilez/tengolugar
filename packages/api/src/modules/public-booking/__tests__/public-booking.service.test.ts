@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PhoneLimitError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
 // Thursday 2026-11-05 09:00 in Buenos Aires (UTC-3, no DST).
@@ -53,8 +54,7 @@ const createTestService = () => {
     listWeekly: vi.fn(),
     listExceptions: vi.fn(),
     listBookings: vi.fn(),
-    insertBooking: vi.fn(),
-    countUpcomingByPhone: vi.fn(),
+    insertWithPhoneLimit: vi.fn(),
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
   };
@@ -68,8 +68,7 @@ const createTestService = () => {
   repository.listWeekly.mockResolvedValue([SHIFT]);
   repository.listExceptions.mockResolvedValue([]);
   repository.listBookings.mockResolvedValue([]);
-  repository.countUpcomingByPhone.mockResolvedValue(0);
-  repository.insertBooking.mockImplementation(
+  repository.insertWithPhoneLimit.mockImplementation(
     (_a: string, _p: string, data: object) =>
       Promise.resolve({ id: "bk_1", ...data }),
   );
@@ -219,7 +218,7 @@ describe("public booking service: create", () => {
 
     const result = await service.create(input);
 
-    expect(repository.insertBooking).toHaveBeenCalledWith(
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
       {
@@ -237,6 +236,7 @@ describe("public booking service: create", () => {
         accessToken: "token-token-token-token-token-token-1234",
       },
       NOW,
+      2,
     );
     expect(result).toEqual({
       accessToken: "token-token-token-token-token-token-1234",
@@ -273,7 +273,7 @@ describe("public booking service: create", () => {
       const error = await rejects(service.create({ ...input, startsAt }));
       expect(error.code).toBe("CONFLICT");
     }
-    expect(repository.insertBooking).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
   });
 
   it("rejects a start in the past or beyond 60 days", async () => {
@@ -285,12 +285,12 @@ describe("public booking service: create", () => {
       const error = await rejects(service.create({ ...input, startsAt }));
       expect(error.code).toBe("BAD_REQUEST");
     }
-    expect(repository.insertBooking).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
   });
 
   it("maps an exclusion violation to a conflict", async () => {
     const { service, repository } = createTestService();
-    repository.insertBooking.mockRejectedValue({ code: "23P01" });
+    repository.insertWithPhoneLimit.mockRejectedValue({ code: "23P01" });
     const error = await rejects(service.create(input));
     expect(error.code).toBe("CONFLICT");
     expect(error.message).toBe("Ese horario se acaba de ocupar. Elegí otro.");
@@ -298,20 +298,10 @@ describe("public booking service: create", () => {
 
   it("limits the same phone to 2 upcoming bookings with that barber", async () => {
     const { service, repository } = createTestService();
-    repository.countUpcomingByPhone.mockResolvedValue(2);
+    repository.insertWithPhoneLimit.mockRejectedValue(new PhoneLimitError());
     const error = await rejects(service.create(input));
     expect(error.code).toBe("BAD_REQUEST");
     expect(error.message).toBe("Ya tenés turnos reservados con este barbero");
-    expect(repository.countUpcomingByPhone).toHaveBeenCalledWith(
-      "acc_1",
-      "pro_1",
-      "5492984111222",
-      NOW,
-    );
-    expect(repository.insertBooking).not.toHaveBeenCalled();
-
-    repository.countUpcomingByPhone.mockResolvedValue(1);
-    await expect(service.create(input)).resolves.toBeDefined();
   });
 
   it("rejects an unknown barber and an inactive service", async () => {
@@ -320,7 +310,7 @@ describe("public booking service: create", () => {
     expect((await rejects(service.create(input))).code).toBe("NOT_FOUND");
     repository.findProfile.mockResolvedValue(null);
     expect((await rejects(service.create(input))).code).toBe("NOT_FOUND");
-    expect(repository.insertBooking).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
   });
 });
 
@@ -425,12 +415,34 @@ describe("public booking service: get and cancel", () => {
     expect(repository.markCancelledByClient).not.toHaveBeenCalled();
   });
 
-  it("cancel: unknown token is NOT_FOUND; losing a race is a refusal", async () => {
+  it("cancel: unknown token is NOT_FOUND", async () => {
     const { service, repository } = createTestService();
     repository.findByToken.mockResolvedValue(null);
     expect((await rejects(service.cancel("t"))).code).toBe("NOT_FOUND");
-    repository.findByToken.mockResolvedValue(row());
+  });
+
+  it("cancel: losing a race to another cancel returns the cancelled view", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken
+      .mockResolvedValueOnce(row())
+      .mockResolvedValueOnce(row({ status: "cancelled" }));
     repository.markCancelledByClient.mockResolvedValue(null);
-    expect((await rejects(service.cancel("t"))).code).toBe("BAD_REQUEST");
+
+    const view = await service.cancel("t");
+
+    expect(view.status).toBe("cancelled");
+    expect(view.canCancel).toBe(false);
+  });
+
+  it("cancel: losing a race to a completion is still a refusal", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken
+      .mockResolvedValueOnce(row())
+      .mockResolvedValueOnce(row({ status: "completed" }));
+    repository.markCancelledByClient.mockResolvedValue(null);
+
+    const error = await rejects(service.cancel("t"));
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toBe("Este turno ya no se puede cancelar");
   });
 });
