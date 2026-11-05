@@ -7,6 +7,7 @@ import { Skeleton } from "@acme/ui/skeleton";
 
 import { env } from "~/env";
 import { useTRPC } from "~/trpc/react";
+import { AgendaNav } from "./agenda-nav";
 import { OnboardingForm } from "./onboarding-form";
 import { ProfileSummary } from "./profile-summary";
 
@@ -77,6 +78,7 @@ export function AgendaContainer() {
   return (
     <>
       <h1 className="text-2xl font-bold">Tu agenda</h1>
+      <AgendaNav current="inicio" />
       <ProfileSummary
         name={professional.name}
         slug={professional.slug}
