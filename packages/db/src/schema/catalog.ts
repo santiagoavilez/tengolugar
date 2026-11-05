@@ -35,6 +35,9 @@ export const Professional = pgTable(
     slug: text().notNull().unique("professional_slug_unique"),
     name: text().notNull(),
     whatsapp: text(),
+    /** Cloudinary public id of the profile photo. Nullable: barbers invited by a shop may not have one yet. */
+    photoPublicId: text(),
+    bio: text(),
     transferAlias: text(),
     /** Whole currency units (ARS has no practical cents). */
     depositAmount: integer(),

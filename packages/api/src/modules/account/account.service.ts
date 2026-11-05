@@ -6,12 +6,15 @@ import type {
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
 } from "@acme/db";
+import { slugProblem } from "@acme/db";
 
+import type { PhotoUploadsPort } from "../../lib/photo-upload";
 import type { AccountRepository } from "./account.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
 
 export interface AccountServiceDeps {
   repository: AccountRepository;
+  photos: PhotoUploadsPort;
 }
 
 const CONFLICT_BY_CONSTRAINT: Record<string, string> = {
@@ -22,7 +25,10 @@ const CONFLICT_BY_CONSTRAINT: Record<string, string> = {
 const notFound = () =>
   new TRPCError({ code: "NOT_FOUND", message: "Cuenta no encontrada" });
 
-export const createAccountService = ({ repository }: AccountServiceDeps) => {
+export const createAccountService = ({
+  repository,
+  photos,
+}: AccountServiceDeps) => {
   const me = (clerkUserId: string) =>
     repository.findContextByClerkUserId(clerkUserId);
 
@@ -30,6 +36,17 @@ export const createAccountService = ({ repository }: AccountServiceDeps) => {
     clerkUserId: string,
     input: z.infer<typeof OnboardSchema>,
   ) => {
+    if (slugProblem(input.slug))
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Ese link no está disponible",
+      });
+    // A photo must be one this user uploaded: never attach someone else's.
+    if (!input.photoPublicId.startsWith(photos.prefixFor(clerkUserId)))
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "La foto no es válida, subila de nuevo",
+      });
     try {
       return await repository.onboard(clerkUserId, input);
     } catch (error) {
@@ -43,6 +60,22 @@ export const createAccountService = ({ repository }: AccountServiceDeps) => {
       });
     }
   };
+
+  const checkSlug = async (
+    slug: string,
+  ): Promise<{
+    available: boolean;
+    reason?: "invalid" | "reserved" | "taken";
+  }> => {
+    const problem = slugProblem(slug);
+    if (problem) return { available: false, reason: problem };
+    if (await repository.isSlugTaken(slug))
+      return { available: false, reason: "taken" };
+    return { available: true };
+  };
+
+  /** Parameters for a direct browser -> Cloudinary upload into the caller's folder. */
+  const signPhotoUpload = (clerkUserId: string) => photos.sign(clerkUserId);
 
   const updateProfile = async (
     accountId: string,
@@ -67,6 +100,13 @@ export const createAccountService = ({ repository }: AccountServiceDeps) => {
     return row;
   };
 
-  return { me, onboard, updateProfile, updateSettings };
+  return {
+    me,
+    onboard,
+    checkSlug,
+    signPhotoUpload,
+    updateProfile,
+    updateSettings,
+  };
 };
 export type AccountService = ReturnType<typeof createAccountService>;

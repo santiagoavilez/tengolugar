@@ -1,32 +1,62 @@
 import type { TRPCRouterRecord } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
 
 import {
+  CheckSlugSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { createPhotoUploads } from "../../lib/photo-upload";
 import { professionalProcedure, protectedProcedure } from "../../trpc";
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
+// Env is read here, not in the Next app: this package has no access to `~/env`.
+const photos = createPhotoUploads({
+  folder: process.env.CLOUDINARY_FOLDER,
+  credentials: () => {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
+    if (!cloudName || !apiKey || !apiSecret)
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "La subida de fotos no está configurada",
+      });
+    return { cloudName, apiKey, apiSecret };
+  },
+});
 const service = createAccountService({
   repository: createAccountRepository(db),
+  photos,
 });
 
-export const createAccountRouter = (): TRPCRouterRecord => ({
-  me: protectedProcedure.query(({ ctx }) => service.me(ctx.auth.userId)),
-  onboard: protectedProcedure
-    .input(OnboardSchema)
-    .mutation(({ ctx, input }) => service.onboard(ctx.auth.userId, input)),
-  // The slug is not editable: changing it would break shared links.
-  updateProfile: professionalProcedure
-    .input(UpdateProfileSchema)
-    .mutation(({ ctx, input }) =>
-      service.updateProfile(ctx.accountId, ctx.professionalId, input),
+// No return annotation: it would erase the procedure types the web client infers.
+export const createAccountRouter = () =>
+  ({
+    me: protectedProcedure.query(({ ctx }) => service.me(ctx.auth.userId)),
+    onboard: protectedProcedure
+      .input(OnboardSchema)
+      .mutation(({ ctx, input }) => service.onboard(ctx.auth.userId, input)),
+    checkSlug: protectedProcedure
+      .input(CheckSlugSchema)
+      .query(({ input }) => service.checkSlug(input.slug)),
+    // A mutation (not a query): every call mints a fresh public id and signature.
+    signPhotoUpload: protectedProcedure.mutation(({ ctx }) =>
+      service.signPhotoUpload(ctx.auth.userId),
     ),
-  updateSettings: professionalProcedure
-    .input(UpdateAccountSettingsSchema)
-    .mutation(({ ctx, input }) => service.updateSettings(ctx.accountId, input)),
-});
+    // The slug is not editable: changing it would break shared links.
+    updateProfile: professionalProcedure
+      .input(UpdateProfileSchema)
+      .mutation(({ ctx, input }) =>
+        service.updateProfile(ctx.accountId, ctx.professionalId, input),
+      ),
+    updateSettings: professionalProcedure
+      .input(UpdateAccountSettingsSchema)
+      .mutation(({ ctx, input }) =>
+        service.updateSettings(ctx.accountId, input),
+      ),
+  }) satisfies TRPCRouterRecord;
