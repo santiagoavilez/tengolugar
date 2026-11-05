@@ -2,6 +2,10 @@
  * Capability -> minimum organization role. SINGLE SOURCE OF TRUTH for
  * role-based access (owner vs barber).
  *
+ * Used by SHOP accounts only (an owner's Clerk organization with barbers, see
+ * ADR 0003). An individual barber owns their account and needs no roles. No
+ * procedure uses it yet: shop onboarding comes in a later phase.
+ *
  * - Roles come from Clerk: `org:admin` = owner, `org:member` = barber.
  *   No custom Clerk roles or permissions are used.
  * - Policy lives here, in code: not in the Clerk dashboard and not scattered

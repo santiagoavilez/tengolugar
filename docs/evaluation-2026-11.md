@@ -1,5 +1,7 @@
 # App de turnos para barberías: evaluación y plan
 
+> Nota (2026-11-04): el modelo de datos de la sección 5 (tenant = organización de Clerk) fue reemplazado por cuentas `individual` y `shop`. Ver [ADR 0003](adr/0003-accounts-individual-and-shop.md). Este documento se conserva como estaba.
+
 Evaluación de Fulbbo como base para una app nueva de turnos, independiente de Fulbbo, y plan de implementación.
 Fecha: 2 de noviembre de 2026.
 

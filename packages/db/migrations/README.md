@@ -1,11 +1,12 @@
 # Migrations
 
 `drizzle-kit generate` writes SQL migrations (and `meta/` snapshots) here.
-Generating is offline; applying them to a database is a separate, explicit
-step that is NOT part of this repo's scripts yet.
+Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
+(Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
 
-- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs,
-  uniques, CHECKs, the availability index).
+- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs
+  including the composite `(account_id, professional_id)` tenant FKs, uniques,
+  CHECKs, the availability index).
 - `0001_booking_no_overlap.sql`: CUSTOM, hand-written
   (`drizzle-kit generate --custom --name <name>`). Drizzle's DSL cannot express
   `EXCLUDE USING gist`, so it enables `btree_gist` and adds
@@ -21,11 +22,38 @@ step that is NOT part of this repo's scripts yet.
   `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
   `cancelled`/`completed`/`no_show` rows do not block.
 
+- `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+
 Rules:
 
+- Pre-release exception: these two files were regenerated from scratch (the
+  account remodel, ADR 0003) ONLY because no migration had ever been applied to
+  a shared database. After the first deploy to `main` runs the `migrate` job,
+  migrations are append-only and this exception is gone.
 - Never edit an applied migration; add a new one.
 - Anything Drizzle cannot express (extensions, EXCLUDE constraints, triggers,
   seed data) goes in a custom migration, never in ad-hoc SQL.
 - Keep custom SQL idempotent where possible (`IF NOT EXISTS`).
 - Regenerate with `pnpm --filter @acme/db db:generate` (needs `POSTGRES_URL`
   set only to satisfy the config; it never connects).
+
+## Workflow
+
+1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
+2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
+   express (EXCLUDE, triggers, REVOKE, seed data).
+3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
+   green), which runs `db:migrate` against Supabase. Jobs are
+   serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
+   build.
+4. There are no down migrations. To revert, add a new forward migration.
+5. `db:push` is banned for any shared database: it skips history and custom SQL.
+6. Integration tests (`pnpm test:integration`) apply these same files to a
+   throwaway Postgres, so what CI tests is what production gets.
+
+### Secret `SUPABASE_MIGRATIONS_URL`
+
+Repo secret read by the `migrate` job as `POSTGRES_URL`. It must be the
+Supabase **Session pooler** connection string (port 5432, IPv4). The direct
+`db.<ref>.supabase.co` host is IPv6-only and GitHub runners cannot reach it. If
+the secret is empty the job prints a `::warning::` and exits 0.

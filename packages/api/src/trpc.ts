@@ -14,12 +14,16 @@ import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
 import { hasCapability } from "./auth/capabilities";
+import { createAccountRepository } from "./modules/account/account.repository";
 
 /**
  * 1. CONTEXT
  *
  * Built per request. `auth` is the Clerk session; `db` is the Drizzle client.
- * `auth.orgId` is the tenant: every query must be scoped by it.
+ * The tenant is an Account (`account.id`), resolved server-side from the Clerk
+ * user (individual barber) or organization (shop), never from client input.
+ * `auth.orgId` identifies a SHOP account only; every query must be scoped by
+ * the resolved `accountId`.
  */
 export interface TRPCContext {
   auth: Awaited<ReturnType<typeof clerkAuth>>;
@@ -104,5 +108,47 @@ const orgCapabilityMiddleware = (capability: Capability) =>
     return next({ ctx: { ...ctx, auth: ctx.auth } });
   });
 
+/**
+ * Gates a procedure by organization role. For SHOP accounts only (ADR 0003);
+ * nothing uses it yet. Individual barbers get their own procedure in T11.
+ */
 export const orgProcedure = (capability: Capability) =>
   protectedProcedure.use(orgCapabilityMiddleware(capability));
+
+/**
+ * Resolves the caller's individual account and barber from the Clerk user id.
+ * `null` = not onboarded yet.
+ */
+type ResolveProfessional = (
+  clerkUserId: string,
+  db: TRPCContext["db"],
+) => Promise<{ accountId: string; professionalId: string } | null>;
+
+/**
+ * Procedure for the signed-in individual barber: adds `ctx.accountId` and
+ * `ctx.professionalId`, resolved server-side (never from input). The resolver
+ * is injectable so the middleware is unit-testable.
+ */
+export const createProfessionalProcedure = (resolve: ResolveProfessional) =>
+  protectedProcedure.use(async ({ ctx, next }) => {
+    const found = await resolve(ctx.auth.userId, ctx.db);
+    if (!found) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Todavía no creaste tu cuenta",
+      });
+    }
+    return next({ ctx: { ...ctx, ...found } });
+  });
+
+export const professionalProcedure = createProfessionalProcedure(
+  async (clerkUserId, database) => {
+    const found =
+      await createAccountRepository(database).findContextByClerkUserId(
+        clerkUserId,
+      );
+    return found
+      ? { accountId: found.account.id, professionalId: found.professional.id }
+      : null;
+  },
+);
