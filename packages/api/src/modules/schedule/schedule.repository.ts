@@ -83,7 +83,8 @@ export const createScheduleRepository = (db: DbType) => {
       .insert(ScheduleException)
       .values({ ...data, accountId, professionalId })
       .returning();
-    return row ?? null;
+    if (!row) throw new Error("ScheduleException insert returned no row");
+    return row;
   };
 
   const deleteException = async (

@@ -52,18 +52,7 @@ export const createScheduleService = ({ repository }: ScheduleServiceDeps) => {
     professionalId: string,
     input: ExceptionData,
   ) => {
-    const row = await repository.insertException(
-      accountId,
-      professionalId,
-      input,
-    );
-    if (!row) {
-      throw new TRPCError({
-        code: "INTERNAL_SERVER_ERROR",
-        message: "No se pudo crear la excepción",
-      });
-    }
-    return row;
+    return repository.insertException(accountId, professionalId, input);
   };
 
   const deleteException = async (
