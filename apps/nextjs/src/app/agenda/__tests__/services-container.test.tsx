@@ -88,6 +88,34 @@ describe("services container", () => {
     );
   });
 
+  it("shows the error state, not a skeleton, when the me query fails", async () => {
+    api.me.mockRejectedValue(new Error("boom"));
+    wrap();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos cargar tus servicios",
+    );
+    expect(api.list).not.toHaveBeenCalled();
+  });
+
+  it("disables the toggles while a deactivate is pending", async () => {
+    api.list.mockResolvedValue([corte, { ...corte, id: "s2", name: "Barba" }]);
+    api.setActive.mockReturnValue(new Promise(() => undefined));
+    wrap();
+
+    const first = await screen.findByRole("button", {
+      name: "Desactivar Corte",
+    });
+    fireEvent.click(first);
+
+    await waitFor(() => expect(first).toBeDisabled());
+    expect(
+      screen.getByRole("button", { name: "Desactivar Barba" }),
+    ).toBeDisabled();
+    fireEvent.click(first);
+    expect(api.setActive).toHaveBeenCalledTimes(1);
+  });
+
   it("creates a service, toasts and reloads the list", async () => {
     api.list.mockResolvedValue([]);
     api.create.mockResolvedValue({ ...corte });

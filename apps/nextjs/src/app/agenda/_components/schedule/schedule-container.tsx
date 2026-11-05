@@ -16,6 +16,7 @@ import {
   validateWeek,
   weekFromRows,
 } from "~/lib/schedule-week";
+import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { ExceptionFormDialog } from "./exception-form-dialog";
@@ -24,6 +25,7 @@ import { WeekEditor } from "./week-editor";
 
 const DEFAULT_TIMEZONE = "America/Argentina/Buenos_Aires";
 const HORIZON_DAYS = 90;
+const TICK_MS = 60_000;
 
 export function ScheduleContainer() {
   const trpc = useTRPC();
@@ -33,17 +35,28 @@ export function ScheduleContainer() {
   const enabled = !!me.data;
   const timeZone = me.data?.account.timezone ?? DEFAULT_TIMEZONE;
 
-  // Stable across renders: the range is part of the query key.
-  const range = useMemo(() => {
-    const now = new Date();
-    const today = todayIn(now, timeZone);
-    return {
-      now,
-      today,
+  // Re-read the clock every minute and when the tab is shown again, so
+  // "today" and the 90-day window follow local midnight.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const timer = setInterval(tick, TICK_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  const today = todayIn(now, timeZone);
+
+  // Stable across renders (changes only at midnight): the range is part of the query key.
+  const range = useMemo(
+    () => ({
       from: zonedInstant(today, "00:00", timeZone),
       to: zonedInstant(addDays(today, HORIZON_DAYS), "00:00", timeZone),
-    };
-  }, [timeZone]);
+    }),
+    [today, timeZone],
+  );
 
   const weekly = useQuery(
     trpc.schedule.getWeekly.queryOptions(undefined, { enabled }),
@@ -64,7 +77,8 @@ export function ScheduleContainer() {
     if (notOnboarded) router.replace("/agenda");
   }, [notOnboarded, router]);
 
-  const onError = (error: { message: string }) => toast.error(error.message);
+  const onError = (error: Parameters<typeof errorMessage>[0]) =>
+    toast.error(errorMessage(error));
 
   const saveWeek = useMutation(
     trpc.schedule.setWeekly.mutationOptions({
@@ -141,7 +155,7 @@ export function ScheduleContainer() {
           <ExceptionList
             exceptions={exceptions.data}
             timeZone={timeZone}
-            now={range.now}
+            now={now}
             onAdd={() => setAdding(true)}
             onDelete={(id) => remove.mutate({ id })}
           />
@@ -151,7 +165,7 @@ export function ScheduleContainer() {
         open={adding}
         onOpenChange={setAdding}
         timeZone={timeZone}
-        today={range.today}
+        today={today}
         isPending={create.isPending}
         onSubmit={submitException}
       />

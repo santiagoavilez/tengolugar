@@ -7,6 +7,7 @@ import {
   formatDayTitle,
   formatRange,
   hourMarks,
+  intersectsWindow,
   isOutsideOpenHours,
   nowOffsetPx,
   parseDateParam,
@@ -115,6 +116,36 @@ describe("layout", () => {
     ).toBeGreaterThanOrEqual(28);
     const clipped = spanLayout(span("08:00", "13:00"), dayStart, window);
     expect(clipped.top).toBe(0);
+  });
+
+  it("tells whether a span shows in the window (touching an edge does not)", () => {
+    // Window 08:00-21:00 local = 11:00Z-24:00Z.
+    expect(intersectsWindow(span("08:00", "09:00"), dayStart, window)).toBe(
+      false,
+    );
+    expect(intersectsWindow(span("09:00", "11:00"), dayStart, window)).toBe(
+      false,
+    );
+    expect(intersectsWindow(span("10:00", "12:00"), dayStart, window)).toBe(
+      true,
+    );
+    expect(intersectsWindow(span("13:00", "14:00"), dayStart, window)).toBe(
+      true,
+    );
+  });
+
+  it("keeps slot instants unique and hour labels unique on a fall-back day", () => {
+    const { start, end } = dayBounds("2026-04-04", SANTIAGO);
+    expect(end.getTime() - start.getTime()).toBe(25 * 3_600_000);
+    const all = { startMin: 0, endMin: 1500 };
+    const slots = slotTimes(start, all, 30, SANTIAGO);
+    const labels = slots.map((s) => s.label);
+    expect(new Set(labels).size).toBeLessThan(labels.length);
+    expect(new Set(slots.map((s) => s.at.getTime())).size).toBe(slots.length);
+    const marks = hourMarks("2026-04-04", SANTIAGO, start, all).map(
+      (m) => m.label,
+    );
+    expect(new Set(marks).size).toBe(marks.length);
   });
 
   it("lists the whole hours inside the window", () => {

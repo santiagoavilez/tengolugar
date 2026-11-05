@@ -26,14 +26,14 @@ Fix every finding that the native gentle-ai review (lens: reliability) reported 
 - [x] T7 The schedule messages stay in Spanish on purpose: user-facing errors are in Spanish by project rule. Verify that no consumer or test matches the old English strings, and record the decision (2 R3-schema-messages-changed).
 
 ### Web (`apps/nextjs`)
-- [ ] T8 `services-container`: when `account.me` fails, show the error state, not an endless skeleton (1 R3-me-error-infinite-skeleton).
-- [ ] T9 `services-container`: the deactivate/reactivate toggle is disabled while `setActive` is pending (1 R3-setactive-no-pending-guard).
-- [ ] T10 `schedule-container`: mutation errors show a readable Spanish message, not the serialized zod payload (2 R3-toast-zod-message).
-- [ ] T11 `schedule-container`: "today", the date-input min and the 90-day window refresh after local midnight (2 R3-stale-now).
-- [ ] T12 `day-timeline`: an exception outside the visible window is not drawn at the wrong time (3b R3-exception-outside-window).
-- [ ] T13 `day-timeline`: slot keys are unique on a DST fall-back day; key by instant, not by label (3b R3-duplicate-slot-keys).
-- [ ] T14 The `day-agenda-container` test asserts that "Hoy" pushes the pathname without `?fecha=` (3b R3-hoy-drop-untested).
-- [ ] T15 `create-dialog`: switching tabs clears the server error from the other tab (3b R3-stale-server-error-on-tab).
+- [x] T8 `services-container`: when `account.me` fails, show the error state, not an endless skeleton (1 R3-me-error-infinite-skeleton).
+- [x] T9 `services-container`: the deactivate/reactivate toggle is disabled while `setActive` is pending (1 R3-setactive-no-pending-guard).
+- [x] T10 `schedule-container`: mutation errors show a readable Spanish message, not the serialized zod payload (2 R3-toast-zod-message).
+- [x] T11 `schedule-container`: "today", the date-input min and the 90-day window refresh after local midnight (2 R3-stale-now).
+- [x] T12 `day-timeline`: an exception outside the visible window is not drawn at the wrong time (3b R3-exception-outside-window).
+- [x] T13 `day-timeline`: slot keys are unique on a DST fall-back day; key by instant, not by label (3b R3-duplicate-slot-keys).
+- [x] T14 The `day-agenda-container` test asserts that "Hoy" pushes the pathname without `?fecha=` (3b R3-hoy-drop-untested).
+- [x] T15 `create-dialog`: switching tabs clears the server error from the other tab (3b R3-stale-server-error-on-tab).
 
 ## Acceptance
 - Every task has a test that fails without the fix.
@@ -41,7 +41,17 @@ Fix every finding that the native gentle-ai review (lens: reliability) reported 
 - After each work-unit commit, run the gentle-ai review preflight.
 
 ## Progress
-### API commit (T1-T7)
+### Web commit (T8-T15)
+- T8: RED observed ("shows the error state, not a skeleton, when the me query fails"). Error branch now checks `me.isError || services.isError` before the skeleton.
+- T9: RED observed ("disables the toggles while a deactivate is pending"). `ServiceList` takes `isToggling`; both toggles are disabled while `setActive` is pending.
+- T10: RED observed (schedule container test with a zod-shaped TRPCClientError). The errorFormatter in `packages/api/src/trpc.ts` exposes `data.zodError = flatten()`; new helper `lib/trpc-error.ts` (`errorMessage`, unit tested) is used by schedule, services and day containers (the same `error.message` pattern existed there).
+- T11: RED observed ("moves the 90-day window after local midnight without a reload", Date-only fake timers). `now` is state refreshed every 60 s and on `visibilitychange`; the range is memoized on `[today, timeZone]`.
+- T12: RED observed ("does not draw exceptions that fall outside the visible rows"). Chose to skip non-intersecting exceptions (`intersectsWindow` in `lib/agenda-day.ts`, unit tested): closed hours are shaded anyway and a break inside the rows stays visible.
+- T13: RED observed ("renders a DST fall-back day without duplicate keys", Santiago 2026-04-04). Slot buttons are keyed by `at.toISOString()`. `hourMarks` keys by label are unique (a repeated hour is emitted once, asserted in `agenda-day.test.ts`), no change needed.
+- T14: RED not possible (test-only task). Teeth shown by mutating `goTo` to always append `?fecha=`, which failed "'Hoy' from another day pushes the bare pathname, without ?fecha=" (restored).
+- T15: RED observed (container test and create-dialog test). `CreateDialog` takes `onClearError`; the container resets both create mutations on tab switch.
+
+### API commit (T1-T7), 72cb08e
 - T1: RED observed (service tests: createBlock/createAppointment/cancel explicit shape). Explicit `toBookingView` shared with `day`; `cancel` returns `{ id, status }`. Web callers ignore the mutation results, no change needed.
 - T2: RED observed (integration "markCancelled: status guard", with the repository fix stashed). UPDATE now guarded by `status in (confirmed, pending_deposit)`; service re-reads on null (cancelled = idempotent, completed/no_show = BAD_REQUEST). Service tests "re-reads when the guarded update loses a race" were RED first.
 - T3: RED observed ("cancel: losing a race to another cancel returns the cancelled view"); completion race stays a refusal.
