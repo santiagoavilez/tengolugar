@@ -25,7 +25,7 @@ computeAnyProfessionalSlots(inputs): { startsAt: Date; candidates: { professiona
 
 ## Time model
 
-Wall-clock rules (shifts, grid) are evaluated in the tenant IANA timezone with
+Wall-clock rules (shifts, grid) are evaluated in the account IANA timezone with
 `@date-fns/tz` (`TZDate`); outputs are absolute instants. The weekday comes from the
 calendar date itself, not from an instant. Shift end uses real elapsed time, so
 slot fit is checked in instants.

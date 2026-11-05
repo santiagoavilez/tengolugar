@@ -4,8 +4,9 @@
 Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
 (Drizzle's migrator; history in `drizzle.__drizzle_migrations`).
 
-- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs,
-  uniques, CHECKs, the availability index).
+- `0000_base_schema.sql`: generated from `src/schema/` (tables, enums, FKs
+  including the composite `(account_id, professional_id)` tenant FKs, uniques,
+  CHECKs, the availability index).
 - `0001_booking_no_overlap.sql`: CUSTOM, hand-written
   (`drizzle-kit generate --custom --name <name>`). Drizzle's DSL cannot express
   `EXCLUDE USING gist`, so it enables `btree_gist` and adds
@@ -21,8 +22,14 @@ Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
   `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
   `cancelled`/`completed`/`no_show` rows do not block.
 
+- `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+
 Rules:
 
+- Pre-release exception: these two files were regenerated from scratch (the
+  account remodel, ADR 0003) ONLY because no migration had ever been applied to
+  a shared database. After the first deploy to `main` runs the `migrate` job,
+  migrations are append-only and this exception is gone.
 - Never edit an applied migration; add a new one.
 - Anything Drizzle cannot express (extensions, EXCLUDE constraints, triggers,
   seed data) goes in a custom migration, never in ad-hoc SQL.
@@ -35,8 +42,8 @@ Rules:
 1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
 2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
    express (EXCLUDE, triggers, REVOKE, seed data).
-3. Merging to `main` runs the CI `migrate` job (after quality, build, test and
-   integration are green), which runs `db:migrate` against Supabase. Jobs are
+3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
+   green), which runs `db:migrate` against Supabase. Jobs are
    serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
    build.
 4. There are no down migrations. To revert, add a new forward migration.

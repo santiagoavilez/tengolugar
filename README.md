@@ -14,14 +14,49 @@ cp .env.example .env        # then fill in real values
 pnpm dev:next               # http://localhost:3000
 ```
 
+## Run locally
+
+Everything runs against a local Postgres in Docker; Supabase is never touched.
+
+Prerequisites: Docker, pnpm, Clerk **development** keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`; Google login enabled in Clerk) and Cloudinary credentials (see [Cloudinary setup](#cloudinary-setup)).
+
+```bash
+pnpm install
+pnpm dev:local              # starts the dev DB, migrates it, runs Next
+```
+
+Open http://localhost:3000, click "Ingresar", sign in with Google and you land on `/agenda`: create your account (photo, name, public link, WhatsApp, address) and see your profile. The photo is required; accounts use the Argentina time zone.
+
+`dev:local` forces `POSTGRES_URL=postgres://postgres@localhost:5434/turno_barberia_dev`, which wins over whatever `.env` says. Data persists between runs (`pnpm db:dev:down` stops the container and keeps the volume). Reset the dev DB with `docker compose -f docker-compose.dev.yml down -v`.
+
 Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+
+## Cloudinary setup
+
+Profile photos are uploaded from the browser straight to Cloudinary with parameters signed by the server (`account.signPhotoUpload`).
+
+1. Create a **new** Cloudinary account for this product (do not reuse any other project's account).
+2. In the Console, Settings -> API Keys, copy the cloud name, API key and API secret into `.env`:
+
+   ```bash
+   CLOUDINARY_CLOUD_NAME=...
+   CLOUDINARY_API_KEY=...
+   CLOUDINARY_API_SECRET=...
+   CLOUDINARY_FOLDER=dev                       # "prod" in production
+   NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=...       # same as CLOUDINARY_CLOUD_NAME (public)
+   ```
+
+3. Restart `pnpm dev:local`. Photos land under `{CLOUDINARY_FOLDER}/professionals/{clerkUserId}/`; the folder keeps dev and production assets apart.
+
+Without these variables the app still builds and runs, but uploading a photo fails with "La subida de fotos no está configurada". Client limit: images up to 5 MB.
 
 ## Pending on the project owner (cannot be done from code)
 
 - Decide the project name and buy the domain (blocks Clerk production).
-- Create a Clerk application: Google login only, Organizations enabled, organization membership limit >= 9. Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
+- Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
+- Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
-- Create the Vercel project and the GitHub repository, then add a branch ruleset requiring the CI checks (`quality`, `build`, `test`, `pr-guard`).
+- Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
 
 ## Rule
 

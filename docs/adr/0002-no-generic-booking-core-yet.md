@@ -18,5 +18,5 @@ Build the first vertical (barbershops) concretely: staff, services, agendas, dep
 
 ## Consequences
 
-- Phase 1 models barbershop concepts directly (`tenantId` on every table, exclusion constraint against double-booking in raw SQL).
+- Phase 1 models barbershop concepts directly (`accountId` on every table, exclusion constraint against double-booking in raw SQL).
 - Revisit this ADR when a second vertical is on the roadmap with a real customer, not before.

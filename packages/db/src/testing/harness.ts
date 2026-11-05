@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 
 import * as schema from "../schema";
-import { Booking, Professional, Tenant } from "../schema";
+import { Account, Booking, Professional } from "../schema";
 import { assertLocalTestUrl } from "./guard";
 
 const DEFAULT_URL =
@@ -40,7 +40,7 @@ export async function setupTestDb() {
 
 export async function truncateAll() {
   await testDb().execute(
-    "TRUNCATE booking, schedule_exception, weekly_schedule, professional_service, resource, service, professional, tenant RESTART IDENTITY CASCADE",
+    "TRUNCATE booking, schedule_exception, weekly_schedule, service, professional, account RESTART IDENTITY CASCADE",
   );
 }
 
@@ -56,26 +56,31 @@ export function pgErrorCode(e: unknown): string | undefined {
   return err.code ?? err.cause?.code;
 }
 
-export async function seedTenant(slug = "shop") {
+/** An `individual` account owned by Clerk user `user_<slug>`. */
+export async function seedAccount(slug = "shop") {
   const [row] = await testDb()
-    .insert(Tenant)
-    .values({ clerkOrgId: `org_${slug}`, slug, name: slug })
+    .insert(Account)
+    .values({
+      kind: "individual",
+      ownerClerkUserId: `user_${slug}`,
+      name: slug,
+    })
     .returning();
-  if (!row) throw new Error("seedTenant failed");
+  if (!row) throw new Error("seedAccount failed");
   return row;
 }
 
-export async function seedProfessional(tenantId: string, slug = "barber") {
+export async function seedProfessional(accountId: string, slug = "barber") {
   const [row] = await testDb()
     .insert(Professional)
-    .values({ tenantId, slug, name: slug })
+    .values({ accountId, slug, name: slug })
     .returning();
   if (!row) throw new Error("seedProfessional failed");
   return row;
 }
 
 export async function seedBooking(
-  tenantId: string,
+  accountId: string,
   professionalId: string,
   over: Partial<typeof Booking.$inferInsert> & {
     startsAt: Date;
@@ -85,7 +90,7 @@ export async function seedBooking(
   const [row] = await testDb()
     .insert(Booking)
     .values({
-      tenantId,
+      accountId,
       professionalId,
       kind: "appointment",
       status: "confirmed",

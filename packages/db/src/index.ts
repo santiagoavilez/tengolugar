@@ -7,3 +7,4 @@ export * from "drizzle-orm";
 export type { db } from "./client";
 export * from "./schema";
 export * from "./schemas";
+export * from "./onboarding-rules";

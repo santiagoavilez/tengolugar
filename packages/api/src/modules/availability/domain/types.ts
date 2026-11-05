@@ -20,9 +20,9 @@ export interface BookingInput extends TimeRange {
 export interface ProfessionalAvailabilityInput {
   /** Local calendar day, `YYYY-MM-DD`, in `timezone`. */
   date: string;
-  /** IANA timezone of the tenant. */
+  /** IANA timezone of the account. */
   timezone: string;
-  /** Tenant grid step in minutes. */
+  /** Account grid step in minutes. */
   slotStepMin: number;
   /** This barber's duration for the chosen service, in minutes. */
   durationMin: number;
