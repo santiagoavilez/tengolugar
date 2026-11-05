@@ -233,3 +233,38 @@ export const ListScheduleExceptionsSchema = z
 export const DeleteScheduleExceptionSchema = z.object({
   id: z.string().uuid(),
 });
+
+/** A real calendar day, "YYYY-MM-DD" (the local day of the account's timezone). */
+export const BookingDaySchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha no es válida")
+    .refine((v) => {
+      const [y = 0, m = 0, d = 0] = v.split("-").map(Number);
+      const utc = new Date(Date.UTC(y, m - 1, d));
+      return utc.getUTCMonth() === m - 1 && utc.getUTCDate() === d;
+    }, "La fecha no es válida"),
+});
+
+/** Manual block of time. Status, kind and owner ids are set by the server. */
+export const CreateBlockSchema = z
+  .object({
+    startsAt: z.date(),
+    endsAt: z.date(),
+    note: optionalText(500),
+  })
+  .refine((v) => v.endsAt > v.startsAt, endsAfterStarts);
+
+/** Appointment the barber enters by hand; the end comes from the service duration. */
+export const CreateAppointmentSchema = z.object({
+  serviceId: z.string().uuid(),
+  startsAt: z.date(),
+  clientName: z
+    .string()
+    .trim()
+    .min(1, "Ingresá el nombre del cliente")
+    .max(255, "Máximo 255 caracteres"),
+  clientPhone: optionalText(50),
+});
+
+export const CancelBookingSchema = z.object({ id: z.string().uuid() });

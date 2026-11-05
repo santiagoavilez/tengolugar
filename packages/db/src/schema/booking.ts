@@ -45,6 +45,8 @@ export const Booking = pgTable(
     startsAt: timestamptz().notNull(),
     endsAt: timestamptz().notNull(),
     status: bookingStatus().notNull(),
+    /** Free text, used by blocks ("Trámite"). */
+    note: text(),
     holdExpiresAt: timestamptz(),
     clientName: text(),
     clientPhone: text(),

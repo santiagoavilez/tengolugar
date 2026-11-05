@@ -25,6 +25,7 @@ and on failure the full error (message, pg `code`/`detail`) to stderr with exit 
   `cancelled`/`completed`/`no_show` rows do not block.
 
 - `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+- `0003_booking_note.sql`: generated, additive: `booking.note` (nullable free text; blocks keep their label there, e.g. "Trámite").
 
 Rules:
 

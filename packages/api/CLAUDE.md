@@ -21,7 +21,7 @@ src/
 
 `modules/availability/` holds the pure slot engine (`domain/`, see its README); Phase 2 adds service/repository/router around it.
 
-`modules/account/` (onboarding, `me`, profile and account settings of the signed-in individual barber), `modules/service/` (the barber's own services) and `modules/schedule/` (weekly schedule and exceptions) are the persistence examples; `modules/health/` is the minimal one with no repository.
+`modules/account/` (onboarding, `me`, profile and account settings of the signed-in individual barber), `modules/service/` (the barber's own services), `modules/schedule/` (weekly schedule and exceptions) and `modules/booking/` (the day agenda: list, manual appointment, block, cancel) are the persistence examples; `modules/health/` is the minimal one with no repository.
 
 ## Commands
 
@@ -70,10 +70,23 @@ pnpm --filter @acme/api build
 
 Repository tests against real Postgres live in `src/modules/<domain>/__tests__/*.integration.test.ts`, excluded from `pnpm test`. They use the harness from `@acme/db/testing` (`testDb`, `setupTestDb`, `truncateAll`, `seed*`). Run `pnpm db:test:up && pnpm test:integration && pnpm db:test:down` from the root (db suite, then api suite, sequentially: they share one database). Cast the harness db with `as unknown as Parameters<typeof createXRepository>[0]`.
 
-Coverage: every repository (account, service, schedule) has a case per scoping condition: another account's rows, another barber's rows in the same account, and the mismatched "account A + barber B" pair. `replaceWeekly` atomicity is tested by forcing a CHECK failure mid-transaction. Add a case whenever a repository method is added, and mutation-check it (drop one `accountId`/`professionalId` condition, expect a red test).
+Coverage: every repository (account, service, schedule, booking) has a case per scoping condition: another account's rows, another barber's rows in the same account, and the mismatched "account A + barber B" pair. `replaceWeekly` atomicity is tested by forcing a CHECK failure mid-transaction. Add a case whenever a repository method is added, and mutation-check it (drop one `accountId`/`professionalId` condition, expect a red test).
 
 ## Schedule module
 
 - `schedule.getWeekly` / `setWeekly({ rows })` / `listExceptions({ from, to })` / `createException` / `deleteException({ id })`, all `professionalProcedure`, own data only.
 - `setWeekly` replaces the whole week in ONE transaction (delete + insert), so a failing row keeps the previous week. Rows on the same day must not overlap (`BAD_REQUEST`); touching rows (09:00-13:00 + 13:00-18:00) are adjacent and allowed. An empty `rows` clears the week.
 - `listExceptions` returns exceptions overlapping the half-open range `[from, to)`. Another barber's exception id on `deleteException` is `NOT_FOUND`.
+
+## Booking module (day agenda, slice 3)
+
+All `professionalProcedure`; every query filtered by `accountId` AND `professionalId` from ctx. Slices 4 (public booking) and 5 (deposits) reuse `insertBooking` and the conflict mapping.
+
+- `booking.day({ date: "YYYY-MM-DD" })` -> `{ timezone, date, openRanges, exceptions, bookings }`. The date is a LOCAL day of the account zone; the window `[00:00, next 00:00)` is built with `@date-fns/tz` (23 h / 25 h on DST days). `openRanges` = the weekday shifts as instants minus exceptions (half-open, a break splits a shift). `bookings` = not cancelled and not an EXPIRED `pending_deposit` hold (a dead row until the next insert cancels it), explicit public shape (never `accessToken` or deposit fields), with `service: { id, name, durationMin } | null`.
+- `booking.createBlock({ startsAt, endsAt, note? })` -> `kind=block, status=confirmed, serviceId=null`. `note` is the `booking.note` column (migration 0003).
+- `booking.createAppointment({ serviceId, startsAt, clientName, clientPhone? })` -> manual appointment: `kind=appointment, status=confirmed`, `endsAt = startsAt + service.durationMin`, location snapshot from the account (ADR 0003), `createdBy` = Clerk user id, no hold, no deposit. The service must be the barber's own (`NOT_FOUND` otherwise) and active (`BAD_REQUEST`).
+- `booking.cancel({ id })` -> `status=cancelled, cancelledBy=professional, cancelledAt=now`. Cancelling an already cancelled booking is a no-op returning it; `completed` / `no_show` are refused (`BAD_REQUEST`); not the caller's = `NOT_FOUND`.
+- Creating OUTSIDE the open hours is allowed on purpose (the barber may squeeze someone in); only a real overlap is refused. The UI warns softly.
+- Overlap: Postgres decides (`booking_no_overlap`, ADR 0004). SQLSTATE 23P01, detected by `exclusionViolation` in `lib/pg-errors.ts`, becomes `CONFLICT` "Ese horario ya está ocupado". No select-then-insert pre-check.
+- `insertBooking` runs in ONE transaction: it first cancels this barber's EXPIRED `pending_deposit` holds that overlap the new range (they would block in Postgres), then inserts; a 23P01 rolls both back. No cron.
+- The service takes `now` as a dependency (default `new Date()`), so hold expiry is testable.

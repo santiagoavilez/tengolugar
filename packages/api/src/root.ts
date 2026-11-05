@@ -1,4 +1,5 @@
 import { createAccountRouter } from "./modules/account/account.router";
+import { createBookingRouter } from "./modules/booking/booking.router";
 import { createHealthRouter } from "./modules/health/health.router";
 import { createScheduleRouter } from "./modules/schedule/schedule.router";
 import { createServiceRouter } from "./modules/service/service.router";
@@ -9,6 +10,7 @@ export const appRouter = createTRPCRouter({
   account: createAccountRouter(),
   service: createServiceRouter(),
   schedule: createScheduleRouter(),
+  booking: createBookingRouter(),
 });
 
 // export type definition of API
