@@ -37,6 +37,17 @@ export default defineConfig({
     // Only ever reuses a server on the dedicated e2e port.
     reuseExistingServer: true,
     timeout: 120_000,
-    env: { POSTGRES_URL: E2E_DATABASE_URL },
+    env: {
+      POSTGRES_URL: E2E_DATABASE_URL,
+      // The link preview shows this host; .env points it at the dev port.
+      NEXT_PUBLIC_APP_URL: BASE_URL,
+      // Signing is a local HMAC (no network): dummy values are enough because
+      // the browser-side Cloudinary calls are stubbed in the specs.
+      CLOUDINARY_CLOUD_NAME: "e2e-cloud",
+      CLOUDINARY_API_KEY: "e2e-key",
+      CLOUDINARY_API_SECRET: "e2e-secret",
+      CLOUDINARY_FOLDER: "e2e",
+      NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: "e2e-cloud",
+    },
   },
 });

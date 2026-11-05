@@ -3,10 +3,17 @@
 import type { FormEvent } from "react";
 import { useEffect, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+} from "@radix-ui/react-icons";
 import { useForm } from "react-hook-form";
 
 import { OnboardSchema } from "@acme/db";
+import { Badge } from "@acme/ui/badge";
 import { Button } from "@acme/ui/button";
+import { Card, CardContent, CardFooter, CardHeader } from "@acme/ui/card";
 
 import type {
   OnboardField,
@@ -59,9 +66,16 @@ export function OnboardingForm(props: {
 
   const wizard = useMultiStepForm({
     steps: ONBOARDING_STEPS,
-    validate: async (fields) =>
-      (await form.trigger([...fields], { shouldFocus: true })) &&
-      !slugBlocks(fields),
+    validate: async (fields) => {
+      // trigger() does not touch fields: without this, "onTouched" would not
+      // re-validate the errored ones while the barber fixes them.
+      for (const field of fields)
+        form.setValue(field, form.getValues(field), { shouldTouch: true });
+      return (
+        (await form.trigger([...fields], { shouldFocus: true })) &&
+        !slugBlocks(fields)
+      );
+    },
   });
   const { Component } = wizard.step;
 
@@ -94,68 +108,94 @@ export function OnboardingForm(props: {
   const showAlert = submitError && submitError.code !== "CONFLICT";
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      <StepProgress current={wizard.index + 1} total={wizard.count} />
-      <header className="space-y-1">
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-xl font-semibold outline-none"
-        >
-          {wizard.step.title}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {wizard.step.description}
-        </p>
-      </header>
+    <form onSubmit={handleSubmit} noValidate>
+      <Card className="border-0 bg-transparent shadow-none sm:border sm:bg-card sm:shadow">
+        <CardHeader className="space-y-5 px-0 sm:px-6">
+          <div className="flex justify-end">
+            <Badge variant="secondary">
+              Paso {wizard.index + 1} de {wizard.count}
+            </Badge>
+          </div>
+          <StepProgress steps={ONBOARDING_STEPS} index={wizard.index} />
+        </CardHeader>
 
-      <Component
-        form={form}
-        slug={slug}
-        linkHost={props.linkHost}
-        cloudName={props.cloudName}
-        signUpload={props.signUpload}
-      />
+        <CardContent className="space-y-6 px-0 pb-28 sm:px-6 sm:pb-6">
+          <header className="space-y-1">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-lg font-semibold tracking-tight outline-none"
+            >
+              {wizard.step.title}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {wizard.step.description}
+            </p>
+          </header>
 
-      {showAlert && (
-        <p role="alert" className="text-sm text-destructive">
-          {submitError.message}
-        </p>
-      )}
+          <div
+            key={wizard.index}
+            className="duration-300 animate-in fade-in slide-in-from-right-4 motion-reduce:animate-none [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28"
+          >
+            <Component
+              form={form}
+              slug={slug}
+              linkHost={props.linkHost}
+              cloudName={props.cloudName}
+              signUpload={props.signUpload}
+            />
+          </div>
 
-      <div className="sticky bottom-0 -mx-4 flex gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
-        {!wizard.isFirst && (
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={wizard.back}
-          >
-            Atrás
-          </Button>
-        )}
-        {wizard.isLast ? (
-          <Button
-            key="submit"
-            type="submit"
-            size="lg"
-            className="flex-1"
-            disabled={props.isPending}
-          >
-            {props.isPending ? "Creando..." : "Crear mi cuenta"}
-          </Button>
-        ) : (
-          <Button
-            key="next"
-            type="submit"
-            size="lg"
-            className="flex-1"
-            disabled={slugBlocks(wizard.step.fields)}
-          >
-            Siguiente
-          </Button>
-        )}
-      </div>
+          {showAlert && (
+            <p role="alert" className="text-sm text-destructive">
+              {submitError.message}
+            </p>
+          )}
+        </CardContent>
+
+        <CardFooter className="sticky bottom-0 -mx-4 justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-6 sm:backdrop-blur-none">
+          {!wizard.isFirst && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={wizard.back}
+            >
+              <ArrowLeftIcon aria-hidden />
+              Atrás
+            </Button>
+          )}
+          {wizard.isLast ? (
+            <Button
+              key="submit"
+              type="submit"
+              size="lg"
+              className="flex-1"
+              disabled={props.isPending}
+            >
+              {props.isPending ? (
+                "Creando..."
+              ) : (
+                <>
+                  <CheckIcon aria-hidden />
+                  Crear mi cuenta
+                </>
+              )}
+            </Button>
+          ) : (
+            <Button
+              key="next"
+              type="submit"
+              size="lg"
+              className="flex-1"
+              disabled={slugBlocks(wizard.step.fields)}
+            >
+              Siguiente
+              <ArrowRightIcon aria-hidden />
+            </Button>
+          )}
+        </CardFooter>
+      </Card>
     </form>
   );
 }

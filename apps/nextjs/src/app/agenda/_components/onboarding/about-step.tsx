@@ -36,21 +36,27 @@ export function AboutStep({ form, linkHost, cloudName }: StepProps) {
         <h3 id="review-title" className="font-medium">
           Revisá tus datos
         </h3>
-        {cloudName && values.photoPublicId && (
-          // eslint-disable-next-line @next/next/no-img-element -- Cloudinary-optimized URL
-          <img
-            src={photoUrl({
-              cloudName,
-              publicId: values.photoPublicId,
-              size: 160,
-            })}
-            alt="Tu foto"
-            className="size-20 rounded-full object-cover"
-          />
-        )}
+        <div className="flex items-center gap-3">
+          {cloudName && values.photoPublicId && (
+            // eslint-disable-next-line @next/next/no-img-element -- Cloudinary-optimized URL
+            <img
+              src={photoUrl({
+                cloudName,
+                publicId: values.photoPublicId,
+                size: 160,
+              })}
+              alt="Tu foto"
+              className="size-14 rounded-full object-cover"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{values.name.trim()}</p>
+            <p className="truncate text-sm text-muted-foreground">
+              {`${linkHost}/${values.slug}`}
+            </p>
+          </div>
+        </div>
         <dl className="space-y-2 text-sm">
-          <ReviewRow term="Nombre" value={values.name.trim()} />
-          <ReviewRow term="Tu link" value={`${linkHost}/${values.slug}`} />
           <ReviewRow term="WhatsApp" value={values.whatsapp.trim()} />
           <ReviewRow term="Dirección" value={values.locationAddress.trim()} />
           <ReviewRow
@@ -65,7 +71,7 @@ export function AboutStep({ form, linkHost, cloudName }: StepProps) {
 
 function ReviewRow(props: { term: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4">
+    <div className="flex justify-between gap-4 rounded-lg bg-muted/50 px-4 py-3">
       <dt className="text-muted-foreground">{props.term}</dt>
       <dd className="text-right font-medium">{props.value}</dd>
     </div>

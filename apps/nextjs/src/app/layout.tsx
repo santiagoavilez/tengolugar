@@ -6,6 +6,7 @@ import { cn } from "@acme/ui";
 import { Toaster } from "@acme/ui/toast";
 
 import { TRPCReactProvider } from "~/trpc/react";
+import { Navbar } from "./_components/navbar";
 
 import "~/app/globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout(props: { children: React.ReactNode }) {
             "min-h-screen bg-background font-sans text-foreground antialiased",
           )}
         >
+          <Navbar />
           <TRPCReactProvider>{props.children}</TRPCReactProvider>
           <Toaster richColors />
         </body>

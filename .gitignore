@@ -47,3 +47,6 @@ dist/
 # tooling
 .codegraph
 .atl
+
+# e2e
+apps/nextjs/e2e/screenshots/

@@ -39,7 +39,7 @@ export function ProfileStep(props: StepProps) {
         error={errors.slug?.message}
         hint="Es el link que compartís con tus clientes. Podés cambiarlo, por ejemplo por tu apodo."
       >
-        <div className="flex items-center rounded-md border border-input shadow-sm focus-within:ring-1 focus-within:ring-ring">
+        <div className="flex h-9 items-center rounded-md border border-input shadow-sm focus-within:ring-1 focus-within:ring-ring">
           <span className="select-none pl-3 text-sm text-muted-foreground">
             {props.linkHost}/
           </span>

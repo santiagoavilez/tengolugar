@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { ChatBubbleIcon, Pencil1Icon, PersonIcon } from "@radix-ui/react-icons";
 
 import type { OnboardField, StepProps } from "./types";
 import { AboutStep } from "./about-step";
@@ -7,6 +8,9 @@ import { ProfileStep } from "./profile-step";
 
 export interface OnboardingStep {
   id: string;
+  /** Short name shown in the stepper. */
+  label: string;
+  icon: ComponentType<{ className?: string }>;
   title: string;
   description: string;
   /** Schema fields this step owns; "Siguiente" validates exactly these. */
@@ -22,6 +26,8 @@ export interface OnboardingStep {
 export const ONBOARDING_STEPS = [
   {
     id: "profile",
+    label: "Perfil",
+    icon: PersonIcon,
     title: "Tu perfil",
     description: "Así te van a ver tus clientes.",
     fields: ["photoPublicId", "name", "slug"],
@@ -29,6 +35,8 @@ export const ONBOARDING_STEPS = [
   },
   {
     id: "contact",
+    label: "Contacto",
+    icon: ChatBubbleIcon,
     title: "Contacto y ubicación",
     description: "Para que tus clientes te escriban y sepan dónde encontrarte.",
     fields: ["whatsapp", "locationAddress", "locationName"],
@@ -36,6 +44,8 @@ export const ONBOARDING_STEPS = [
   },
   {
     id: "about",
+    label: "Sobre vos",
+    icon: Pencil1Icon,
     title: "Sobre vos",
     description:
       "Contá algo de vos y revisá los datos antes de crear tu cuenta.",

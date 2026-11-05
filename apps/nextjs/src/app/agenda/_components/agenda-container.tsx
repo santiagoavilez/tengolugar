@@ -54,7 +54,12 @@ export function AgendaContainer() {
   if (!me.data)
     return (
       <>
-        <h1 className="text-2xl font-bold">Creá tu cuenta</h1>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">Creá tu cuenta</h1>
+          <p className="text-muted-foreground">
+            En 3 pasos tenés tu link para recibir turnos.
+          </p>
+        </div>
         <OnboardingForm
           linkHost={linkHost}
           cloudName={cloudName}
