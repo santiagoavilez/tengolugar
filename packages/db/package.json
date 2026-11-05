@@ -30,7 +30,7 @@
     "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "pnpm with-env drizzle-kit migrate",
+    "db:migrate": "pnpm with-env tsx src/migrate-cli.ts",
     "dev": "tsc",
     "format": "prettier --check . --ignore-path ../../.gitignore",
     "lint": "eslint",
@@ -57,6 +57,7 @@
     "drizzle-kit": "^0.31.0",
     "eslint": "catalog:",
     "prettier": "catalog:",
+    "tsx": "^4.19.4",
     "typescript": "catalog:",
     "vitest": "^3.2.4"
   },
