@@ -69,10 +69,12 @@ describe("public booking router", () => {
   });
 
   it("rejects malformed input before reaching the service", async () => {
-    await expect(visitor.get({ token: "short" })).rejects.toThrow();
+    await expect(visitor.get({ token: "short" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
     await expect(
       visitor.slots({ slug: "manuel", serviceId: "x", date: "2026-11-09" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       visitor.create({
         slug: "manuel",
@@ -81,7 +83,7 @@ describe("public booking router", () => {
         clientName: "Juan",
         clientPhone: "123",
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mockService.get).not.toHaveBeenCalled();
     expect(mockService.slots).not.toHaveBeenCalled();
     expect(mockService.create).not.toHaveBeenCalled();

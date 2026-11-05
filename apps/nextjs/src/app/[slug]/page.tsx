@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { TRPCError } from "@trpc/server";
 
 import { createCaller, createTRPCClerkContext } from "@acme/api";
 
@@ -9,21 +8,15 @@ import { cloudName } from "~/app/agenda/_components/public-config";
 import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
 import { BookingFlow } from "./_components/booking-flow";
+import { profileOrNull } from "./profile-or-null";
 
-// A malformed or unknown slug is the same 404 for the visitor.
-const getProfile = cache(async (slug: string) => {
-  try {
-    const caller = createCaller(await createTRPCClerkContext());
-    return await caller.publicBooking.profile({ slug });
-  } catch (error) {
-    if (
-      error instanceof TRPCError &&
-      (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")
-    )
-      return null;
-    throw error;
-  }
-});
+const getProfile = cache(async (slug: string) =>
+  profileOrNull(async () =>
+    createCaller(await createTRPCClerkContext()).publicBooking.profile({
+      slug,
+    }),
+  ),
+);
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;

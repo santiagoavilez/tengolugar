@@ -203,6 +203,21 @@ describe("CreateServiceSchema", () => {
       "Ingresá el precio en pesos, sin centavos",
     ]);
   });
+  it("keeps the shared NAME and MONEY boundaries", () => {
+    const ok = (input: object) =>
+      CreateServiceSchema.safeParse({ ...base, ...input }).success;
+    expect(ok({ name: "a" })).toBe(true);
+    expect(ok({ name: "a".repeat(255) })).toBe(true);
+    expect(ok({ name: "a".repeat(256) })).toBe(false);
+    expect(ok({ name: "" })).toBe(false);
+    expect(ok({ name: "   " })).toBe(false);
+    expect(ok({ price: 0 })).toBe(true);
+    expect(ok({ price: -1 })).toBe(false);
+    expect(ok({ price: 1.5 })).toBe(false);
+    expect(CreateServiceSchema.parse({ ...base, name: "  Corte  " }).name).toBe(
+      "Corte",
+    );
+  });
   it("does not accept ownership fields", () => {
     const r = CreateServiceSchema.parse({
       ...base,
