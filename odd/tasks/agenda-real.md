@@ -11,7 +11,7 @@ Turn `/agenda` from an onboarding + profile screen into the barber's working age
 | 1 | Services: create, edit, deactivate/reactivate (`/agenda/servicios`) + shared agenda sub-nav | done |
 | 2 | Weekly schedule + exceptions UI (`/agenda/horarios`) | done |
 | 3 | Day agenda: booking API (day, manual appointment, block, cancel) + day timeline + quick block (`/agenda`) | done |
-| 4 | Public booking `/{slug}` without deposit | pending |
+| 4 | Public booking `/{slug}` without deposit | done |
 | 5 | Deposit flow | pending |
 
 ## Constraints
@@ -105,3 +105,39 @@ Decisions:
 - e2e: `pnpm test:e2e` 14/14 passing, two runs in a row; console and page errors fail the specs.
 - `pnpm lint`, `typecheck`, `format`, `build`: pass.
 - Noted for later: stacked success toasts and the Next dev "Issue" badge cover the bottom of the screen in mobile screenshots (cosmetic); a block "resto del día" runs to local midnight.
+
+## Slice 4 — Public booking (`/{slug}`, `/reserva/{token}`)
+
+The first unauthenticated surface. New `public-booking` module (`profile`, `slots`, `create`, `get`, `cancel`, all `publicProcedure`; details in `packages/api/CLAUDE.md`, "Public booking module"). Web: `/{slug}` (barber header + service -> day -> time -> name/WhatsApp flow + confirmation), `/reserva/{token}` (the client's own booking, cancel with inline confirmation), and "Copiar link" / "Ver mi página" in `/agenda/perfil`.
+
+Decisions (security-relevant ones marked):
+- **Status rule**: `initialState()` in the public service is the single place that decides how a booking starts; today always `confirmed`, no hold. Slice 5 returns `pending_deposit` + `holdExpiresAt` there when the barber has a deposit.
+- **Server re-validation (security)**: `create` never trusts the client's slot. It recomputes the day's free starts with the same engine and data as `slots` and refuses a start that is not in the list (`CONFLICT`), then Postgres still decides overlaps (`booking_no_overlap`, 23P01 -> `CONFLICT`). No select-then-insert pre-check beyond that.
+- **Token (security)**: `accessToken` = 32 random bytes (`crypto.randomBytes`), base64url, 43 chars, unique column. It is the only credential of a client. `get`/`cancel` look up by token only and return a view of that single booking (no token, no phone, no ids, no deposit fields). A block never has a token, so it can never be reached. `/reserva/*` is `noindex` and `referrer: no-referrer`, so the token does not leak through search engines or the Referer header. Unknown token = `NOT_FOUND`. Tokens are not rate limited (43 chars of entropy are not guessable).
+- **What is public (security)**: `profile` returns an explicit shape (name, slug, photo, bio, WhatsApp, location, timezone, active services). The barber's WhatsApp is public on purpose (it is the client-to-barber channel). No account/professional ids, no settings (slot step, lead, deposit, Clerk ids). Unknown and inactive barber give the same `NOT_FOUND`; unknown, foreign and inactive service give the same `NOT_FOUND`.
+- **Middleware allow-list (security)**: `isPublicBookingPath` (`lib/public-routes.ts`) opens exactly `/{slug}` (a single segment that passes `slugProblem`: format AND not reserved) and `/reserva/{token}`. Anything with an uppercase letter, encoding, spaces or more segments stays behind the login. `reserva` is now a reserved slug. A unit test scans the top-level directories of `src/app` and fails when a new route is neither reserved nor deliberately public, so a future private route cannot silently become a barber page. The middleware imports the new `@acme/db/onboarding-rules` subpath instead of the `@acme/db` barrel (keeps the schema out of the edge bundle). `/agenda*` and `/api` are unchanged (`/api/trpc` is public as before; tRPC enforces auth per procedure).
+- **Cancel cutoff**: the client can cancel until the appointment starts. `minLeadMinutes` only limits NEW bookings; a notice window (and a forfeited deposit) is a slice 5 question.
+- **Phone limit (anti-abuse, no infrastructure)**: one normalized phone may hold at most 2 future active bookings per barber (`BAD_REQUEST`). Known limits: not atomic with the insert (parallel requests can overshoot by one), no per-IP rate limit, and a visitor can use another phone. Add an edge rate limit when real abuse shows up.
+- **Dates**: bookable window is today .. today + 60 days in the ACCOUNT zone (the page shows 14 day chips). `today` is computed on the server and passed to the client, so the first render matches the SSR; every time shown is in the barber's zone with `Intl`, never the browser's.
+- **`createdBy`**: `null` = created by the client from the public page (the column holds a Clerk user id for staff-made rows).
+- Reuse: the public repository composes the booking repository (`listWeekly`, `listExceptions`, `listBookings`, `findService`, `insertBooking`), so hold expiry and the overlap rule are the same code as the barber's.
+- Not built (slice 5): deposit, hold, transfer proof UI, notifications to the barber.
+
+| ID | Task | Status |
+|---|---|---|
+| T1 | Public schemas (`PublicProfileSchema`, `PublicSlotsSchema`, `PublicCreateBookingSchema` with the shared WhatsApp rule, `PublicBookingTokenSchema`), reserved slug `reserva`, `@acme/db/onboarding-rules` export | [x] |
+| T2 | `modules/public-booking` service, repository, router (registered in `root.ts`) + service, router and integration tests | [x] |
+| T3 | `lib/public-booking-days.ts`, `lib/public-booking-links.ts`, `lib/public-routes.ts` + tests | [x] |
+| T4 | Middleware allow-list + reserved-routes guard test | [x] |
+| T5 | `/{slug}` (header, pickers, client form, confirmation, `BookingFlow`, not-found, metadata) + tests | [x] |
+| T6 | `/reserva/{token}` (view, container, noindex page) + tests | [x] |
+| T7 | `/agenda/perfil`: `PublicLinkActions` (Copiar link, Ver mi página) + test | [x] |
+| T8 | e2e `public-booking.spec.ts` (mobile + desktop), `seedProfileDetails` / `seedBlock` helpers | [x] |
+
+### Verification (2026-11-05)
+- RED first: the db schema tests (4 failures before the schemas), the public service test (module missing), the `lib/public-booking-*` tests (module missing), `public-routes` test (module missing), `public-link-actions` test (module missing). NOT run red first: the public router test, the repository integration tests (written after the implementation, mutation-checked below), the web component/container tests (`booking-flow`, `reservation-container`) and the e2e spec.
+- Teeth: removing the server-side slot re-validation turned the service unit test and the integration test red; passing no bookings to the engine turned the mobile e2e "blocked slot is not offered" red; restored.
+- Tests: db 102, api 157 (18 files), nextjs 204 (33 files) passing; `pnpm test:integration` db 30 + api 54 passing.
+- `pnpm lint`, `typecheck`, `format`, `build`: pass.
+- e2e: `pnpm test:e2e` 21/21 passing (14 existing + 7 new), two runs in a row; console and page errors fail the specs (the expected "Ese horario ..." tRPC log line and, in the routes spec only, the provoked 404s and Clerk's CSP note are ignored).
+- Noted for later: the Next dev "Issue" badge and the sticky header overlap full-page screenshots (cosmetic); the root layout navbar ("Turnos" brand) also shows on the public pages; the confirmation tells the client to save the private link (no email/SMS yet, so a lost link means asking the barber).

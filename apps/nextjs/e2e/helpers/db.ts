@@ -133,3 +133,39 @@ export const seedWeeklySchedule = async (clerkUserId: string): Promise<void> =>
       }
     }
   });
+
+/** Public-page details of the e2e barber (after seedOnboardedBarber). */
+export const seedProfileDetails = async (
+  clerkUserId: string,
+  details: {
+    whatsapp: string;
+    bio: string;
+    locationName: string;
+    locationAddress: string;
+  },
+): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      "update professional set whatsapp = $1, bio = $2 where id = $3",
+      [details.whatsapp, details.bio, professionalId],
+    );
+    await client.query(
+      "update account set location_name = $1, location_address = $2 where id = $3",
+      [details.locationName, details.locationAddress, accountId],
+    );
+  });
+
+/** A manual block of the e2e barber, as if they blocked it from the agenda. */
+export const seedBlock = async (
+  clerkUserId: string,
+  block: { startsAt: string; endsAt: string; note: string },
+): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      `insert into booking (account_id, professional_id, kind, status, starts_at, ends_at, note)
+       values ($1, $2, 'block', 'confirmed', $3, $4, $5)`,
+      [accountId, professionalId, block.startsAt, block.endsAt, block.note],
+    );
+  });

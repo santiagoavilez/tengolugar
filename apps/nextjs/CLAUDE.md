@@ -19,6 +19,8 @@ src/
       page.tsx           # server shell, renders the container
       _components/       # agenda-container (data), onboarding-form (stepper shell), photo-upload, profile-summary (presentational)
         onboarding/      # onboarding-steps.ts (step config), one component per step, use-slug-availability, field, step-progress
+    [slug]/              # PUBLIC barber booking page (page, not-found, _components: barber-header, pickers, client-form, confirmation, booking-flow)
+    reserva/[token]/     # PUBLIC client booking view + cancel (noindex)
     offline/page.tsx     # shown by the service worker when navigation fails
     api/trpc/[trpc]/route.ts
   lib/                   # cloudinary.ts (delivery URL builder), use-debounced-value.ts, use-multi-step-form.ts (generic step navigation)
@@ -39,7 +41,8 @@ pnpm --filter @acme/nextjs typecheck
 
 ## Conventions
 
-- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts`. TODO: the future public booking routes (customer-facing, no login) are added there, each one documented here.
+- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts` or matched by `isPublicBookingPath` (`src/lib/public-routes.ts`). Public customer-facing pages, on purpose: `/{slug}` (barber booking page; one segment that is a valid, non-reserved slug) and `/reserva/{token}` (a client's own booking; noindex, no-referrer). Every other top-level route MUST be in `RESERVED_SLUGS` (`@acme/db`): `src/__tests__/public-routes.test.ts` scans `src/app` and fails otherwise.
+- Public pages (`/{slug}`, `/reserva/{token}`): the server page loads the barber through `createCaller` (404 for unknown), passes plain data to client containers (`BookingFlow`, `ReservationContainer`) that talk to `publicBooking.*` only. Times are always in the account timezone with the `Intl` helpers, never the browser's.
 - `/agenda`: the container (`agenda-container.tsx`) owns data (`account.me`, `account.onboard`) and passes props to presentational components. No account -> onboarding form; account -> profile summary.
 - Onboarding is three steps (profile, contact and location, about + review) over ONE React Hook Form instance validated by `zodResolver(OnboardSchema)` (Spanish messages live in the shared schema; `z.input` is the form type, `z.output` the submitted one, e.g. normalized WhatsApp). Steps are declared in `onboarding/onboarding-steps.ts` (`id`, `title`, `description`, `fields`, `Component`); the generic `useMultiStepForm` only navigates and asks `validate(fields)` before "Siguiente", so it validates just the current step. Add a field: schema + one step `fields` + that step component (a test fails until every schema field belongs to exactly one step). Add a step: one config entry + one component. Back keeps values; submit exists only on the last step; the step heading gets focus on every change.
 - Link and slug: it auto-follows the name (`slugify`) until the barber edits it. `useSlugAvailability` debounces the slug (400 ms) and reports it through `onSlugSettled`; the container runs `account.checkSlug` and passes the verdict back as `slugCheck`; an unavailable verdict becomes an RHF field error plus a toast, and step 1 cannot be left while checking or unavailable. A server `CONFLICT` (taken link) sends the user back to step 1 with the message on the link field; other server errors are shown as-is on the last step.

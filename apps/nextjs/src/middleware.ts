@@ -1,8 +1,10 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
+import { isPublicBookingPath } from "~/lib/public-routes";
+
 // Private by default: every route requires a session unless listed here.
-// TODO: the public booking routes (customer-facing, no login) get added here
-// when they exist; document each one in apps/nextjs/CLAUDE.md.
+// The customer-facing booking pages (/{slug}, /reserva/{token}) are matched
+// by `isPublicBookingPath`, which refuses every reserved word.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
@@ -14,7 +16,8 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) await auth.protect();
+  if (!isPublicRoute(req) && !isPublicBookingPath(req.nextUrl.pathname))
+    await auth.protect();
 });
 
 export const config = {

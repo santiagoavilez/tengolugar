@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@acme/ui/card";
 
 import { photoUrl } from "~/lib/cloudinary";
+import { PublicLinkActions } from "./public-link-actions";
 
 // "5492984123456" -> "+54 9 2984123456"
 const formatWhatsapp = (digits: string) =>
@@ -47,6 +48,7 @@ export function ProfileSummary(props: {
           label="Tu link público"
           value={`${props.linkHost}/${props.slug}`}
         />
+        <PublicLinkActions slug={props.slug} />
         {props.whatsapp && (
           <Row label="WhatsApp" value={formatWhatsapp(props.whatsapp)} />
         )}
