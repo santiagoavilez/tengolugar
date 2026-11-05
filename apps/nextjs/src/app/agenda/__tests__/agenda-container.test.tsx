@@ -1,0 +1,141 @@
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgendaContainer } from "../_components/agenda-container";
+
+const api = vi.hoisted(() => ({
+  me: vi.fn(),
+  onboard: vi.fn(),
+  checkSlug: vi.fn(),
+  sign: vi.fn(),
+}));
+
+vi.mock("@acme/ui/toast", () => ({ toast: { error: vi.fn() } }));
+vi.mock("~/lib/use-debounced-value", () => ({
+  useDebouncedValue: (value: unknown) => value,
+}));
+vi.mock("../_components/photo-upload", () => ({
+  PhotoUpload: (props: { onUploaded: (id: string) => void }) => (
+    <button
+      type="button"
+      onClick={() => props.onUploaded("dev/professionals/user_1/abc")}
+    >
+      Elegir foto
+    </button>
+  ),
+}));
+vi.mock("~/env", () => ({
+  env: {
+    NEXT_PUBLIC_APP_URL: undefined,
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: "demo",
+  },
+}));
+vi.mock("~/trpc/react", () => ({
+  useTRPC: () => ({
+    account: {
+      me: {
+        queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }),
+        queryKey: () => ["me"],
+      },
+      onboard: {
+        mutationOptions: (o: object) => ({ mutationFn: api.onboard, ...o }),
+      },
+      signPhotoUpload: {
+        mutationOptions: () => ({ mutationFn: api.sign }),
+      },
+      checkSlug: {
+        queryOptions: (input: { slug: string }, o: object) => ({
+          queryKey: ["checkSlug", input.slug],
+          queryFn: () => api.checkSlug(input),
+          ...o,
+        }),
+      },
+    },
+  }),
+}));
+
+const wrap = (ui: ReactNode) =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      {ui}
+    </QueryClientProvider>,
+  );
+
+describe("agenda container", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("checks the link as it settles and sends the user back to step 1 on a taken link", async () => {
+    api.me.mockResolvedValue(null);
+    api.checkSlug.mockResolvedValue({ available: true });
+    api.onboard.mockRejectedValue(
+      Object.assign(new Error("Ese link ya está en uso, elegí otro"), {
+        data: { code: "CONFLICT" },
+      }),
+    );
+    wrap(<AgendaContainer />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /elegir foto/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/^tu nombre/i), {
+      target: { value: "Juan" },
+    });
+    expect(await screen.findByText(/disponible/i)).toBeInTheDocument();
+    expect(api.checkSlug).toHaveBeenCalledWith({ slug: "juan" });
+    fireEvent.click(screen.getByRole("button", { name: /siguiente/i }));
+
+    await screen.findByText("Paso 2 de 3");
+    fireEvent.change(screen.getByLabelText(/whatsapp/i), {
+      target: { value: "2984 123456" },
+    });
+    fireEvent.change(screen.getByLabelText(/dirección/i), {
+      target: { value: "Roca 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /siguiente/i }));
+    await screen.findByText("Paso 3 de 3");
+    fireEvent.click(screen.getByRole("button", { name: /crear mi cuenta/i }));
+
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ese link ya está en uso, elegí otro"),
+    ).toBeInTheDocument();
+    expect(api.onboard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Juan",
+        slug: "juan",
+        whatsapp: "5492984123456",
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("shows the summary when the account exists", async () => {
+    api.me.mockResolvedValue({
+      account: {
+        name: "Juan",
+        locationName: null,
+        locationAddress: "Roca 123",
+      },
+      professional: {
+        name: "Juan",
+        slug: "juan",
+        whatsapp: "5492984123456",
+        photoPublicId: "dev/professionals/user_1/abc",
+        bio: null,
+      },
+    });
+    wrap(<AgendaContainer />);
+
+    expect(
+      await screen.findByText("turnobarberia.com/juan"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
+    expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
+  });
+});

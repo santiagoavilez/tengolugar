@@ -44,7 +44,7 @@ describe("service repository (real Postgres): account scoping", () => {
     const { accA, accB, proA, proB } = await seedTwoBarbers();
     const b = await repo().insert(accB.id, proB.id, corte);
 
-    const result = await repo().update(accA.id, proA.id, b?.id ?? "", {
+    const result = await repo().update(accA.id, proA.id, b.id, {
       price: 1,
       isActive: false,
     });
@@ -60,7 +60,7 @@ describe("service repository (real Postgres): account scoping", () => {
 
     expect(await repo().list(accA.id, proB.id)).toEqual([]);
     expect(
-      await repo().update(accA.id, proB.id, b?.id ?? "", { price: 1 }),
+      await repo().update(accA.id, proB.id, b.id, { price: 1 }),
     ).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe("service repository (real Postgres): account scoping", () => {
     const { accA, proA } = await seedTwoBarbers();
     const s = await repo().insert(accA.id, proA.id, corte);
 
-    const updated = await repo().update(accA.id, proA.id, s?.id ?? "", {
+    const updated = await repo().update(accA.id, proA.id, s.id, {
       price: 9000,
     });
 

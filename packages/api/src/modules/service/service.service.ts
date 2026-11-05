@@ -18,14 +18,7 @@ export const createServiceService = ({ repository }: ServiceServiceDeps) => {
     professionalId: string,
     input: z.infer<typeof CreateServiceSchema>,
   ) => {
-    const row = await repository.insert(accountId, professionalId, input);
-    if (!row) {
-      throw new TRPCError({
-        code: "INTERNAL_SERVER_ERROR",
-        message: "No se pudo crear el servicio",
-      });
-    }
-    return row;
+    return repository.insert(accountId, professionalId, input);
   };
 
   const update = async (
