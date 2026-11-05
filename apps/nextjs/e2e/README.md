@@ -1,0 +1,43 @@
+# E2E (Playwright + Clerk)
+
+Drives the real app in Chromium, signed in as a real Clerk **development** test user.
+
+## Run
+
+Prerequisites: Docker, and Clerk dev keys (`sk_test_` / `pk_test_`) in the root `.env`.
+
+```bash
+pnpm test:e2e                                  # root: brings up the test DB, then runs the suite
+pnpm --filter @acme/nextjs test:e2e            # app only (test DB must be up: pnpm db:test:up)
+pnpm --filter @acme/nextjs test:e2e:headed     # visible browser
+pnpm --filter @acme/nextjs test:e2e:ui         # Playwright UI mode
+```
+
+First time only: `pnpm --filter @acme/nextjs exec playwright install chromium`.
+
+Reports and screenshots land in `playwright-report/` and `test-results/` (gitignored). `pnpm test` (Vitest) never runs `e2e/*.spec.ts`.
+
+## What global setup does (`global-setup.ts`)
+
+1. Refuses to run unless the Clerk keys are `sk_test_` / `pk_test_`.
+2. Creates the database `turno_barberia_e2e` in the test Postgres (port 5433) if missing and migrates it.
+3. `clerkSetup()` fetches the Clerk testing token (bypasses bot detection).
+4. Finds or creates the Clerk user `e2e-barber+clerk_test@example.com` through the Backend API and exports its id as `E2E_CLERK_USER_ID`.
+
+## Why a separate database
+
+The dev DB (5434) holds your local data and must never be wiped. The integration tests own `turno_barberia_test`. So e2e gets its own database inside the same throwaway container: no new container, no overlap with either.
+
+## Writing specs
+
+- Sign in with `signInAsE2EUser(page)` (`helpers/auth.ts`, email sign-in-token flow, no password).
+- Call `resetUserData(requireE2EUserId())` (`helpers/db.ts`) to start from a clean account. It only deletes rows of that one user's account.
+- Never delete or truncate rows you do not own: other specs share the database.
+- Navigate with `page.goto(url, { waitUntil: "commit" })` and then wait for a concrete locator. Routes with Suspense/streaming never fire `domcontentloaded`, and `goto` hangs for the whole timeout.
+- A spec must be able to fail: after writing one, break the asserted behavior once and confirm it goes red.
+
+## Gotchas
+
+- Port: the app runs on **3100** (`E2E_PORT` in `test-config.ts`, used by both `webServer` and `baseURL`), never 3000. A server that is already on 3100 is reused, so stop it if it runs against another database. The dev server gets `POSTGRES_URL` forced to the e2e DB, so the `.env` URL is never used.
+- First visit to each route compiles it (turbopack cold start); timeouts are generous on purpose.
+- Clerk dev instance must be reachable; on networks with TLS interception Clerk calls can fail with certificate errors.

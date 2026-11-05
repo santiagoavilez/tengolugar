@@ -28,6 +28,7 @@
     "lint:ws": "pnpm dlx sherif@latest",
     "postinstall": "pnpm lint:ws",
     "test": "turbo run test",
+    "test:e2e": "pnpm db:test:up && pnpm --filter @acme/nextjs test:e2e",
     "test:integration": "pnpm --workspace-concurrency=1 --filter @acme/db --filter @acme/api test:integration",
     "typecheck": "turbo run typecheck",
     "ui-add": "turbo run ui-add"

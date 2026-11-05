@@ -12,6 +12,14 @@ export default [
   ...nextjsConfig,
   ...restrictEnvAccess,
   {
+    // e2e runs in Node outside Next: it reads the runner env directly.
+    files: ["e2e/**"],
+    rules: {
+      "no-restricted-properties": "off",
+      "turbo/no-undeclared-env-vars": "off",
+    },
+  },
+  {
     // Tests bridge mocks with `as any` (allowed only here, never in production code).
     files: ["**/__tests__/**", "**/*.test.{ts,tsx}", "src/test/**"],
     rules: {
