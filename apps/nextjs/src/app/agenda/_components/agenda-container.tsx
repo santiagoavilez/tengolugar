@@ -5,17 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
 
-import { env } from "~/env";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
+import { DayAgendaContainer } from "./day/day-agenda-container";
 import { OnboardingForm } from "./onboarding-form";
-import { ProfileSummary } from "./profile-summary";
-
-// Public-link host shown in the preview; the app URL when configured.
-const linkHost = env.NEXT_PUBLIC_APP_URL
-  ? new URL(env.NEXT_PUBLIC_APP_URL).host
-  : "turnobarberia.com";
-const cloudName = env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+import { cloudName, linkHost } from "./public-config";
 
 export function AgendaContainer() {
   const trpc = useTRPC();
@@ -74,21 +68,13 @@ export function AgendaContainer() {
       </>
     );
 
-  const { account, professional } = me.data;
   return (
     <>
       <h1 className="text-2xl font-bold">Tu agenda</h1>
-      <AgendaNav current="inicio" />
-      <ProfileSummary
-        name={professional.name}
-        slug={professional.slug}
-        linkHost={linkHost}
-        whatsapp={professional.whatsapp}
-        photoPublicId={professional.photoPublicId}
-        cloudName={cloudName}
-        bio={professional.bio}
-        locationName={account.locationName}
-        locationAddress={account.locationAddress}
+      <AgendaNav current="agenda" />
+      <DayAgendaContainer
+        timeZone={me.data.account.timezone}
+        slotStepMin={me.data.account.slotStepMin}
       />
     </>
   );

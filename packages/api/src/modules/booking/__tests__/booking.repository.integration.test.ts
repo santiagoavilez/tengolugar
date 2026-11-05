@@ -1,0 +1,494 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  Account,
+  Booking,
+  ScheduleException,
+  Service,
+  WeeklySchedule,
+} from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  seedBooking,
+  seedProfessional,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+import { exclusionViolation } from "../../../lib/pg-errors";
+import { createBookingRepository } from "../booking.repository";
+import { createBookingService } from "../booking.service";
+
+const repo = () =>
+  createBookingRepository(
+    testDb() as unknown as Parameters<typeof createBookingRepository>[0],
+  );
+
+const NOW = new Date("2026-11-05T12:00:00Z");
+const at = (hhmm: string, day = "09") =>
+  new Date(`2026-11-${day}T${hhmm}:00.000Z`);
+const block = (from: string, to: string) => ({
+  kind: "block" as const,
+  status: "confirmed" as const,
+  serviceId: null,
+  startsAt: at(from),
+  endsAt: at(to),
+});
+
+const seedTwoBarbers = async () => {
+  const accA = await seedAccount("a");
+  const accB = await seedAccount("b");
+  const proA = await seedProfessional(accA.id, "pro-a");
+  const proB = await seedProfessional(accB.id, "pro-b");
+  return { accA, accB, proA, proB };
+};
+
+const seedService = async (
+  accountId: string,
+  professionalId: string,
+  over: Partial<typeof Service.$inferInsert> = {},
+) => {
+  const [row] = await testDb()
+    .insert(Service)
+    .values({
+      accountId,
+      professionalId,
+      name: "Corte",
+      durationMin: 30,
+      price: 8000,
+      ...over,
+    })
+    .returning();
+  if (!row) throw new Error("seedService failed");
+  return row;
+};
+
+describe("booking repository (real Postgres)", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  describe("insertBooking: overlap and expired holds", () => {
+    it("rejects an overlapping booking with an exclusion violation", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("10:00", "11:00"),
+        NOW,
+      );
+
+      const error = await repo()
+        .insertBooking(accA.id, proA.id, block("10:30", "11:30"), NOW)
+        .catch((e: unknown) => e);
+
+      expect(exclusionViolation(error)).not.toBeNull();
+    });
+
+    it("allows back-to-back bookings (half-open ranges)", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("10:00", "11:00"),
+        NOW,
+      );
+
+      const row = await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("11:00", "12:00"),
+        NOW,
+      );
+
+      expect(row.startsAt).toEqual(at("11:00"));
+    });
+
+    it("cancels an expired hold that overlaps, then inserts", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const hold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() - 60_000),
+      });
+
+      const row = await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("10:00", "10:30"),
+        NOW,
+      );
+
+      expect(row.status).toBe("confirmed");
+      const [after] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(after?.status).toBe("cancelled");
+      expect(after?.cancelledAt).toEqual(NOW);
+    });
+
+    it("still conflicts with a live hold and leaves it untouched", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const hold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+
+      const error = await repo()
+        .insertBooking(accA.id, proA.id, block("10:00", "10:30"), NOW)
+        .catch((e: unknown) => e);
+
+      expect(exclusionViolation(error)).not.toBeNull();
+      const [after] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(after?.status).toBe("pending_deposit");
+    });
+
+    it("only cancels expired holds that overlap the new range, and only the caller's", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const expired = new Date(NOW.getTime() - 60_000);
+      const elsewhere = await seedBooking(accA.id, proA.id, {
+        startsAt: at("15:00"),
+        endsAt: at("15:30"),
+        status: "pending_deposit",
+        holdExpiresAt: expired,
+      });
+      const other = await seedBooking(accB.id, proB.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "pending_deposit",
+        holdExpiresAt: expired,
+      });
+
+      await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("10:00", "10:30"),
+        NOW,
+      );
+
+      const rows = await testDb().select().from(Booking);
+      const status = (id: string) => rows.find((r) => r.id === id)?.status;
+      expect(status(elsewhere.id)).toBe("pending_deposit");
+      expect(status(other.id)).toBe("pending_deposit");
+    });
+
+    it("stores the note, the creator and the location snapshot", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+
+      const row = await repo().insertBooking(
+        accA.id,
+        proA.id,
+        {
+          ...block("10:00", "11:00"),
+          note: "Banco",
+          createdBy: "user_a",
+          locationName: "Centro",
+        },
+        NOW,
+      );
+
+      expect(row).toMatchObject({
+        note: "Banco",
+        createdBy: "user_a",
+        locationName: "Centro",
+        accountId: accA.id,
+        professionalId: proA.id,
+      });
+    });
+  });
+
+  describe("listBookings", () => {
+    const window = { from: at("03:00"), to: at("03:00", "10") };
+
+    it("returns the barber's active bookings with their service, ordered by start", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const svc = await seedService(accA.id, proA.id);
+      await repo().insertBooking(
+        accA.id,
+        proA.id,
+        block("15:00", "16:00"),
+        NOW,
+      );
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        serviceId: svc.id,
+        clientName: "Juan",
+      });
+
+      const rows = await repo().listBookings(
+        accA.id,
+        proA.id,
+        window.from,
+        window.to,
+        NOW,
+      );
+
+      expect(rows.map((r) => r.booking.kind)).toEqual(["appointment", "block"]);
+      expect(rows[0]?.service).toEqual({
+        id: svc.id,
+        name: "Corte",
+        durationMin: 30,
+      });
+      expect(rows[1]?.service).toBeNull();
+    });
+
+    it("hides cancelled bookings and expired holds, keeps live holds", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "cancelled",
+      });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("11:00"),
+        endsAt: at("11:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() - 1),
+      });
+      const live = await seedBooking(accA.id, proA.id, {
+        startsAt: at("12:00"),
+        endsAt: at("12:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+
+      const rows = await repo().listBookings(
+        accA.id,
+        proA.id,
+        window.from,
+        window.to,
+        NOW,
+      );
+
+      expect(rows.map((r) => r.booking.id)).toEqual([live.id]);
+    });
+
+    it("uses a half-open window: touching edges are outside, straddlers inside", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const sibling = await seedProfessional(accA.id, "pro-a2");
+      // Same range on purpose for two barbers: the constraint is per barber.
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("02:00"),
+        endsAt: at("03:00"),
+      });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("03:00", "10"),
+        endsAt: at("04:00", "10"),
+      });
+      const straddle = await seedBooking(accA.id, sibling.id, {
+        startsAt: at("02:30"),
+        endsAt: at("03:30"),
+      });
+      const list = (professionalId: string) =>
+        repo().listBookings(
+          accA.id,
+          professionalId,
+          window.from,
+          window.to,
+          NOW,
+        );
+
+      expect(await list(proA.id)).toEqual([]);
+      expect((await list(sibling.id)).map((r) => r.booking.id)).toEqual([
+        straddle.id,
+      ]);
+    });
+
+    it("never returns another account's or another barber's bookings", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const mine = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("14:00"),
+      });
+      await seedBooking(accB.id, proB.id, {
+        startsAt: at("15:00"),
+        endsAt: at("16:00"),
+      });
+      const sibling = await seedProfessional(accA.id, "pro-a2");
+      await seedBooking(accA.id, sibling.id, {
+        startsAt: at("17:00"),
+        endsAt: at("18:00"),
+      });
+
+      const list = (accountId: string, professionalId: string) =>
+        repo().listBookings(
+          accountId,
+          professionalId,
+          window.from,
+          window.to,
+          NOW,
+        );
+
+      expect((await list(accA.id, proA.id)).map((r) => r.booking.id)).toEqual([
+        mine.id,
+      ]);
+      expect(await list(accA.id, proB.id)).toEqual([]);
+      expect(await list(accB.id, proA.id)).toEqual([]);
+    });
+  });
+
+  describe("cancel scoping", () => {
+    it("findBooking and markCancelled only see the caller's own booking", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const theirs = await seedBooking(accB.id, proB.id, {
+        startsAt: at("13:00"),
+        endsAt: at("14:00"),
+      });
+
+      expect(await repo().findBooking(accA.id, proA.id, theirs.id)).toBeNull();
+      expect(await repo().findBooking(accA.id, proB.id, theirs.id)).toBeNull();
+      expect(await repo().findBooking(accB.id, proA.id, theirs.id)).toBeNull();
+      expect(
+        await repo().markCancelled(accA.id, proA.id, theirs.id, NOW),
+      ).toBeNull();
+      expect(
+        await repo().markCancelled(accB.id, proA.id, theirs.id, NOW),
+      ).toBeNull();
+
+      const [after] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, theirs.id));
+      expect(after?.status).toBe("confirmed");
+    });
+
+    it("markCancelled records who and when, and frees the slot", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const mine = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("14:00"),
+      });
+
+      const row = await repo().markCancelled(accA.id, proA.id, mine.id, NOW);
+
+      expect(row).toMatchObject({
+        status: "cancelled",
+        cancelledBy: "professional",
+        cancelledAt: NOW,
+      });
+      // The EXCLUDE constraint ignores cancelled rows: the slot can be reused.
+      await expect(
+        repo().insertBooking(accA.id, proA.id, block("13:00", "14:00"), NOW),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe("read scoping", () => {
+    it("findService, listWeekly and listExceptions are scoped", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const svcB = await seedService(accB.id, proB.id);
+      await testDb().insert(WeeklySchedule).values({
+        accountId: accB.id,
+        professionalId: proB.id,
+        dayOfWeek: 1,
+        startMinute: 540,
+        endMinute: 780,
+      });
+      await testDb()
+        .insert(ScheduleException)
+        .values({
+          accountId: accB.id,
+          professionalId: proB.id,
+          kind: "break",
+          startsAt: at("13:00"),
+          endsAt: at("14:00"),
+        });
+
+      expect(await repo().findService(accA.id, proA.id, svcB.id)).toBeNull();
+      expect(await repo().findService(accA.id, proB.id, svcB.id)).toBeNull();
+      expect((await repo().findService(accB.id, proB.id, svcB.id))?.id).toBe(
+        svcB.id,
+      );
+      expect(await repo().listWeekly(accA.id, proA.id, 1)).toEqual([]);
+      expect(await repo().listWeekly(accA.id, proB.id, 1)).toEqual([]);
+      expect(await repo().listWeekly(accB.id, proB.id, 1)).toHaveLength(1);
+      const range = [at("00:00"), at("00:00", "10")] as const;
+      expect(await repo().listExceptions(accA.id, proB.id, ...range)).toEqual(
+        [],
+      );
+      expect(
+        await repo().listExceptions(accB.id, proB.id, ...range),
+      ).toHaveLength(1);
+    });
+
+    it("findAccount returns the zone and location of that account only", async () => {
+      const { accA } = await seedTwoBarbers();
+      await testDb()
+        .update(Account)
+        .set({ locationName: "Centro", locationAddress: "Roca 1" })
+        .where(eq(Account.id, accA.id));
+
+      expect(await repo().findAccount(accA.id)).toEqual({
+        timezone: "America/Argentina/Buenos_Aires",
+        locationName: "Centro",
+        locationAddress: "Roca 1",
+      });
+    });
+  });
+
+  describe("service.day across a DST change (America/Santiago)", () => {
+    it("includes bookings by the local-day window, 23h on spring-forward", async () => {
+      const accA = await seedAccount("santiago");
+      await testDb()
+        .update(Account)
+        .set({ timezone: "America/Santiago" })
+        .where(eq(Account.id, accA.id));
+      const proA = await seedProfessional(accA.id, "pro-s");
+      const day = (iso: string) => new Date(iso);
+      // Window for 2026-09-06: 04:00Z (01:00 local, 00:00 does not exist) to 2026-09-07T03:00Z.
+      const before = await seedBooking(accA.id, proA.id, {
+        startsAt: day("2026-09-06T03:00:00Z"),
+        endsAt: day("2026-09-06T04:00:00Z"),
+      });
+      const first = await seedBooking(accA.id, proA.id, {
+        startsAt: day("2026-09-06T04:00:00Z"),
+        endsAt: day("2026-09-06T05:00:00Z"),
+      });
+      const last = await seedBooking(accA.id, proA.id, {
+        startsAt: day("2026-09-07T02:00:00Z"),
+        endsAt: day("2026-09-07T03:00:00Z"),
+      });
+      const after = await seedBooking(accA.id, proA.id, {
+        startsAt: day("2026-09-07T03:00:00Z"),
+        endsAt: day("2026-09-07T04:00:00Z"),
+      });
+      // 2026-09-06 is a Sunday (0).
+      await testDb().insert(WeeklySchedule).values({
+        accountId: accA.id,
+        professionalId: proA.id,
+        dayOfWeek: 0,
+        startMinute: 600,
+        endMinute: 720,
+      });
+
+      const service = createBookingService({
+        repository: repo(),
+        now: () => NOW,
+      });
+      const result = await service.day(accA.id, proA.id, "2026-09-06");
+
+      const ids = result.bookings.map((b) => b.id);
+      expect(ids).toEqual([first.id, last.id]);
+      expect(ids).not.toContain(before.id);
+      expect(ids).not.toContain(after.id);
+      // 10:00-12:00 local on 2026-09-06 is UTC-3 after the change.
+      expect(result.openRanges).toEqual([
+        {
+          startsAt: day("2026-09-06T13:00:00Z"),
+          endsAt: day("2026-09-06T15:00:00Z"),
+        },
+      ]);
+    });
+  });
+});

@@ -20,3 +20,14 @@ export const uniqueViolation = (
     constraint: typeof e.constraint === "string" ? e.constraint : undefined,
   };
 };
+
+/** Postgres `exclusion_violation` (23P01): an EXCLUDE constraint such as `booking_no_overlap`. */
+export const exclusionViolation = (
+  error: unknown,
+): { constraint: string | undefined } | null => {
+  const e = pgError(error);
+  if (e?.code !== "23P01") return null;
+  return {
+    constraint: typeof e.constraint === "string" ? e.constraint : undefined,
+  };
+};

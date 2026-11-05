@@ -1,0 +1,112 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  callerAs,
+  professionalContext,
+} from "../../../testing/professional-caller";
+import { createBookingRouter } from "../booking.router";
+
+const mockService = vi.hoisted(() => ({
+  day: vi.fn(),
+  createBlock: vi.fn(),
+  createAppointment: vi.fn(),
+  cancel: vi.fn(),
+}));
+const mockAccountRepo = vi.hoisted(() => ({
+  findContextByClerkUserId: vi.fn(),
+}));
+
+const uuid = "123e4567-e89b-42d3-a456-426614174000";
+
+vi.mock("@acme/db/client", () => ({ db: {} }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("../../account/account.repository", () => ({
+  createAccountRepository: vi.fn(() => mockAccountRepo),
+}));
+vi.mock("../booking.repository", () => ({
+  createBookingRepository: vi.fn(() => ({})),
+}));
+vi.mock("../booking.service", () => ({
+  createBookingService: vi.fn(() => mockService),
+}));
+
+const as = callerAs("booking", createBookingRouter());
+
+describe("booking router", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+  });
+
+  it("delegates with the ids from context, never from input", async () => {
+    const caller = as("user_1");
+    const startsAt = new Date("2026-11-09T13:00:00Z");
+    const endsAt = new Date("2026-11-09T14:00:00Z");
+
+    await caller.day({ date: "2026-11-09" });
+    await caller.createBlock({
+      startsAt,
+      endsAt,
+      note: "Banco",
+      accountId: "evil",
+      professionalId: "evil",
+    });
+    await caller.createAppointment({
+      serviceId: uuid,
+      startsAt,
+      clientName: "Juan",
+      professionalId: "evil",
+    });
+    await caller.cancel({ id: uuid });
+
+    expect(mockService.day).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "2026-11-09",
+    );
+    expect(mockService.createBlock).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+      { startsAt, endsAt, note: "Banco" },
+    );
+    expect(mockService.createAppointment).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+      { serviceId: uuid, startsAt, clientName: "Juan" },
+    );
+    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
+  });
+
+  it("rejects invalid input before reaching the service", async () => {
+    await expect(
+      as("user_1").day({ date: "2026-02-30" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      as("user_1").createBlock({
+        startsAt: new Date("2026-11-09T14:00:00Z"),
+        endsAt: new Date("2026-11-09T13:00:00Z"),
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.day).not.toHaveBeenCalled();
+    expect(mockService.createBlock).not.toHaveBeenCalled();
+  });
+
+  it("rejects unauthenticated callers", async () => {
+    await expect(as(null).day({ date: "2026-11-09" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+  });
+
+  it("rejects callers that have not onboarded", async () => {
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(null);
+
+    await expect(as("user_1").cancel({ id: uuid })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(mockService.cancel).not.toHaveBeenCalled();
+  });
+});

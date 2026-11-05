@@ -1,0 +1,276 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DayAgendaContainer } from "../_components/day/day-agenda-container";
+
+const BA = "America/Argentina/Buenos_Aires";
+const z = (hhmm: string, day = "09") => new Date(`2026-11-${day}T${hhmm}:00Z`);
+
+const api = vi.hoisted(() => ({
+  day: vi.fn(),
+  services: vi.fn(),
+  weekly: vi.fn(),
+  createAppointment: vi.fn(),
+  createBlock: vi.fn(),
+  cancel: vi.fn(),
+  push: vi.fn(),
+  search: new URLSearchParams(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: api.push }),
+  usePathname: () => "/agenda",
+  useSearchParams: () => api.search,
+}));
+vi.mock("~/trpc/react", () => ({
+  useTRPC: () => ({
+    booking: {
+      day: {
+        queryOptions: (input: { date: string }) => ({
+          queryKey: ["day", input.date],
+          queryFn: () => api.day(input),
+        }),
+        queryKey: () => ["day"],
+      },
+      createAppointment: {
+        mutationOptions: (o: object) => ({
+          mutationFn: api.createAppointment,
+          ...o,
+        }),
+      },
+      createBlock: {
+        mutationOptions: (o: object) => ({ mutationFn: api.createBlock, ...o }),
+      },
+      cancel: {
+        mutationOptions: (o: object) => ({ mutationFn: api.cancel, ...o }),
+      },
+    },
+    service: {
+      list: {
+        queryOptions: () => ({ queryKey: ["services"], queryFn: api.services }),
+      },
+    },
+    schedule: {
+      getWeekly: {
+        queryOptions: () => ({ queryKey: ["weekly"], queryFn: api.weekly }),
+      },
+    },
+  }),
+}));
+
+const appointment = {
+  id: "b1",
+  kind: "appointment" as const,
+  status: "confirmed",
+  startsAt: z("13:00"),
+  endsAt: z("13:30"),
+  note: null,
+  clientName: "Juan",
+  clientPhone: null,
+  service: { id: "s1", name: "Corte", durationMin: 30 },
+};
+
+const wrap = () =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <DayAgendaContainer timeZone={BA} slotStepMin={30} />
+    </QueryClientProvider>,
+  );
+
+describe("day agenda container", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.search = new URLSearchParams("fecha=2026-11-09");
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
+      exceptions: [],
+      bookings: [],
+    });
+    api.services.mockResolvedValue([
+      { id: "s1", name: "Corte", durationMin: 30, price: 8000, isActive: true },
+      {
+        id: "s2",
+        name: "Viejo",
+        durationMin: 30,
+        price: 8000,
+        isActive: false,
+      },
+    ]);
+    api.weekly.mockResolvedValue([
+      { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
+    ]);
+  });
+
+  it("loads the day of ?fecha= and titles it in Spanish", async () => {
+    wrap();
+
+    expect(await screen.findByText("Lunes 9 de noviembre")).toBeInTheDocument();
+    expect(api.day).toHaveBeenCalledWith({ date: "2026-11-09" });
+    expect(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    ).toBeInTheDocument();
+  });
+
+  it("navigates by writing the date in the URL", async () => {
+    wrap();
+    await screen.findByText("Lunes 9 de noviembre");
+
+    fireEvent.click(screen.getByRole("button", { name: "Día siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Día anterior" }));
+
+    expect(api.push).toHaveBeenNthCalledWith(1, "/agenda?fecha=2026-11-10");
+    expect(api.push).toHaveBeenNthCalledWith(2, "/agenda?fecha=2026-11-08");
+  });
+
+  it("falls back to today (account zone) for a bad date and 'Hoy' drops the param", async () => {
+    api.search = new URLSearchParams("fecha=nada");
+    wrap();
+
+    expect(await screen.findByText(/^Hoy · /)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hoy" })).toBeDisabled();
+  });
+
+  it("enters an appointment from a tapped slot with the right instants, then refreshes", async () => {
+    api.createAppointment.mockResolvedValue({ id: "b1" });
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nombre del cliente"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Guardar turno" }),
+    );
+
+    await waitFor(() =>
+      expect(api.createAppointment).toHaveBeenCalledWith(
+        {
+          serviceId: "s1",
+          startsAt: z("13:00"),
+          clientName: "Juan",
+          clientPhone: undefined,
+        },
+        expect.anything(),
+      ),
+    );
+    await waitFor(() => expect(api.day).toHaveBeenCalledTimes(2));
+    expect(api.toast.success).toHaveBeenCalledWith("Turno cargado");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("only offers active services", async () => {
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/Corte/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/Viejo/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open and shows the conflict when the slot is taken", async () => {
+    api.createBlock.mockRejectedValue(new Error("Ese horario ya está ocupado"));
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Bloquear" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Bloquear horario" }),
+    );
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Ese horario ya está ocupado",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("cancels a booking after confirming", async () => {
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
+      exceptions: [],
+      bookings: [appointment],
+    });
+    api.cancel.mockResolvedValue({ id: "b1", status: "cancelled" });
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Juan/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Cancelar turno" }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Sí, cancelar" }),
+    );
+
+    await waitFor(() =>
+      expect(api.cancel).toHaveBeenCalledWith({ id: "b1" }, expect.anything()),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("points to Horarios when there is no weekly schedule", async () => {
+    api.weekly.mockResolvedValue([]);
+    wrap();
+
+    expect(
+      await screen.findByText(/Todavía no cargaste tus horarios/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Cargar horarios" }),
+    ).toHaveAttribute("href", "/agenda/horarios");
+  });
+
+  it("says so when the day is closed but a schedule exists", async () => {
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [],
+      exceptions: [],
+      bookings: [],
+    });
+    wrap();
+
+    expect(await screen.findByText("Este día no atendés")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Todavía no cargaste tus horarios/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an error instead of a blank screen when the day fails", async () => {
+    api.day.mockRejectedValue(new Error("boom"));
+    wrap();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos cargar tu agenda",
+    );
+  });
+});

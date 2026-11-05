@@ -7,7 +7,7 @@ describe("agenda nav", () => {
   it("links to every section and marks only the current one", () => {
     render(<AgendaNav current="servicios" />);
 
-    expect(screen.getByRole("link", { name: "Inicio" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute(
       "href",
       "/agenda",
     );
@@ -19,11 +19,15 @@ describe("agenda nav", () => {
       "href",
       "/agenda/horarios",
     );
+    expect(screen.getByRole("link", { name: "Perfil" })).toHaveAttribute(
+      "href",
+      "/agenda/perfil",
+    );
     expect(screen.getByRole("link", { name: "Servicios" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Inicio" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Agenda" })).not.toHaveAttribute(
       "aria-current",
     );
   });

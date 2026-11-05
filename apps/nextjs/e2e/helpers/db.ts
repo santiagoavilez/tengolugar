@@ -68,3 +68,68 @@ export const seedOnboardedBarber = async (
     await client.end();
   }
 };
+
+const withClient = async <T>(fn: (c: pg.Client) => Promise<T>): Promise<T> => {
+  const client = new pg.Client({ connectionString: E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+};
+
+/** account + professional ids of the e2e user, or an error when not seeded. */
+const findOwner = async (client: pg.Client, clerkUserId: string) => {
+  const { rows } = await client.query<{ account_id: string; id: string }>(
+    `select p.account_id, p.id from professional p
+     join account a on a.id = p.account_id
+     where a.owner_clerk_user_id = $1`,
+    [clerkUserId],
+  );
+  const row = rows[0];
+  if (!row) throw new Error("seedOnboardedBarber must run first");
+  return { accountId: row.account_id, professionalId: row.id };
+};
+
+/** An active service for the e2e user's barber (after seedOnboardedBarber). */
+export const seedService = async (
+  clerkUserId: string,
+  service: { name: string; durationMin: number; price: number },
+): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      `insert into service (account_id, professional_id, name, duration_min, price)
+       values ($1, $2, $3, $4, $5)`,
+      [
+        accountId,
+        professionalId,
+        service.name,
+        service.durationMin,
+        service.price,
+      ],
+    );
+  });
+
+/**
+ * Opens the e2e barber every day of the week, 09:00-13:00 and 16:00-20:00
+ * (after seedOnboardedBarber). Every weekday on purpose: a spec can then look
+ * at today or at any other date without depending on the weekday it runs on.
+ */
+export const seedWeeklySchedule = async (clerkUserId: string): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    for (let day = 0; day <= 6; day++) {
+      for (const [start, end] of [
+        [540, 780],
+        [960, 1200],
+      ]) {
+        await client.query(
+          `insert into weekly_schedule (account_id, professional_id, day_of_week, start_minute, end_minute)
+           values ($1, $2, $3, $4, $5)`,
+          [accountId, professionalId, day, start, end],
+        );
+      }
+    }
+  });

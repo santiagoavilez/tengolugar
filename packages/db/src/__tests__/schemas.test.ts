@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BookingDaySchema,
+  CancelBookingSchema,
+  CreateAppointmentSchema,
+  CreateBlockSchema,
   CreateScheduleExceptionSchema,
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
@@ -464,5 +468,72 @@ describe("schedule schema messages are Spanish", () => {
         ListScheduleExceptionsSchema.safeParse({ from: at, to: at }),
       ),
     ).toBe("El fin del rango debe ser posterior al inicio");
+  });
+});
+
+describe("booking schemas", () => {
+  const start = new Date("2026-11-09T13:00:00Z");
+  const end = new Date("2026-11-09T14:00:00Z");
+
+  it("BookingDaySchema accepts a real calendar date and rejects the rest in Spanish", () => {
+    expect(BookingDaySchema.safeParse({ date: "2026-11-09" }).success).toBe(
+      true,
+    );
+    for (const date of ["2026-13-01", "2026-02-30", "09/11/2026", ""]) {
+      const r = BookingDaySchema.safeParse({ date });
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]?.message).toBe("La fecha no es válida");
+    }
+  });
+
+  it("CreateBlockSchema requires end after start and trims the note", () => {
+    const ok = CreateBlockSchema.parse({
+      startsAt: start,
+      endsAt: end,
+      note: "  Trámite ",
+    });
+    expect(ok.note).toBe("Trámite");
+    const bad = CreateBlockSchema.safeParse({ startsAt: end, endsAt: start });
+    expect(bad.error?.issues[0]?.message).toBe(
+      "El fin debe ser posterior al inicio",
+    );
+  });
+
+  it("CreateBlockSchema turns a blank note into absent and strips owner ids", () => {
+    const r = CreateBlockSchema.parse({
+      startsAt: start,
+      endsAt: end,
+      note: "  ",
+      accountId: "evil",
+      status: "confirmed",
+    });
+    expect(r.note).toBeUndefined();
+    expect(r).not.toHaveProperty("accountId");
+    expect(r).not.toHaveProperty("status");
+  });
+
+  it("CreateAppointmentSchema requires a service and a client name", () => {
+    const base = { serviceId: uuid, startsAt: start };
+    const r = CreateAppointmentSchema.safeParse({ ...base, clientName: " " });
+    expect(r.error?.issues[0]?.message).toBe("Ingresá el nombre del cliente");
+    expect(
+      CreateAppointmentSchema.safeParse({
+        ...base,
+        clientName: "Juan",
+        clientPhone: " ",
+      }).data?.clientPhone,
+    ).toBeUndefined();
+    expect(
+      CreateAppointmentSchema.safeParse({
+        serviceId: "x",
+        startsAt: start,
+        clientName: "Juan",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("CancelBookingSchema needs a uuid", () => {
+    expect(CancelBookingSchema.safeParse({ id: uuid }).success).toBe(true);
+    expect(CancelBookingSchema.safeParse({ id: "1" }).success).toBe(false);
   });
 });

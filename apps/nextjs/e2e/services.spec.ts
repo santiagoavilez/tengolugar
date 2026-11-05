@@ -120,15 +120,14 @@ for (const { name, size } of VIEWPORTS) {
       await page.reload({ waitUntil: "commit" });
       await expect(items.last()).toContainText("Inactivo");
 
-      // Sub-nav leads back to the profile, which keeps its own current mark.
-      await page.getByRole("link", { name: "Inicio" }).click();
+      // Sub-nav leads back to the day agenda, which keeps its own current mark.
+      await page.getByRole("link", { name: "Agenda", exact: true }).click();
       await expect(
         page.getByRole("heading", { name: "Tu agenda" }),
       ).toBeVisible();
-      await expect(page.getByRole("link", { name: "Inicio" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      await expect(
+        page.getByRole("link", { name: "Agenda", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
 
       expect(problems, problems.join("\n")).toEqual([]);
     });

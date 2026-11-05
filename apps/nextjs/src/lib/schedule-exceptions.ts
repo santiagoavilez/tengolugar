@@ -162,7 +162,7 @@ const MONTHS = [
   "noviembre",
   "diciembre",
 ];
-const KIND_LABEL: Record<ExceptionKind, string> = {
+export const KIND_LABEL: Record<ExceptionKind, string> = {
   day_off: "Día libre",
   vacation: "Vacaciones",
   break: "Pausa",
@@ -172,7 +172,7 @@ const dayMonth = (date: string) => {
   const [, m, d] = date.split("-").map(Number);
   return { day: d ?? 1, month: MONTHS[(m ?? 1) - 1] ?? "" };
 };
-const longDate = (date: string) => {
+export const longDate = (date: string) => {
   const { day, month } = dayMonth(date);
   const [y, m, d] = date.split("-").map(Number);
   const weekday =
@@ -204,3 +204,7 @@ export const formatException = (
     start.date === todayIn(now, timeZone) ? "hoy" : longDate(start.date);
   return `${label} · ${when} ${start.time}–${end.time}`;
 };
+
+/** "HH:MM" of an instant on the wall clock of `timeZone`. */
+export const timeOf = (instant: Date, timeZone: string): string =>
+  partsIn(instant, timeZone).time;

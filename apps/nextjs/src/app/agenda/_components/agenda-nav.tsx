@@ -2,11 +2,11 @@ import Link from "next/link";
 
 import { cn } from "@acme/ui";
 
-// "Agenda" slots in here when its slice lands.
 const SECTIONS = [
-  { id: "inicio", label: "Inicio", href: "/agenda" },
+  { id: "agenda", label: "Agenda", href: "/agenda" },
   { id: "servicios", label: "Servicios", href: "/agenda/servicios" },
   { id: "horarios", label: "Horarios", href: "/agenda/horarios" },
+  { id: "perfil", label: "Perfil", href: "/agenda/perfil" },
 ] as const;
 
 export type AgendaSection = (typeof SECTIONS)[number]["id"];

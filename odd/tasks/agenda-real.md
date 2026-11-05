@@ -10,7 +10,7 @@ Turn `/agenda` from an onboarding + profile screen into the barber's working age
 |---|---|---|
 | 1 | Services: create, edit, deactivate/reactivate (`/agenda/servicios`) + shared agenda sub-nav | done |
 | 2 | Weekly schedule + exceptions UI (`/agenda/horarios`) | done |
-| 3 | Day agenda: booking API (list by day, block, cancel) + day timeline + quick block | pending |
+| 3 | Day agenda: booking API (day, manual appointment, block, cancel) + day timeline + quick block (`/agenda`) | done |
 | 4 | Public booking `/{slug}` without deposit | pending |
 | 5 | Deposit flow | pending |
 
@@ -71,3 +71,37 @@ Decisions:
 - e2e: `pnpm test:e2e` 10/10 passing, two runs in a row; console errors and page errors fail the specs.
 - `pnpm lint`, `typecheck`, `format`, `build`: pass.
 - Noted for later: the sticky app header overlaps full-page screenshots on mobile (cosmetic, tests only).
+
+## Slice 3 — Booking API + day agenda (`/agenda`)
+
+New `booking` module (`day`, `createBlock`, `createAppointment`, `cancel`; all `professionalProcedure`, scoped by account AND barber). `/agenda` is now the day view and the barber's home; the profile summary moved to `/agenda/perfil`; the sub-nav is Agenda · Servicios · Horarios · Perfil. Details of the API: `packages/api/CLAUDE.md` ("Booking module").
+
+Decisions:
+- Blocks are `Booking kind=block`. They need a label, and the table had no free-text column, so migration `0003_booking_note.sql` adds `booking.note` (nullable) instead of abusing `client_name`.
+- Creating outside the open hours is allowed for the barber (squeezing someone in); the UI shows a soft warning, only a real overlap is refused (23P01 -> `CONFLICT` "Ese horario ya está ocupado", via the new `exclusionViolation` helper).
+- Expired `pending_deposit` holds are cancelled lazily, in the SAME transaction right before the insert (ADR 0004), and are hidden from `booking.day`. No cron.
+- Cancel semantics: already cancelled = no-op returning the row; `completed` / `no_show` = `BAD_REQUEST`; another barber's id = `NOT_FOUND`. `cancelledBy = professional`.
+- `booking.day` returns an explicit public shape (never `accessToken` or deposit fields). Open ranges are computed on the server from the weekly shifts minus exceptions, so slices 4/5 can reuse them.
+- Timeline: the axis is real elapsed minutes since the local midnight (a DST day is a 23 h or 25 h axis); hour labels come from the wall clock and skip an hour that does not exist. The visible rows run from the first opening minus 1 h to the last close plus 1 h, widened to show any booking outside the hours, 08:00-21:00 on a closed day. The web `dayBounds` steps forward past a DST gap at midnight so it matches the server (`@date-fns/tz`).
+- Every step of the grid is a real `<button>` ("Agregar a las 10:00"): keyboard and test friendly. A booking card sits above the slots, so tapping an occupied spot opens the booking. The conflict path is exercised by editing the start time inside the dialog.
+- The date lives in `?fecha=YYYY-MM-DD` (invalid -> today); "today" and the "now" line use the ACCOUNT zone and refresh every minute. `useSearchParams` needs the Suspense boundary added in `page.tsx`.
+- No new dependency; no new `packages/ui` primitive (tabs are plain `role="tab"` buttons, the service picker a radio group).
+- Known limits: the dev tRPC logger prints the expected "slot taken" rejection as a console error (the e2e guard ignores exactly that message); slots align to the local midnight in elapsed minutes, so on a DST day after the change a 45-minute step would be one hour off (30/15/60 are fine).
+
+| ID | Task | Status |
+|---|---|---|
+| T1 | Spanish booking schemas (`BookingDaySchema`, `CreateBlockSchema`, `CreateAppointmentSchema`, `CancelBookingSchema`) + `booking.note` column and migration 0003 | [x] |
+| T2 | `exclusionViolation` in `lib/pg-errors.ts` + test | [x] |
+| T3 | `modules/booking` repository, service, router (registered in `root.ts`) + service, router and integration tests | [x] |
+| T4 | `lib/agenda-day.ts` (window, layout, slots, now line, snapping, labels, wa.me) + tests | [x] |
+| T5 | `DayHeader`, `DayTimeline`, `CreateDialog`, `BookingDialog`, `DayAgendaContainer` + tests | [x] |
+| T6 | `/agenda` = day view, `/agenda/perfil` (`ProfileContainer`), nav rename Inicio -> Agenda + Perfil | [x] |
+| T7 | e2e `agenda-day.spec.ts` (mobile + desktop), `seedService` / `seedWeeklySchedule` helpers, other specs updated for the nav rename | [x] |
+
+### Verification (2026-11-05)
+- RED: schema tests failed before the schemas existed (5 failures); `pg-errors` test failed on the missing helper (2); the booking service test and `lib/agenda-day` test failed to resolve their modules. NOT run red first: the booking repository integration tests, the router test and the web component/container tests (components were written before their tests; behaviour is covered and mutation-checked below).
+- Teeth: dropping the `professionalId` filter from the repository `owned` helper turned 3 integration tests red; removing the `status <> cancelled` filter from `listBookings` turned the mobile e2e red; restored.
+- Tests: db 98, api 135 (16 files), nextjs 176 (27 files) passing; `pnpm test:integration` db 30 + api 37 passing.
+- e2e: `pnpm test:e2e` 14/14 passing, two runs in a row; console and page errors fail the specs.
+- `pnpm lint`, `typecheck`, `format`, `build`: pass.
+- Noted for later: stacked success toasts and the Next dev "Issue" badge cover the bottom of the screen in mobile screenshots (cosmetic); a block "resto del día" runs to local midnight.

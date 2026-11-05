@@ -1,0 +1,200 @@
+import type { db as DbClient } from "@acme/db";
+import {
+  Account,
+  and,
+  asc,
+  Booking,
+  eq,
+  gt,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  ScheduleException,
+  Service,
+  WeeklySchedule,
+} from "@acme/db";
+
+type DbType = typeof DbClient;
+
+export type BookingData = Omit<
+  typeof Booking.$inferInsert,
+  "id" | "accountId" | "professionalId" | "createdAt" | "updatedAt"
+>;
+
+// EVERY barber-owned query is filtered by accountId AND professionalId (both
+// from ctx): a row owned by another barber is simply "not found".
+export const createBookingRepository = (db: DbType) => {
+  const owned = (accountId: string, professionalId: string) =>
+    and(
+      eq(Booking.accountId, accountId),
+      eq(Booking.professionalId, professionalId),
+    );
+
+  const findAccount = async (accountId: string) => {
+    const [row] = await db
+      .select({
+        timezone: Account.timezone,
+        locationName: Account.locationName,
+        locationAddress: Account.locationAddress,
+      })
+      .from(Account)
+      .where(eq(Account.id, accountId))
+      .limit(1);
+    return row ?? null;
+  };
+
+  const listWeekly = (
+    accountId: string,
+    professionalId: string,
+    dayOfWeek: number,
+  ) =>
+    db.query.WeeklySchedule.findMany({
+      where: and(
+        eq(WeeklySchedule.accountId, accountId),
+        eq(WeeklySchedule.professionalId, professionalId),
+        eq(WeeklySchedule.dayOfWeek, dayOfWeek),
+      ),
+      orderBy: asc(WeeklySchedule.startMinute),
+    });
+
+  // Rows overlapping the half-open range [from, to).
+  const listExceptions = (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ) =>
+    db.query.ScheduleException.findMany({
+      where: and(
+        eq(ScheduleException.accountId, accountId),
+        eq(ScheduleException.professionalId, professionalId),
+        lt(ScheduleException.startsAt, to),
+        gt(ScheduleException.endsAt, from),
+      ),
+      orderBy: asc(ScheduleException.startsAt),
+    });
+
+  // Not cancelled, and not an expired deposit hold (a dead row that only
+  // lingers until the next insert cancels it).
+  const listBookings = (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+    now: Date,
+  ) =>
+    db
+      .select({
+        booking: Booking,
+        service: {
+          id: Service.id,
+          name: Service.name,
+          durationMin: Service.durationMin,
+        },
+      })
+      .from(Booking)
+      .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .where(
+        and(
+          owned(accountId, professionalId),
+          lt(Booking.startsAt, to),
+          gt(Booking.endsAt, from),
+          ne(Booking.status, "cancelled"),
+          or(
+            ne(Booking.status, "pending_deposit"),
+            isNull(Booking.holdExpiresAt),
+            gt(Booking.holdExpiresAt, now),
+          ),
+        ),
+      )
+      .orderBy(asc(Booking.startsAt));
+
+  const findService = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+  ) => {
+    const row = await db.query.Service.findFirst({
+      where: and(
+        eq(Service.accountId, accountId),
+        eq(Service.professionalId, professionalId),
+        eq(Service.id, id),
+      ),
+    });
+    return row ?? null;
+  };
+
+  // ADR 0004: an expired deposit hold still blocks in Postgres until it is
+  // cancelled, so cancel the ones overlapping the new range right before the
+  // insert, in the same transaction. A 23P01 on insert rolls both back.
+  const insertBooking = (
+    accountId: string,
+    professionalId: string,
+    data: BookingData,
+    now: Date,
+  ) =>
+    db.transaction(async (tx) => {
+      await tx
+        .update(Booking)
+        .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
+        .where(
+          and(
+            owned(accountId, professionalId),
+            eq(Booking.status, "pending_deposit"),
+            lte(Booking.holdExpiresAt, now),
+            lt(Booking.startsAt, data.endsAt),
+            gt(Booking.endsAt, data.startsAt),
+          ),
+        );
+      const [row] = await tx
+        .insert(Booking)
+        .values({ ...data, accountId, professionalId })
+        .returning();
+      if (!row) throw new Error("Booking insert returned no row");
+      return row;
+    });
+
+  const findBooking = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+  ) => {
+    const row = await db.query.Booking.findFirst({
+      where: and(owned(accountId, professionalId), eq(Booking.id, id)),
+    });
+    return row ?? null;
+  };
+
+  const markCancelled = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    now: Date,
+  ) => {
+    const [row] = await db
+      .update(Booking)
+      .set({
+        status: "cancelled",
+        cancelledBy: "professional",
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(and(owned(accountId, professionalId), eq(Booking.id, id)))
+      .returning();
+    return row ?? null;
+  };
+
+  return {
+    findAccount,
+    listWeekly,
+    listExceptions,
+    listBookings,
+    findService,
+    insertBooking,
+    findBooking,
+    markCancelled,
+  };
+};
+export type BookingRepository = ReturnType<typeof createBookingRepository>;

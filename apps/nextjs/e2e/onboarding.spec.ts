@@ -125,14 +125,14 @@ for (const { name, size } of VIEWPORTS) {
 
       await page.getByRole("button", { name: "Crear mi cuenta" }).click();
 
-      // Profile
+      // Lands on the day agenda
       await expect(
         page.getByRole("heading", { name: "Tu agenda" }),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Cerrar sesión" }),
       ).toBeVisible();
-      await shot(page, testInfo, name, "4-profile");
+      await shot(page, testInfo, name, "4-agenda");
 
       await testInfo.attach("browser-errors", {
         body: problems.join("\n") || "none",
