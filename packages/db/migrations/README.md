@@ -22,6 +22,8 @@ Generating is offline. Applying is `pnpm --filter @acme/db db:migrate`
   `23P01`. Ranges are half-open, so back-to-back bookings are allowed, and
   `cancelled`/`completed`/`no_show` rows do not block.
 
+- `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
+
 Rules:
 
 - Pre-release exception: these two files were regenerated from scratch (the
@@ -40,8 +42,8 @@ Rules:
 1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
 2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
    express (EXCLUDE, triggers, REVOKE, seed data).
-3. Merging to `main` runs the CI `migrate` job (after quality, build, test and
-   integration are green), which runs `db:migrate` against Supabase. Jobs are
+3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
+   green), which runs `db:migrate` against Supabase. Jobs are
    serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
    build.
 4. There are no down migrations. To revert, add a new forward migration.

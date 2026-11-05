@@ -1,13 +1,20 @@
 name: CI
 
+# Cost policy (private repo, GitHub Free = 2000 Actions minutes/month):
+# CI runs only where it protects something — PRs into `main` and pushes to
+# `main`. PRs between feature branches (slices of a feature-branch chain) do
+# not run CI; every slice is checked locally before pushing
+# (`pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+# and `pnpm test:integration`). The PR that brings the feature into `main`
+# runs the full suite over the whole feature. `workflow_dispatch` lets you run
+# it on any branch by hand.
 on:
   pull_request:
-    # `**` crosses slashes; `*` does not. With `*`, a chained PR whose base is
-    # another branch (`fix/something`) would not trigger CI at all.
-    branches: ["**"]
+    branches: ["main"]
   push:
     branches: ["main"]
   merge_group:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,20 +26,38 @@ env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
 
 jobs:
-  # format + lint + typecheck share one runner: every separate job pays
-  # checkout + setup + install. The three steps run even if one fails, so no
-  # signal is lost to ordering.
-  quality:
+  # One job on purpose: every separate job pays checkout + setup + install and
+  # is billed rounded up to the minute. Quality steps keep running after one
+  # fails, so no signal is lost to ordering.
+  ci:
     runs-on: ubuntu-latest
+    # Real Postgres for the integration suites (actual migrations, the
+    # double-booking EXCLUDE constraint, concurrent inserts).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: turno_barberia_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d turno_barberia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # pr-guard diffs origin/<base>...HEAD, so it needs full history.
+          fetch-depth: 0
 
       - name: Setup
         uses: ./tooling/github/setup
 
-      # `steps.env.conclusion == 'success'` implies Setup also succeeded.
-      # Without that guard a failed install would make Lint/Typecheck run
-      # against an incomplete node_modules and bury the real cause in noise.
+      # `steps.env.conclusion == 'success'` implies Setup also succeeded, so a
+      # failed install doesn't bury the real cause under later failures.
       - name: Copy env
         id: env
         shell: bash
@@ -49,80 +74,42 @@ jobs:
         if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         run: pnpm typecheck
 
-  build:
-    runs-on: ubuntu-latest
-    env:
-      POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/turno_barberia
-      CLERK_SECRET_KEY: sk_test_ci_placeholder
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
-    steps:
-      - uses: actions/checkout@v4
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
+        run: pnpm test
 
-      - name: Setup
-        uses: ./tooling/github/setup
-
-      - name: Build
-        run: pnpm build
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup
-        uses: ./tooling/github/setup
-
-      - name: Copy env
-        shell: bash
-        run: cp .env.example .env
-
-      - name: API tests
-        run: pnpm --filter @acme/api test
-
-      - name: DB tests
-        run: pnpm --filter @acme/db test
-
-      - name: Web tests
-        run: pnpm --filter @acme/nextjs test
-
-      - name: PR guard tests
-        run: pnpm --filter @acme/pr-guard test
-
-  # Real Postgres: applies the actual migrations and exercises the
-  # double-booking EXCLUDE constraint, including concurrent inserts.
-  integration:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
+      - name: Integration tests (DB and API)
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: turno_barberia_test
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d turno_barberia_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/turno_barberia_test
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup
-        uses: ./tooling/github/setup
-
-      - name: DB integration tests
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/turno_barberia_test
         run: pnpm test:integration
 
-  # Applies versioned SQL migrations to Supabase after everything is green.
+      - name: Build
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
+        env:
+          POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/turno_barberia
+          CLERK_SECRET_KEY: sk_test_ci_placeholder
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+          CLOUDINARY_CLOUD_NAME: ci-placeholder
+          CLOUDINARY_API_KEY: ci-placeholder
+          CLOUDINARY_API_SECRET: ci-placeholder
+          CLOUDINARY_FOLDER: dev
+          NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ci-placeholder
+        run: pnpm build
+
+      # Repository rule: production source changes must ship with a test
+      # change AND a documentation change. On the PR into `main` it sees the
+      # whole feature.
+      - name: PR guard (tests and docs accompany source changes)
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' && github.event_name == 'pull_request' }}
+        run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}
+
+  # Applies versioned SQL migrations to Supabase after CI is green on `main`.
   # Never run from the Vercel build. The secret must be the Supabase SESSION
   # pooler string (port 5432, IPv4): the direct host is IPv6-only.
   migrate:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [quality, build, test, integration]
+    needs: [ci]
     runs-on: ubuntu-latest
     concurrency:
       group: db-migrate
@@ -143,20 +130,3 @@ jobs:
             exit 0
           fi
           pnpm --filter @acme/db db:migrate
-
-  # Enforces the repository rule: production source changes must ship with a
-  # test change AND a documentation change. Only meaningful on PRs.
-  pr-guard:
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The guard diffs origin/<base>...HEAD, so it needs full history.
-          fetch-depth: 0
-
-      - name: Setup
-        uses: ./tooling/github/setup
-
-      - name: Check tests and docs accompany source changes
-        run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}

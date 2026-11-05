@@ -14,6 +14,7 @@ import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
 import { hasCapability } from "./auth/capabilities";
+import { createAccountRepository } from "./modules/account/account.repository";
 
 /**
  * 1. CONTEXT
@@ -113,3 +114,41 @@ const orgCapabilityMiddleware = (capability: Capability) =>
  */
 export const orgProcedure = (capability: Capability) =>
   protectedProcedure.use(orgCapabilityMiddleware(capability));
+
+/**
+ * Resolves the caller's individual account and barber from the Clerk user id.
+ * `null` = not onboarded yet.
+ */
+type ResolveProfessional = (
+  clerkUserId: string,
+  db: TRPCContext["db"],
+) => Promise<{ accountId: string; professionalId: string } | null>;
+
+/**
+ * Procedure for the signed-in individual barber: adds `ctx.accountId` and
+ * `ctx.professionalId`, resolved server-side (never from input). The resolver
+ * is injectable so the middleware is unit-testable.
+ */
+export const createProfessionalProcedure = (resolve: ResolveProfessional) =>
+  protectedProcedure.use(async ({ ctx, next }) => {
+    const found = await resolve(ctx.auth.userId, ctx.db);
+    if (!found) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Todavía no creaste tu cuenta",
+      });
+    }
+    return next({ ctx: { ...ctx, ...found } });
+  });
+
+export const professionalProcedure = createProfessionalProcedure(
+  async (clerkUserId, database) => {
+    const found =
+      await createAccountRepository(database).findContextByClerkUserId(
+        clerkUserId,
+      );
+    return found
+      ? { accountId: found.account.id, professionalId: found.professional.id }
+      : null;
+  },
+);

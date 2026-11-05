@@ -2,14 +2,18 @@
 
 Guidance for AI agents and contributors working in this repository.
 
-## Non-negotiable rule: every feature merged via PR must be documented AND tested — enforced by the `pr-guard` CI job
+## Non-negotiable rule: every feature merged via PR must be documented AND tested — enforced by the pr-guard step of the CI
 
 If a PR changes production source (`apps/*/src/**` or `packages/*/src/**`, excluding test files) it MUST also change:
 
 1. at least one test file (`**/*.test.ts(x)`, `**/__tests__/**`, `**/e2e/**`), and
 2. at least one documentation file (`docs/**`, any `CLAUDE.md`, any `README.md`, `odd/**`).
 
-The `pr-guard` job in `.github/workflows/ci.yml` runs `scripts/pr-guard` and fails the PR otherwise. Docs-only, test-only and tooling-only PRs pass. Do not weaken the rule; satisfy it. Details: `scripts/pr-guard/CLAUDE.md`.
+The pr-guard step of the `ci` job in `.github/workflows/ci.yml` runs `scripts/pr-guard` on every PR into `main` and fails it otherwise. CI does not run on PRs between feature branches (Actions minutes on a private repo), so before pushing any slice run locally: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build` and `pnpm test:integration` (with `pnpm db:test:up`); `pnpm --filter @acme/pr-guard check <base-branch>` checks the rule locally. Docs-only, test-only and tooling-only PRs pass. Do not weaken the rule; satisfy it. Details: `scripts/pr-guard/CLAUDE.md`.
+
+## Vertical slices, local first
+
+Every slice goes DB -> API -> UI and is complete when you can use it. It ships its local run instructions (README "Run locally") and is tried locally with `pnpm dev:local` before it reaches production. No horizontal layer phases (an API with no screen is not done).
 
 ## Product
 
@@ -77,6 +81,19 @@ Roles apply to shop accounts only (an individual barber owns their account and n
 - Early returns over nested conditionals. Extend with new slices, not new `if` branches in existing services.
 - Conventional Commits. Work-unit commits keep tests and docs with the behavior.
 - Strict TDD: write the test, see it fail, then implement.
+
+## Code principles
+
+Rules for every change; reviews check them. Each has the one example to copy.
+
+- **SRP (one job per unit).** Router = transport, service = rules, repository = queries. In React, a container owns data and presentational components take props. One component or hook per file. Example: `agenda-container.tsx` calls tRPC; `onboarding-form.tsx` only renders and validates.
+- **OCP (extend by adding).** A new behavior is a new module, slice, procedure or config entry, not another `if` in an existing service. Example: a new onboarding step is one entry in `onboarding-steps.ts` plus one component; the stepper does not change.
+- **LSP / ISP (small ports owned by the consumer).** A service depends on the smallest interface it needs, and any implementation must be swappable. Example: the account service takes a `photos: PhotoUploadsPort` (sign + prefix check), not the Cloudinary SDK. Same for the profile resolver and org membership.
+- **DIP (dependencies arrive through the factory).** Services and components never import `db`, Clerk, Cloudinary or `process.env`; `createXService({ repository, ...ports })` receives them, and wiring happens once at the top of the router. Tests pass fakes.
+- **KISS.** The simplest code that works; explicit over magic. No clever generics, no hidden control flow. A longer plain function beats a short puzzle.
+- **YAGNI.** Build for the current slice only: no options, flags, generic renderers or layers "for later". Park deferred ideas in the feature doc (`odd/tasks/`), not in code. Example: steps render explicit components; only navigation and validation are generic.
+- **DRY (one source of truth, rule of three).** Zod schemas live in `@acme/db` and serve both API and forms; constants such as `RESERVED_SLUGS` and the default timezone are defined once. Do not merge code that only looks alike: wait for the third real repetition before extracting.
+- **Readability.** Names say intent; early returns over nesting; small functions; comments only for the why. Example: `slugBlocks(fields)` reads like the rule it enforces.
 
 ## Where to look
 
