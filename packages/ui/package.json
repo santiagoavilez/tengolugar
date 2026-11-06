@@ -12,6 +12,7 @@
     "./input": "./src/input.tsx",
     "./label": "./src/label.tsx",
     "./separator": "./src/separator.tsx",
+    "./sheet": "./src/sheet.tsx",
     "./skeleton": "./src/skeleton.tsx",
     "./textarea": "./src/textarea.tsx",
     "./theme.css": "./src/theme.css",

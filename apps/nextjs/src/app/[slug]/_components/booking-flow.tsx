@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   skipToken,
   useMutation,
@@ -10,10 +10,18 @@ import {
 } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "@acme/api";
+import { Button } from "@acme/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@acme/ui/sheet";
 
 import type { ClientValues } from "./client-form";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
+import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
 import { Confirmation } from "./confirmation";
@@ -70,7 +78,9 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   );
   const [error, setError] = useState<string>();
   const [booked, setBooked] = useState<Booked | null>(null);
-  const formRef = useRef<HTMLDivElement>(null);
+  // The sheet holds day + time ("when"), then the client's details.
+  const [open, setOpen] = useState(false);
+  const [details, setDetails] = useState(false);
 
   const days = useMemo(
     () => bookingDays(props.today, DAYS_SHOWN),
@@ -94,12 +104,14 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
     trpc.publicBooking.create.mutationOptions({
       onSuccess: (result, variables) => {
         setBooked({ ...result, clientName: variables.clientName });
+        setOpen(false);
       },
       onError: (e) => {
         setError(errorMessage(e));
         if (e.data?.code !== "CONFLICT") return;
         // Taken meanwhile: pick again from a fresh grid.
         setSlot(null);
+        setDetails(false);
         void queryClient.invalidateQueries(
           trpc.publicBooking.slots.pathFilter(),
         );
@@ -107,13 +119,10 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
     }),
   );
 
-  useEffect(() => {
-    if (slot) formRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [slot]);
-
   const reset = () => {
     setBooked(null);
     setSlot(null);
+    setDetails(false);
     setError(undefined);
     void queryClient.invalidateQueries(trpc.publicBooking.slots.pathFilter());
   };
@@ -164,70 +173,106 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
     });
   };
 
+  const day = days.find((d) => d.date === date);
+  const time = groups
+    .flatMap((g) => g.slots)
+    .find((s) => s.startsAt.getTime() === slot?.startsAt.getTime())?.time;
+
   return (
-    <div className="space-y-8">
-      <Step title="1. Elegí el servicio">
+    <>
+      <Step title="Elegí el servicio">
         <ServicePicker
           services={profile.services}
           selectedId={serviceId}
           onSelect={(id) => {
-            setServiceId(id);
-            setSlot(null);
+            if (id !== serviceId) {
+              setServiceId(id);
+              setSlot(null);
+            }
+            setDetails(false);
             setError(undefined);
+            setOpen(true);
           }}
         />
       </Step>
 
-      {service && (
-        <>
-          <Step title="2. Elegí el día">
-            <DayPicker
-              days={days}
-              selected={date}
-              onSelect={(next) => {
-                setDate(next);
-                setSlot(null);
-                setError(undefined);
-              }}
-            />
-          </Step>
+      <Sheet open={open} onOpenChange={setOpen}>
+        {service && (
+          <SheetContent>
+            <div className="space-y-1 px-5 pb-3 pr-16 pt-3">
+              <SheetTitle>
+                {details ? "Tus datos" : "¿Cuándo venís?"}
+              </SheetTitle>
+              <SheetDescription>
+                {service.name} · {formatDuration(service.durationMin)} con{" "}
+                {profile.name}
+              </SheetDescription>
+            </div>
 
-          <Step title="3. Elegí la hora">
-            {error && !slot && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
+            {details && slot ? (
+              <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+                <ClientForm
+                  summary={`${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`}
+                  onSubmit={submit}
+                  isPending={create.isPending}
+                  error={error}
+                />
+                <Button
+                  variant="ghost"
+                  className="mt-2 h-12 w-full rounded-xl font-semibold"
+                  onClick={() => setDetails(false)}
+                >
+                  Cambiar horario
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-2">
+                  <DayPicker
+                    days={days}
+                    selected={date}
+                    onSelect={(next) => {
+                      setDate(next);
+                      setSlot(null);
+                      setError(undefined);
+                    }}
+                  />
+                  {error && !slot && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {error}
+                    </p>
+                  )}
+                  <SlotGrid
+                    groups={groups}
+                    selected={slot?.startsAt ?? null}
+                    isLoading={slots.isPending}
+                    isError={slots.isError}
+                    onSelect={(startsAt) => {
+                      setError(undefined);
+                      setSlot(
+                        slots.data?.slots.find(
+                          (s) => s.startsAt.getTime() === startsAt.getTime(),
+                        ) ?? null,
+                      );
+                    }}
+                  />
+                </div>
+                {slot && (
+                  <div className="border-t px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+                    <Button
+                      size="lg"
+                      className="h-14 w-full rounded-xl text-base font-bold"
+                      onClick={() => setDetails(true)}
+                    >
+                      Continuar · {day?.label} {time}
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
-            <SlotGrid
-              groups={groups}
-              selected={slot?.startsAt ?? null}
-              isLoading={slots.isPending}
-              isError={slots.isError}
-              onSelect={(startsAt) => {
-                setError(undefined);
-                setSlot(
-                  slots.data?.slots.find(
-                    (s) => s.startsAt.getTime() === startsAt.getTime(),
-                  ) ?? null,
-                );
-              }}
-            />
-          </Step>
-        </>
-      )}
-
-      {service && slot && (
-        <div ref={formRef}>
-          <Step title="4. Tus datos">
-            <ClientForm
-              summary={`${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`}
-              onSubmit={submit}
-              isPending={create.isPending}
-              error={error}
-            />
-          </Step>
-        </div>
-      )}
-    </div>
+          </SheetContent>
+        )}
+      </Sheet>
+    </>
   );
 }

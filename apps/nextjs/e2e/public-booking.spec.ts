@@ -50,6 +50,16 @@ const chipName = (date: string) =>
 // Buenos Aires wall clock -> ISO instant.
 const baInstant = (date: string, hhmm: string) => `${date}T${hhmm}:00-03:00`;
 
+// The only service renders preselected, so a tap before hydration looks done
+// but opens nothing: tap until the day and time sheet is up.
+const openService = (page: Page) =>
+  expect(async () => {
+    await page.getByRole("radio", { name: /Corte/ }).click();
+    await expect(
+      page.getByRole("dialog", { name: "¿Cuándo venís?" }),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+
 const guardErrors = (page: Page) => {
   const problems: string[] = [];
   page.on("console", (m) => {
@@ -116,15 +126,16 @@ for (const { name, size } of VIEWPORTS) {
       ).toHaveAttribute("href", /google\.com\/maps/);
       await shot(page, testInfo, name, "1-page");
 
-      // 1) service, 2) day, 3) time.
-      await page.getByRole("radio", { name: /Corte/ }).click();
+      // 1) service, then the sheet: 2) day, 3) time.
+      await openService(page);
       await page.getByRole("button", { name: chipName(date) }).click();
       await expect(page.getByRole("button", { name: "10:00" })).toBeVisible();
       await expect(page.getByRole("button", { name: "08:30" })).toHaveCount(0);
       await page.getByRole("button", { name: "10:00" }).click();
       await shot(page, testInfo, name, "2-slots");
 
-      // 4) name + WhatsApp.
+      // 4) name + WhatsApp, on the sheet's second view.
+      await page.getByRole("button", { name: /^Continuar/ }).click();
       await page.getByLabel("Tu nombre").fill("Juan");
       await page.getByLabel("Tu WhatsApp").fill("2984 111222");
       await shot(page, testInfo, name, "3-form");
@@ -196,7 +207,7 @@ for (const { name, size } of VIEWPORTS) {
         .getByRole("link", { name: "Reservar otro turno" })
         .first()
         .click();
-      await page.getByRole("radio", { name: /Corte/ }).click();
+      await openService(page);
       await page.getByRole("button", { name: chipName(date) }).click();
       await expect(page.getByRole("button", { name: "10:00" })).toBeVisible();
 
@@ -217,7 +228,7 @@ for (const { name, size } of VIEWPORTS) {
       });
 
       await page.goto(`/${SLUG}`, { waitUntil: "commit" });
-      await page.getByRole("radio", { name: /Corte/ }).click();
+      await openService(page);
       await page.getByRole("button", { name: chipName(date) }).click();
       await expect(page.getByRole("button", { name: "09:30" })).toBeVisible();
       await expect(page.getByRole("button", { name: "10:30" })).toBeVisible();
@@ -225,6 +236,7 @@ for (const { name, size } of VIEWPORTS) {
 
       // Somebody else (here, the barber) takes 11:00 while this visitor types.
       await page.getByRole("button", { name: "11:00" }).click();
+      await page.getByRole("button", { name: /^Continuar/ }).click();
       await page.getByLabel("Tu nombre").fill("Pedro");
       await page.getByLabel("Tu WhatsApp").fill("2984 333444");
       await seedBlock(userId, {
@@ -257,7 +269,7 @@ for (const { name, size } of VIEWPORTS) {
       });
 
       await page.goto(`/${SLUG}`, { waitUntil: "commit" });
-      await page.getByRole("radio", { name: /Corte/ }).click();
+      await openService(page);
       await page.getByRole("button", { name: "Mañana" }).click();
       await expect(page.getByText("No quedan horarios este día")).toBeVisible();
       await expect(page.getByText(/Probá con otro día/)).toBeVisible();

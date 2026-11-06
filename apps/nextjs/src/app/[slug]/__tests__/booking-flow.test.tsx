@@ -81,17 +81,19 @@ describe("booking flow", () => {
     api.slots.mockResolvedValue(slotsResult(["12:00", "12:30", "17:00"]));
   });
 
-  it("starts with the services only; the day and time appear once one is chosen", async () => {
+  it("starts with the services only; choosing one opens the day and time sheet", async () => {
     wrap();
 
     expect(screen.getByRole("radio", { name: /Corte y barba/ })).toBeVisible();
     expect(screen.getByText("$ 8.000")).toBeInTheDocument();
-    expect(screen.queryByText("2. Elegí el día")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.slots).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("radio", { name: /Corte y barba/ }));
 
-    expect(await screen.findByText("2. Elegí el día")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "¿Cuándo venís?" }),
+    ).toBeVisible();
     expect(api.slots).toHaveBeenCalledWith({
       slug: "manuel",
       serviceId: "s2",
@@ -99,9 +101,11 @@ describe("booking flow", () => {
     });
   });
 
-  it("preselects the service when the barber offers just one", async () => {
+  it("preselects the service when the barber offers just one, without opening the sheet", async () => {
     wrap({ services: profile.services.slice(0, 1) });
-    expect(await screen.findByText("3. Elegí la hora")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Corte/ })).toBeChecked();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(api.slots).toHaveBeenCalled());
     expect(api.slots).toHaveBeenCalledWith(
       expect.objectContaining({ serviceId: "s1" }),
     );
@@ -139,6 +143,10 @@ describe("booking flow", () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
     fireEvent.click(await screen.findByRole("button", { name: "09:30" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar · Hoy 09:30" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Tus datos" })).toBeVisible();
 
     expect(
       screen.getByText("Corte · Lunes 9 de noviembre · 09:30–10:00"),
@@ -156,6 +164,7 @@ describe("booking flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
 
     expect(await screen.findByText("¡Listo, Juan!")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.create.mock.calls[0]?.[0]).toEqual({
       slug: "manuel",
       serviceId: "s1",
@@ -184,6 +193,7 @@ describe("booking flow", () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
     fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
     });
@@ -216,6 +226,7 @@ describe("booking flow", () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
     fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
     });

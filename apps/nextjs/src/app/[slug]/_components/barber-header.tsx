@@ -88,9 +88,7 @@ export function BarberHeader(props: {
                     {place}
                   </a>
                 ) : (
-                  <span className="block font-semibold">
-                    {place}
-                  </span>
+                  <span className="block font-semibold">{place}</span>
                 )}
                 {props.locationName && props.locationAddress && (
                   <span className="block truncate text-sm text-muted-foreground">
