@@ -52,6 +52,13 @@ pnpm --filter @acme/nextjs typecheck
 - UI primitives come from `@acme/ui`. UI copy is Spanish (Argentina); code and comments are English.
 - The service worker only provides the offline fallback. Do not add data caching or push without an ADR.
 
+## Push notifications (PWA)
+
+- `public/sw.js` shows a `{ title, body, url }` push and, on tap, focuses an open window of the app (or opens one) at `url`; a url outside the app falls back to `/agenda`. `src/__tests__/sw-push.test.ts` runs the real file against a fake worker scope.
+- `lib/use-push-notifications.ts`: `usePushNotifications` (status, enable, disable) backs the card in `/agenda/perfil` (`push-settings` + its container). `usePushResync` is mounted on every `/agenda` page by `app/agenda/layout.tsx` (`PushSync`); it re-registers the browser's current subscription, so an endpoint the browser rotated is picked up the next time the barber opens the app.
+- Those hooks register `/sw.js`. Before them nothing registered it, so the offline fallback was never active.
+- The VAPID public key comes from `push.publicKey` (API), never from a `NEXT_PUBLIC_` variable or a hardcoded fallback. iPhone (Safari) only gets push from the app added to the home screen: `lib/push.ts` reports that as `needs-install`.
+
 ## How to test
 
 Vitest + jsdom + Testing Library (`src/**/*.test.{ts,tsx}`). Clerk and `next/navigation` are mocked globally in `src/test/setup.ts`; override per test. To test role DENIAL, override the `Protect` mock (the default passthrough renders children for everyone).
