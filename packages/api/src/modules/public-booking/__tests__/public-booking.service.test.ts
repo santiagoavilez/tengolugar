@@ -314,6 +314,14 @@ describe("public booking service: create", () => {
   });
 });
 
+describe("PhoneLimitError", () => {
+  it("names itself, so an uncaught one is readable in the logs", () => {
+    const error = new PhoneLimitError();
+    expect(error.name).toBe("PhoneLimitError");
+    expect(error.message).toMatch(/upcoming bookings/);
+  });
+});
+
 describe("public booking service: get and cancel", () => {
   beforeEach(() => vi.resetAllMocks());
 

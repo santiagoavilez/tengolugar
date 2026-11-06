@@ -472,6 +472,19 @@ describe("booking service: cancel", () => {
     });
   });
 
+  it("re-reads when the guarded update loses a race: a vanished row is not found", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking
+      .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
+      .mockResolvedValueOnce(undefined);
+    repository.markCancelled.mockResolvedValue(null);
+
+    await expect(service.cancel("a", "p", "b1")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Turno no encontrado",
+    });
+  });
+
   it("is a no-op for a booking that is already cancelled", async () => {
     const { service, repository } = createTestService();
     repository.findBooking.mockResolvedValue({ id: "b1", status: "cancelled" });

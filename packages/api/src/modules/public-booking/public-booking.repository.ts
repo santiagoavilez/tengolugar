@@ -19,7 +19,12 @@ import type { BookingData, TxType } from "../booking/booking.repository";
 import { createBookingRepository } from "../booking/booking.repository";
 
 /** The phone already holds the maximum of upcoming bookings with this barber. */
-export class PhoneLimitError extends Error {}
+export class PhoneLimitError extends Error {
+  override name = "PhoneLimitError";
+  constructor() {
+    super("This phone already holds the maximum of upcoming bookings");
+  }
+}
 
 type DbType = typeof DbClient;
 
@@ -112,7 +117,8 @@ export const createPublicBookingRepository = (db: DbType) => {
   const insertWithPhoneLimit = (
     accountId: string,
     professionalId: string,
-    data: BookingData,
+    // The phone is the lock key: required here, never defaulted to "".
+    data: BookingData & { clientPhone: string },
     now: Date,
     maxUpcoming: number,
   ) =>
@@ -123,13 +129,13 @@ export const createPublicBookingRepository = (db: DbType) => {
       now,
       async (tx: TxType) => {
         await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone ?? ""}`}))`,
+          sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
         );
         const upcoming = await countUpcomingByPhone(
           tx,
           accountId,
           professionalId,
-          data.clientPhone ?? "",
+          data.clientPhone,
           now,
         );
         if (upcoming >= maxUpcoming) throw new PhoneLimitError();
