@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  reminderMessage,
   blockEnd,
   computeWindow,
   dayBounds,
@@ -245,5 +246,25 @@ describe("labels", () => {
     );
     expect(whatsappUrl("  ")).toBeNull();
     expect(whatsappUrl(null)).toBeNull();
+  });
+
+  it("adds an encoded text to the wa.me link", () => {
+    expect(whatsappUrl("+54 9 2984 12-3456", "Hola Juan! & más")).toBe(
+      "https://wa.me/5492984123456?text=Hola%20Juan!%20%26%20m%C3%A1s",
+    );
+    expect(whatsappUrl(null, "Hola")).toBeNull();
+  });
+
+  it("writes the reminder in the account zone", () => {
+    expect(
+      reminderMessage({
+        clientName: "Juan",
+        serviceName: "Corte",
+        startsAt: new Date("2026-11-09T13:00:00Z"),
+        timeZone: BA,
+      }),
+    ).toBe(
+      "Hola Juan! Te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00. Te espero!",
+    );
   });
 });

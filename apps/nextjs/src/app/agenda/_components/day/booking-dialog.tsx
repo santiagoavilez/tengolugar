@@ -12,7 +12,7 @@ import {
 } from "@acme/ui/dialog";
 
 import type { DayBooking } from "./types";
-import { formatRange, whatsappUrl } from "~/lib/agenda-day";
+import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
 
 /** Details of one booking with an inline-confirmed cancel. */
 export function BookingDialog(props: {
@@ -50,6 +50,18 @@ function Details(props: {
   const { booking } = props;
   const isBlock = booking.kind === "block";
   const whatsapp = whatsappUrl(booking.clientPhone);
+  const reminder =
+    !isBlock && booking.clientName && booking.service
+      ? whatsappUrl(
+          booking.clientPhone,
+          reminderMessage({
+            clientName: booking.clientName,
+            serviceName: booking.service.name,
+            startsAt: booking.startsAt,
+            timeZone: props.timeZone,
+          }),
+        )
+      : null;
   const label = isBlock ? "Quitar bloqueo" : "Cancelar turno";
 
   return (
@@ -94,6 +106,14 @@ function Details(props: {
           </div>
         )}
       </dl>
+
+      {reminder && !confirming && (
+        <Button asChild variant="outline" className="w-full">
+          <a href={reminder} target="_blank" rel="noreferrer">
+            Recordar por WhatsApp
+          </a>
+        </Button>
+      )}
 
       {props.error && (
         <p role="alert" className="text-sm text-destructive">

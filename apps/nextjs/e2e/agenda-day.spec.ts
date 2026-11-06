@@ -144,6 +144,12 @@ for (const { name, size } of VIEWPORTS) {
       await expect(
         dialog.getByRole("link", { name: "5492984123456" }),
       ).toHaveAttribute("href", "https://wa.me/5492984123456");
+      await expect(
+        dialog.getByRole("link", { name: "Recordar por WhatsApp" }),
+      ).toHaveAttribute(
+        "href",
+        /^https:\/\/wa\.me\/5492984123456\?text=Hola%20Juan!%20Te%20recuerdo/,
+      );
       await shot(page, testInfo, name, "5-detail");
       await dialog.getByRole("button", { name: "Cancelar turno" }).click();
       await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
