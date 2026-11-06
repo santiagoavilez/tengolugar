@@ -83,9 +83,11 @@ export function DayAgendaContainer(props: {
     }),
   );
 
+  // A pending request is left alone: resetting it drops its pending state
+  // and lets the other tab send a second request meanwhile.
   const clearCreateError = () => {
-    createAppointment.reset();
-    createBlock.reset();
+    if (!createAppointment.isPending) createAppointment.reset();
+    if (!createBlock.isPending) createBlock.reset();
   };
   const openCreate = (at: Date) => {
     clearCreateError();

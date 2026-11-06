@@ -154,6 +154,17 @@ describe("create dialog", () => {
     expect(props.onClearError).toHaveBeenCalledTimes(1);
   });
 
+  it("does not clear anything when the active tab is clicked again", () => {
+    const props = renderDialog({ error: "Ese horario ya está ocupado" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cargar turno" }));
+
+    expect(props.onClearError).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Ese horario ya está ocupado",
+    );
+  });
+
   it("shows a server error such as a taken slot inline", () => {
     renderDialog({ error: "Ese horario ya está ocupado" });
 
