@@ -46,7 +46,7 @@ export default async function BarberPage(props: {
         locationName={profile.locationName}
         locationAddress={profile.locationAddress}
       />
-      <div className="px-4 pt-2">
+      <div className="px-5 pt-6">
         <BookingFlow
           profile={profile}
           today={todayIn(new Date(), profile.timezone)}

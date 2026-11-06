@@ -15,6 +15,9 @@ const ClientSchema = PublicCreateBookingSchema.pick({
   clientPhone: true,
 });
 type ClientInput = typeof ClientSchema._input;
+
+// 16px text: smaller makes iOS Safari zoom in on focus.
+const INPUT = "h-12 rounded-xl px-4 text-base";
 export type ClientValues = typeof ClientSchema._output;
 
 /** Step 4: who is booking. The summary above it says what is being booked. */
@@ -38,7 +41,7 @@ export function ClientForm(props: {
       onSubmit={(event) => void form.handleSubmit(props.onSubmit)(event)}
       className="space-y-4"
     >
-      <p className="rounded-xl bg-amber-100/60 px-4 py-3 text-sm font-medium">
+      <p className="rounded-2xl bg-secondary px-4 py-3 text-sm font-semibold">
         {props.summary}
       </p>
       <Field
@@ -48,6 +51,7 @@ export function ClientForm(props: {
       >
         <Input
           id="clientName"
+          className={INPUT}
           autoComplete="name"
           aria-invalid={!!errors.clientName}
           {...form.register("clientName")}
@@ -61,6 +65,7 @@ export function ClientForm(props: {
       >
         <Input
           id="clientPhone"
+          className={INPUT}
           type="tel"
           inputMode="tel"
           autoComplete="tel-national"
@@ -76,7 +81,7 @@ export function ClientForm(props: {
       <Button
         type="submit"
         size="lg"
-        className="w-full"
+        className="h-14 w-full rounded-xl text-base font-bold"
         disabled={props.isPending}
       >
         {props.isPending ? "Reservando…" : "Confirmar turno"}

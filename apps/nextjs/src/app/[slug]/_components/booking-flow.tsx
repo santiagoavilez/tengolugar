@@ -45,7 +45,7 @@ const errorMessage = (error: {
 function Step(props: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">{props.title}</h2>
+      <h2 className="text-lg font-bold">{props.title}</h2>
       {props.children}
     </section>
   );
@@ -146,7 +146,7 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
 
   if (profile.services.length === 0)
     return (
-      <p className="rounded-xl border border-dashed px-4 py-6 text-center text-muted-foreground">
+      <p className="rounded-2xl bg-secondary px-4 py-6 text-center text-muted-foreground">
         Este barbero todavía no cargó sus servicios. Escribile por WhatsApp para
         sacar turno.
       </p>
@@ -165,7 +165,7 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <Step title="1. Elegí el servicio">
         <ServicePicker
           services={profile.services}
