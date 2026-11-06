@@ -9,11 +9,13 @@ import {
 import { db } from "@acme/db/client";
 
 import { publicProcedure } from "../../trpc";
+import { notifyBarber } from "../push/push.router";
 import { createPublicBookingRepository } from "./public-booking.repository";
 import { createPublicBookingService } from "./public-booking.service";
 
 const publicBooking = createPublicBookingService({
   repository: createPublicBookingRepository(db),
+  notifyBarber,
 });
 
 // No session here: the slug and the booking token are the only inputs that

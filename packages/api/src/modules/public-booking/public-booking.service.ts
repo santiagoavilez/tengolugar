@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import type { BarberNotifier } from "../push/push.service";
 import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { computeProfessionalSlots } from "../availability/domain";
@@ -12,6 +13,8 @@ export interface PublicBookingServiceDeps {
   now?: () => Date;
   /** Injected for tests; the default is 32 random bytes in base64url (43 chars). */
   generateToken?: () => string;
+  /** Tells the barber about a new or cancelled booking (push). */
+  notifyBarber?: BarberNotifier;
 }
 
 const MS_PER_MIN = 60_000;
@@ -34,6 +37,12 @@ const localDate = (instant: Date, timeZone: string) => {
   const t = new TZDate(instant.getTime(), timeZone);
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 };
+const WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+/** "lun 9/11 10:00" on the wall clock of `timeZone`. */
+const shortWhen = (instant: Date, timeZone: string) => {
+  const t = new TZDate(instant.getTime(), timeZone);
+  return `${WEEKDAYS[t.getDay()]} ${t.getDate()}/${t.getMonth() + 1} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+};
 const addDays = (date: string, days: number) => {
   const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
@@ -52,7 +61,25 @@ export const createPublicBookingService = ({
   repository,
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString("base64url"),
+  notifyBarber = () => Promise.resolve(),
 }: PublicBookingServiceDeps) => {
+  // The booking is already committed: a failed notice must never undo it.
+  const tellBarber = async (
+    accountId: string,
+    professionalId: string,
+    notice: { title: string; body: string; startsAt: Date; timeZone: string },
+  ) => {
+    try {
+      await notifyBarber(accountId, professionalId, {
+        title: notice.title,
+        body: notice.body,
+        url: `/agenda?fecha=${localDate(notice.startsAt, notice.timeZone)}`,
+      });
+    } catch {
+      // The notifier logs its own failures; nothing to do for the visitor.
+    }
+  };
+
   type Profile = NonNullable<
     Awaited<ReturnType<typeof repository.findProfile>>
   >;
@@ -209,6 +236,12 @@ export const createPublicBookingService = ({
         throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
       throw error;
     }
+    await tellBarber(professional.accountId, professional.id, {
+      title: "Nuevo turno",
+      body: `${input.clientName} · ${service.name} · ${shortWhen(input.startsAt, account.timezone)}`,
+      startsAt: input.startsAt,
+      timeZone: account.timezone,
+    });
     return {
       accessToken,
       startsAt: input.startsAt,
@@ -255,7 +288,16 @@ export const createPublicBookingService = ({
     if (!view(row, row.booking.status).canCancel)
       throw badRequest("Este turno ya no se puede cancelar");
     const done = await repository.markCancelledByClient(row.booking.id, now());
-    if (done) return view(row, "cancelled");
+    if (done) {
+      const { booking } = row;
+      await tellBarber(booking.accountId, booking.professionalId, {
+        title: "Turno cancelado",
+        body: `${booking.clientName ?? "Un cliente"} canceló ${row.service?.name ?? "su turno"} · ${shortWhen(booking.startsAt, row.timezone)}`,
+        startsAt: booking.startsAt,
+        timeZone: row.timezone,
+      });
+      return view(row, "cancelled");
+    }
     // Lost a race: a concurrent cancel is the same outcome, anything else a refusal.
     const current = await requireByToken(token);
     if (current.booking.status === "cancelled")

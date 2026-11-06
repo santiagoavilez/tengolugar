@@ -23,8 +23,8 @@ Branch `feat/barber-push` from `main`. Delivery: one PR, one commit per layer (a
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S5: ADR 0005, ADR 0001 status, rule lines in CONTRIBUTING, PR template, package CLAUDE.md files | inline | [x] | 1ff247e |
-| T2 | S3, S4: `push_subscription` table (account + professional composite FK, unique endpoint, isActive) + migration + Zod schemas | inline | [ ] | |
-| T3 | S1, S2, S4: api `push` module (subscribe/unsubscribe/publicKey for the signed-in barber), `web-push` sender with timeout, notify on public create and public cancel | inline | [ ] | |
+| T2 | S3, S4: `push_subscription` table (account + professional composite FK, unique endpoint, isActive, index by barber) + migrations 0004-0005 | inline | [x] | 477f4a1, 0d78740 |
+| T3 | S1, S2, S4: api `push` module (subscribe/unsubscribe/publicKey for the signed-in barber), `web-push` sender with timeout, notify on public create and public cancel | inline | [x] | (this commit) |
 | T4 | S1–S4: `sw.js` push + notificationclick, `usePushNotifications` hook (resync on app open), card in `/agenda/perfil`, env vars, docs (README setup with VAPID keys, api/web CLAUDE.md) | inline | [ ] | |
 
 Route evidence: no Writer trigger (units depend on each other: web needs the api, api needs the table), so the parent writes inline.

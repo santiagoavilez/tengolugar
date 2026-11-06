@@ -22,6 +22,14 @@ export const env = createEnv({
     CLOUDINARY_API_KEY: z.string().min(1).optional(),
     CLOUDINARY_API_SECRET: z.string().min(1).optional(),
     CLOUDINARY_FOLDER: z.string().min(1).default("dev"),
+    // Web push to barbers. All three or none: without them push is off and
+    // the profile page says so (see README, "Push notifications").
+    VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(mailto:|https:\/\/)/)
+      .optional(),
   },
   /**
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).

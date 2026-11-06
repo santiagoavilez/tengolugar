@@ -15,6 +15,8 @@ import {
   PublicCreateBookingSchema,
   PublicProfileSchema,
   PublicSlotsSchema,
+  PushSubscribeSchema,
+  PushUnsubscribeSchema,
   SetServiceActiveSchema,
   SetWeeklyScheduleSchema,
   UpdateAccountSettingsSchema,
@@ -633,5 +635,40 @@ describe("public booking schemas", () => {
     expect(
       PublicBookingTokenSchema.safeParse({ token: "a".repeat(201) }).success,
     ).toBe(false);
+  });
+});
+
+describe("push subscription schemas", () => {
+  const device = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+    p256dh: "BNcR",
+    auth: "tBHI",
+    userAgent: "Mozilla/5.0",
+  };
+
+  it("accepts a browser subscription, with or without a user agent", () => {
+    expect(PushSubscribeSchema.safeParse(device).success).toBe(true);
+    const { userAgent: _ua, ...bare } = device;
+    expect(PushSubscribeSchema.safeParse(bare).success).toBe(true);
+  });
+
+  it("rejects a non-https endpoint, empty keys and oversized fields", () => {
+    const bad = [
+      { ...device, endpoint: "http://push.example/1" },
+      { ...device, endpoint: "not a url" },
+      { ...device, p256dh: "" },
+      { ...device, auth: "" },
+      { ...device, endpoint: `https://push.example/${"a".repeat(2048)}` },
+      { ...device, userAgent: "a".repeat(501) },
+    ];
+    for (const input of bad)
+      expect(PushSubscribeSchema.safeParse(input).success).toBe(false);
+  });
+
+  it("unsubscribes by endpoint only", () => {
+    expect(
+      PushUnsubscribeSchema.safeParse({ endpoint: device.endpoint }).success,
+    ).toBe(true);
+    expect(PushUnsubscribeSchema.safeParse({}).success).toBe(false);
   });
 });

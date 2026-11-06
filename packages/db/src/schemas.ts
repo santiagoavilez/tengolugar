@@ -305,3 +305,22 @@ export const PublicCreateBookingSchema = PublicProfileSchema.extend({
 export const PublicBookingTokenSchema = z.object({
   token: z.string().min(20).max(200),
 });
+
+/**
+ * A browser push subscription (`PushSubscription.toJSON()` flattened). Push
+ * services always use https endpoints; the bounds only cut garbage early.
+ */
+export const PushSubscribeSchema = z.object({
+  endpoint: z
+    .string()
+    .url()
+    .max(2048)
+    .refine((url) => url.startsWith("https://")),
+  p256dh: z.string().min(1).max(200),
+  auth: z.string().min(1).max(100),
+  userAgent: z.string().max(500).optional(),
+});
+
+export const PushUnsubscribeSchema = PushSubscribeSchema.pick({
+  endpoint: true,
+});
