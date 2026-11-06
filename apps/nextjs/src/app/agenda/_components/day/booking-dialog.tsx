@@ -4,12 +4,11 @@ import { useState } from "react";
 
 import { Button } from "@acme/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@acme/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@acme/ui/sheet";
 
 import type { DayBooking } from "./types";
 import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
@@ -25,16 +24,16 @@ export function BookingDialog(props: {
   onClose: () => void;
 }) {
   return (
-    <Dialog
+    <Sheet
       open={!!props.booking}
       onOpenChange={(open) => !open && props.onClose()}
     >
-      <DialogContent>
+      <SheetContent className="gap-4 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {props.booking && (
           <Details key={props.booking.id} {...props} booking={props.booking} />
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -66,14 +65,14 @@ function Details(props: {
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
+      <div className="space-y-1 pr-12 pt-2">
+        <SheetTitle>
           {isBlock ? "Bloqueo" : (booking.service?.name ?? "Turno")}
-        </DialogTitle>
-        <DialogDescription>
+        </SheetTitle>
+        <SheetDescription>
           {formatRange(booking.startsAt, booking.endsAt, props.timeZone)}
-        </DialogDescription>
-      </DialogHeader>
+        </SheetDescription>
+      </div>
 
       <dl className="space-y-2 text-sm">
         {!isBlock && (
