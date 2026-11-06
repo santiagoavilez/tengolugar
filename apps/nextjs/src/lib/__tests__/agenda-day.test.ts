@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  reminderMessage,
   blockEnd,
   computeWindow,
   dayBounds,
@@ -13,6 +12,7 @@ import {
   nowOffsetPx,
   parseDateParam,
   PX_PER_MIN,
+  reminderMessage,
   slotTimes,
   spanLayout,
   whatsappUrl,
