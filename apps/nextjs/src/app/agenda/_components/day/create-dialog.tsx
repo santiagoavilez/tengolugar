@@ -173,6 +173,7 @@ function CreateForm(props: CreateDialogProps & { start: Date }) {
             role="tab"
             aria-selected={tab === id}
             onClick={() => {
+              if (tab === id) return;
               setTab(id);
               setProblem(undefined);
               props.onClearError();
