@@ -37,4 +37,4 @@ No unit tests here yet. Behavior of composed components is tested where they are
 - Import from `apps/*` or `packages/api`.
 - Add domain-specific components here (a `BookingCard` belongs to the app).
 - Hand-edit generated shadcn components for product-specific behavior; wrap them in the app instead.
-- Copy Fulbbo components or branding.
+- Bring Fulbbo branding (logo, colors, product copy) (ADR 0005).

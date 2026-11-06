@@ -31,6 +31,7 @@
     "@date-fns/tz": "^1.5.0",
     "@trpc/server": "catalog:",
     "superjson": "2.2.2",
+    "web-push": "^3.6.7",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -38,6 +39,7 @@
     "@acme/prettier-config": "workspace:*",
     "@acme/tsconfig": "workspace:*",
     "@types/node": "^22.15.3",
+    "@types/web-push": "^3.6.4",
     "eslint": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:",

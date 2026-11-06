@@ -62,6 +62,9 @@
     "CLOUDINARY_API_SECRET",
     "CLOUDINARY_FOLDER",
     "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
     "PORT"
   ],
   "globalPassThroughEnv": [

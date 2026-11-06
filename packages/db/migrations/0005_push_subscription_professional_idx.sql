@@ -1,0 +1,1 @@
+CREATE INDEX "push_subscription_professional_idx" ON "push_subscription" USING btree ("account_id","professional_id");

@@ -54,11 +54,29 @@ Profile photos are uploaded from the browser straight to Cloudinary with paramet
 
 Without these variables the app still builds and runs, but uploading a photo fails with "La subida de fotos no está configurada". Client limit: images up to 5 MB.
 
+## Push notifications
+
+Barbers get a push on their phone when a client books or cancels from the public page (`packages/api/CLAUDE.md`, "Push module"). It needs a VAPID key pair, the same for every environment that shares a database:
+
+1. Generate one: `pnpm --filter @acme/api exec web-push generate-vapid-keys`.
+2. Put it in `.env` (and in Vercel for production):
+
+   ```bash
+   VAPID_PUBLIC_KEY=...
+   VAPID_PRIVATE_KEY=...                       # secret
+   VAPID_SUBJECT=mailto:you@example.com        # or an https URL
+   ```
+
+3. Restart `pnpm dev:local`, open **Agenda › Perfil** and click **Activar avisos**.
+
+All three or none: without them the app runs with push off ("Los avisos todavía no están disponibles"); with only some, the server logs which are missing. Changing the key pair silently breaks every existing subscription, so barbers would have to turn notices on again. On iPhone, push only works from the app added to the home screen (iOS 16.4+).
+
 ## Pending on the project owner (cannot be done from code)
 
 - Decide the project name and buy the domain (blocks Clerk production).
 - Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
+- Generate the VAPID keys for push (see above) and set them in Vercel.
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
 - Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
 

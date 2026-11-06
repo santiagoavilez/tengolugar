@@ -8,6 +8,7 @@
 | [adr/0002-no-generic-booking-core-yet.md](adr/0002-no-generic-booking-core-yet.md) | Why there is no generic "booking engine" abstraction yet |
 | [adr/0003-accounts-individual-and-shop.md](adr/0003-accounts-individual-and-shop.md) | Why the tenant is an Account (individual barber or shop) instead of a Clerk organization |
 | [adr/0004-time-model-and-double-booking.md](adr/0004-time-model-and-double-booking.md) | Wall-clock rules vs instants, and why Postgres (not the app) prevents double booking |
+| [adr/0005-reuse-fulbbo-code.md](adr/0005-reuse-fulbbo-code.md) | Why Fulbbo code may now be reused by copy, and how (adapted, tested, no branding) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | PR workflow and the documented + tested rule |
 | [../odd/tasks/](../odd/tasks/) | Per-feature task documents (progress and evidence) |
 

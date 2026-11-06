@@ -54,7 +54,7 @@ pnpm --filter @acme/api build
 - Query without an `accountId` filter.
 - Define Zod schemas inline in routers.
 - Use `as any` in production code.
-- Import Fulbbo code.
+- Import from `../fulbito` (copy and adapt instead, ADR 0005).
 
 ## Individual barber API (ADR 0003)
 
@@ -103,3 +103,13 @@ The first UNAUTHENTICATED surface: all `publicProcedure`, no session. The slug (
 - `publicBooking.get({ token })` -> the public view of THAT booking only: status, times, clientName, location snapshot, timezone, service `{ name, durationMin, price }`, barber `{ name, slug, photoPublicId, whatsapp }`, `canCancel`. Never the token, the phone, ids or deposit fields. Unknown token (or a block, which has no token) = `NOT_FOUND`.
 - `publicBooking.cancel({ token })` -> `status=cancelled, cancelledBy=client, cancelledAt=now`, returns the new view. Cutoff: the client can cancel any time until the appointment STARTS (`canCancel = active status && startsAt > now`); `professional.minLeadMinutes` only limits new bookings. Already cancelled = no-op returning the view; started, `completed`, `no_show` = `BAD_REQUEST` "Este turno ya no se puede cancelar". The update is guarded by `status in (confirmed, pending_deposit)`, so a concurrent change loses cleanly; when it does, the booking is re-read and a concurrent cancel is returned as the cancelled view (idempotent), anything else is the refusal.
 - Repository: `createPublicBookingRepository(db)` composes the booking repository (`listWeekly`, `listExceptions`, `listBookings`, `findService` are reused, not copied) and adds `findProfile` (active barber by slug), `listActiveServices`, `insertWithPhoneLimit` (`insertBooking` with a serialized count guard), `findByToken`, `markCancelledByClient`.
+
+## Push module (barber notifications)
+
+Web push to the barber's devices, adapted from Fulbbo's notification module (ADR 0005). `push.publicKey` (the VAPID public key, or `null` when push is off), `push.subscribe` and `push.unsubscribe` are `professionalProcedure`; the device belongs to the barber from context, never from input.
+
+- **Config:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (`mailto:` or https), all three or none (`lib/vapid-config.ts`; only some set logs which are missing). Without them the feature is off: no hardcoded fallback key, `subscribe` answers `PRECONDITION_FAILED`, and nothing is sent. The browser gets the public key from `push.publicKey`, so there is one source of truth (no `NEXT_PUBLIC_` copy to drift).
+- **Rows:** `push_subscription`, scoped by account + barber, `endpoint` globally unique. Subscribing again from the same browser moves the row to the signed-in barber only when the keys match (the same browser), so knowing an endpoint URL is not enough to take a device over (a refused move is logged and answers `CONFLICT`, never a silent success); turning off and the 404/410 cleanup only touch the barber's own rows.
+- **Endpoints:** `PushSubscribeSchema` only accepts the browser push services (FCM, Mozilla, Apple, Windows). The server POSTs to the endpoint, so any other host would be a server-side request to a host a user chose.
+- **Sending:** `notifyBarber(accountId, professionalId, { title, body, url })` sends to every active device in parallel, each bounded by a 3 s timeout (`lib/web-push-sender.ts`; web-push cannot cancel, so a slow push service is abandoned, not awaited). It never throws: every failed send is logged with its cause (status or timeout, so a wrong VAPID key shows up), and a device the push service dropped (404/410) is deactivated.
+- **Events:** public booking calls it after a client books ("Nuevo turno") and after a client cancels ("Turno cancelado"), only once the row is committed. A failing notice never fails the booking, and the visitor waits at most `notifyTimeoutMs` (3.5 s, device lookup included) for it. It is awaited rather than fire-and-forget because a serverless runtime may stop work that outlives the response. The `url` opens the agenda on that day (`/agenda?fecha=YYYY-MM-DD`). The barber's own actions in the panel do not notify.

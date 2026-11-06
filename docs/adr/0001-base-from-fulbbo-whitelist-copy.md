@@ -1,6 +1,6 @@
 # ADR 0001: Base the repository on a whitelist copy of Fulbbo's skeleton
 
-Status: accepted (2026-11-03)
+Status: accepted (2026-11-03). The "no Fulbbo code may be imported later" rule is superseded by [ADR 0005](0005-reuse-fulbbo-code.md); the skeleton decisions still stand.
 
 ## Context
 

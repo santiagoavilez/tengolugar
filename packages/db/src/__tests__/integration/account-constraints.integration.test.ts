@@ -4,6 +4,7 @@ import {
   Account,
   Booking,
   Professional,
+  PushSubscription,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -160,6 +161,37 @@ describe("account model constraints (real migrations on Postgres)", () => {
             ...when,
           }),
       ).rejects.toSatisfy(code(FK));
+    });
+
+    it("rejects a push subscription with a mismatched account", async () => {
+      const { a, barberOfB } = await setup();
+      await expect(
+        testDb().insert(PushSubscription).values({
+          accountId: a.id,
+          professionalId: barberOfB.id,
+          endpoint: "https://push.example/1",
+          p256dh: "key",
+          auth: "secret",
+        }),
+      ).rejects.toSatisfy(code(FK));
+    });
+
+    it("keeps a push endpoint unique across barbers", async () => {
+      const { b, barberOfB } = await setup();
+      const other = await seedProfessional(b.id, "barber-b2");
+      const row = {
+        endpoint: "https://push.example/1",
+        p256dh: "k",
+        auth: "s",
+      };
+      await testDb()
+        .insert(PushSubscription)
+        .values({ accountId: b.id, professionalId: barberOfB.id, ...row });
+      await expect(
+        testDb()
+          .insert(PushSubscription)
+          .values({ accountId: b.id, professionalId: other.id, ...row }),
+      ).rejects.toSatisfy(code(UNIQUE));
     });
 
     it("rejects a booking with a mismatched account", async () => {

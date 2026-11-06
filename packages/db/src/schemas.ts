@@ -305,3 +305,41 @@ export const PublicCreateBookingSchema = PublicProfileSchema.extend({
 export const PublicBookingTokenSchema = z.object({
   token: z.string().min(20).max(200),
 });
+
+/**
+ * Hosts of the browser push services (Chrome and Chromium browsers, Firefox,
+ * Safari, Edge). The server POSTs to the endpoint on every notice, so any
+ * other host would let a user point server-side requests at a host they pick.
+ */
+const PUSH_SERVICE_HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^web\.push\.apple\.com$/,
+  /\.notify\.windows\.com$/,
+];
+const isPushServiceUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      PUSH_SERVICE_HOSTS.some((host) => host.test(url.hostname))
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A browser push subscription (`PushSubscription.toJSON()` flattened). The
+ * bounds only cut garbage early.
+ */
+export const PushSubscribeSchema = z.object({
+  endpoint: z.string().url().max(2048).refine(isPushServiceUrl),
+  p256dh: z.string().min(1).max(200),
+  auth: z.string().min(1).max(100),
+  userAgent: z.string().max(500).optional(),
+});
+
+export const PushUnsubscribeSchema = PushSubscribeSchema.pick({
+  endpoint: true,
+});
