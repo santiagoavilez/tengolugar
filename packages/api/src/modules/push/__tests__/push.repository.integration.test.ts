@@ -45,16 +45,29 @@ describe("push repository (real Postgres)", () => {
     expect(await repo().listActive(accA.id, proA.id)).toEqual([DEVICE]);
   });
 
-  it("re-subscribing the same browser re-owns the row, replaces its keys and reactivates it", async () => {
+  it("the same browser (same keys) re-subscribing moves the row and reactivates it", async () => {
     const { accA, accB, proA, proB } = await seedTwoBarbers();
     await repo().upsert(accA.id, proA.id, DEVICE);
     await repo().deactivate(accA.id, proA.id, DEVICE.endpoint);
 
-    const fresh = { ...DEVICE, p256dh: "key-2", auth: "auth-2" };
-    await repo().upsert(accB.id, proB.id, fresh);
+    await repo().upsert(accB.id, proB.id, DEVICE);
 
     expect(await repo().listActive(accA.id, proA.id)).toEqual([]);
-    expect(await repo().listActive(accB.id, proB.id)).toEqual([fresh]);
+    expect(await repo().listActive(accB.id, proB.id)).toEqual([DEVICE]);
+  });
+
+  it("a known endpoint with other keys cannot take over the device", async () => {
+    const { accA, accB, proA, proB } = await seedTwoBarbers();
+    await repo().upsert(accA.id, proA.id, DEVICE);
+
+    await repo().upsert(accB.id, proB.id, {
+      ...DEVICE,
+      p256dh: "attacker",
+      auth: "attacker",
+    });
+
+    expect(await repo().listActive(accA.id, proA.id)).toEqual([DEVICE]);
+    expect(await repo().listActive(accB.id, proB.id)).toEqual([]);
   });
 
   it("only the owner can turn a device off", async () => {

@@ -658,11 +658,27 @@ describe("push subscription schemas", () => {
       { ...device, endpoint: "not a url" },
       { ...device, p256dh: "" },
       { ...device, auth: "" },
-      { ...device, endpoint: `https://push.example/${"a".repeat(2048)}` },
+      { ...device, endpoint: `https://fcm.googleapis.com/${"a".repeat(2048)}` },
       { ...device, userAgent: "a".repeat(501) },
     ];
     for (const input of bad)
       expect(PushSubscribeSchema.safeParse(input).success).toBe(false);
+  });
+
+  it("only accepts endpoints of the browser push services", () => {
+    const at = (endpoint: string) =>
+      PushSubscribeSchema.safeParse({ ...device, endpoint }).success;
+    expect(at("https://fcm.googleapis.com/fcm/send/abc")).toBe(true);
+    expect(at("https://updates.push.services.mozilla.com/wpush/v2/abc")).toBe(
+      true,
+    );
+    expect(at("https://web.push.apple.com/QGx")).toBe(true);
+    expect(at("https://wns2-bn3p.notify.windows.com/w/?token=abc")).toBe(true);
+    // Anything else would make the server POST to a host a user picked.
+    expect(at("https://internal.example/hook")).toBe(false);
+    expect(at("https://127.0.0.1/hook")).toBe(false);
+    expect(at("https://fcm.googleapis.com.evil.example/x")).toBe(false);
+    expect(at("https://evilnotify.windows.com/x")).toBe(false);
   });
 
   it("unsubscribes by endpoint only", () => {

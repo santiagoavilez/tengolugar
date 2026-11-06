@@ -15,6 +15,8 @@ export interface PublicBookingServiceDeps {
   generateToken?: () => string;
   /** Tells the barber about a new or cancelled booking (push). */
   notifyBarber?: BarberNotifier;
+  /** Most the visitor waits for the notice; past it the answer goes out anyway. */
+  notifyTimeoutMs?: number;
 }
 
 const MS_PER_MIN = 60_000;
@@ -62,21 +64,33 @@ export const createPublicBookingService = ({
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString("base64url"),
   notifyBarber = () => Promise.resolve(),
+  notifyTimeoutMs = 3500,
 }: PublicBookingServiceDeps) => {
-  // The booking is already committed: a failed notice must never undo it.
+  // The booking is already committed: a failed or slow notice must never undo
+  // it nor hold the visitor's answer past this budget (device lookup included).
+  // Awaited, not fire-and-forget: a serverless runtime may stop work that
+  // outlives the response.
   const tellBarber = async (
     accountId: string,
     professionalId: string,
     notice: { title: string; body: string; startsAt: Date; timeZone: string },
   ) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await notifyBarber(accountId, professionalId, {
-        title: notice.title,
-        body: notice.body,
-        url: `/agenda?fecha=${localDate(notice.startsAt, notice.timeZone)}`,
-      });
+      await Promise.race([
+        notifyBarber(accountId, professionalId, {
+          title: notice.title,
+          body: notice.body,
+          url: `/agenda?fecha=${localDate(notice.startsAt, notice.timeZone)}`,
+        }),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, notifyTimeoutMs);
+        }),
+      ]);
     } catch {
       // The notifier logs its own failures; nothing to do for the visitor.
+    } finally {
+      clearTimeout(timer);
     }
   };
 

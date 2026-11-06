@@ -84,13 +84,23 @@ describe("push service", () => {
     expect(repository.deactivate).not.toHaveBeenCalled();
   });
 
+  it("logs a failed send with its cause, so a bad VAPID key is visible", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.listActive.mockResolvedValue([DEVICE]);
+    sender.send.mockResolvedValue({ ok: false, gone: false, error: "403" });
+
+    await service.notifyBarber("acc_1", "pro_1", NOTICE);
+
+    expect(log).toHaveBeenCalledWith("push: send failed", "403");
+  });
+
   it("turns off only the devices the push service dropped", async () => {
     const { service, repository, sender } = createTestService();
     const other = { ...DEVICE, endpoint: "https://push.example/2" };
     repository.listActive.mockResolvedValue([DEVICE, other]);
     sender.send
-      .mockResolvedValueOnce({ ok: false, gone: true })
-      .mockResolvedValueOnce({ ok: false, gone: false });
+      .mockResolvedValueOnce({ ok: false, gone: true, error: "410" })
+      .mockResolvedValueOnce({ ok: false, gone: false, error: "500" });
 
     await service.notifyBarber("acc_1", "pro_1", NOTICE);
 
@@ -112,12 +122,15 @@ describe("push service", () => {
     expect(log).toHaveBeenCalledTimes(1);
 
     repository.listActive.mockResolvedValue([DEVICE]);
-    sender.send.mockResolvedValue({ ok: false, gone: true });
+    sender.send.mockResolvedValue({ ok: false, gone: true, error: "410" });
     repository.deactivate.mockRejectedValue(new Error("db down"));
     await expect(
       service.notifyBarber("acc_1", "pro_1", NOTICE),
     ).resolves.toBeUndefined();
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenLastCalledWith(
+      "push: could not deactivate a dropped device",
+      expect.any(Error),
+    );
   });
 
   it("does nothing when push is not configured", async () => {

@@ -12,7 +12,9 @@ export interface DeviceInput {
 
 // Every query is scoped by accountId AND professionalId, except the upsert's
 // conflict target: the endpoint is unique, so the same browser subscribing as
-// another barber moves the row (keys replaced) instead of duplicating it.
+// another barber moves the row instead of duplicating it. Only the same
+// browser can: the move requires the row's own keys, so knowing an endpoint
+// URL is not enough to take a device over.
 export const createPushRepository = (db: DbType) => {
   const owned = (accountId: string, professionalId: string) =>
     and(
@@ -39,6 +41,10 @@ export const createPushRepository = (db: DbType) => {
       .onConflictDoUpdate({
         target: PushSubscription.endpoint,
         set: { ...values, updatedAt: new Date() },
+        setWhere: and(
+          eq(PushSubscription.p256dh, device.p256dh),
+          eq(PushSubscription.auth, device.auth),
+        ),
       });
   };
 

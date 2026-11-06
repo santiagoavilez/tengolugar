@@ -14,7 +14,9 @@ export interface PushNotice {
 }
 
 /** `gone`: the push service dropped this device (404/410); stop sending to it. */
-export type PushResult = { ok: true } | { ok: false; gone: boolean };
+export type PushResult =
+  | { ok: true }
+  | { ok: false; gone: boolean; error: string };
 
 /** Port: how the push module reaches a device (web-push is the adapter). */
 export interface PushSenderPort {
@@ -68,7 +70,17 @@ export const createWebPushSender = (
       return { ok: true };
     } catch (error: unknown) {
       const status = (error as { statusCode?: number } | null)?.statusCode;
-      return { ok: false, gone: status === 404 || status === 410 };
+      return {
+        ok: false,
+        gone: status === 404 || status === 410,
+        // Kept so a 401/403 (wrong VAPID key) or a timeout shows in the logs.
+        error:
+          status !== undefined
+            ? `status ${status}`
+            : error instanceof Error
+              ? error.message
+              : String(error),
+      };
     } finally {
       clearTimeout(timer);
     }

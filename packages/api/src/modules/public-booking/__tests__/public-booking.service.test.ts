@@ -269,6 +269,20 @@ describe("public booking service: create", () => {
     });
   });
 
+  it("answers the visitor in bounded time even when the notice hangs", async () => {
+    const { repository } = createTestService();
+    const service = createPublicBookingService({
+      repository,
+      now: () => NOW,
+      notifyBarber: () => new Promise(() => undefined),
+      notifyTimeoutMs: 10,
+    });
+
+    await expect(service.create(input)).resolves.toMatchObject({
+      serviceName: "Corte",
+    });
+  });
+
   it("tells the barber nothing when the booking is refused", async () => {
     const { service, repository, notifyBarber } = createTestService();
     repository.insertWithPhoneLimit.mockRejectedValue(new PhoneLimitError());

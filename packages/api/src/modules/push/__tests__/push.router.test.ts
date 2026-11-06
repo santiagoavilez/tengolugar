@@ -30,7 +30,7 @@ vi.mock("../push.service", () => ({
 
 const as = callerAs("push", createPushRouter());
 const device = {
-  endpoint: "https://push.example/1",
+  endpoint: "https://fcm.googleapis.com/fcm/send/1",
   p256dh: "BNcR",
   auth: "tBHI",
 };

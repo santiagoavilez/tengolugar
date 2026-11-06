@@ -4,20 +4,18 @@ import { PushSubscribeSchema, PushUnsubscribeSchema } from "@acme/db";
 import { db } from "@acme/db/client";
 
 import type { BarberNotifier } from "./push.service";
+import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
 import { professionalProcedure } from "../../trpc";
 import { createPushRepository } from "./push.repository";
 import { createPushService } from "./push.service";
 
 // All three or nothing: without keys push is off (no hardcoded fallback key).
-const keys = (() => {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT;
-  return publicKey && privateKey && subject
-    ? { publicKey, privateKey, subject }
-    : null;
-})();
+const keys = vapidKeysFromEnv({
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+});
 
 const push = createPushService({
   repository: createPushRepository(db),

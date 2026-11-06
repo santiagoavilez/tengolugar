@@ -39,11 +39,18 @@ describe("web push sender", () => {
     webpush.sendNotification.mockRejectedValueOnce({ statusCode: 500 });
     const sender = createWebPushSender(KEYS);
 
-    expect(await sender.send(DEVICE, NOTICE)).toEqual({ ok: false, gone: true });
-    expect(await sender.send(DEVICE, NOTICE)).toEqual({ ok: false, gone: true });
+    expect(await sender.send(DEVICE, NOTICE)).toMatchObject({
+      ok: false,
+      gone: true,
+    });
+    expect(await sender.send(DEVICE, NOTICE)).toMatchObject({
+      ok: false,
+      gone: true,
+    });
     expect(await sender.send(DEVICE, NOTICE)).toEqual({
       ok: false,
       gone: false,
+      error: "status 500",
     });
   });
 
@@ -55,6 +62,10 @@ describe("web push sender", () => {
       NOTICE,
     );
 
-    expect(result).toEqual({ ok: false, gone: false });
+    expect(result).toEqual({
+      ok: false,
+      gone: false,
+      error: "push exceeded 5ms",
+    });
   });
 });

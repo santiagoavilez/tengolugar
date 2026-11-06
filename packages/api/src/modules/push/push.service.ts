@@ -67,7 +67,9 @@ export const createPushService = ({
       await Promise.all(
         devices.map(async (device) => {
           const result = await sender.send(device, notice);
-          if (!result.ok && result.gone)
+          if (result.ok) return;
+          log("push: send failed", result.error);
+          if (result.gone)
             await dropGone(accountId, professionalId, device.endpoint);
         }),
       );
