@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import type { PushSupport } from "./push";
 import { useTRPC } from "~/trpc/react";
 import { browserPushEnv, pushSupport, urlBase64ToUint8Array } from "./push";
 import { errorMessage } from "./trpc-error";
@@ -13,6 +14,8 @@ export type PushStatus =
   | "needs-install"
   /** The server has no VAPID keys: push is off for everyone. */
   | "unavailable"
+  /** Checking failed (network, API): retryable, not "push is off". */
+  | "error"
   | "denied"
   | "off"
   | "on";
@@ -32,17 +35,18 @@ const toDevice = (subscription: PushSubscription) => {
   };
 };
 
-const supported = () =>
-  typeof window !== "undefined" && pushSupport(browserPushEnv());
+const failure = (e: unknown, fallback: string) =>
+  e instanceof Error ? errorMessage(e) : fallback;
 
 /**
  * Push notices for the device the barber is on. Adapted from Fulbbo's hook
  * (ADR 0005): the VAPID key comes from the API, not a hardcoded fallback, and
- * every step reports a typed status instead of console logs.
+ * every step reports a typed status instead of console logs. Browser support
+ * is read after mount, so the server and the first client render agree.
  */
 export function usePushNotifications() {
   const trpc = useTRPC();
-  const support = supported();
+  const [support, setSupport] = useState<PushSupport | null>(null);
   const publicKey = useQuery({
     ...trpc.push.publicKey.queryOptions(),
     enabled: support === "supported",
@@ -58,7 +62,9 @@ export function usePushNotifications() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (support !== "supported") return;
+    const found = pushSupport(browserPushEnv());
+    setSupport(found);
+    if (found !== "supported") return;
     setPermission(Notification.permission);
     let alive = true;
     void registration()
@@ -68,7 +74,7 @@ export function usePushNotifications() {
     return () => {
       alive = false;
     };
-  }, [support]);
+  }, []);
 
   const key = publicKey.data;
 
@@ -88,11 +94,7 @@ export function usePushNotifications() {
       await subscribe.mutateAsync(toDevice(sub));
       setSubscribed(true);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? errorMessage(e)
-          : "No pudimos activar los avisos. Probá de nuevo.",
-      );
+      setError(failure(e, "No pudimos activar los avisos. Probá de nuevo."));
     } finally {
       setIsWorking(false);
     }
@@ -105,36 +107,42 @@ export function usePushNotifications() {
       const reg = await registration();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
-        // Server first: if the browser part fails, nothing is sent anyway.
-        await unsubscribe.mutateAsync({ endpoint: sub.endpoint });
+        // Browser first: once it holds no subscription, nothing can revive
+        // the server row (resync finds nothing) and the next send to it gets
+        // a 410 that deactivates it, even if the server step below fails.
         await sub.unsubscribe();
+        setSubscribed(false);
+        await unsubscribe.mutateAsync({ endpoint: sub.endpoint });
       }
       setSubscribed(false);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? errorMessage(e)
-          : "No pudimos desactivar los avisos. Probá de nuevo.",
-      );
+      setError(failure(e, "No pudimos desactivar los avisos. Probá de nuevo."));
     } finally {
       setIsWorking(false);
     }
   }, [unsubscribe]);
 
-  const status: PushStatus =
-    support !== "supported"
-      ? support || "loading"
-      : permission === "denied"
-        ? "denied"
-        : publicKey.isPending || subscribed === null
-          ? "loading"
-          : !key
-            ? "unavailable"
-            : subscribed && permission === "granted"
-              ? "on"
-              : "off";
+  const { refetch } = publicKey;
+  const retry = useCallback(() => void refetch(), [refetch]);
 
-  return { status, isWorking, error, enable, disable };
+  const status: PushStatus =
+    support === null
+      ? "loading"
+      : support !== "supported"
+        ? support
+        : permission === "denied"
+          ? "denied"
+          : publicKey.isError
+            ? "error"
+            : publicKey.isPending || subscribed === null
+              ? "loading"
+              : !key
+                ? "unavailable"
+                : subscribed && permission === "granted"
+                  ? "on"
+                  : "off";
+
+  return { status, isWorking, error, enable, disable, retry };
 }
 
 /**
@@ -145,9 +153,13 @@ export function usePushNotifications() {
  */
 export function usePushResync() {
   const trpc = useTRPC();
-  const support = supported();
-  const ready =
-    support === "supported" && Notification.permission === "granted";
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(
+      pushSupport(browserPushEnv()) === "supported" &&
+        Notification.permission === "granted",
+    );
+  }, []);
   const publicKey = useQuery({
     ...trpc.push.publicKey.queryOptions(),
     enabled: ready,

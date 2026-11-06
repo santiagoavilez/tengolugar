@@ -64,6 +64,15 @@ describe("push settings card", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Probá de nuevo.");
   });
 
+  it("lets the barber retry when checking failed", () => {
+    const onRetry = vi.fn();
+    renderCard("error", { onRetry });
+
+    expect(screen.getByText(/no pudimos revisar los avisos/i)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
   it("shows nothing actionable while it is still checking", () => {
     renderCard("loading");
 

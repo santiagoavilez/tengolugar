@@ -10,6 +10,7 @@ const ANDROID =
 const env = (over: Partial<Parameters<typeof pushSupport>[0]> = {}) => ({
   userAgent: ANDROID,
   standalone: false,
+  maxTouchPoints: 0,
   hasServiceWorker: true,
   hasPushManager: true,
   hasNotification: true,
@@ -28,6 +29,18 @@ describe("pushSupport", () => {
       ),
     ).toBe("needs-install");
     expect(pushSupport(env({ userAgent: IPHONE, standalone: true }))).toBe(
+      "supported",
+    );
+  });
+
+  it("treats an iPad (which reports a Mac user agent) like an iPhone", () => {
+    const IPAD =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15";
+    expect(
+      pushSupport(env({ userAgent: IPAD, maxTouchPoints: 5, hasPushManager: false })),
+    ).toBe("needs-install");
+    // A real Mac has no touch points and Safari 16+ supports push in a tab.
+    expect(pushSupport(env({ userAgent: IPAD, maxTouchPoints: 0 }))).toBe(
       "supported",
     );
   });

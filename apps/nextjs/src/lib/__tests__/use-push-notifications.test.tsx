@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -170,6 +171,43 @@ describe("usePushNotifications", () => {
     );
     expect(sub.unsubscribe).toHaveBeenCalled();
     expect(result.current.status).toBe("off");
+  });
+
+  it("unsubscribes the browser before the server, so a failed server step cannot revive notices", async () => {
+    notification.permission = "granted";
+    existing = browserSub();
+    const sub = existing;
+    api.unsubscribe.mockRejectedValue(new Error("Probá de nuevo."));
+    const { result } = renderHook(() => usePushNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe("on"));
+
+    await act(() => result.current.disable());
+
+    // The browser no longer holds a subscription: resync has nothing to revive
+    // and the server row dies on the next send (410).
+    expect(sub.unsubscribe).toHaveBeenCalled();
+    expect(result.current.status).toBe("off");
+  });
+
+  it("reports a failed key lookup as an error the barber can retry, not as push being off", async () => {
+    api.publicKey.mockRejectedValueOnce(new Error("network"));
+    const { result } = renderHook(() => usePushNotifications(), { wrapper });
+
+    await waitFor(() => expect(result.current.status).toBe("error"));
+    api.publicKey.mockResolvedValue(KEY);
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.status).toBe("off"));
+  });
+
+  it("renders 'loading' first, as the server does, whatever this browser supports", () => {
+    // A browser without the Push API: the client would say "unsupported".
+    Reflect.deleteProperty(window, "PushManager");
+    const Probe = () => <p>{usePushNotifications().status}</p>;
+
+    // Server-side style render: no effects run, so this is the first paint.
+    const html = renderToString(wrapper({ children: <Probe /> }));
+
+    expect(html).toContain("loading");
   });
 
   it("reports a blocked permission as denied", async () => {

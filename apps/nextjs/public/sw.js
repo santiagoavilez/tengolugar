@@ -75,7 +75,12 @@ self.addEventListener("notificationclick", (event) => {
       .then((windows) => {
         const open = windows.find((w) => new URL(w.url).origin === origin);
         if (!open) return clients.openWindow(target.href);
-        return open.focus().then((w) => w.navigate(target.href));
+        // navigate() rejects for a page this worker does not control (loaded
+        // before it registered, or hard-reloaded): open the day instead.
+        return open
+          .focus()
+          .then((w) => w.navigate(target.href))
+          .catch(() => clients.openWindow(target.href));
       }),
   );
 });

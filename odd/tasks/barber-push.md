@@ -47,6 +47,12 @@ Forecast: about 900 authored changed lines, mostly tests.
 
   Its own review (2 lenses, approved) asked that a refused re-own not answer success; fixed in 6e733e7 (CONFLICT plus a log line). That commit was under the review budget.
 - L7 Discovery: nothing registered `/sw.js` before T4, so the offline fallback was never active. The push hooks register it now.
-- L8 Verification:
-  - Local: format, lint, typecheck, test (db 108, api 190, web 247), build, integration (db 32, api 60).
+- L8 Review of 6e733e7 + 40affc5 (raised with item 2; 2 lenses, approved, 4 findings), fixed in the next commit:
+  - a tap whose open window is not controlled by the worker opens the day in a new window;
+  - browser support is read after mount (no hydration mismatch);
+  - a failed key lookup shows a retryable error, not "no están disponibles";
+  - turning off unsubscribes the browser first, so a failed server step cannot be revived;
+  - an iPad is told to install the app.
+- L9 Verification:
+  - Local: format, lint, typecheck, test (db 108, api 190, web 253), build, integration (db 32, api 60).
   - Real delivery to a phone needs VAPID keys in `.env`, which only the user can add, and it cannot run in CI.

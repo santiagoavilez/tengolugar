@@ -12,6 +12,7 @@ export function PushSettingsContainer() {
       error={push.error}
       onEnable={() => void push.enable()}
       onDisable={() => void push.disable()}
+      onRetry={push.retry}
     />
   );
 }

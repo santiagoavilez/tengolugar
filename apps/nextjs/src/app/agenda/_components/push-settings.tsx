@@ -11,6 +11,7 @@ const MESSAGES: Record<Exclude<PushStatus, "loading">, string> = {
   denied:
     "Bloqueaste los avisos para esta página. Habilitalos desde la configuración del navegador.",
   unavailable: "Los avisos todavía no están disponibles.",
+  error: "No pudimos revisar los avisos de este dispositivo.",
 };
 
 /** On/off for push notices on this device (presentational). */
@@ -20,6 +21,7 @@ export function PushSettings(props: {
   error?: string;
   onEnable: () => void;
   onDisable: () => void;
+  onRetry?: () => void;
 }) {
   const { status } = props;
 
@@ -46,6 +48,11 @@ export function PushSettings(props: {
           onClick={props.onEnable}
         >
           {props.isWorking ? "Activando..." : "Activar avisos"}
+        </Button>
+      )}
+      {status === "error" && (
+        <Button type="button" variant="outline" onClick={props.onRetry}>
+          Reintentar
         </Button>
       )}
       {status === "on" && (

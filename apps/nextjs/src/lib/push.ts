@@ -8,11 +8,15 @@ export type PushSupport = "supported" | "unsupported" | "needs-install";
 export const pushSupport = (env: {
   userAgent: string;
   standalone: boolean;
+  maxTouchPoints: number;
   hasServiceWorker: boolean;
   hasPushManager: boolean;
   hasNotification: boolean;
 }): PushSupport => {
-  const isIos = /iPhone|iPad|iPod/.test(env.userAgent);
+  // iPadOS Safari reports a Mac user agent; touch points tell it from a Mac.
+  const isIos =
+    /iPhone|iPad|iPod/.test(env.userAgent) ||
+    (env.userAgent.includes("Macintosh") && env.maxTouchPoints > 1);
   if (isIos && !env.standalone) return "needs-install";
   return env.hasServiceWorker && env.hasPushManager && env.hasNotification
     ? "supported"
@@ -25,6 +29,7 @@ export const browserPushEnv = () => ({
   standalone:
     window.matchMedia("(display-mode: standalone)").matches ||
     (navigator as { standalone?: boolean }).standalone === true,
+  maxTouchPoints: navigator.maxTouchPoints,
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
   hasNotification: "Notification" in window,

@@ -123,6 +123,18 @@ describe("service worker: tapping a notice", () => {
     expect(sw.opened).not.toHaveBeenCalled();
   });
 
+  it("opens a new window when the open one is not controlled by this worker", async () => {
+    const sw = loadWorker([{ url: `${ORIGIN}/agenda` }]);
+    // WindowClient.navigate rejects for a page this worker does not control.
+    sw.navigate.mockRejectedValue(new TypeError("not controlled"));
+
+    await sw.fire("notificationclick", click("/agenda?fecha=2026-11-09"));
+
+    expect(sw.opened).toHaveBeenCalledWith(
+      `${ORIGIN}/agenda?fecha=2026-11-09`,
+    );
+  });
+
   it("never leaves the app's origin", async () => {
     const sw = loadWorker();
 
