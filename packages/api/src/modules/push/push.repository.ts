@@ -35,7 +35,7 @@ export const createPushRepository = (db: DbType) => {
       userAgent: device.userAgent ?? null,
       isActive: true,
     };
-    await db
+    const saved = await db
       .insert(PushSubscription)
       .values({ ...values, endpoint: device.endpoint })
       .onConflictDoUpdate({
@@ -45,7 +45,10 @@ export const createPushRepository = (db: DbType) => {
           eq(PushSubscription.p256dh, device.p256dh),
           eq(PushSubscription.auth, device.auth),
         ),
-      });
+      })
+      .returning({ id: PushSubscription.id });
+    // false = the endpoint is held with other keys and was left untouched.
+    return saved.length > 0;
   };
 
   const deactivate = async (

@@ -40,6 +40,7 @@ describe("push service", () => {
 
   it("subscribes and unsubscribes the device of the signed-in barber", async () => {
     const { service, repository } = createTestService();
+    repository.upsert.mockResolvedValue(true);
 
     await service.subscribe("acc_1", "pro_1", {
       ...DEVICE,
@@ -54,6 +55,23 @@ describe("push service", () => {
     expect(repository.deactivate).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
+      DEVICE.endpoint,
+    );
+  });
+
+  it("says so, instead of answering success, when the device was not saved", async () => {
+    const { service, repository, log } = createTestService();
+    repository.upsert.mockResolvedValue(false);
+
+    await expect(service.subscribe("acc_1", "pro_1", DEVICE)).rejects.toMatchObject(
+      {
+        code: "CONFLICT",
+        message:
+          "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
+      },
+    );
+    expect(log).toHaveBeenCalledWith(
+      "push: subscribe refused, endpoint held with other keys",
       DEVICE.endpoint,
     );
   });

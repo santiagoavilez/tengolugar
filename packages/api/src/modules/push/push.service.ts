@@ -34,7 +34,16 @@ export const createPushService = ({
         code: "PRECONDITION_FAILED",
         message: "Las notificaciones no están disponibles",
       });
-    await repository.upsert(accountId, professionalId, device);
+    const saved = await repository.upsert(accountId, professionalId, device);
+    if (saved) return;
+    // Never seen from a real browser (keys live as long as the endpoint), so
+    // it is either tampering or a browser bug: refuse loudly, not silently.
+    log("push: subscribe refused, endpoint held with other keys", device.endpoint);
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
+    });
   };
 
   const unsubscribe = (

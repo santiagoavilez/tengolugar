@@ -50,7 +50,7 @@ describe("push repository (real Postgres)", () => {
     await repo().upsert(accA.id, proA.id, DEVICE);
     await repo().deactivate(accA.id, proA.id, DEVICE.endpoint);
 
-    await repo().upsert(accB.id, proB.id, DEVICE);
+    expect(await repo().upsert(accB.id, proB.id, DEVICE)).toBe(true);
 
     expect(await repo().listActive(accA.id, proA.id)).toEqual([]);
     expect(await repo().listActive(accB.id, proB.id)).toEqual([DEVICE]);
@@ -60,11 +60,13 @@ describe("push repository (real Postgres)", () => {
     const { accA, accB, proA, proB } = await seedTwoBarbers();
     await repo().upsert(accA.id, proA.id, DEVICE);
 
-    await repo().upsert(accB.id, proB.id, {
+    const saved = await repo().upsert(accB.id, proB.id, {
       ...DEVICE,
       p256dh: "attacker",
       auth: "attacker",
     });
+
+    expect(saved).toBe(false);
 
     expect(await repo().listActive(accA.id, proA.id)).toEqual([DEVICE]);
     expect(await repo().listActive(accB.id, proB.id)).toEqual([]);
