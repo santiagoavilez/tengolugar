@@ -29,6 +29,13 @@
       "when": 1793897478566,
       "tag": "0003_booking_note",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793974035968,
+      "tag": "0004_push_subscription",
+      "breakpoints": true
     }
   ]
 }

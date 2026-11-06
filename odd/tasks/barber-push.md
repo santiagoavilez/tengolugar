@@ -1,0 +1,39 @@
+# Push notifications to the barber (new and cancelled bookings)
+
+Objective: the barber gets a push on their phone when a client books or cancels from the public page, reusing Fulbbo's web-push module (ADR 0005), improved where it has known defects.
+Branch `feat/barber-push` from `main`. Delivery: one PR, one commit per layer (as slices 1–4). Test runner: Vitest (`pnpm --filter <pkg> test`), `pnpm test:integration`, Playwright `pnpm test:e2e`.
+
+## Specs
+
+- **S1** New booking: when a client books from `/{slug}`, the barber of that booking gets a push (client, service, day and time). Tapping it opens the agenda on that day.
+- **S2** Cancellation: when a client cancels from `/reserva/{token}`, the barber gets a push. Tapping it opens the agenda on that day.
+- **S3** Opt-in per device: the barber turns notifications on or off for the device they are on, from the app (`/agenda/perfil`). The page says when the browser cannot receive them (and, on iPhone, that the app must be installed on the home screen first).
+- **S4** Reuse Fulbbo's push module, "mejorándolo si hay puntos de mejora" (L2). Improvements:
+  - no hardcoded VAPID key fallback (Fulbbo ships one in the hook and in `sw.js`): without keys the feature is off, the server sends nothing and the card says so;
+  - no debug `console.log` noise; no in-memory send rate limiter (a barber only receives their own events);
+  - `sw.js`: drop the `clients.some(async …)` branch (always truthy, it posted a message to every tab) and the analytics stubs;
+  - VAPID details set once per process, not on every send;
+  - subscriptions belong to a barber (`accountId` + `professionalId`, composite FK) instead of a user; the endpoint stays unique and re-owned on subscribe; 404/410 deactivates it (kept from Fulbbo);
+  - sending never fails or delays the booking beyond a fixed budget (bounded with a timeout, errors swallowed and logged).
+- **S5** ADR 0005 replaces ADR 0001's "no Fulbbo code" rule (L2).
+- Out of scope: pushes for the barber's own actions in the panel, reminders to clients, notification history/inbox, the shop owner's view.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S5: ADR 0005, ADR 0001 status, rule lines in CONTRIBUTING, PR template, package CLAUDE.md files | inline | [x] | 1ff247e |
+| T2 | S3, S4: `push_subscription` table (account + professional composite FK, unique endpoint, isActive) + migration + Zod schemas | inline | [ ] | |
+| T3 | S1, S2, S4: api `push` module (subscribe/unsubscribe/publicKey for the signed-in barber), `web-push` sender with timeout, notify on public create and public cancel | inline | [ ] | |
+| T4 | S1–S4: `sw.js` push + notificationclick, `usePushNotifications` hook (resync on app open), card in `/agenda/perfil`, env vars, docs (README setup with VAPID keys, api/web CLAUDE.md) | inline | [ ] | |
+
+Route evidence: no Writer trigger (units depend on each other: web needs the api, api needs the table), so the parent writes inline.
+Risk: T2 item 1 (migration), T3 items 2 and 5 (authenticated subscribe endpoint, new dependency `web-push`), T4 item 5 (new env vars). Native review runs per commit when RDD assesses it due.
+Forecast: about 900 authored changed lines, mostly tests.
+
+## Log
+
+- L1 (2026-11-06, the user, picking roadmap items): "Let's go with 2 and 3 first" (2 = tell the barber about new and cancelled bookings, 3 = WhatsApp reminder button; 3 is done in `feat/whatsapp-reminder`, 2d3b511).
+- L2 (2026-11-06, the user): "Hace el nuevo adr que remplaza 001 y reutliza el módulo de push de fulbbo. Mejorando lo si hay puntos de mejora"
+- L3 Context: the user owns both codebases; the partner negotiation behind ADR 0001 fell through.
+- L4 Decision: browser endpoint rotation is handled by re-syncing the browser's current subscription every time the barber opens the app, instead of Fulbbo's `pushsubscriptionchange` route with a hardcoded key. Limit: after a rotation, pushes resume the next time the barber opens the app.

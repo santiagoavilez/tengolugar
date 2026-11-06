@@ -26,6 +26,7 @@ and on failure the full error (message, pg `code`/`detail`) to stderr with exit 
 
 - `0002_professional_photo_bio.sql`: generated, additive: `professional.photo_public_id` and `professional.bio` (both nullable).
 - `0003_booking_note.sql`: generated, additive: `booking.note` (nullable free text; blocks keep their label there, e.g. "Trámite").
+- `0004_push_subscription.sql`: generated, additive: new `push_subscription` table (a barber device for web push; globally unique `endpoint`, composite `(account_id, professional_id)` FK, `is_active`).
 
 Rules:
 

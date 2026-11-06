@@ -7,6 +7,7 @@ import {
   Account,
   Booking,
   Professional,
+  PushSubscription,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -18,12 +19,14 @@ const accountOwned = [
   WeeklySchedule,
   ScheduleException,
   Booking,
+  PushSubscription,
 ];
 const professionalChildren = [
   Service,
   WeeklySchedule,
   ScheduleException,
   Booking,
+  PushSubscription,
 ];
 
 const cols = (names: { name: string }[]) => names.map((c) => c.name).join(",");
@@ -56,6 +59,13 @@ describe("table configs", () => {
     const names = cfg.uniqueConstraints.map((u) => cols(u.columns));
     expect(names).toContain("accountId,id");
     expect(names).toContain("accountId,clerkUserId");
+  });
+
+  it("PushSubscription has a globally unique endpoint", () => {
+    expect(
+      getTableConfig(PushSubscription).columns.find((c) => c.name === "endpoint")
+        ?.isUnique,
+    ).toBe(true);
   });
 
   it("Service has duration and price checks", () => {
