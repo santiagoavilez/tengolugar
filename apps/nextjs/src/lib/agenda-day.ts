@@ -199,10 +199,26 @@ export const formatRange = (
   timeZone: string,
 ): string => `${timeOf(startsAt, timeZone)}–${timeOf(endsAt, timeZone)}`;
 
-/** `wa.me` link from whatever the barber typed; null when there are no digits. */
+/** `wa.me` link from whatever the barber typed, with an optional prefilled text; null when there are no digits. */
 export const whatsappUrl = (
   phone: string | null | undefined,
+  text?: string,
 ): string | null => {
   const digits = phone?.replace(/\D/g, "") ?? "";
-  return digits ? `https://wa.me/${digits}` : null;
+  if (!digits) return null;
+  return text
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/${digits}`;
+};
+
+/** Reminder the barber sends from their own WhatsApp ("Hola Juan! Te recuerdo..."). */
+export const reminderMessage = (args: {
+  clientName: string;
+  serviceName: string;
+  startsAt: Date;
+  timeZone: string;
+}): string => {
+  const day = longDate(todayIn(args.startsAt, args.timeZone));
+  const time = timeOf(args.startsAt, args.timeZone);
+  return `Hola ${args.clientName}! Te recuerdo tu turno de ${args.serviceName} el ${day} a las ${time}. Te espero!`;
 };

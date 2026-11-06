@@ -54,6 +54,32 @@ describe("booking dialog", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("offers a WhatsApp reminder with the message already written", () => {
+    renderDialog(appointment);
+
+    const link = screen.getByRole("link", { name: "Recordar por WhatsApp" });
+    expect(link).toHaveAttribute(
+      "href",
+      `https://wa.me/5492984123456?text=${encodeURIComponent(
+        "Hola Juan! Te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00. Te espero!",
+      )}`,
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("offers no reminder for a block", () => {
+    renderDialog({
+      ...appointment,
+      kind: "block",
+      clientName: null,
+      service: null,
+    });
+
+    expect(
+      screen.queryByRole("link", { name: "Recordar por WhatsApp" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("asks for confirmation before cancelling", () => {
     const props = renderDialog(appointment);
 

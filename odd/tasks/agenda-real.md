@@ -141,3 +141,7 @@ Decisions (security-relevant ones marked):
 - `pnpm lint`, `typecheck`, `format`, `build`: pass.
 - e2e: `pnpm test:e2e` 21/21 passing (14 existing + 7 new), two runs in a row; console and page errors fail the specs (the expected "Ese horario ..." tRPC log line and, in the routes spec only, the provoked 404s and Clerk's CSP note are ignored).
 - Noted for later: the Next dev "Issue" badge and the sticky header overlap full-page screenshots (cosmetic); the root layout navbar ("Turnos" brand) also shows on the public pages; the confirmation tells the client to save the private link (no email/SMS yet, so a lost link means asking the barber).
+
+## After slice 4: WhatsApp reminder (v1 reminders)
+
+Deposit (slice 5) is on hold: barbers do not charge a deposit yet. The roadmap's v1 reminder is a "Recordar por WhatsApp" button in the booking dialog (`booking-dialog.tsx`): a `wa.me` link to the client with the text already written (`reminderMessage` in `lib/agenda-day.ts`, day and time in the account zone), sent from the barber's own WhatsApp. No infrastructure, no stored state. Shown only for an appointment with a client phone, a name and a service; never for a block. Automatic reminders (Twilio + QStash) stay for later.
