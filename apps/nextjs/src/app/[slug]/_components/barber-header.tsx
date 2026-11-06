@@ -32,6 +32,8 @@ export function BarberHeader(props: {
 }) {
   const chat = barberWhatsappUrl(props.whatsapp);
   const map = mapsUrl(props.locationName, props.locationAddress);
+  // Empty strings count as missing, like the confirmation summary does.
+  const place = [props.locationName, props.locationAddress].find(Boolean);
   const photo =
     props.photoPublicId && props.cloudName
       ? photoUrl({
@@ -72,7 +74,7 @@ export function BarberHeader(props: {
         )}
 
         <ul className="mt-4 divide-y border-y">
-          {(props.locationName ?? props.locationAddress) && (
+          {place && (
             <li className="flex items-center gap-3 py-3">
               <DrawingPinIcon aria-hidden className="size-5 shrink-0" />
               <span className="min-w-0 flex-1">
@@ -83,11 +85,11 @@ export function BarberHeader(props: {
                     rel="noreferrer"
                     className="block font-semibold underline-offset-4 hover:underline"
                   >
-                    {props.locationName ?? props.locationAddress}
+                    {place}
                   </a>
                 ) : (
                   <span className="block font-semibold">
-                    {props.locationName ?? props.locationAddress}
+                    {place}
                   </span>
                 )}
                 {props.locationName && props.locationAddress && (
