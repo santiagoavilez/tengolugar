@@ -106,6 +106,11 @@ describe("booking flow", () => {
     expect(screen.getByRole("radio", { name: /Corte/ })).toBeChecked();
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(api.slots).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("radio", { name: /Corte/ }));
+    expect(
+      await screen.findByRole("dialog", { name: "¿Cuándo venís?" }),
+    ).toBeVisible();
     expect(api.slots).toHaveBeenCalledWith(
       expect.objectContaining({ serviceId: "s1" }),
     );

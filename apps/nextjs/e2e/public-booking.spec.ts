@@ -54,10 +54,11 @@ const baInstant = (date: string, hhmm: string) => `${date}T${hhmm}:00-03:00`;
 // but opens nothing: tap until the day and time sheet is up.
 const openService = (page: Page) =>
   expect(async () => {
-    await page.getByRole("radio", { name: /Corte/ }).click();
-    await expect(
-      page.getByRole("dialog", { name: "¿Cuándo venís?" }),
-    ).toBeVisible({ timeout: 1_000 });
+    const sheet = page.getByRole("dialog", { name: "¿Cuándo venís?" });
+    // A slow first open must not send a second tap at the covered radio.
+    if (!(await sheet.isVisible()))
+      await page.getByRole("radio", { name: /Corte/ }).click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
 
 const guardErrors = (page: Page) => {
