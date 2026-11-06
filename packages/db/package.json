@@ -12,6 +12,10 @@
       "types": "./dist/client.d.ts",
       "default": "./src/client.ts"
     },
+    "./onboarding-rules": {
+      "types": "./dist/onboarding-rules.d.ts",
+      "default": "./src/onboarding-rules.ts"
+    },
     "./timeouts": {
       "types": "./dist/timeouts.d.ts",
       "default": "./src/timeouts.ts"

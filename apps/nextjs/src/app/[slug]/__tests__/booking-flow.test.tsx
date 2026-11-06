@@ -1,0 +1,239 @@
+import {
+  QueryClient,
+  QueryClientProvider,
+  skipToken,
+} from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BookingFlow } from "../_components/booking-flow";
+
+const BA = "America/Argentina/Buenos_Aires";
+// Buenos Aires is UTC-3: 12:00Z is 09:00 on the barber's wall clock.
+const z = (hhmm: string) => new Date(`2026-11-09T${hhmm}:00Z`);
+
+const api = vi.hoisted(() => ({
+  slots: vi.fn(),
+  create: vi.fn(),
+}));
+
+vi.mock("~/trpc/react", () => ({
+  useTRPC: () => ({
+    publicBooking: {
+      slots: {
+        queryOptions: (input: unknown) =>
+          input === skipTokenRef.value
+            ? { queryKey: ["slots", "skip"], queryFn: skipTokenRef.value }
+            : { queryKey: ["slots", input], queryFn: () => api.slots(input) },
+        pathFilter: () => ({ queryKey: ["slots"] }),
+      },
+      create: {
+        mutationOptions: (o: object) => ({ mutationFn: api.create, ...o }),
+      },
+    },
+  }),
+}));
+const skipTokenRef: { value: unknown } = vi.hoisted(() => ({
+  value: undefined,
+}));
+skipTokenRef.value = skipToken;
+
+const profile = {
+  name: "Manuel Pérez",
+  slug: "manuel",
+  photoPublicId: null,
+  bio: null,
+  whatsapp: "5492984123456",
+  locationName: "Barbería Centro",
+  locationAddress: "Roca 123",
+  timezone: BA,
+  services: [
+    { id: "s1", name: "Corte", durationMin: 30, price: 8000 },
+    { id: "s2", name: "Corte y barba", durationMin: 60, price: 12000 },
+  ],
+};
+
+const wrap = (over: Partial<typeof profile> = {}) =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <BookingFlow profile={{ ...profile, ...over }} today="2026-11-09" />
+    </QueryClientProvider>,
+  );
+
+const slotsResult = (starts: string[]) => ({
+  timezone: BA,
+  date: "2026-11-09",
+  slots: starts.map((s) => ({
+    startsAt: z(s),
+    endsAt: new Date(z(s).getTime() + 30 * 60_000),
+  })),
+});
+
+describe("booking flow", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    // jsdom has no layout: the flow scrolls the form into view.
+    Element.prototype.scrollIntoView = vi.fn();
+    api.slots.mockResolvedValue(slotsResult(["12:00", "12:30", "17:00"]));
+  });
+
+  it("starts with the services only; the day and time appear once one is chosen", async () => {
+    wrap();
+
+    expect(screen.getByRole("radio", { name: /Corte y barba/ })).toBeVisible();
+    expect(screen.getByText("$ 8.000")).toBeInTheDocument();
+    expect(screen.queryByText("2. Elegí el día")).toBeNull();
+    expect(api.slots).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Corte y barba/ }));
+
+    expect(await screen.findByText("2. Elegí el día")).toBeInTheDocument();
+    expect(api.slots).toHaveBeenCalledWith({
+      slug: "manuel",
+      serviceId: "s2",
+      date: "2026-11-09",
+    });
+  });
+
+  it("preselects the service when the barber offers just one", async () => {
+    wrap({ services: profile.services.slice(0, 1) });
+    expect(await screen.findByText("3. Elegí la hora")).toBeInTheDocument();
+    expect(api.slots).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceId: "s1" }),
+    );
+  });
+
+  it("shows the free times in the barber's zone, grouped, and reloads for another day", async () => {
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+
+    expect(await screen.findByRole("button", { name: "09:00" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "14:00" })).toBeVisible();
+    expect(screen.getByText("Mañana", { selector: "p" })).toBeVisible();
+    expect(screen.getByText("Tarde")).toBeVisible();
+
+    api.slots.mockResolvedValue(slotsResult([]));
+    fireEvent.click(screen.getByRole("button", { name: /^Mañana/ }));
+
+    expect(
+      await screen.findByText("No quedan horarios este día"),
+    ).toBeInTheDocument();
+    expect(api.slots).toHaveBeenLastCalledWith({
+      slug: "manuel",
+      serviceId: "s1",
+      date: "2026-11-10",
+    });
+  });
+
+  it("books: validates the form, sends the normalized request and shows the confirmation", async () => {
+    api.create.mockResolvedValue({
+      accessToken: "tok_123",
+      startsAt: z("12:30"),
+      endsAt: z("13:00"),
+      serviceName: "Corte",
+    });
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:30" }));
+
+    expect(
+      screen.getByText("Corte · Lunes 9 de noviembre · 09:30–10:00"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+    expect(await screen.findByText("Ingresá tu nombre")).toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984 111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+
+    expect(await screen.findByText("¡Listo, Juan!")).toBeInTheDocument();
+    expect(api.create.mock.calls[0]?.[0]).toEqual({
+      slug: "manuel",
+      serviceId: "s1",
+      startsAt: z("12:30"),
+      clientName: "Juan",
+      clientPhone: "5492984111222",
+    });
+    expect(
+      screen.getByRole("link", { name: "Ver o cancelar mi turno" }),
+    ).toHaveAttribute("href", "/reserva/tok_123");
+    const chat = screen.getByRole("link", { name: /Avisale por WhatsApp/ });
+    expect(chat.getAttribute("href")).toContain(
+      "https://wa.me/5492984123456?text=",
+    );
+    expect(decodeURIComponent(chat.getAttribute("href") ?? "")).toContain(
+      "Soy Juan, reservé un turno de Corte para el lunes 9 de noviembre a las 09:30",
+    );
+  });
+
+  it("when the slot was taken meanwhile: says so, drops the form and refreshes the times", async () => {
+    api.create.mockRejectedValue(
+      Object.assign(new Error("Ese horario se acaba de ocupar. Elegí otro."), {
+        data: { code: "CONFLICT" },
+      }),
+    );
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984111222" },
+    });
+    const callsBefore = api.slots.mock.calls.length;
+    api.slots.mockResolvedValue(slotsResult(["12:30"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+
+    expect(
+      await screen.findByText("Ese horario se acaba de ocupar. Elegí otro."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Tu nombre")).toBeNull();
+    await waitFor(() =>
+      expect(api.slots.mock.calls.length).toBeGreaterThan(callsBefore),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "09:00" })).toBeNull(),
+    );
+  });
+
+  it("keeps the form and shows the server's message for other refusals", async () => {
+    api.create.mockRejectedValue(
+      Object.assign(new Error("Ya tenés turnos reservados con este barbero"), {
+        data: { code: "BAD_REQUEST" },
+      }),
+    );
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+
+    expect(
+      await screen.findByText("Ya tenés turnos reservados con este barbero"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
+  });
+
+  it("says so when the barber has no services yet", () => {
+    wrap({ services: [] });
+    expect(
+      screen.getByText(/todavía no cargó sus servicios/),
+    ).toBeInTheDocument();
+  });
+});

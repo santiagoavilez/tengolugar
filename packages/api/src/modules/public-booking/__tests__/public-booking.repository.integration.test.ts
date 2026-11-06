@@ -1,0 +1,398 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  Booking,
+  Professional,
+  ScheduleException,
+  Service,
+  WeeklySchedule,
+} from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  seedBooking,
+  seedProfessional,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+import { createPublicBookingRepository } from "../public-booking.repository";
+import { createPublicBookingService } from "../public-booking.service";
+
+// Thursday 09:00 Buenos Aires. Monday 2026-11-09 is open 09:00-13:00 local (12:00Z-16:00Z).
+const NOW = new Date("2026-11-05T12:00:00Z");
+const at = (hhmm: string, day = "09") =>
+  new Date(`2026-11-${day}T${hhmm}:00.000Z`);
+
+const service = () =>
+  createPublicBookingService({
+    repository: createPublicBookingRepository(
+      testDb() as unknown as Parameters<
+        typeof createPublicBookingRepository
+      >[0],
+    ),
+    now: () => NOW,
+  });
+
+/** One barber with one 30 min service and Monday open 09:00-13:00 local. */
+const seedBarber = async (key: string) => {
+  const account = await seedAccount(key);
+  const professional = await seedProfessional(account.id, key);
+  const [svc] = await testDb()
+    .insert(Service)
+    .values({
+      accountId: account.id,
+      professionalId: professional.id,
+      name: "Corte",
+      durationMin: 30,
+      price: 8000,
+    })
+    .returning();
+  if (!svc) throw new Error("seed service failed");
+  await testDb().insert(WeeklySchedule).values({
+    accountId: account.id,
+    professionalId: professional.id,
+    dayOfWeek: 1,
+    startMinute: 540,
+    endMinute: 780,
+  });
+  return { account, professional, svc };
+};
+
+const book = (
+  slug: string,
+  serviceId: string,
+  startsAt: Date,
+  phone = "5492984111222",
+) =>
+  service().create({
+    slug,
+    serviceId,
+    startsAt,
+    clientName: "Juan",
+    clientPhone: phone,
+  });
+
+const starts = async (slug: string, serviceId: string, date = "2026-11-09") =>
+  (await service().slots(slug, serviceId, date)).slots.map((s) =>
+    s.startsAt.toISOString().slice(11, 16),
+  );
+
+type SeedOver = Partial<typeof Booking.$inferInsert> & {
+  startsAt: Date;
+  endsAt: Date;
+};
+
+describe("public booking (real Postgres)", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  describe("slots", () => {
+    it("offers the whole shift when nothing blocks it", async () => {
+      const { svc } = await seedBarber("a");
+      expect(await starts("a", svc.id)).toEqual([
+        "12:00",
+        "12:30",
+        "13:00",
+        "13:30",
+        "14:00",
+        "14:30",
+        "15:00",
+        "15:30",
+      ]);
+    });
+
+    it("hides bookings, blocks, live holds and exceptions, not expired holds or cancelled ones", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const seed = (over: SeedOver) =>
+        seedBooking(account.id, professional.id, over);
+      await seed({ startsAt: at("12:00"), endsAt: at("12:30") });
+      await seed({ startsAt: at("12:30"), endsAt: at("13:00"), kind: "block" });
+      await seed({
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+      await seed({
+        startsAt: at("13:30"),
+        endsAt: at("14:00"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() - 60_000),
+      });
+      await seed({
+        startsAt: at("14:00"),
+        endsAt: at("14:30"),
+        status: "cancelled",
+      });
+      await testDb()
+        .insert(ScheduleException)
+        .values({
+          accountId: account.id,
+          professionalId: professional.id,
+          kind: "break",
+          startsAt: at("15:00"),
+          endsAt: at("15:30"),
+        });
+
+      expect(await starts("a", svc.id)).toEqual([
+        "13:30",
+        "14:00",
+        "14:30",
+        "15:30",
+      ]);
+    });
+
+    it("applies the lead time to today", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      await testDb().insert(WeeklySchedule).values({
+        accountId: account.id,
+        professionalId: professional.id,
+        dayOfWeek: 4,
+        startMinute: 540,
+        endMinute: 780,
+      });
+      // now = 12:00Z, lead 30 min: the first offer is 12:30Z.
+      expect((await starts("a", svc.id, "2026-11-05"))[0]).toBe("12:30");
+    });
+
+    it("never mixes in another barber's bookings", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      await seedBooking(b.account.id, b.professional.id, {
+        startsAt: at("12:00"),
+        endsAt: at("16:00"),
+      });
+      expect(await starts("a", a.svc.id)).toHaveLength(8);
+      expect(await starts("b", b.svc.id)).toEqual([]);
+    });
+
+    it("rejects an inactive service, another barber's service and an inactive barber", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      await testDb()
+        .update(Service)
+        .set({ isActive: false })
+        .where(eq(Service.id, a.svc.id));
+      await expect(starts("a", a.svc.id)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await expect(starts("a", b.svc.id)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await testDb()
+        .update(Professional)
+        .set({ isActive: false })
+        .where(eq(Professional.id, b.professional.id));
+      await expect(starts("b", b.svc.id)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+        message: "No encontramos a este barbero",
+      });
+    });
+  });
+
+  describe("profile", () => {
+    it("lists only the active services and no internal ids", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      await testDb().insert(Service).values({
+        accountId: account.id,
+        professionalId: professional.id,
+        name: "Barba",
+        durationMin: 20,
+        price: 3000,
+        isActive: false,
+      });
+      const profile = await service().profile("a");
+      expect(profile.services).toEqual([
+        { id: svc.id, name: "Corte", durationMin: 30, price: 8000 },
+      ]);
+      expect(JSON.stringify(profile)).not.toContain(account.id);
+      expect(JSON.stringify(profile)).not.toContain(professional.id);
+    });
+  });
+
+  describe("create", () => {
+    it("stores a confirmed anonymous appointment with a token", async () => {
+      const { account, svc } = await seedBarber("a");
+      const result = await book("a", svc.id, at("13:00"));
+
+      const [row] = await testDb().select().from(Booking);
+      expect(row).toMatchObject({
+        accountId: account.id,
+        kind: "appointment",
+        status: "confirmed",
+        serviceId: svc.id,
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        clientName: "Juan",
+        clientPhone: "5492984111222",
+        createdBy: null,
+        accessToken: result.accessToken,
+      });
+      expect(result.accessToken).toHaveLength(43);
+      expect(await starts("a", svc.id)).not.toContain("13:00");
+    });
+
+    it("re-validates the start: off-grid, outside the shift and blocked times are refused", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      await seedBooking(account.id, professional.id, {
+        startsAt: at("12:00"),
+        endsAt: at("12:30"),
+        kind: "block",
+      });
+      for (const startsAt of [
+        at("13:10"),
+        at("17:00"),
+        at("12:00"),
+        at("15:45"),
+      ]) {
+        await expect(book("a", svc.id, startsAt)).rejects.toMatchObject({
+          code: "CONFLICT",
+        });
+      }
+      expect(await testDb().select().from(Booking)).toHaveLength(1);
+    });
+
+    it("a second booking of the same slot conflicts", async () => {
+      const { svc } = await seedBarber("a");
+      await book("a", svc.id, at("13:00"));
+      await expect(
+        book("a", svc.id, at("13:00"), "5492984333444"),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("races on the same slot: exactly one wins", async () => {
+      const { svc } = await seedBarber("a");
+      const results = await Promise.allSettled([
+        book("a", svc.id, at("14:00"), "5492984000001"),
+        book("a", svc.id, at("14:00"), "5492984000002"),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.find((r) => r.status === "rejected")).toMatchObject({
+        reason: { code: "CONFLICT" },
+      });
+    });
+
+    it("limits one phone to 2 upcoming bookings per barber, not across barbers; cancelling frees one", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      const first = await book("a", a.svc.id, at("12:00"));
+      await book("a", a.svc.id, at("13:00"));
+      await expect(book("a", a.svc.id, at("14:00"))).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "Ya tenés turnos reservados con este barbero",
+      });
+      await expect(book("b", b.svc.id, at("14:00"))).resolves.toBeDefined();
+
+      await service().cancel(first.accessToken);
+      await expect(book("a", a.svc.id, at("14:00"))).resolves.toBeDefined();
+    });
+
+    it("ignores past bookings and other phones in the limit", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      for (const day of ["02", "03"]) {
+        await seedBooking(account.id, professional.id, {
+          startsAt: at("12:00", day),
+          endsAt: at("12:30", day),
+          clientPhone: "5492984111222",
+        });
+      }
+      await book("a", svc.id, at("12:00"), "5492984999999");
+      await expect(book("a", svc.id, at("13:00"))).resolves.toBeDefined();
+    });
+
+    it("rejects an inactive service", async () => {
+      const { svc } = await seedBarber("a");
+      await testDb()
+        .update(Service)
+        .set({ isActive: false })
+        .where(eq(Service.id, svc.id));
+      await expect(book("a", svc.id, at("13:00"))).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    });
+  });
+
+  describe("get and cancel by token", () => {
+    it("shows only that booking and its barber, never the phone or the token", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      const mine = await book("a", a.svc.id, at("13:00"));
+      await book("b", b.svc.id, at("13:00"), "5492984777777");
+
+      const view = await service().get(mine.accessToken);
+
+      expect(view).toMatchObject({
+        status: "confirmed",
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        clientName: "Juan",
+        service: { name: "Corte", durationMin: 30, price: 8000 },
+        professional: { slug: "a" },
+        canCancel: true,
+      });
+      const json = JSON.stringify(view);
+      expect(json).not.toContain("5492984111222");
+      expect(json).not.toContain(mine.accessToken);
+      expect(json).not.toContain('"slug":"b"');
+    });
+
+    it("an unknown token is NOT_FOUND, and a block can never be reached", async () => {
+      const { account, professional } = await seedBarber("a");
+      await seedBooking(account.id, professional.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        kind: "block",
+        accessToken: "b".repeat(43),
+      });
+      await expect(service().get("c".repeat(43))).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await expect(service().get("b".repeat(43))).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    });
+
+    it("cancel frees the slot, records the client, and is idempotent", async () => {
+      const { svc } = await seedBarber("a");
+      const { accessToken } = await book("a", svc.id, at("13:00"));
+
+      const view = await service().cancel(accessToken);
+      expect(view).toMatchObject({ status: "cancelled", canCancel: false });
+      const [row] = await testDb().select().from(Booking);
+      expect(row).toMatchObject({
+        status: "cancelled",
+        cancelledBy: "client",
+        cancelledAt: NOW,
+      });
+      expect(await starts("a", svc.id)).toContain("13:00");
+
+      await expect(service().cancel(accessToken)).resolves.toMatchObject({
+        status: "cancelled",
+      });
+    });
+
+    it("refuses to cancel a started or completed booking", async () => {
+      const { account, professional } = await seedBarber("a");
+      await seedBooking(account.id, professional.id, {
+        startsAt: at("11:00", "05"),
+        endsAt: at("11:30", "05"),
+        accessToken: "p".repeat(43),
+      });
+      await seedBooking(account.id, professional.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "completed",
+        accessToken: "q".repeat(43),
+      });
+      for (const token of ["p", "q"]) {
+        await expect(service().cancel(token.repeat(43))).rejects.toMatchObject({
+          code: "BAD_REQUEST",
+        });
+      }
+    });
+  });
+});

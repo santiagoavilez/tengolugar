@@ -1,0 +1,174 @@
+import type { db as DbClient } from "@acme/db";
+import {
+  Account,
+  and,
+  asc,
+  Booking,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  Professional,
+  Service,
+} from "@acme/db";
+
+import { createBookingRepository } from "../booking/booking.repository";
+
+type DbType = typeof DbClient;
+
+// Public reads start from a slug or a token (the only keys a visitor holds),
+// resolve the owner ids from the row, and then scope every query by them. The
+// slot inputs and the insert are the booking module's own repository queries
+// (same hold-expiry and overlap rules), reused instead of copied.
+export const createPublicBookingRepository = (db: DbType) => {
+  const bookings = createBookingRepository(db);
+
+  const findProfile = async (slug: string) => {
+    const [row] = await db
+      .select({
+        professional: {
+          id: Professional.id,
+          accountId: Professional.accountId,
+          name: Professional.name,
+          slug: Professional.slug,
+          whatsapp: Professional.whatsapp,
+          photoPublicId: Professional.photoPublicId,
+          bio: Professional.bio,
+          minLeadMinutes: Professional.minLeadMinutes,
+        },
+        account: {
+          timezone: Account.timezone,
+          slotStepMin: Account.slotStepMin,
+          locationName: Account.locationName,
+          locationAddress: Account.locationAddress,
+        },
+      })
+      .from(Professional)
+      .innerJoin(Account, eq(Account.id, Professional.accountId))
+      .where(and(eq(Professional.slug, slug), eq(Professional.isActive, true)))
+      .limit(1);
+    return row ?? null;
+  };
+
+  const listActiveServices = (accountId: string, professionalId: string) =>
+    db
+      .select({
+        id: Service.id,
+        name: Service.name,
+        durationMin: Service.durationMin,
+        price: Service.price,
+      })
+      .from(Service)
+      .where(
+        and(
+          eq(Service.accountId, accountId),
+          eq(Service.professionalId, professionalId),
+          eq(Service.isActive, true),
+        ),
+      )
+      .orderBy(asc(Service.createdAt), asc(Service.name));
+
+  // Future appointments of one phone with one barber that still hold the
+  // calendar (anti-abuse limit). Not atomic with the insert: two parallel
+  // requests can overshoot by one. shortcut: no lock, upgrade with real abuse.
+  const countUpcomingByPhone = async (
+    accountId: string,
+    professionalId: string,
+    phone: string,
+    now: Date,
+  ) => {
+    const [row] = await db
+      .select({ total: count() })
+      .from(Booking)
+      .where(
+        and(
+          eq(Booking.accountId, accountId),
+          eq(Booking.professionalId, professionalId),
+          eq(Booking.kind, "appointment"),
+          eq(Booking.clientPhone, phone),
+          gt(Booking.startsAt, now),
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
+        ),
+      );
+    return row?.total ?? 0;
+  };
+
+  const findByToken = async (token: string) => {
+    const [row] = await db
+      .select({
+        booking: Booking,
+        service: {
+          name: Service.name,
+          durationMin: Service.durationMin,
+          price: Service.price,
+        },
+        professional: {
+          name: Professional.name,
+          slug: Professional.slug,
+          photoPublicId: Professional.photoPublicId,
+          whatsapp: Professional.whatsapp,
+        },
+        timezone: Account.timezone,
+      })
+      .from(Booking)
+      .innerJoin(
+        Professional,
+        and(
+          eq(Professional.id, Booking.professionalId),
+          eq(Professional.accountId, Booking.accountId),
+        ),
+      )
+      .innerJoin(Account, eq(Account.id, Booking.accountId))
+      .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .where(
+        and(eq(Booking.accessToken, token), eq(Booking.kind, "appointment")),
+      )
+      .limit(1);
+    return row ?? null;
+  };
+
+  // Only a still-active booking can be cancelled: the status guard makes a
+  // concurrent cancel/completion lose cleanly (null) instead of overwriting.
+  const markCancelledByClient = async (id: string, now: Date) => {
+    const [row] = await db
+      .update(Booking)
+      .set({
+        status: "cancelled",
+        cancelledBy: "client",
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(Booking.id, id),
+          inArray(Booking.status, ["confirmed", "pending_deposit"]),
+        ),
+      )
+      .returning({ id: Booking.id });
+    return row ?? null;
+  };
+
+  return {
+    findProfile,
+    listActiveServices,
+    countUpcomingByPhone,
+    findByToken,
+    markCancelledByClient,
+    findService: bookings.findService,
+    listWeekly: bookings.listWeekly,
+    listExceptions: bookings.listExceptions,
+    listBookings: bookings.listBookings,
+    insertBooking: bookings.insertBooking,
+  };
+};
+export type PublicBookingRepository = ReturnType<
+  typeof createPublicBookingRepository
+>;

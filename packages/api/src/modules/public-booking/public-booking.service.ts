@@ -1,0 +1,271 @@
+import { randomBytes } from "node:crypto";
+import { TZDate } from "@date-fns/tz";
+import { TRPCError } from "@trpc/server";
+
+import type { PublicBookingRepository } from "./public-booking.repository";
+import { exclusionViolation } from "../../lib/pg-errors";
+import { computeProfessionalSlots } from "../availability/domain";
+
+export interface PublicBookingServiceDeps {
+  repository: PublicBookingRepository;
+  now?: () => Date;
+  /** Injected for tests; the default is 32 random bytes in base64url (43 chars). */
+  generateToken?: () => string;
+}
+
+const MS_PER_MIN = 60_000;
+/** A visitor can book from today up to this many days ahead (account zone). */
+const MAX_DAYS_AHEAD = 60;
+/** Anti-abuse: upcoming bookings one phone may hold with the same barber. */
+const MAX_UPCOMING_PER_PHONE = 2;
+const ACTIVE = ["confirmed", "pending_deposit"];
+
+const notFound = (message: string) =>
+  new TRPCError({ code: "NOT_FOUND", message });
+const badRequest = (message: string) =>
+  new TRPCError({ code: "BAD_REQUEST", message });
+const conflict = (message: string) =>
+  new TRPCError({ code: "CONFLICT", message });
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** "YYYY-MM-DD" of an instant on the wall clock of `timeZone`. */
+const localDate = (instant: Date, timeZone: string) => {
+  const t = new TZDate(instant.getTime(), timeZone);
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+};
+const addDays = (date: string, days: number) => {
+  const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/**
+ * The ONE place that decides how a public booking starts. Slice 5 returns
+ * `pending_deposit` + a hold here when the barber asks for a deposit.
+ */
+const initialState = () => ({
+  status: "confirmed" as const,
+  holdExpiresAt: null,
+});
+
+export const createPublicBookingService = ({
+  repository,
+  now = () => new Date(),
+  generateToken = () => randomBytes(32).toString("base64url"),
+}: PublicBookingServiceDeps) => {
+  type Profile = NonNullable<
+    Awaited<ReturnType<typeof repository.findProfile>>
+  >;
+
+  const requireProfile = async (slug: string) => {
+    const profile = await repository.findProfile(slug);
+    if (!profile) throw notFound("No encontramos a este barbero");
+    return profile;
+  };
+
+  // Unknown, foreign and inactive services are the same answer to a visitor.
+  const requireService = async (profile: Profile, serviceId: string) => {
+    const service = await repository.findService(
+      profile.professional.accountId,
+      profile.professional.id,
+      serviceId,
+    );
+    if (!service?.isActive) throw notFound("Ese servicio no está disponible");
+    return service;
+  };
+
+  const assertBookableDate = (date: string, profile: Profile) => {
+    const today = localDate(now(), profile.account.timezone);
+    if (date < today || date > addDays(today, MAX_DAYS_AHEAD))
+      throw badRequest(
+        `Elegí una fecha entre hoy y los próximos ${MAX_DAYS_AHEAD} días`,
+      );
+  };
+
+  const freeSlots = async (
+    profile: Profile,
+    durationMin: number,
+    date: string,
+  ) => {
+    const { professional, account } = profile;
+    const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+    const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const at = (minute: number) =>
+      new Date(
+        new TZDate(y, m - 1, d, 0, minute, 0, account.timezone).getTime(),
+      );
+    const from = at(0);
+    const to = at(1440);
+    const current = now();
+
+    const [weeklySchedule, exceptions, rows] = await Promise.all([
+      repository.listWeekly(professional.accountId, professional.id, dayOfWeek),
+      repository.listExceptions(
+        professional.accountId,
+        professional.id,
+        from,
+        to,
+      ),
+      repository.listBookings(
+        professional.accountId,
+        professional.id,
+        from,
+        to,
+        current,
+      ),
+    ]);
+
+    return computeProfessionalSlots({
+      date,
+      timezone: account.timezone,
+      slotStepMin: account.slotStepMin,
+      durationMin,
+      minLeadMinutes: professional.minLeadMinutes,
+      now: current,
+      weeklySchedule,
+      exceptions,
+      bookings: rows.map((r) => r.booking),
+    });
+  };
+
+  /** Everything a client sees about a barber. Explicit shape: no ids, no settings. */
+  const profile = async (slug: string) => {
+    const { professional, account } = await requireProfile(slug);
+    return {
+      name: professional.name,
+      slug: professional.slug,
+      photoPublicId: professional.photoPublicId,
+      bio: professional.bio,
+      whatsapp: professional.whatsapp,
+      locationName: account.locationName,
+      locationAddress: account.locationAddress,
+      timezone: account.timezone,
+      services: await repository.listActiveServices(
+        professional.accountId,
+        professional.id,
+      ),
+    };
+  };
+
+  const slots = async (slug: string, serviceId: string, date: string) => {
+    const found = await requireProfile(slug);
+    const service = await requireService(found, serviceId);
+    assertBookableDate(date, found);
+    return {
+      timezone: found.account.timezone,
+      date,
+      slots: await freeSlots(found, service.durationMin, date),
+    };
+  };
+
+  const create = async (input: {
+    slug: string;
+    serviceId: string;
+    startsAt: Date;
+    clientName: string;
+    clientPhone: string;
+  }) => {
+    const found = await requireProfile(input.slug);
+    const service = await requireService(found, input.serviceId);
+    const { professional, account } = found;
+
+    // The client's word is not trusted: the start must be one the engine
+    // offers right now, from the same data `slots` reads.
+    const date = localDate(input.startsAt, account.timezone);
+    assertBookableDate(date, found);
+    const free = await freeSlots(found, service.durationMin, date);
+    if (!free.some((s) => s.startsAt.getTime() === input.startsAt.getTime()))
+      throw conflict("Ese horario ya no está disponible. Elegí otro.");
+
+    const upcoming = await repository.countUpcomingByPhone(
+      professional.accountId,
+      professional.id,
+      input.clientPhone,
+      now(),
+    );
+    if (upcoming >= MAX_UPCOMING_PER_PHONE)
+      throw badRequest("Ya tenés turnos reservados con este barbero");
+
+    const endsAt = new Date(
+      input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
+    );
+    const accessToken = generateToken();
+    try {
+      await repository.insertBooking(
+        professional.accountId,
+        professional.id,
+        {
+          kind: "appointment",
+          ...initialState(),
+          serviceId: service.id,
+          startsAt: input.startsAt,
+          endsAt,
+          clientName: input.clientName,
+          clientPhone: input.clientPhone,
+          locationName: account.locationName,
+          locationAddress: account.locationAddress,
+          // null = created by the client from the public page (no staff user).
+          createdBy: null,
+          accessToken,
+        },
+        now(),
+      );
+    } catch (error) {
+      if (exclusionViolation(error))
+        throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
+      throw error;
+    }
+    return {
+      accessToken,
+      startsAt: input.startsAt,
+      endsAt,
+      serviceName: service.name,
+    };
+  };
+
+  type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
+
+  // Explicit view of ONE booking: never the token, the phone, ids or deposit data.
+  const view = (row: Row, status: string) => {
+    const { booking: b } = row;
+    return {
+      status,
+      startsAt: b.startsAt,
+      endsAt: b.endsAt,
+      clientName: b.clientName,
+      locationName: b.locationName,
+      locationAddress: b.locationAddress,
+      timezone: row.timezone,
+      service: row.service,
+      professional: row.professional,
+      // Cancel cutoff: until the appointment starts (slice 5 may add a notice window).
+      canCancel: ACTIVE.includes(status) && b.startsAt > now(),
+    };
+  };
+
+  const requireByToken = async (token: string) => {
+    const row = await repository.findByToken(token);
+    if (!row) throw notFound("No encontramos este turno");
+    return row;
+  };
+
+  const get = async (token: string) => {
+    const row = await requireByToken(token);
+    return view(row, row.booking.status);
+  };
+
+  /** Cancelling a cancelled booking is a no-op; started or finished ones are refused. */
+  const cancel = async (token: string) => {
+    const row = await requireByToken(token);
+    if (row.booking.status === "cancelled") return view(row, "cancelled");
+    if (!view(row, row.booking.status).canCancel)
+      throw badRequest("Este turno ya no se puede cancelar");
+    const done = await repository.markCancelledByClient(row.booking.id, now());
+    if (!done) throw badRequest("Este turno ya no se puede cancelar");
+    return view(row, "cancelled");
+  };
+
+  return { profile, slots, create, get, cancel };
+};
+export type PublicBookingService = ReturnType<
+  typeof createPublicBookingService
+>;

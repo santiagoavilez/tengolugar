@@ -160,6 +160,22 @@ const optionalText = (max: number) =>
     .transform((v) => v || undefined)
     .optional();
 
+/** Argentine mobile, normalized to the `wa.me` form (`549` + 10 digits). */
+const WHATSAPP = z
+  .string()
+  .trim()
+  .min(1, "Ingresá tu WhatsApp")
+  .transform((value, ctx) => {
+    const normalized = normalizeArgentineWhatsapp(value);
+    if (normalized) return normalized;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        "Escribí tu número sin el 0 y sin el 15, por ejemplo 2984 123456",
+    });
+    return z.NEVER;
+  });
+
 /**
  * Onboarding of an individual barber: kind, Clerk ids and timezone (DB default,
  * Argentina) are set by the server. Messages are Spanish: the form shows them as-is.
@@ -180,20 +196,7 @@ export const OnboardSchema = z.object({
       (v) => slugProblem(v) !== "invalid",
       "Usá solo minúsculas, números y guiones",
     ),
-  whatsapp: z
-    .string()
-    .trim()
-    .min(1, "Ingresá tu WhatsApp")
-    .transform((value, ctx) => {
-      const normalized = normalizeArgentineWhatsapp(value);
-      if (normalized) return normalized;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          "Escribí tu número sin el 0 y sin el 15, por ejemplo 2984 123456",
-      });
-      return z.NEVER;
-    }),
+  whatsapp: WHATSAPP,
   locationAddress: z
     .string()
     .trim()
@@ -235,16 +238,16 @@ export const DeleteScheduleExceptionSchema = z.object({
 });
 
 /** A real calendar day, "YYYY-MM-DD" (the local day of the account's timezone). */
-export const BookingDaySchema = z.object({
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha no es válida")
-    .refine((v) => {
-      const [y = 0, m = 0, d = 0] = v.split("-").map(Number);
-      const utc = new Date(Date.UTC(y, m - 1, d));
-      return utc.getUTCMonth() === m - 1 && utc.getUTCDate() === d;
-    }, "La fecha no es válida"),
-});
+const CALENDAR_DAY = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha no es válida")
+  .refine((v) => {
+    const [y = 0, m = 0, d = 0] = v.split("-").map(Number);
+    const utc = new Date(Date.UTC(y, m - 1, d));
+    return utc.getUTCMonth() === m - 1 && utc.getUTCDate() === d;
+  }, "La fecha no es válida");
+
+export const BookingDaySchema = z.object({ date: CALENDAR_DAY });
 
 /** Manual block of time. Status, kind and owner ids are set by the server. */
 export const CreateBlockSchema = z
@@ -268,3 +271,33 @@ export const CreateAppointmentSchema = z.object({
 });
 
 export const CancelBookingSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * Public booking (no session). The slug and the token are the only keys a
+ * visitor holds; every other id is resolved server-side.
+ */
+export const PublicProfileSchema = z.object({
+  slug: z.string().trim().min(1).max(100),
+});
+
+export const PublicSlotsSchema = PublicProfileSchema.extend({
+  serviceId: z.string().uuid(),
+  date: CALENDAR_DAY,
+});
+
+export const PublicCreateBookingSchema = PublicProfileSchema.extend({
+  serviceId: z.string().uuid(),
+  startsAt: z.date(),
+  clientName: z
+    .string()
+    .trim()
+    .min(1, "Ingresá tu nombre")
+    .max(255, "Máximo 255 caracteres"),
+  // Normalized to digits (`549...`): the per-phone booking limit compares it as is.
+  clientPhone: WHATSAPP,
+});
+
+/** `accessToken`: 32 random bytes in base64url = 43 chars; the bounds only cut garbage early. */
+export const PublicBookingTokenSchema = z.object({
+  token: z.string().min(20).max(200),
+});

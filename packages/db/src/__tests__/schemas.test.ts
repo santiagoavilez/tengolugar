@@ -11,6 +11,10 @@ import {
   DeleteScheduleExceptionSchema,
   ListScheduleExceptionsSchema,
   OnboardSchema,
+  PublicBookingTokenSchema,
+  PublicCreateBookingSchema,
+  PublicProfileSchema,
+  PublicSlotsSchema,
   SetServiceActiveSchema,
   SetWeeklyScheduleSchema,
   UpdateAccountSettingsSchema,
@@ -535,5 +539,84 @@ describe("booking schemas", () => {
   it("CancelBookingSchema needs a uuid", () => {
     expect(CancelBookingSchema.safeParse({ id: uuid }).success).toBe(true);
     expect(CancelBookingSchema.safeParse({ id: "1" }).success).toBe(false);
+  });
+});
+
+describe("public booking schemas", () => {
+  const start = new Date("2026-11-09T13:00:00Z");
+
+  it("PublicProfileSchema and PublicSlotsSchema need a slug, a service uuid and a real date", () => {
+    expect(PublicProfileSchema.safeParse({ slug: "" }).success).toBe(false);
+    expect(PublicProfileSchema.safeParse({ slug: "manuel" }).success).toBe(
+      true,
+    );
+    const base = { slug: "manuel", serviceId: uuid };
+    expect(
+      PublicSlotsSchema.safeParse({ ...base, date: "2026-11-09" }).success,
+    ).toBe(true);
+    expect(
+      PublicSlotsSchema.safeParse({ ...base, date: "2026-02-31" }).error
+        ?.issues[0]?.message,
+    ).toBe("La fecha no es válida");
+    expect(
+      PublicSlotsSchema.safeParse({
+        slug: "manuel",
+        serviceId: "x",
+        date: "2026-11-09",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("PublicCreateBookingSchema normalizes the phone and strips unknown keys", () => {
+    const r = PublicCreateBookingSchema.parse({
+      slug: "manuel",
+      serviceId: uuid,
+      startsAt: start,
+      clientName: " Juan ",
+      clientPhone: "+54 9 2984 12-3456",
+      status: "confirmed",
+      accountId: "evil",
+    });
+    expect(r.clientName).toBe("Juan");
+    expect(r.clientPhone).toBe("5492984123456");
+    expect(r).not.toHaveProperty("status");
+    expect(r).not.toHaveProperty("accountId");
+  });
+
+  it("PublicCreateBookingSchema asks for a name and a valid WhatsApp in Spanish", () => {
+    const base = { slug: "manuel", serviceId: uuid, startsAt: start };
+    expect(
+      PublicCreateBookingSchema.safeParse({
+        ...base,
+        clientName: " ",
+        clientPhone: "2984123456",
+      }).error?.issues[0]?.message,
+    ).toBe("Ingresá tu nombre");
+    expect(
+      PublicCreateBookingSchema.safeParse({
+        ...base,
+        clientName: "Juan",
+        clientPhone: "",
+      }).error?.issues[0]?.message,
+    ).toBe("Ingresá tu WhatsApp");
+    expect(
+      PublicCreateBookingSchema.safeParse({
+        ...base,
+        clientName: "Juan",
+        clientPhone: "12345",
+      }).error?.issues[0]?.message,
+    ).toBe("Escribí tu número sin el 0 y sin el 15, por ejemplo 2984 123456");
+  });
+
+  it("PublicBookingTokenSchema rejects short or oversized tokens", () => {
+    expect(PublicBookingTokenSchema.safeParse({ token: "abc" }).success).toBe(
+      false,
+    );
+    expect(
+      PublicBookingTokenSchema.safeParse({ token: "a".repeat(43) }).success,
+    ).toBe(true);
+    expect(
+      PublicBookingTokenSchema.safeParse({ token: "a".repeat(201) }).success,
+    ).toBe(false);
   });
 });

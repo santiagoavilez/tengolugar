@@ -1,0 +1,436 @@
+import { TRPCError } from "@trpc/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createPublicBookingService } from "../public-booking.service";
+
+// Thursday 2026-11-05 09:00 in Buenos Aires (UTC-3, no DST).
+const NOW = new Date("2026-11-05T12:00:00Z");
+const MONDAY = "2026-11-09";
+const z = (hhmm: string, day = "09") => new Date(`2026-11-${day}T${hhmm}:00Z`);
+const iso = (d: Date) => d.toISOString();
+
+const PROFILE = {
+  professional: {
+    id: "pro_1",
+    accountId: "acc_1",
+    name: "Manuel Pérez",
+    slug: "manuel",
+    whatsapp: "5492984123456",
+    photoPublicId: "photo_1",
+    bio: "Cortes clásicos",
+    minLeadMinutes: 30,
+  },
+  account: {
+    timezone: "America/Argentina/Buenos_Aires",
+    slotStepMin: 30,
+    locationName: "Barbería Centro",
+    locationAddress: "Roca 123",
+  },
+};
+const SERVICE = {
+  id: "svc_1",
+  name: "Corte",
+  durationMin: 30,
+  price: 8000,
+  isActive: true,
+};
+const SHIFT = { dayOfWeek: 1, startMinute: 540, endMinute: 780 }; // 09:00-13:00 local = 12:00Z-16:00Z
+
+const rejects = async (promise: Promise<unknown>) => {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(TRPCError);
+  return error as TRPCError;
+};
+
+const createTestService = () => {
+  const repository = {
+    findProfile: vi.fn(),
+    listActiveServices: vi.fn(),
+    findService: vi.fn(),
+    listWeekly: vi.fn(),
+    listExceptions: vi.fn(),
+    listBookings: vi.fn(),
+    insertBooking: vi.fn(),
+    countUpcomingByPhone: vi.fn(),
+    findByToken: vi.fn(),
+    markCancelledByClient: vi.fn(),
+  };
+  const service = createPublicBookingService({
+    repository,
+    now: () => NOW,
+    generateToken: () => "token-token-token-token-token-token-1234",
+  });
+  repository.findProfile.mockResolvedValue(PROFILE);
+  repository.findService.mockResolvedValue(SERVICE);
+  repository.listWeekly.mockResolvedValue([SHIFT]);
+  repository.listExceptions.mockResolvedValue([]);
+  repository.listBookings.mockResolvedValue([]);
+  repository.countUpcomingByPhone.mockResolvedValue(0);
+  repository.insertBooking.mockImplementation(
+    (_a: string, _p: string, data: object) =>
+      Promise.resolve({ id: "bk_1", ...data }),
+  );
+  return { service, repository };
+};
+
+describe("public booking service: profile", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("returns only public fields and the active services", async () => {
+    const { service, repository } = createTestService();
+    repository.listActiveServices.mockResolvedValue([
+      { id: "svc_1", name: "Corte", durationMin: 30, price: 8000 },
+    ]);
+
+    const profile = await service.profile("manuel");
+
+    expect(repository.listActiveServices).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+    );
+    expect(profile).toEqual({
+      name: "Manuel Pérez",
+      slug: "manuel",
+      photoPublicId: "photo_1",
+      bio: "Cortes clásicos",
+      whatsapp: "5492984123456",
+      locationName: "Barbería Centro",
+      locationAddress: "Roca 123",
+      timezone: "America/Argentina/Buenos_Aires",
+      services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
+    });
+  });
+
+  it("is NOT_FOUND for an unknown or inactive barber", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue(null);
+    const error = await rejects(service.profile("nadie"));
+    expect(error.code).toBe("NOT_FOUND");
+    expect(error.message).toBe("No encontramos a este barbero");
+  });
+});
+
+describe("public booking service: slots", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("computes the free starts with the engine from the day's data", async () => {
+    const { service, repository } = createTestService();
+
+    const result = await service.slots("manuel", "svc_1", MONDAY);
+
+    expect(repository.listWeekly).toHaveBeenCalledWith("acc_1", "pro_1", 1);
+    expect(result.timezone).toBe(PROFILE.account.timezone);
+    expect(result.slots.map((s) => iso(s.startsAt))).toEqual([
+      "2026-11-09T12:00:00.000Z",
+      "2026-11-09T12:30:00.000Z",
+      "2026-11-09T13:00:00.000Z",
+      "2026-11-09T13:30:00.000Z",
+      "2026-11-09T14:00:00.000Z",
+      "2026-11-09T14:30:00.000Z",
+      "2026-11-09T15:00:00.000Z",
+      "2026-11-09T15:30:00.000Z",
+    ]);
+  });
+
+  it("drops starts blocked by a booking or an exception", async () => {
+    const { service, repository } = createTestService();
+    repository.listBookings.mockResolvedValue([
+      {
+        booking: {
+          status: "confirmed",
+          holdExpiresAt: null,
+          startsAt: z("12:00"),
+          endsAt: z("13:00"),
+        },
+      },
+    ]);
+    repository.listExceptions.mockResolvedValue([
+      { startsAt: z("14:00"), endsAt: z("15:00") },
+    ]);
+
+    const { slots } = await service.slots("manuel", "svc_1", MONDAY);
+
+    expect(slots.map((s) => iso(s.startsAt))).toEqual([
+      "2026-11-09T13:00:00.000Z",
+      "2026-11-09T13:30:00.000Z",
+      "2026-11-09T15:00:00.000Z",
+      "2026-11-09T15:30:00.000Z",
+    ]);
+  });
+
+  it("respects the lead time of today", async () => {
+    const { service, repository } = createTestService();
+    // Today is Thursday (4): open 09:00-13:00 local, now 09:00 + 30 min lead.
+    repository.listWeekly.mockResolvedValue([{ ...SHIFT, dayOfWeek: 4 }]);
+    const { slots } = await service.slots("manuel", "svc_1", "2026-11-05");
+    expect(slots.map((s) => iso(s.startsAt))[0]).toBe(
+      "2026-11-05T12:30:00.000Z",
+    );
+  });
+
+  it("accepts today and today + 60 days, refuses yesterday and today + 61", async () => {
+    const { service } = createTestService();
+    await expect(
+      service.slots("manuel", "svc_1", "2026-11-05"),
+    ).resolves.toBeDefined();
+    await expect(
+      service.slots("manuel", "svc_1", "2027-01-04"),
+    ).resolves.toBeDefined();
+    for (const date of ["2026-11-04", "2027-01-05"]) {
+      const error = await rejects(service.slots("manuel", "svc_1", date));
+      expect(error.code).toBe("BAD_REQUEST");
+    }
+  });
+
+  it("rejects an inactive or foreign service", async () => {
+    const { service, repository } = createTestService();
+    repository.findService.mockResolvedValue({ ...SERVICE, isActive: false });
+    expect((await rejects(service.slots("manuel", "svc_1", MONDAY))).code).toBe(
+      "NOT_FOUND",
+    );
+    repository.findService.mockResolvedValue(null);
+    expect((await rejects(service.slots("manuel", "svc_1", MONDAY))).code).toBe(
+      "NOT_FOUND",
+    );
+    expect(repository.findService).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "svc_1",
+    );
+  });
+});
+
+describe("public booking service: create", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const input = {
+    slug: "manuel",
+    serviceId: "svc_1",
+    startsAt: z("13:00"),
+    clientName: "Juan",
+    clientPhone: "5492984111222",
+  };
+
+  it("books a free slot as confirmed, anonymous, with an unguessable token", async () => {
+    const { service, repository } = createTestService();
+
+    const result = await service.create(input);
+
+    expect(repository.insertBooking).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      {
+        kind: "appointment",
+        status: "confirmed",
+        holdExpiresAt: null,
+        serviceId: "svc_1",
+        startsAt: z("13:00"),
+        endsAt: z("13:30"),
+        clientName: "Juan",
+        clientPhone: "5492984111222",
+        locationName: "Barbería Centro",
+        locationAddress: "Roca 123",
+        createdBy: null,
+        accessToken: "token-token-token-token-token-token-1234",
+      },
+      NOW,
+    );
+    expect(result).toEqual({
+      accessToken: "token-token-token-token-token-token-1234",
+      startsAt: z("13:00"),
+      endsAt: z("13:30"),
+      serviceName: "Corte",
+    });
+  });
+
+  it("generates a 32-byte base64url token by default", async () => {
+    const { repository } = createTestService();
+    const service = createPublicBookingService({
+      repository,
+      now: () => NOW,
+    });
+    const { accessToken } = await service.create(input);
+    expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("re-validates the start against the engine and never inserts a non-slot", async () => {
+    const { service, repository } = createTestService();
+    // Off the grid, outside the shift, and an already booked start.
+    repository.listBookings.mockResolvedValue([
+      {
+        booking: {
+          status: "confirmed",
+          holdExpiresAt: null,
+          startsAt: z("13:00"),
+          endsAt: z("13:30"),
+        },
+      },
+    ]);
+    for (const startsAt of [z("13:10"), z("17:00"), z("13:00")]) {
+      const error = await rejects(service.create({ ...input, startsAt }));
+      expect(error.code).toBe("CONFLICT");
+    }
+    expect(repository.insertBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects a start in the past or beyond 60 days", async () => {
+    const { service, repository } = createTestService();
+    for (const startsAt of [
+      z("12:00", "01"),
+      new Date("2027-02-01T12:00:00Z"),
+    ]) {
+      const error = await rejects(service.create({ ...input, startsAt }));
+      expect(error.code).toBe("BAD_REQUEST");
+    }
+    expect(repository.insertBooking).not.toHaveBeenCalled();
+  });
+
+  it("maps an exclusion violation to a conflict", async () => {
+    const { service, repository } = createTestService();
+    repository.insertBooking.mockRejectedValue({ code: "23P01" });
+    const error = await rejects(service.create(input));
+    expect(error.code).toBe("CONFLICT");
+    expect(error.message).toBe("Ese horario se acaba de ocupar. Elegí otro.");
+  });
+
+  it("limits the same phone to 2 upcoming bookings with that barber", async () => {
+    const { service, repository } = createTestService();
+    repository.countUpcomingByPhone.mockResolvedValue(2);
+    const error = await rejects(service.create(input));
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toBe("Ya tenés turnos reservados con este barbero");
+    expect(repository.countUpcomingByPhone).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "5492984111222",
+      NOW,
+    );
+    expect(repository.insertBooking).not.toHaveBeenCalled();
+
+    repository.countUpcomingByPhone.mockResolvedValue(1);
+    await expect(service.create(input)).resolves.toBeDefined();
+  });
+
+  it("rejects an unknown barber and an inactive service", async () => {
+    const { service, repository } = createTestService();
+    repository.findService.mockResolvedValue({ ...SERVICE, isActive: false });
+    expect((await rejects(service.create(input))).code).toBe("NOT_FOUND");
+    repository.findProfile.mockResolvedValue(null);
+    expect((await rejects(service.create(input))).code).toBe("NOT_FOUND");
+    expect(repository.insertBooking).not.toHaveBeenCalled();
+  });
+});
+
+describe("public booking service: get and cancel", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const row = (over: Record<string, unknown> = {}) => ({
+    booking: {
+      id: "bk_1",
+      status: "confirmed",
+      startsAt: z("13:00"),
+      endsAt: z("13:30"),
+      clientName: "Juan",
+      clientPhone: "5492984111222",
+      locationName: "Barbería Centro",
+      locationAddress: "Roca 123",
+      accessToken: "secret",
+      depositProofPublicId: "proof",
+      ...over,
+    },
+    service: { name: "Corte", durationMin: 30, price: 8000 },
+    professional: {
+      name: "Manuel Pérez",
+      slug: "manuel",
+      photoPublicId: "photo_1",
+      whatsapp: "5492984123456",
+    },
+    timezone: "America/Argentina/Buenos_Aires",
+  });
+
+  it("get returns the public view of that one booking, without phone or token", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(row());
+
+    const view = await service.get("t");
+
+    expect(repository.findByToken).toHaveBeenCalledWith("t");
+    expect(view).toEqual({
+      status: "confirmed",
+      startsAt: z("13:00"),
+      endsAt: z("13:30"),
+      clientName: "Juan",
+      locationName: "Barbería Centro",
+      locationAddress: "Roca 123",
+      timezone: "America/Argentina/Buenos_Aires",
+      service: { name: "Corte", durationMin: 30, price: 8000 },
+      professional: {
+        name: "Manuel Pérez",
+        slug: "manuel",
+        photoPublicId: "photo_1",
+        whatsapp: "5492984123456",
+      },
+      canCancel: true,
+    });
+  });
+
+  it("get: canCancel is false once started or no longer active; unknown token is NOT_FOUND", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(
+      row({ startsAt: z("11:00", "05"), endsAt: z("11:30", "05") }),
+    );
+    expect((await service.get("t")).canCancel).toBe(false);
+    repository.findByToken.mockResolvedValue(row({ status: "cancelled" }));
+    expect((await service.get("t")).canCancel).toBe(false);
+    repository.findByToken.mockResolvedValue(row({ status: "completed" }));
+    expect((await service.get("t")).canCancel).toBe(false);
+
+    repository.findByToken.mockResolvedValue(null);
+    expect((await rejects(service.get("t"))).code).toBe("NOT_FOUND");
+  });
+
+  it("cancel marks it cancelled by the client and returns the new view", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(row());
+    repository.markCancelledByClient.mockResolvedValue({ id: "bk_1" });
+
+    const view = await service.cancel("t");
+
+    expect(repository.markCancelledByClient).toHaveBeenCalledWith("bk_1", NOW);
+    expect(view.status).toBe("cancelled");
+    expect(view.canCancel).toBe(false);
+  });
+
+  it("cancel is a no-op on an already cancelled booking", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(row({ status: "cancelled" }));
+    const view = await service.cancel("t");
+    expect(view.status).toBe("cancelled");
+    expect(repository.markCancelledByClient).not.toHaveBeenCalled();
+  });
+
+  it("cancel is refused once the booking started or finished", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(
+      row({ startsAt: z("11:00", "05"), endsAt: z("11:30", "05") }),
+    );
+    const error = await rejects(service.cancel("t"));
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toBe("Este turno ya no se puede cancelar");
+    repository.findByToken.mockResolvedValue(row({ status: "no_show" }));
+    expect((await rejects(service.cancel("t"))).code).toBe("BAD_REQUEST");
+    expect(repository.markCancelledByClient).not.toHaveBeenCalled();
+  });
+
+  it("cancel: unknown token is NOT_FOUND; losing a race is a refusal", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(null);
+    expect((await rejects(service.cancel("t"))).code).toBe("NOT_FOUND");
+    repository.findByToken.mockResolvedValue(row());
+    repository.markCancelledByClient.mockResolvedValue(null);
+    expect((await rejects(service.cancel("t"))).code).toBe("BAD_REQUEST");
+  });
+});
