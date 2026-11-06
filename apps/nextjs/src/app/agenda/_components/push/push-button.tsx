@@ -14,6 +14,8 @@ const PILL =
 export function PushButton(props: {
   status: PushStatus;
   isWorking: boolean;
+  /** The last enable/disable failed: the details say why and offer to retry. */
+  failed?: boolean;
   onEnable: () => void;
   onOpenDetails: () => void;
 }) {
@@ -27,7 +29,7 @@ export function PushButton(props: {
       />
     );
 
-  if (status === "off")
+  if (status === "off" && !props.failed)
     return (
       <button
         type="button"

@@ -48,6 +48,16 @@ describe("push button", () => {
     },
   );
 
+  it("after a failed enable, says they are off and opens the details with the error", () => {
+    const props = { onEnable: vi.fn(), onOpenDetails: vi.fn() };
+    render(<PushButton status="off" isWorking={false} failed {...props} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Avisos desactivados" }),
+    );
+    expect(props.onOpenDetails).toHaveBeenCalledOnce();
+    expect(props.onEnable).not.toHaveBeenCalled();
+  });
+
   it("shows no button while it is still checking", () => {
     setup("loading");
     expect(screen.queryByRole("button")).toBeNull();

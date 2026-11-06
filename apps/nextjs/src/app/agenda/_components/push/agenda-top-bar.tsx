@@ -20,7 +20,7 @@ import { PushButton } from "./push-button";
 /**
  * Top bar of every agenda screen. For a barber with an account it carries the
  * push state, so turning notices on is never more than one tap away; before
- * onboarding it only offers to sign out.
+ * onboarding (or if the account fails to load) it offers to sign out.
  */
 export function AgendaTopBar() {
   const trpc = useTRPC();
@@ -40,7 +40,8 @@ export function AgendaTopBar() {
         </span>
         {me.data ? (
           <PushControl />
-        ) : me.isSuccess ? (
+        ) : me.isSuccess || me.isError ? (
+          // No account (or it failed to load): signing out must stay reachable.
           <SignOutButton redirectUrl="/">
             <Button variant="ghost" size="sm">
               Cerrar sesión
@@ -61,6 +62,7 @@ function PushControl() {
       <PushButton
         status={push.status}
         isWorking={push.isWorking}
+        failed={!!push.error}
         onEnable={() => void push.enable()}
         onOpenDetails={() => setOpen(true)}
       />
