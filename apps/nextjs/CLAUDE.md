@@ -58,7 +58,7 @@ Vitest + jsdom + Testing Library (`src/**/*.test.{ts,tsx}`). Clerk and `next/nav
 
 ## Do NOT
 
-- Import Fulbbo code, branding or copy.
+- Bring Fulbbo branding or copy, or import from `../fulbito` (copied Fulbbo code is fine when adapted and tested here, ADR 0005).
 - Add a route that bypasses `middleware.ts` authentication without listing it as public on purpose.
 - Read `process.env` outside `src/env.ts`.
 - Put business logic or Drizzle queries in the app.

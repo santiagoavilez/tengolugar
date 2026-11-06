@@ -66,4 +66,4 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 - Add a table without `accountId`.
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
-- Import Fulbbo schema or code.
+- Import from `../fulbito`; a copied Fulbbo table still needs `accountId` and this repo's migration flow (ADR 0005).

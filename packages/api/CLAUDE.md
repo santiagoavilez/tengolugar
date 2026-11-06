@@ -54,7 +54,7 @@ pnpm --filter @acme/api build
 - Query without an `accountId` filter.
 - Define Zod schemas inline in routers.
 - Use `as any` in production code.
-- Import Fulbbo code.
+- Import from `../fulbito` (copy and adapt instead, ADR 0005).
 
 ## Individual barber API (ADR 0003)
 

@@ -22,5 +22,5 @@
 
 - [ ] Local gate passes: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 - [ ] Every table I added or touched carries `accountId` and every query is scoped by it
-- [ ] No Fulbbo code or branding was imported or referenced
+- [ ] No Fulbbo branding or copy; any Fulbbo code was copied (not imported), adapted and tested here (ADR 0005)
 - [ ] The `pr-guard` CI job is green (source changes need tests AND docs)
