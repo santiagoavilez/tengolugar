@@ -1,40 +1,26 @@
 import Link from "next/link";
-import {
-  CalendarIcon,
-  ClockIcon,
-  PersonIcon,
-  ScissorsIcon,
-} from "@radix-ui/react-icons";
+import { CalendarIcon, GearIcon } from "@radix-ui/react-icons";
 
 import { cn } from "@acme/ui";
 
 const SECTIONS = [
   { id: "agenda", label: "Agenda", href: "/agenda", Icon: CalendarIcon },
-  {
-    id: "servicios",
-    label: "Servicios",
-    href: "/agenda/servicios",
-    Icon: ScissorsIcon,
-  },
-  {
-    id: "horarios",
-    label: "Horarios",
-    href: "/agenda/horarios",
-    Icon: ClockIcon,
-  },
-  { id: "perfil", label: "Perfil", href: "/agenda/perfil", Icon: PersonIcon },
+  { id: "ajustes", label: "Ajustes", href: "/agenda/ajustes", Icon: GearIcon },
 ] as const;
 
 export type AgendaSection = (typeof SECTIONS)[number]["id"];
 
-/** Bottom tab bar shared by every screen of the barber's agenda. */
+/**
+ * Bottom tab bar of the barber's app: the day, and everything else under
+ * Ajustes (which grows with new settings instead of adding tabs).
+ */
 export function AgendaNav(props: { current: AgendaSection }) {
   return (
     <nav
       aria-label="Secciones de tu agenda"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-4">
+      <ul className="mx-auto grid max-w-md grid-cols-2">
         {SECTIONS.map(({ id, label, href, Icon }) => {
           const active = id === props.current;
           return (

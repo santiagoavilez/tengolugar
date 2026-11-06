@@ -60,10 +60,15 @@ describe("profile container", () => {
     expect(screen.getByRole("heading", { name: "Perfil" })).toBeInTheDocument();
     expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
     expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Perfil" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    // Perfil lives under Ajustes: that tab is current, with a way back.
+    expect(
+      screen.getByRole("link", { name: "Ajustes", current: "page" }),
+    ).toHaveAttribute("href", "/agenda/ajustes");
+    expect(
+      screen
+        .getAllByRole("link", { name: /Ajustes/ })
+        .map((l) => l.getAttribute("href")),
+    ).toEqual(["/agenda/ajustes", "/agenda/ajustes"]);
   });
 
   it("sends a barber who has not onboarded to /agenda", async () => {

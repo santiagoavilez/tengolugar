@@ -213,8 +213,13 @@ for (const { name, size } of VIEWPORTS) {
         page.getByRole("button", { name: /Bloqueado/ }),
       ).toBeVisible();
 
-      // Profile moved to its own tab.
-      await page.getByRole("link", { name: "Perfil", exact: true }).click();
+      // Profile lives under Ajustes, and comes back to the list.
+      await page.getByRole("link", { name: "Ajustes", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Ajustes", level: 1 }),
+      ).toBeVisible();
+      await shot(page, testInfo, name, "8-settings");
+      await page.getByRole("link", { name: /^Perfil y link público/ }).click();
       await expect(
         page.getByRole("heading", { name: "Perfil", level: 1 }),
       ).toBeVisible();
