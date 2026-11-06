@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 
 import { createdAt, id, updatedAt } from "./_common";
 import { accountIdColumn, professionalFk } from "./catalog";
@@ -23,5 +23,12 @@ export const PushSubscription = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [professionalFk("push_subscription_professional_fk", t)],
+  (t) => [
+    professionalFk("push_subscription_professional_fk", t),
+    // Every public booking reads the barber's devices; the FK alone has no index.
+    index("push_subscription_professional_idx").on(
+      t.accountId,
+      t.professionalId,
+    ),
+  ],
 );

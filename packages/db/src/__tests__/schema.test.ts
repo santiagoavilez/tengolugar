@@ -61,11 +61,15 @@ describe("table configs", () => {
     expect(names).toContain("accountId,clerkUserId");
   });
 
-  it("PushSubscription has a globally unique endpoint", () => {
+  it("PushSubscription has a globally unique endpoint and an index by barber", () => {
+    const cfg = getTableConfig(PushSubscription);
+    expect(cfg.columns.find((c) => c.name === "endpoint")?.isUnique).toBe(true);
+    // The send path reads a barber's active devices on every public booking.
     expect(
-      getTableConfig(PushSubscription).columns.find((c) => c.name === "endpoint")
-        ?.isUnique,
-    ).toBe(true);
+      cfg.indexes.map((i) =>
+        i.config.columns.map((c) => (c as { name: string }).name).join(","),
+      ),
+    ).toContain("accountId,professionalId");
   });
 
   it("Service has duration and price checks", () => {
