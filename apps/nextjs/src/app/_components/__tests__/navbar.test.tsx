@@ -11,8 +11,8 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 describe("navbar", () => {
-  it.each(["/manuel", "/reserva/tok_123"])(
-    "is hidden on the client's booking page %s",
+  it.each(["/manuel", "/reserva/tok_123", "/agenda", "/agenda/servicios"])(
+    "is hidden on %s (booking pages and the agenda have their own top)",
     (pathname) => {
       nav.pathname = pathname;
       const { container } = render(<Navbar />);
@@ -20,7 +20,7 @@ describe("navbar", () => {
     },
   );
 
-  it.each(["/", "/agenda", "/agenda/servicios"])("shows on %s", (pathname) => {
+  it.each(["/", "/sign-in"])("shows on %s", (pathname) => {
     nav.pathname = pathname;
     render(<Navbar />);
     expect(screen.getByRole("link", { name: /Turnos/ })).toBeVisible();
