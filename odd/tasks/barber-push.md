@@ -56,3 +56,6 @@ Forecast: about 900 authored changed lines, mostly tests.
 - L9 Verification:
   - Local: format, lint, typecheck, test (db 108, api 190, web 253), build, integration (db 32, api 60).
   - Real delivery to a phone needs VAPID keys in `.env`, which only the user can add, and it cannot run in CI.
+- L10 Branch review (477f4a1..951c2e7, reliability, approved) warned that a failed device save left the browser subscribed, so a reload showed "on" with no server row; same after a VAPID key change. Fixed in the next commit:
+  - a failed save drops the browser subscription too;
+  - a subscription made with another key counts as off, is replaced on enable, and is not re-synced.

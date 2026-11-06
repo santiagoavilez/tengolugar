@@ -43,3 +43,21 @@ export const urlBase64ToUint8Array = (
   const base64 = (base64Url + padding).replace(/-/g, "+").replace(/_/g, "/");
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 };
+
+/**
+ * Whether a browser subscription was made with this VAPID public key. After a
+ * key change the old subscription can no longer receive pushes. A browser that
+ * does not report the key is trusted, so it is not asked to subscribe forever.
+ */
+export const usesKey = (
+  subscription: { options: { applicationServerKey: ArrayBuffer | null } },
+  base64Url: string,
+) => {
+  const current = subscription.options.applicationServerKey;
+  if (!current) return true;
+  const bytes = new Uint8Array(current);
+  const wanted = urlBase64ToUint8Array(base64Url);
+  return (
+    bytes.length === wanted.length && bytes.every((b, i) => b === wanted[i])
+  );
+};

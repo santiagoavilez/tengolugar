@@ -3,10 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  usePushNotifications,
-  usePushResync,
-} from "../use-push-notifications";
+import { usePushNotifications, usePushResync } from "../use-push-notifications";
 
 const api = vi.hoisted(() => ({
   publicKey: vi.fn(),
@@ -18,7 +15,10 @@ vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     push: {
       publicKey: {
-        queryOptions: () => ({ queryKey: ["push-key"], queryFn: api.publicKey }),
+        queryOptions: () => ({
+          queryKey: ["push-key"],
+          queryFn: api.publicKey,
+        }),
       },
       subscribe: {
         mutationOptions: (o: object = {}) => ({
@@ -37,16 +37,25 @@ vi.mock("~/trpc/react", () => ({
 }));
 
 const KEY = "aGk_"; // decodes to [104, 105, 63]
-const browserSub = (endpoint = "https://fcm.googleapis.com/fcm/send/1") => ({
+const KEY_BYTES = [104, 105, 63];
+const browserSub = (
+  endpoint = "https://fcm.googleapis.com/fcm/send/1",
+  keyBytes = KEY_BYTES,
+) => ({
   endpoint,
+  options: { applicationServerKey: new Uint8Array(keyBytes).buffer },
   toJSON: () => ({ endpoint, keys: { p256dh: "BNcR", auth: "tBHI" } }),
   unsubscribe: vi.fn(() => Promise.resolve(true)),
 });
 
 let existing: ReturnType<typeof browserSub> | null;
+let created: ReturnType<typeof browserSub> | null;
 const pushManager = {
   getSubscription: vi.fn(() => Promise.resolve(existing)),
-  subscribe: vi.fn(() => Promise.resolve(browserSub())),
+  subscribe: vi.fn(() => {
+    created = browserSub();
+    return Promise.resolve(created);
+  }),
 };
 const registration = { pushManager };
 const notification = {
@@ -74,7 +83,10 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider
     client={
       new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
       })
     }
   >
@@ -154,6 +166,23 @@ describe("usePushNotifications", () => {
     expect(result.current.error).toBe(
       "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
     );
+    // The browser drops it too, so a reload does not claim notices are on.
+    expect(created?.unsubscribe).toHaveBeenCalled();
+  });
+
+  it("treats a subscription made with an old server key as off and replaces it on enable", async () => {
+    notification.permission = "granted";
+    notification.requestPermission.mockResolvedValue("granted");
+    existing = browserSub("https://fcm.googleapis.com/fcm/send/old", [1, 2, 3]);
+    const stale = existing;
+    const { result } = renderHook(() => usePushNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe("off"));
+
+    await act(() => result.current.enable());
+
+    expect(stale.unsubscribe).toHaveBeenCalled();
+    expect(pushManager.subscribe).toHaveBeenCalled();
+    expect(result.current.status).toBe("on");
   });
 
   it("turns notices off on the server and in the browser", async () => {
@@ -239,6 +268,16 @@ describe("usePushResync", () => {
         expect.anything(),
       ),
     );
+  });
+
+  it("does not re-register a subscription made with an old server key", async () => {
+    notification.permission = "granted";
+    existing = browserSub("https://fcm.googleapis.com/fcm/send/old", [1, 2, 3]);
+    renderHook(() => usePushResync(), { wrapper });
+
+    await waitFor(() => expect(pushManager.getSubscription).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(api.subscribe).not.toHaveBeenCalled();
   });
 
   it("does nothing when the barber never turned notices on", async () => {

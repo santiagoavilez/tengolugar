@@ -5,7 +5,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { PushSupport } from "./push";
 import { useTRPC } from "~/trpc/react";
-import { browserPushEnv, pushSupport, urlBase64ToUint8Array } from "./push";
+import {
+  browserPushEnv,
+  pushSupport,
+  urlBase64ToUint8Array,
+  usesKey,
+} from "./push";
 import { errorMessage } from "./trpc-error";
 
 export type PushStatus =
@@ -54,7 +59,8 @@ export function usePushNotifications() {
   const subscribe = useMutation(trpc.push.subscribe.mutationOptions());
   const unsubscribe = useMutation(trpc.push.unsubscribe.mutationOptions());
 
-  const [subscribed, setSubscribed] = useState<boolean | null>(null);
+  /** This browser's subscription; undefined until read. */
+  const [current, setCurrent] = useState<PushSubscription | null>();
   const [permission, setPermission] = useState<NotificationPermission | null>(
     null,
   );
@@ -69,8 +75,8 @@ export function usePushNotifications() {
     let alive = true;
     void registration()
       .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => alive && setSubscribed(!!sub))
-      .catch(() => alive && setSubscribed(false));
+      .then((sub) => alive && setCurrent(sub))
+      .catch(() => alive && setCurrent(null));
     return () => {
       alive = false;
     };
@@ -87,12 +93,23 @@ export function usePushNotifications() {
       setPermission(granted);
       if (granted !== "granted") return;
       const reg = await registration();
+      // A subscription made with an old key blocks subscribing with the new one.
+      const old = await reg.pushManager.getSubscription();
+      if (old && !usesKey(old, key)) await old.unsubscribe();
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(key),
       });
-      await subscribe.mutateAsync(toDevice(sub));
-      setSubscribed(true);
+      try {
+        await subscribe.mutateAsync(toDevice(sub));
+      } catch (e) {
+        // Keep the browser in step with the server: no row, no subscription,
+        // so a reload says "off" instead of a false "on".
+        await sub.unsubscribe().catch(() => undefined);
+        setCurrent(null);
+        throw e;
+      }
+      setCurrent(sub);
     } catch (e) {
       setError(failure(e, "No pudimos activar los avisos. Probá de nuevo."));
     } finally {
@@ -111,10 +128,10 @@ export function usePushNotifications() {
         // the server row (resync finds nothing) and the next send to it gets
         // a 410 that deactivates it, even if the server step below fails.
         await sub.unsubscribe();
-        setSubscribed(false);
+        setCurrent(null);
         await unsubscribe.mutateAsync({ endpoint: sub.endpoint });
       }
-      setSubscribed(false);
+      setCurrent(null);
     } catch (e) {
       setError(failure(e, "No pudimos desactivar los avisos. Probá de nuevo."));
     } finally {
@@ -134,11 +151,11 @@ export function usePushNotifications() {
           ? "denied"
           : publicKey.isError
             ? "error"
-            : publicKey.isPending || subscribed === null
+            : publicKey.isPending || current === undefined
               ? "loading"
               : !key
                 ? "unavailable"
-                : subscribed && permission === "granted"
+                : current && usesKey(current, key) && permission === "granted"
                   ? "on"
                   : "off";
 
@@ -172,7 +189,9 @@ export function usePushResync() {
     void registration()
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => {
-        if (sub) mutate(toDevice(sub));
+        // A subscription made with an old key cannot receive pushes: the
+        // barber turns notices on again from Perfil.
+        if (sub && usesKey(sub, key)) mutate(toDevice(sub));
       })
       .catch(() => undefined);
   }, [ready, key, mutate]);

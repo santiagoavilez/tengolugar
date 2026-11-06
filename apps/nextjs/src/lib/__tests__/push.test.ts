@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pushSupport, urlBase64ToUint8Array } from "../push";
+import { pushSupport, urlBase64ToUint8Array, usesKey } from "../push";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
@@ -25,7 +25,11 @@ describe("pushSupport", () => {
   it("asks iPhone users to install the app first (Safari only pushes from the home screen)", () => {
     expect(
       pushSupport(
-        env({ userAgent: IPHONE, hasPushManager: false, hasNotification: false }),
+        env({
+          userAgent: IPHONE,
+          hasPushManager: false,
+          hasNotification: false,
+        }),
       ),
     ).toBe("needs-install");
     expect(pushSupport(env({ userAgent: IPHONE, standalone: true }))).toBe(
@@ -37,7 +41,9 @@ describe("pushSupport", () => {
     const IPAD =
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15";
     expect(
-      pushSupport(env({ userAgent: IPAD, maxTouchPoints: 5, hasPushManager: false })),
+      pushSupport(
+        env({ userAgent: IPAD, maxTouchPoints: 5, hasPushManager: false }),
+      ),
     ).toBe("needs-install");
     // A real Mac has no touch points and Safari 16+ supports push in a tab.
     expect(pushSupport(env({ userAgent: IPAD, maxTouchPoints: 0 }))).toBe(
@@ -56,5 +62,26 @@ describe("urlBase64ToUint8Array", () => {
     // "hi?" -> base64 "aGk/" -> base64url "aGk_"
     expect(Array.from(urlBase64ToUint8Array("aGk_"))).toEqual([104, 105, 63]);
     expect(Array.from(urlBase64ToUint8Array("aGk"))).toEqual([104, 105]);
+  });
+});
+
+describe("usesKey", () => {
+  const sub = (key: number[] | null) => ({
+    options: {
+      applicationServerKey: key ? new Uint8Array(key).buffer : null,
+    },
+  });
+
+  it("matches a subscription made with the same key", () => {
+    expect(usesKey(sub([104, 105, 63]), "aGk_")).toBe(true);
+  });
+
+  it("does not match a subscription made with another key", () => {
+    expect(usesKey(sub([1, 2, 3]), "aGk_")).toBe(false);
+    expect(usesKey(sub([104, 105]), "aGk_")).toBe(false);
+  });
+
+  it("trusts a browser that does not report the key", () => {
+    expect(usesKey(sub(null), "aGk_")).toBe(true);
   });
 });
