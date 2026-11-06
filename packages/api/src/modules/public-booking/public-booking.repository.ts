@@ -12,9 +12,19 @@ import {
   or,
   Professional,
   Service,
+  sql,
 } from "@acme/db";
 
+import type { BookingData, TxType } from "../booking/booking.repository";
 import { createBookingRepository } from "../booking/booking.repository";
+
+/** The phone already holds the maximum of upcoming bookings with this barber. */
+export class PhoneLimitError extends Error {
+  override name = "PhoneLimitError";
+  constructor() {
+    super("This phone already holds the maximum of upcoming bookings");
+  }
+}
 
 type DbType = typeof DbClient;
 
@@ -71,15 +81,16 @@ export const createPublicBookingRepository = (db: DbType) => {
       .orderBy(asc(Service.createdAt), asc(Service.name));
 
   // Future appointments of one phone with one barber that still hold the
-  // calendar (anti-abuse limit). Not atomic with the insert: two parallel
-  // requests can overshoot by one. shortcut: no lock, upgrade with real abuse.
+  // calendar (anti-abuse limit). Only atomic with the insert when called from
+  // `insertWithPhoneLimit`, which serializes it per (barber, phone).
   const countUpcomingByPhone = async (
+    exec: Pick<DbType, "select">,
     accountId: string,
     professionalId: string,
     phone: string,
     now: Date,
   ) => {
-    const [row] = await db
+    const [row] = await exec
       .select({ total: count() })
       .from(Booking)
       .where(
@@ -100,6 +111,36 @@ export const createPublicBookingRepository = (db: DbType) => {
       );
     return row?.total ?? 0;
   };
+
+  // Count and insert in ONE transaction, serialized per (barber, phone) by an
+  // advisory lock, so parallel requests cannot overshoot the limit.
+  const insertWithPhoneLimit = (
+    accountId: string,
+    professionalId: string,
+    // The phone is the lock key: required here, never defaulted to "".
+    data: BookingData & { clientPhone: string },
+    now: Date,
+    maxUpcoming: number,
+  ) =>
+    bookings.insertBooking(
+      accountId,
+      professionalId,
+      data,
+      now,
+      async (tx: TxType) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
+        );
+        const upcoming = await countUpcomingByPhone(
+          tx,
+          accountId,
+          professionalId,
+          data.clientPhone,
+          now,
+        );
+        if (upcoming >= maxUpcoming) throw new PhoneLimitError();
+      },
+    );
 
   const findByToken = async (token: string) => {
     const [row] = await db
@@ -159,14 +200,13 @@ export const createPublicBookingRepository = (db: DbType) => {
   return {
     findProfile,
     listActiveServices,
-    countUpcomingByPhone,
+    insertWithPhoneLimit,
     findByToken,
     markCancelledByClient,
     findService: bookings.findService,
     listWeekly: bookings.listWeekly,
     listExceptions: bookings.listExceptions,
     listBookings: bookings.listBookings,
-    insertBooking: bookings.insertBooking,
   };
 };
 export type PublicBookingRepository = ReturnType<

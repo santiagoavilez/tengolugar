@@ -291,6 +291,24 @@ describe("public booking (real Postgres)", () => {
       await expect(book("a", a.svc.id, at("14:00"))).resolves.toBeDefined();
     });
 
+    it("parallel creates for one phone never exceed the limit of 2", async () => {
+      const { svc } = await seedBarber("a");
+      const results = await Promise.allSettled(
+        ["12:00", "12:30", "13:00", "13:30", "14:00", "14:30"].map((hhmm) =>
+          book("a", svc.id, at(hhmm)),
+        ),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+      expect(
+        results.filter(
+          (r) =>
+            r.status === "rejected" &&
+            (r.reason as { code?: string }).code === "BAD_REQUEST",
+        ),
+      ).toHaveLength(4);
+      expect(await testDb().select().from(Booking)).toHaveLength(2);
+    });
+
     it("ignores past bookings and other phones in the limit", async () => {
       const { account, professional, svc } = await seedBarber("a");
       for (const day of ["02", "03"]) {

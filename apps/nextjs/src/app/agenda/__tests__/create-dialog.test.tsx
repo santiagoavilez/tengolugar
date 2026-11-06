@@ -25,6 +25,7 @@ const renderDialog = (
     isPending: false,
     onSubmitAppointment: vi.fn(),
     onSubmitBlock: vi.fn(),
+    onClearError: vi.fn(),
     ...over,
   };
   render(<CreateDialog {...props} />);
@@ -143,6 +144,25 @@ describe("create dialog", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Bloquear" }));
     fireEvent.click(screen.getByRole("button", { name: "Bloquear horario" }));
     expect(props.onSubmitBlock).toHaveBeenCalled();
+  });
+
+  it("asks to clear the server error when the tab changes", () => {
+    const props = renderDialog({ error: "Ese horario ya está ocupado" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Bloquear" }));
+
+    expect(props.onClearError).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not clear anything when the active tab is clicked again", () => {
+    const props = renderDialog({ error: "Ese horario ya está ocupado" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cargar turno" }));
+
+    expect(props.onClearError).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Ese horario ya está ocupado",
+    );
   });
 
   it("shows a server error such as a taken slot inline", () => {

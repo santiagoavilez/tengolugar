@@ -42,6 +42,24 @@ const subtract = (range: TimeRange, blockers: TimeRange[]): TimeRange[] =>
       [range],
     );
 
+type BookingRow = Awaited<ReturnType<BookingRepository["insertBooking"]>>;
+
+// Explicit shape: never leak accessToken or deposit data to the client.
+const toBookingView = (
+  b: BookingRow,
+  service: { id: string; name: string; durationMin: number } | null,
+) => ({
+  id: b.id,
+  kind: b.kind,
+  status: b.status,
+  startsAt: b.startsAt,
+  endsAt: b.endsAt,
+  note: b.note,
+  clientName: b.clientName,
+  clientPhone: b.clientPhone,
+  service,
+});
+
 export const createBookingService = ({
   repository,
   now = () => new Date(),
@@ -108,18 +126,9 @@ export const createBookingService = ({
         endsAt: e.endsAt,
         note: e.note,
       })),
-      // Explicit shape: never leak accessToken or deposit data to the client.
-      bookings: rows.map(({ booking: b, service }) => ({
-        id: b.id,
-        kind: b.kind,
-        status: b.status,
-        startsAt: b.startsAt,
-        endsAt: b.endsAt,
-        note: b.note,
-        clientName: b.clientName,
-        clientPhone: b.clientPhone,
-        service,
-      })),
+      bookings: rows.map(({ booking, service }) =>
+        toBookingView(booking, service),
+      ),
     };
   };
 
@@ -127,21 +136,24 @@ export const createBookingService = ({
    * Blocks and appointments may be created outside the open hours on purpose:
    * the barber can squeeze someone in. Only a real overlap is refused.
    */
-  const createBlock = (
+  const createBlock = async (
     accountId: string,
     professionalId: string,
     clerkUserId: string,
     input: { startsAt: Date; endsAt: Date; note?: string },
   ) =>
-    insert(accountId, professionalId, {
-      kind: "block",
-      status: "confirmed",
-      serviceId: null,
-      startsAt: input.startsAt,
-      endsAt: input.endsAt,
-      note: input.note,
-      createdBy: clerkUserId,
-    });
+    toBookingView(
+      await insert(accountId, professionalId, {
+        kind: "block",
+        status: "confirmed",
+        serviceId: null,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        note: input.note,
+        createdBy: clerkUserId,
+      }),
+      null,
+    );
 
   const createAppointment = async (
     accountId: string,
@@ -168,7 +180,7 @@ export const createBookingService = ({
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
 
-    return insert(accountId, professionalId, {
+    const created = await insert(accountId, professionalId, {
       kind: "appointment",
       status: "confirmed",
       serviceId: service.id,
@@ -182,9 +194,20 @@ export const createBookingService = ({
       locationAddress: account.locationAddress,
       createdBy: clerkUserId,
     });
+    return toBookingView(created, {
+      id: service.id,
+      name: service.name,
+      durationMin: service.durationMin,
+    });
   };
 
-  /** Cancelling a cancelled booking is a no-op that returns it; finished ones are refused. */
+  const refuseFinished = () =>
+    new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Este turno ya no se puede cancelar",
+    });
+
+  /** Cancelling a cancelled booking is a no-op; finished ones are refused. */
   const cancel = async (
     accountId: string,
     professionalId: string,
@@ -192,20 +215,23 @@ export const createBookingService = ({
   ) => {
     const booking = await repository.findBooking(accountId, professionalId, id);
     if (!booking) throw notFound("Turno no encontrado");
-    if (booking.status === "cancelled") return booking;
+    if (booking.status === "cancelled")
+      return { id: booking.id, status: booking.status };
     if (booking.status === "completed" || booking.status === "no_show")
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "Este turno ya no se puede cancelar",
-      });
+      throw refuseFinished();
     const cancelled = await repository.markCancelled(
       accountId,
       professionalId,
       id,
       now(),
     );
-    if (!cancelled) throw notFound("Turno no encontrado");
-    return cancelled;
+    if (cancelled) return { id: cancelled.id, status: cancelled.status };
+    // The guarded UPDATE lost a race: decide from what the row is now.
+    const current = await repository.findBooking(accountId, professionalId, id);
+    if (!current) throw notFound("Turno no encontrado");
+    if (current.status === "cancelled")
+      return { id: current.id, status: current.status };
+    throw refuseFinished();
   };
 
   return { day, createBlock, createAppointment, cancel };

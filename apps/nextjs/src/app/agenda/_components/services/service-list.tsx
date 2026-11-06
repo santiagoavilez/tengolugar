@@ -29,6 +29,8 @@ export function ServiceList(props: {
   onAdd: () => void;
   onEdit: (service: ServiceItem) => void;
   onToggleActive: (service: ServiceItem, isActive: boolean) => void;
+  /** A toggle is in flight: ignore further taps until it settles. */
+  isToggling?: boolean;
 }) {
   if (props.services.length === 0)
     return (
@@ -101,6 +103,7 @@ export function ServiceList(props: {
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={props.isToggling}
                 aria-label={`${service.isActive ? "Desactivar" : "Reactivar"} ${service.name}`}
                 onClick={() => props.onToggleActive(service, !service.isActive)}
               >

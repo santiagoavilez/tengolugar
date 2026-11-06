@@ -12,6 +12,7 @@ import { toast } from "@acme/ui/toast";
 import type { AppointmentValue, BlockValue } from "./create-dialog";
 import { parseDateParam } from "~/lib/agenda-day";
 import { addDays, todayIn } from "~/lib/schedule-exceptions";
+import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { BookingDialog } from "./booking-dialog";
 import { CreateDialog } from "./create-dialog";
@@ -82,9 +83,14 @@ export function DayAgendaContainer(props: {
     }),
   );
 
+  // A pending request is left alone: resetting it drops its pending state
+  // and lets the other tab send a second request meanwhile.
+  const clearCreateError = () => {
+    if (!createAppointment.isPending) createAppointment.reset();
+    if (!createBlock.isPending) createBlock.reset();
+  };
   const openCreate = (at: Date) => {
-    createAppointment.reset();
-    createBlock.reset();
+    clearCreateError();
     setCreatingAt(at);
   };
   const openBooking = (id: string) => {
@@ -99,8 +105,8 @@ export function DayAgendaContainer(props: {
   const activeServices = (services.data ?? []).filter((s) => s.isActive);
   const selected = day.data?.bookings.find((b) => b.id === selectedId) ?? null;
   const hasNoSchedule = weekly.isSuccess && weekly.data.length === 0;
-  const createError =
-    createAppointment.error?.message ?? createBlock.error?.message;
+  const createFailure = createAppointment.error ?? createBlock.error;
+  const createError = createFailure ? errorMessage(createFailure) : undefined;
   const closedDay = day.data?.openRanges.length === 0 && !hasNoSchedule;
 
   return (
@@ -163,12 +169,13 @@ export function DayAgendaContainer(props: {
         error={createError}
         onSubmitAppointment={submitAppointment}
         onSubmitBlock={submitBlock}
+        onClearError={clearCreateError}
       />
       <BookingDialog
         booking={selected}
         timeZone={timeZone}
         isPending={cancel.isPending}
-        error={cancel.error?.message}
+        error={cancel.error ? errorMessage(cancel.error) : undefined}
         onCancelBooking={(id) => cancel.mutate({ id })}
         onClose={() => setSelectedId(null)}
       />

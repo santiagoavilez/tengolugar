@@ -384,6 +384,33 @@ describe("booking repository (real Postgres)", () => {
     });
   });
 
+  describe("markCancelled: status guard", () => {
+    it("does not cancel a completed or no_show booking, nor touch a cancelled one", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const later = new Date(NOW.getTime() + 60_000);
+      for (const [i, status] of (
+        ["completed", "no_show", "cancelled"] as const
+      ).entries()) {
+        const row = await seedBooking(accA.id, proA.id, {
+          startsAt: at(`1${i}:00`),
+          endsAt: at(`1${i}:30`),
+          status,
+        });
+
+        expect(
+          await repo().markCancelled(accA.id, proA.id, row.id, later),
+        ).toBeNull();
+
+        const [after] = await testDb()
+          .select()
+          .from(Booking)
+          .where(eq(Booking.id, row.id));
+        expect(after?.status).toBe(status);
+        expect(after?.cancelledAt).toBeNull();
+      }
+    });
+  });
+
   describe("read scoping", () => {
     it("findService, listWeekly and listExceptions are scoped", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();

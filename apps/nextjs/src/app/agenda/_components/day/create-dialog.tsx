@@ -57,6 +57,8 @@ interface CreateDialogProps {
   error?: string;
   onSubmitAppointment: (value: AppointmentValue) => void;
   onSubmitBlock: (value: BlockValue) => void;
+  /** The tab changed: drop the server error that belonged to the other one. */
+  onClearError: () => void;
 }
 
 /** Enter an appointment that arrived by WhatsApp, or block time. Remounts per tap. */
@@ -171,8 +173,10 @@ function CreateForm(props: CreateDialogProps & { start: Date }) {
             role="tab"
             aria-selected={tab === id}
             onClick={() => {
+              if (tab === id) return;
               setTab(id);
               setProblem(undefined);
+              props.onClearError();
             }}
             className={cn(
               "h-9 rounded-md text-sm font-medium transition-colors",

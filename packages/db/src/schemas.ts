@@ -26,14 +26,21 @@ const OMIT = {
 } as const;
 const OMIT_OWNED = { ...OMIT, professionalId: true } as const;
 
-const NAME = z.string().trim().min(1, "Name is required").max(255);
+const nameField = (required: string, tooLong?: string) =>
+  z.string().trim().min(1, required).max(255, tooLong);
+const NAME = nameField("Name is required");
 const SLUG = z
   .string()
   .trim()
   .min(1)
   .max(SLUG_MAX_LENGTH)
   .regex(SLUG_PATTERN, "Slug may only contain a-z, 0-9 and hyphens");
-const MONEY = z.number().int().min(0);
+const moneyField = (messages: { type?: string; int?: string; min?: string }) =>
+  z
+    .number({ invalid_type_error: messages.type })
+    .int(messages.int)
+    .min(0, messages.min);
+const MONEY = moneyField({});
 // Cheap IANA check: Intl throws RangeError on an unknown zone.
 const IANA_TIMEZONE = z.string().refine((tz) => {
   try {
@@ -86,20 +93,17 @@ export const UpdateProfessionalSchema = ProfessionalBase.partial();
 
 // Spanish messages: the service form shows them as-is.
 const serviceRefine = {
-  name: z
-    .string()
-    .trim()
-    .min(1, "Ingresá el nombre del servicio")
-    .max(255, "Máximo 255 caracteres"),
+  name: nameField("Ingresá el nombre del servicio", "Máximo 255 caracteres"),
   durationMin: z
     .number({ invalid_type_error: "Ingresá la duración en minutos" })
     .int("Ingresá la duración en minutos")
     .min(1, "La duración debe ser de al menos 1 minuto")
     .max(1440, "La duración no puede superar las 24 horas"),
-  price: z
-    .number({ invalid_type_error: "Ingresá el precio" })
-    .int("Ingresá el precio en pesos, sin centavos")
-    .min(0, "El precio no puede ser negativo"),
+  price: moneyField({
+    type: "Ingresá el precio",
+    int: "Ingresá el precio en pesos, sin centavos",
+    min: "El precio no puede ser negativo",
+  }),
 };
 const ServiceBase = createInsertSchema(Service, serviceRefine).omit(OMIT_OWNED);
 export const CreateServiceSchema = ServiceBase;

@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { computeProfessionalSlots } from "../availability/domain";
+import { PhoneLimitError } from "./public-booking.repository";
 
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
@@ -176,21 +177,12 @@ export const createPublicBookingService = ({
     if (!free.some((s) => s.startsAt.getTime() === input.startsAt.getTime()))
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
 
-    const upcoming = await repository.countUpcomingByPhone(
-      professional.accountId,
-      professional.id,
-      input.clientPhone,
-      now(),
-    );
-    if (upcoming >= MAX_UPCOMING_PER_PHONE)
-      throw badRequest("Ya tenés turnos reservados con este barbero");
-
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
     const accessToken = generateToken();
     try {
-      await repository.insertBooking(
+      await repository.insertWithPhoneLimit(
         professional.accountId,
         professional.id,
         {
@@ -208,8 +200,11 @@ export const createPublicBookingService = ({
           accessToken,
         },
         now(),
+        MAX_UPCOMING_PER_PHONE,
       );
     } catch (error) {
+      if (error instanceof PhoneLimitError)
+        throw badRequest("Ya tenés turnos reservados con este barbero");
       if (exclusionViolation(error))
         throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
       throw error;
@@ -260,8 +255,12 @@ export const createPublicBookingService = ({
     if (!view(row, row.booking.status).canCancel)
       throw badRequest("Este turno ya no se puede cancelar");
     const done = await repository.markCancelledByClient(row.booking.id, now());
-    if (!done) throw badRequest("Este turno ya no se puede cancelar");
-    return view(row, "cancelled");
+    if (done) return view(row, "cancelled");
+    // Lost a race: a concurrent cancel is the same outcome, anything else a refusal.
+    const current = await requireByToken(token);
+    if (current.booking.status === "cancelled")
+      return view(current, "cancelled");
+    throw badRequest("Este turno ya no se puede cancelar");
   };
 
   return { profile, slots, create, get, cancel };

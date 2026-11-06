@@ -229,6 +229,36 @@ describe("booking service: createBlock", () => {
     );
   });
 
+  it("returns an explicit shape without tokens or deposit data", async () => {
+    const { service, repository } = createTestService();
+    repository.insertBooking.mockResolvedValue({
+      id: "b1",
+      kind: "block",
+      status: "confirmed",
+      startsAt: range.startsAt,
+      endsAt: range.endsAt,
+      note: "Banco",
+      clientName: null,
+      clientPhone: null,
+      accessToken: "secret",
+      depositAmount: 100,
+    });
+
+    const result = await service.createBlock("a", "p", "u", range);
+
+    expect(result).toEqual({
+      id: "b1",
+      kind: "block",
+      status: "confirmed",
+      startsAt: range.startsAt,
+      endsAt: range.endsAt,
+      note: "Banco",
+      clientName: null,
+      clientPhone: null,
+      service: null,
+    });
+  });
+
   it("answers CONFLICT in Spanish when the slot is taken (23P01)", async () => {
     const { service, repository } = createTestService();
     repository.insertBooking.mockRejectedValue({
@@ -300,6 +330,39 @@ describe("booking service: createAppointment", () => {
     );
   });
 
+  it("returns an explicit shape without tokens or deposit data", async () => {
+    const { service, repository } = setup();
+    repository.insertBooking.mockResolvedValue({
+      id: "b1",
+      kind: "appointment",
+      status: "confirmed",
+      startsAt: input.startsAt,
+      endsAt: new Date("2026-11-09T13:45:00Z"),
+      note: null,
+      clientName: "Juan",
+      clientPhone: "5492984123456",
+      accessToken: "secret",
+      depositAmount: 100,
+    });
+    repository.findService.mockResolvedValue({
+      id: "s1",
+      name: "Corte",
+      durationMin: 45,
+      isActive: true,
+      price: 8000,
+    });
+
+    const result = await service.createAppointment("a", "p", "u", input);
+
+    expect(result).not.toHaveProperty("accessToken");
+    expect(result).not.toHaveProperty("depositAmount");
+    expect(result.service).toEqual({
+      id: "s1",
+      name: "Corte",
+      durationMin: 45,
+    });
+  });
+
   it("rejects a service that is not the barber's (NOT_FOUND)", async () => {
     const { service, repository } = setup();
     repository.findService.mockResolvedValue(null);
@@ -352,7 +415,74 @@ describe("booking service: cancel", () => {
 
     expect(repository.findBooking).toHaveBeenCalledWith("a", "p", "b1");
     expect(repository.markCancelled).toHaveBeenCalledWith("a", "p", "b1", NOW);
-    expect(result).toMatchObject({ status: "cancelled" });
+    expect(result).toEqual({ id: "b1", status: "cancelled" });
+  });
+
+  it("returns an explicit shape without tokens or deposit data", async () => {
+    const { service, repository } = createTestService();
+    const leaky = {
+      id: "b1",
+      accessToken: "secret",
+      depositAmount: 100,
+      depositProofPublicId: "proof",
+    };
+    repository.findBooking.mockResolvedValueOnce({
+      ...leaky,
+      status: "cancelled",
+    });
+    repository.findBooking.mockResolvedValueOnce({
+      ...leaky,
+      status: "confirmed",
+    });
+    repository.markCancelled.mockResolvedValue({
+      ...leaky,
+      status: "cancelled",
+    });
+
+    for (const result of [
+      await service.cancel("a", "p", "b1"),
+      await service.cancel("a", "p", "b1"),
+    ])
+      expect(Object.keys(result).sort()).toEqual(["id", "status"]);
+  });
+
+  it("re-reads when the guarded update loses a race: cancelled is a no-op", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking
+      .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
+      .mockResolvedValueOnce({ id: "b1", status: "cancelled" });
+    repository.markCancelled.mockResolvedValue(null);
+
+    expect(await service.cancel("a", "p", "b1")).toEqual({
+      id: "b1",
+      status: "cancelled",
+    });
+  });
+
+  it("re-reads when the guarded update loses a race: completed is refused", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking
+      .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
+      .mockResolvedValueOnce({ id: "b1", status: "completed" });
+    repository.markCancelled.mockResolvedValue(null);
+
+    await expect(service.cancel("a", "p", "b1")).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Este turno ya no se puede cancelar",
+    });
+  });
+
+  it("re-reads when the guarded update loses a race: a vanished row is not found", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking
+      .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
+      .mockResolvedValueOnce(undefined);
+    repository.markCancelled.mockResolvedValue(null);
+
+    await expect(service.cancel("a", "p", "b1")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Turno no encontrado",
+    });
   });
 
   it("is a no-op for a booking that is already cancelled", async () => {
@@ -362,7 +492,7 @@ describe("booking service: cancel", () => {
     const result = await service.cancel("a", "p", "b1");
 
     expect(repository.markCancelled).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ id: "b1", status: "cancelled" });
+    expect(result).toEqual({ id: "b1", status: "cancelled" });
   });
 
   it("refuses to cancel a completed or no-show booking", async () => {

@@ -23,7 +23,7 @@ src/
     reserva/[token]/     # PUBLIC client booking view + cancel (noindex)
     offline/page.tsx     # shown by the service worker when navigation fails
     api/trpc/[trpc]/route.ts
-  lib/                   # cloudinary.ts (delivery URL builder), use-debounced-value.ts, use-multi-step-form.ts (generic step navigation)
+  lib/                   # cloudinary.ts (delivery URL builder), use-debounced-value.ts, use-multi-step-form.ts (generic step navigation), trpc-error.ts (`errorMessage`: readable Spanish text for a tRPC error; use it instead of `error.message`, which is serialized zod issues for input-validation failures)
   test/setup.ts          # jsdom setup, next/navigation and Clerk mocks
 public/manifest.json     # PWA manifest (start_url /agenda)
 public/sw.js             # service worker: offline fallback ONLY

@@ -9,6 +9,7 @@ import { toast } from "@acme/ui/toast";
 
 import type { ServiceFormValues } from "./service-form-dialog";
 import type { ServiceItem } from "./service-list";
+import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { ServiceFormDialog } from "./service-form-dialog";
@@ -36,7 +37,8 @@ export function ServicesContainer() {
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: trpc.service.list.queryKey() });
-  const onError = (error: { message: string }) => toast.error(error.message);
+  const onError = (error: Parameters<typeof errorMessage>[0]) =>
+    toast.error(errorMessage(error));
 
   const create = useMutation(
     trpc.service.create.mutationOptions({
@@ -81,17 +83,18 @@ export function ServicesContainer() {
     <>
       <h1 className="text-2xl font-bold">Servicios</h1>
       <AgendaNav current="servicios" />
-      {services.isPending || me.isPending || notOnboarded ? (
-        <Skeleton className="h-48 w-full" />
-      ) : services.isError ? (
+      {me.isError || services.isError ? (
         <p role="alert" className="text-destructive">
           No pudimos cargar tus servicios. Probá de nuevo en un rato.
         </p>
+      ) : services.isPending || me.isPending || notOnboarded ? (
+        <Skeleton className="h-48 w-full" />
       ) : (
         <ServiceList
           services={services.data}
           onAdd={() => setEditing("new")}
           onEdit={setEditing}
+          isToggling={setActive.isPending}
           onToggleActive={(service, isActive) =>
             setActive.mutate({ id: service.id, isActive })
           }
