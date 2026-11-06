@@ -241,6 +241,25 @@ describe("booking flow", () => {
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
   });
 
+  it("keeps what was typed when going back to change the time", async () => {
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar horario" }));
+    fireEvent.click(screen.getByRole("button", { name: "14:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
+    expect(
+      screen.getByText("Corte · Lunes 9 de noviembre · 14:00–14:30"),
+    ).toBeInTheDocument();
+  });
+
   it("says so when the barber has no services yet", () => {
     wrap({ services: [] });
     expect(

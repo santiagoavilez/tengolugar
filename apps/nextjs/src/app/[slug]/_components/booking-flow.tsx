@@ -209,8 +209,12 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
               </SheetDescription>
             </div>
 
-            {details && slot ? (
-              <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+            {/* Kept mounted (just hidden) so "Cambiar horario" keeps what was typed. */}
+            {slot && (
+              <div
+                hidden={!details}
+                className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2"
+              >
                 <ClientForm
                   summary={`${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`}
                   onSubmit={submit}
@@ -225,7 +229,8 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
                   Cambiar horario
                 </Button>
               </div>
-            ) : (
+            )}
+            {!(details && slot) && (
               <>
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-2">
                   <DayPicker
