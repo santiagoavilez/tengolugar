@@ -134,7 +134,7 @@ export function ScheduleContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Horarios</h1>
+      <h1 className="text-[1.75rem] font-extrabold">Horarios</h1>
       <AgendaNav current="horarios" />
       {loading ? (
         <Skeleton className="h-72 w-full" />

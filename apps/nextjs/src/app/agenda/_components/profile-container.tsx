@@ -24,7 +24,7 @@ export function ProfileContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Perfil</h1>
+      <h1 className="text-[1.75rem] font-extrabold">Perfil</h1>
       <AgendaNav current="perfil" />
       {me.isError ? (
         <p role="alert" className="text-destructive">

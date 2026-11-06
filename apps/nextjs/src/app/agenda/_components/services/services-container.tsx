@@ -81,7 +81,7 @@ export function ServicesContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Servicios</h1>
+      <h1 className="text-[1.75rem] font-extrabold">Servicios</h1>
       <AgendaNav current="servicios" />
       {me.isError || services.isError ? (
         <p role="alert" className="text-destructive">
