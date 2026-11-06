@@ -59,3 +59,9 @@ Fix every finding that the native gentle-ai review (lens: reliability) reported 
 - T5: RED not observed (assertions tightened on existing behaviour; the page mapping was extracted into `[slug]/profile-or-null.ts` and tested in `profile-or-null.test.ts`).
 - T6: RED not possible (behaviour-preserving refactor to `nameField`/`moneyField`); teeth shown by mutating max 255 -> 254, which failed "keeps the shared NAME and MONEY boundaries".
 - T7: no code change. Grepped repo (packages, apps, e2e, docs) for the old English strings ("endMinute must be greater than startMinute", "endsAt must be after startsAt", "to must be after from"): zero matches outside git history. Spanish messages stay by project rule.
+
+### Follow-up from the review of the fixes
+- F1 (web): `create-dialog` ignores a click on the active tab; `clearCreateError` leaves a pending mutation alone. RED observed: after the reset the submit label went back to "Bloquear horario" mid-request (second request possible).
+- F2 (web): `trpc-error.wire.test.ts` runs the real `appRouter` and error formatter over `httpBatchStreamLink` and feeds the client error to `errorMessage`. Teeth: renaming `zodError` in the formatter turns it red.
+- F3 (api): `PhoneLimitError` has a name and message (RED observed); `insertWithPhoneLimit` requires `clientPhone: string` (type-level, no `?? ""`); test for the NOT_FOUND re-read in `booking.cancel` (teeth: mutating the branch turns it red).
+- Checks: format, lint, typecheck, test (db 103, api 166, nextjs 225, pr-guard 9), build, integration (db 30, api 56).
