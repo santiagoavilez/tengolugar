@@ -38,7 +38,10 @@ export const createPushService = ({
     if (saved) return;
     // Never seen from a real browser (keys live as long as the endpoint), so
     // it is either tampering or a browser bug: refuse loudly, not silently.
-    log("push: subscribe refused, endpoint held with other keys", device.endpoint);
+    log(
+      "push: subscribe refused, endpoint held with other keys",
+      device.endpoint,
+    );
     throw new TRPCError({
       code: "CONFLICT",
       message:

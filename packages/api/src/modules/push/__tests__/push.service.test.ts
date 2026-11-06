@@ -63,13 +63,13 @@ describe("push service", () => {
     const { service, repository, log } = createTestService();
     repository.upsert.mockResolvedValue(false);
 
-    await expect(service.subscribe("acc_1", "pro_1", DEVICE)).rejects.toMatchObject(
-      {
-        code: "CONFLICT",
-        message:
-          "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
-      },
-    );
+    await expect(
+      service.subscribe("acc_1", "pro_1", DEVICE),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message:
+        "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
+    });
     expect(log).toHaveBeenCalledWith(
       "push: subscribe refused, endpoint held with other keys",
       DEVICE.endpoint,
@@ -79,12 +79,12 @@ describe("push service", () => {
   it("refuses to subscribe while push is not configured", async () => {
     const { service, repository } = createTestService({ configured: false });
 
-    await expect(service.subscribe("acc_1", "pro_1", DEVICE)).rejects.toMatchObject(
-      {
-        code: "PRECONDITION_FAILED",
-        message: "Las notificaciones no están disponibles",
-      },
-    );
+    await expect(
+      service.subscribe("acc_1", "pro_1", DEVICE),
+    ).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message: "Las notificaciones no están disponibles",
+    });
     expect(repository.upsert).not.toHaveBeenCalled();
   });
 

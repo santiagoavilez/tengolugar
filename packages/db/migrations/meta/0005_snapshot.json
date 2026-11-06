@@ -112,9 +112,7 @@
         "account_clerk_org_id_unique": {
           "name": "account_clerk_org_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "clerk_org_id"
-          ]
+          "columns": ["clerk_org_id"]
         }
       },
       "policies": {},
@@ -236,12 +234,8 @@
           "name": "professional_account_id_account_id_fk",
           "tableFrom": "professional",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -251,25 +245,17 @@
         "professional_slug_unique": {
           "name": "professional_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         },
         "professional_account_id_unique": {
           "name": "professional_account_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "account_id",
-            "id"
-          ]
+          "columns": ["account_id", "id"]
         },
         "professional_account_clerk_user_unique": {
           "name": "professional_account_clerk_user_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "account_id",
-            "clerk_user_id"
-          ]
+          "columns": ["account_id", "clerk_user_id"]
         }
       },
       "policies": {},
@@ -350,12 +336,8 @@
           "name": "service_account_id_account_id_fk",
           "tableFrom": "service",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -363,14 +345,8 @@
           "name": "service_professional_fk",
           "tableFrom": "service",
           "tableTo": "professional",
-          "columnsFrom": [
-            "account_id",
-            "professional_id"
-          ],
-          "columnsTo": [
-            "account_id",
-            "id"
-          ],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -380,10 +356,7 @@
         "service_professional_id_unique": {
           "name": "service_professional_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "professional_id",
-            "id"
-          ]
+          "columns": ["professional_id", "id"]
         }
       },
       "policies": {},
@@ -468,12 +441,8 @@
           "name": "schedule_exception_account_id_account_id_fk",
           "tableFrom": "schedule_exception",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -481,14 +450,8 @@
           "name": "schedule_exception_professional_fk",
           "tableFrom": "schedule_exception",
           "tableTo": "professional",
-          "columnsFrom": [
-            "account_id",
-            "professional_id"
-          ],
-          "columnsTo": [
-            "account_id",
-            "id"
-          ],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -566,12 +529,8 @@
           "name": "weekly_schedule_account_id_account_id_fk",
           "tableFrom": "weekly_schedule",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -579,14 +538,8 @@
           "name": "weekly_schedule_professional_fk",
           "tableFrom": "weekly_schedule",
           "tableTo": "professional",
-          "columnsFrom": [
-            "account_id",
-            "professional_id"
-          ],
-          "columnsTo": [
-            "account_id",
-            "id"
-          ],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -795,12 +748,8 @@
           "name": "booking_account_id_account_id_fk",
           "tableFrom": "booking",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -808,14 +757,8 @@
           "name": "booking_professional_fk",
           "tableFrom": "booking",
           "tableTo": "professional",
-          "columnsFrom": [
-            "account_id",
-            "professional_id"
-          ],
-          "columnsTo": [
-            "account_id",
-            "id"
-          ],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -823,14 +766,8 @@
           "name": "booking_service_fk",
           "tableFrom": "booking",
           "tableTo": "service",
-          "columnsFrom": [
-            "professional_id",
-            "service_id"
-          ],
-          "columnsTo": [
-            "professional_id",
-            "id"
-          ],
+          "columnsFrom": ["professional_id", "service_id"],
+          "columnsTo": ["professional_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -840,9 +777,7 @@
         "booking_access_token_unique": {
           "name": "booking_access_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "access_token"
-          ]
+          "columns": ["access_token"]
         }
       },
       "policies": {},
@@ -951,12 +886,8 @@
           "name": "push_subscription_account_id_account_id_fk",
           "tableFrom": "push_subscription",
           "tableTo": "account",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -964,14 +895,8 @@
           "name": "push_subscription_professional_fk",
           "tableFrom": "push_subscription",
           "tableTo": "professional",
-          "columnsFrom": [
-            "account_id",
-            "professional_id"
-          ],
-          "columnsTo": [
-            "account_id",
-            "id"
-          ],
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -981,9 +906,7 @@
         "push_subscription_endpoint_unique": {
           "name": "push_subscription_endpoint_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "endpoint"
-          ]
+          "columns": ["endpoint"]
         }
       },
       "policies": {},
@@ -995,35 +918,22 @@
     "public.account_kind": {
       "name": "account_kind",
       "schema": "public",
-      "values": [
-        "individual",
-        "shop"
-      ]
+      "values": ["individual", "shop"]
     },
     "public.schedule_exception_kind": {
       "name": "schedule_exception_kind",
       "schema": "public",
-      "values": [
-        "break",
-        "day_off",
-        "vacation"
-      ]
+      "values": ["break", "day_off", "vacation"]
     },
     "public.booking_cancelled_by": {
       "name": "booking_cancelled_by",
       "schema": "public",
-      "values": [
-        "client",
-        "professional"
-      ]
+      "values": ["client", "professional"]
     },
     "public.booking_kind": {
       "name": "booking_kind",
       "schema": "public",
-      "values": [
-        "appointment",
-        "block"
-      ]
+      "values": ["appointment", "block"]
     },
     "public.booking_status": {
       "name": "booking_status",

@@ -15,8 +15,7 @@ export interface PushNotice {
 
 /** `gone`: the push service dropped this device (404/410); stop sending to it. */
 export type PushResult =
-  | { ok: true }
-  | { ok: false; gone: boolean; error: string };
+  { ok: true } | { ok: false; gone: boolean; error: string };
 
 /** Port: how the push module reaches a device (web-push is the adapter). */
 export interface PushSenderPort {

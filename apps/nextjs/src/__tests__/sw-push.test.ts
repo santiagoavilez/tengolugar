@@ -30,10 +30,7 @@ const loadWorker = (windows: { url: string }[] = []) => {
     matchAll: vi.fn(() => Promise.resolve(windowClients)),
     openWindow: opened,
   };
-  const code = readFileSync(
-    path.join(__dirname, "../../public/sw.js"),
-    "utf8",
-  );
+  const code = readFileSync(path.join(__dirname, "../../public/sw.js"), "utf8");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   new Function("self", "clients", "caches", "fetch", code)(
     self,
@@ -106,9 +103,7 @@ describe("service worker: tapping a notice", () => {
 
     await sw.fire("notificationclick", click("/agenda?fecha=2026-11-09"));
 
-    expect(sw.opened).toHaveBeenCalledWith(
-      `${ORIGIN}/agenda?fecha=2026-11-09`,
-    );
+    expect(sw.opened).toHaveBeenCalledWith(`${ORIGIN}/agenda?fecha=2026-11-09`);
   });
 
   it("reuses an open window of the app instead of opening another", async () => {
@@ -130,9 +125,7 @@ describe("service worker: tapping a notice", () => {
 
     await sw.fire("notificationclick", click("/agenda?fecha=2026-11-09"));
 
-    expect(sw.opened).toHaveBeenCalledWith(
-      `${ORIGIN}/agenda?fecha=2026-11-09`,
-    );
+    expect(sw.opened).toHaveBeenCalledWith(`${ORIGIN}/agenda?fecha=2026-11-09`);
   });
 
   it("never leaves the app's origin", async () => {

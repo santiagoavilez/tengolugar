@@ -179,7 +179,11 @@ describe("account model constraints (real migrations on Postgres)", () => {
     it("keeps a push endpoint unique across barbers", async () => {
       const { b, barberOfB } = await setup();
       const other = await seedProfessional(b.id, "barber-b2");
-      const row = { endpoint: "https://push.example/1", p256dh: "k", auth: "s" };
+      const row = {
+        endpoint: "https://push.example/1",
+        p256dh: "k",
+        auth: "s",
+      };
       await testDb()
         .insert(PushSubscription)
         .values({ accountId: b.id, professionalId: barberOfB.id, ...row });

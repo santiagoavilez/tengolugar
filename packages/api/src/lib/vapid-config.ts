@@ -1,6 +1,10 @@
 import type { VapidKeys } from "./web-push-sender";
 
-const NAMES = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
+const NAMES = [
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+  "VAPID_SUBJECT",
+] as const;
 
 /**
  * Push needs all three VAPID variables. None set = push is off on purpose
