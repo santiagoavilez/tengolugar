@@ -250,7 +250,8 @@ for (const { name, size } of VIEWPORTS) {
       await expect(
         page.getByText("Ese horario ya no está disponible. Elegí otro."),
       ).toBeVisible();
-      await expect(page.getByLabel("Tu nombre")).toHaveCount(0);
+      // Back to the times; the typed details stay for the next pick.
+      await expect(page.getByLabel("Tu nombre")).toBeHidden();
       await expect(page.getByRole("button", { name: "11:00" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "11:30" })).toBeVisible();
       await shot(page, testInfo, name, "8-conflict");

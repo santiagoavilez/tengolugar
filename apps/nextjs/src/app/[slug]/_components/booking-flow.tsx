@@ -21,6 +21,7 @@ import {
 import type { ClientValues } from "./client-form";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
+import { timeOf } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
@@ -174,9 +175,8 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   };
 
   const day = days.find((d) => d.date === date);
-  const time = groups
-    .flatMap((g) => g.slots)
-    .find((s) => s.startsAt.getTime() === slot?.startsAt.getTime())?.time;
+  // From the slot itself: a refetch may drop it from the grid meanwhile.
+  const time = slot ? timeOf(slot.startsAt, profile.timezone) : "";
 
   return (
     <>
@@ -209,27 +209,31 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
               </SheetDescription>
             </div>
 
-            {/* Kept mounted (just hidden) so "Cambiar horario" keeps what was typed. */}
-            {slot && (
-              <div
-                hidden={!details}
-                className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2"
+            {/* Always mounted (just hidden) so changing the day or time, or a
+                taken slot, keeps what was typed. */}
+            <div
+              hidden={!(details && slot)}
+              className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2"
+            >
+              <ClientForm
+                summary={
+                  slot
+                    ? `${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`
+                    : ""
+                }
+                onSubmit={submit}
+                isPending={create.isPending}
+                // Without a slot the times view shows the error instead.
+                error={slot ? error : undefined}
+              />
+              <Button
+                variant="ghost"
+                className="mt-2 h-12 w-full rounded-xl font-semibold"
+                onClick={() => setDetails(false)}
               >
-                <ClientForm
-                  summary={`${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`}
-                  onSubmit={submit}
-                  isPending={create.isPending}
-                  error={error}
-                />
-                <Button
-                  variant="ghost"
-                  className="mt-2 h-12 w-full rounded-xl font-semibold"
-                  onClick={() => setDetails(false)}
-                >
-                  Cambiar horario
-                </Button>
-              </div>
-            )}
+                Cambiar horario
+              </Button>
+            </div>
             {!(details && slot) && (
               <>
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-2">

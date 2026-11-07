@@ -189,7 +189,7 @@ describe("booking flow", () => {
     );
   });
 
-  it("when the slot was taken meanwhile: says so, drops the form and refreshes the times", async () => {
+  it("when the slot was taken meanwhile: says so, goes back to the times (keeping what was typed) and refreshes them", async () => {
     api.create.mockRejectedValue(
       Object.assign(new Error("Ese horario se acaba de ocupar. Elegí otro."), {
         data: { code: "CONFLICT" },
@@ -213,7 +213,8 @@ describe("booking flow", () => {
     expect(
       await screen.findByText("Ese horario se acaba de ocupar. Elegí otro."),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Tu nombre")).toBeNull();
+    expect(screen.getByLabelText("Tu nombre")).not.toBeVisible();
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
     await waitFor(() =>
       expect(api.slots.mock.calls.length).toBeGreaterThan(callsBefore),
     );
@@ -263,6 +264,25 @@ describe("booking flow", () => {
     expect(
       screen.getByText("Corte · Lunes 9 de noviembre · 14:00–14:30"),
     ).toBeInTheDocument();
+  });
+
+  it("keeps what was typed when going back to pick another day", async () => {
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar horario" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mañana/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "14:00" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar · Mañana 14:00" }),
+    );
+
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
   });
 
   it("says so when the barber has no services yet", () => {
