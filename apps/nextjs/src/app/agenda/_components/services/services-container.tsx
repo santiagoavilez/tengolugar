@@ -12,6 +12,7 @@ import type { ServiceItem } from "./service-list";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
+import { SettingsHeader } from "../settings/settings-header";
 import { ServiceFormDialog } from "./service-form-dialog";
 import { ServiceList } from "./service-list";
 
@@ -81,8 +82,8 @@ export function ServicesContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Servicios</h1>
-      <AgendaNav current="servicios" />
+      <SettingsHeader title="Servicios" />
+      <AgendaNav current="ajustes" />
       {me.isError || services.isError ? (
         <p role="alert" className="text-destructive">
           No pudimos cargar tus servicios. Probá de nuevo en un rato.

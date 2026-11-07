@@ -13,6 +13,9 @@ const nextConfig = {
   eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: true },
 
+  /** The dev-only "N" button sits bottom-left by default, over the agenda's bottom tab bar. */
+  devIndicators: { position: "top-left" },
+
   async headers() {
     return [
       {

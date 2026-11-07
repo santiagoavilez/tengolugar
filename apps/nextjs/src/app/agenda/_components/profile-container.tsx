@@ -10,6 +10,7 @@ import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { ProfileSummary } from "./profile-summary";
 import { cloudName, linkHost } from "./public-config";
+import { SettingsHeader } from "./settings/settings-header";
 
 export function ProfileContainer() {
   const trpc = useTRPC();
@@ -24,8 +25,8 @@ export function ProfileContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Perfil</h1>
-      <AgendaNav current="perfil" />
+      <SettingsHeader title="Perfil" />
+      <AgendaNav current="ajustes" />
       {me.isError ? (
         <p role="alert" className="text-destructive">
           No pudimos cargar tu perfil. Probá de nuevo en un rato.

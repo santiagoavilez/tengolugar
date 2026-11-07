@@ -1,14 +1,15 @@
 import Link from "next/link";
 import {
   ChatBubbleIcon,
-  CheckCircledIcon,
+  CheckIcon,
   DrawingPinIcon,
 } from "@radix-ui/react-icons";
 
 import { Button } from "@acme/ui/button";
-import { Card, CardContent } from "@acme/ui/card";
 
 import { barberWhatsappUrl } from "~/lib/public-booking-links";
+
+const ACTION = "h-14 w-full rounded-xl text-base font-bold";
 
 /** The booking went through: the summary, a WhatsApp nudge and the private link. */
 export function Confirmation(props: {
@@ -26,50 +27,54 @@ export function Confirmation(props: {
   const chat = barberWhatsappUrl(props.barberWhatsapp, props.message);
 
   return (
-    <div className="space-y-5 text-center">
-      <CheckCircledIcon
-        className="mx-auto size-12 text-green-600"
-        aria-hidden
-      />
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold">¡Listo, {props.clientName}!</h2>
+    <div className="space-y-6 pt-2">
+      <div className="space-y-3 text-center">
+        <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <CheckIcon aria-hidden className="size-8" />
+        </span>
+        <h2 className="text-[1.625rem] font-extrabold tracking-tight">
+          ¡Listo, {props.clientName}!
+        </h2>
         <p className="text-muted-foreground">
           Tu turno con {props.barberName} está confirmado.
         </p>
       </div>
-      <Card>
-        <CardContent className="space-y-1 p-4 text-left">
-          <p className="font-semibold">{props.serviceName}</p>
-          <p>{props.when}</p>
-          {props.place && (
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <DrawingPinIcon aria-hidden />
-              {props.place}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <div className="space-y-2">
+      <div className="space-y-1 rounded-2xl bg-secondary p-4">
+        <p className="font-bold">{props.serviceName}</p>
+        <p className="tabular-nums">{props.when}</p>
+        {props.place && (
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <DrawingPinIcon aria-hidden />
+            {props.place}
+          </p>
+        )}
+      </div>
+      <div className="space-y-2.5">
         {chat && (
-          <Button asChild size="lg" className="w-full">
+          <Button asChild size="lg" className={ACTION}>
             <a href={chat} target="_blank" rel="noreferrer">
               <ChatBubbleIcon />
               Avisale por WhatsApp
             </a>
           </Button>
         )}
-        <Button asChild variant="outline" size="lg" className="w-full">
+        <Button
+          asChild
+          variant="outline"
+          size="lg"
+          className={`${ACTION} border-foreground`}
+        >
           <Link href={`/reserva/${props.token}`}>Ver o cancelar mi turno</Link>
         </Button>
         <Button
           variant="ghost"
-          className="w-full"
+          className="h-12 w-full rounded-xl font-semibold"
           onClick={props.onBookAnother}
         >
           Reservar otro turno
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-center text-sm text-muted-foreground">
         Guardá el link de &ldquo;Ver o cancelar mi turno&rdquo;: es la única
         forma de verlo o cancelarlo.
       </p>

@@ -1,4 +1,8 @@
-import { ChatBubbleIcon, DrawingPinIcon } from "@radix-ui/react-icons";
+import {
+  ChatBubbleIcon,
+  CheckCircledIcon,
+  DrawingPinIcon,
+} from "@radix-ui/react-icons";
 
 import { Button } from "@acme/ui/button";
 
@@ -13,7 +17,10 @@ const initials = (name: string) =>
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 
-/** Who the client is booking with: photo, name, bio, where, and a WhatsApp shortcut. */
+/**
+ * Who the client is booking with, as a listing: the photo up top, then a
+ * sheet with the name, bio, where, and what booking here means.
+ */
 export function BarberHeader(props: {
   name: string;
   bio: string | null;
@@ -25,53 +32,94 @@ export function BarberHeader(props: {
 }) {
   const chat = barberWhatsappUrl(props.whatsapp);
   const map = mapsUrl(props.locationName, props.locationAddress);
-  const place = [props.locationName, props.locationAddress]
-    .filter(Boolean)
-    .join(" · ");
+  // Empty strings count as missing, like the confirmation summary does.
+  const place = [props.locationName, props.locationAddress].find(Boolean);
+  const photo =
+    props.photoPublicId && props.cloudName
+      ? photoUrl({
+          cloudName: props.cloudName,
+          publicId: props.photoPublicId,
+          size: 800,
+        })
+      : null;
 
   return (
-    <header className="flex flex-col items-center gap-3 bg-gradient-to-b from-amber-100/70 to-background px-4 pb-6 pt-8 text-center">
-      {props.photoPublicId && props.cloudName ? (
+    <header>
+      {photo ? (
         // eslint-disable-next-line @next/next/no-img-element -- Cloudinary-optimized URL
         <img
-          src={photoUrl({
-            cloudName: props.cloudName,
-            publicId: props.photoPublicId,
-            size: 288,
-          })}
+          src={photo}
           alt={`Foto de ${props.name}`}
-          className="size-28 rounded-full object-cover shadow-md ring-4 ring-background"
+          className="aspect-[4/3] w-full bg-secondary object-cover"
         />
       ) : (
-        <span
-          aria-hidden
-          className="flex size-28 items-center justify-center rounded-full bg-primary text-3xl font-semibold text-primary-foreground shadow-md ring-4 ring-background"
-        >
-          {initials(props.name)}
-        </span>
+        <div className="flex aspect-[2/1] w-full items-center justify-center bg-secondary">
+          <span
+            aria-hidden
+            className="flex size-24 items-center justify-center rounded-full bg-primary text-3xl font-bold text-primary-foreground"
+          >
+            {initials(props.name)}
+          </span>
+        </div>
       )}
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{props.name}</h1>
+
+      <div className="relative -mt-7 rounded-t-sheet bg-background px-5 pt-6">
+        <h1 className="text-[1.625rem] font-extrabold leading-tight tracking-tight">
+          {props.name}
+        </h1>
         {props.bio && (
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
+          <p className="mt-1 text-[0.9375rem] text-muted-foreground">
             {props.bio}
           </p>
         )}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {map && place && (
-          <Button asChild variant="outline" size="sm">
-            <a href={map} target="_blank" rel="noreferrer">
-              <DrawingPinIcon />
-              {place}
-            </a>
-          </Button>
-        )}
+
+        <ul className="mt-4 divide-y border-y">
+          {place && (
+            <li className="flex items-center gap-3 py-3">
+              <DrawingPinIcon aria-hidden className="size-5 shrink-0" />
+              <span className="min-w-0 flex-1">
+                {map ? (
+                  <a
+                    href={map}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block font-semibold underline-offset-4 hover:underline"
+                  >
+                    {place}
+                  </a>
+                ) : (
+                  <span className="block font-semibold">{place}</span>
+                )}
+                {props.locationName && props.locationAddress && (
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {props.locationAddress}
+                  </span>
+                )}
+              </span>
+            </li>
+          )}
+          <li className="flex items-center gap-3 py-3">
+            <CheckCircledIcon aria-hidden className="size-5 shrink-0" />
+            <span className="flex-1">
+              <span className="block font-semibold">
+                Tu turno queda confirmado al instante
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                Lo ves o lo cancelás desde tu link privado
+              </span>
+            </span>
+          </li>
+        </ul>
+
         {chat && (
-          <Button asChild variant="outline" size="sm">
+          <Button
+            asChild
+            variant="outline"
+            className="mt-4 h-11 w-full rounded-xl border-border font-semibold"
+          >
             <a href={chat} target="_blank" rel="noreferrer">
               <ChatBubbleIcon />
-              WhatsApp
+              Escribile por WhatsApp
             </a>
           </Button>
         )}

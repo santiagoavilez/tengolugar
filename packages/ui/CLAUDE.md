@@ -8,10 +8,11 @@ Shared UI primitives: shadcn/ui (new-york style, Radix) on Tailwind. Consumed by
 src/index.ts        # `cn` helper + barrel of components
 src/<component>.tsx # button, card, input, label, dialog, toast (sonner), badge, skeleton, separator
 components.json     # shadcn config (aliases point to src/)
-unused.css          # required by shadcn's config; real theme tokens live in apps/nextjs/src/app/globals.css
+src/theme.css       # theme tokens (--primary, --background, --radius, ...), "Sillón" direction
+unused.css          # required by shadcn's config
 ```
 
-Theme tokens (`--primary`, `--background`, ...) are defined by the consuming app; the Tailwind preset is `tooling/tailwind/web.ts`.
+Theme tokens live in `src/theme.css` (exported as `@acme/ui/theme.css`, imported once from `apps/nextjs/src/app/layout.tsx`). Keep them as plain `:root` HSL channels: no `@layer`, since the file is imported outside Tailwind's `@tailwind base`. Any color change must keep WCAG AA (contrast ratios are noted in the file). The Tailwind preset that maps them is `tooling/tailwind/web.ts`; the font (Plus Jakarta Sans via `next/font`) is wired in the app layout as `--font-sans`.
 
 ## Commands
 

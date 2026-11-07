@@ -129,8 +129,9 @@ for (const { name, size } of VIEWPORTS) {
       await expect(
         page.getByRole("heading", { name: "Tu agenda" }),
       ).toBeVisible();
+      // The agenda's top bar carries the push state (its label depends on the browser).
       await expect(
-        page.getByRole("button", { name: "Cerrar sesión" }),
+        page.getByRole("banner").getByRole("button", { name: /avisos/i }),
       ).toBeVisible();
       await shot(page, testInfo, name, "4-agenda");
 

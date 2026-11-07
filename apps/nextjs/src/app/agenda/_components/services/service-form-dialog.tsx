@@ -6,14 +6,13 @@ import { useForm } from "react-hook-form";
 
 import { CreateServiceSchema } from "@acme/db";
 import { Button } from "@acme/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@acme/ui/dialog";
 import { Input } from "@acme/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@acme/ui/sheet";
 
 import { formatDuration } from "~/lib/service-format";
 import { Field } from "../onboarding/field";
@@ -37,24 +36,24 @@ export function ServiceFormDialog(props: {
 }) {
   const editing = !!props.service;
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[100dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent className="gap-4 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="space-y-1 pr-12 pt-2">
+          <SheetTitle>
             {editing ? "Editar servicio" : "Agregar servicio"}
-          </DialogTitle>
-          <DialogDescription>
+          </SheetTitle>
+          <SheetDescription>
             Es lo que tus clientes ven y eligen al reservar.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </div>
         <ServiceForm
           service={props.service}
           isPending={props.isPending}
           onSubmit={props.onSubmit}
           onCancel={() => props.onOpenChange(false)}
         />
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 

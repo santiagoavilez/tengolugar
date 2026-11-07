@@ -11,7 +11,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["system-ui", ...fontFamily.sans],
+        sans: ["var(--font-sans)", "system-ui", ...fontFamily.sans],
       },
     },
   },

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function ServicesPage() {
   return (
-    <main className="mx-auto w-full max-w-md space-y-6 px-4 py-8">
+    <main className="mx-auto w-full max-w-md space-y-6 px-5 pb-28 pt-6">
       <ServicesContainer />
     </main>
   );

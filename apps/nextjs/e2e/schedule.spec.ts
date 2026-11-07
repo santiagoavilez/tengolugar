@@ -55,8 +55,11 @@ for (const { name, size } of VIEWPORTS) {
       await expect(
         page.getByRole("heading", { name: "Horarios", level: 1 }),
       ).toBeVisible();
+      // A screen under Ajustes: that tab is current.
       await expect(
-        page.getByRole("link", { name: "Horarios" }),
+        page
+          .getByRole("navigation", { name: "Secciones de tu agenda" })
+          .getByRole("link", { name: "Ajustes" }),
       ).toHaveAttribute("aria-current", "page");
       await expect(page.getByText(/no tenés días libres/i)).toBeVisible();
       await shot(page, testInfo, name, "1-empty");

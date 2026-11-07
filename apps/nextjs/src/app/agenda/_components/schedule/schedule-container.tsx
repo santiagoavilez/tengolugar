@@ -19,6 +19,7 @@ import {
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
+import { SettingsHeader } from "../settings/settings-header";
 import { ExceptionFormDialog } from "./exception-form-dialog";
 import { ExceptionList } from "./exception-list";
 import { WeekEditor } from "./week-editor";
@@ -134,8 +135,8 @@ export function ScheduleContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Horarios</h1>
-      <AgendaNav current="horarios" />
+      <SettingsHeader title="Horarios" />
+      <AgendaNav current="ajustes" />
       {loading ? (
         <Skeleton className="h-72 w-full" />
       ) : failed || !week ? (

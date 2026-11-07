@@ -1,0 +1,31 @@
+/*
+ * Theme tokens ("Sillón" direction): warm hospitality, light only.
+ * Values are HSL channels consumed by the Tailwind preset as hsl(var(--x)).
+ * Contrast (WCAG AA): foreground 17:1, muted-foreground 4.8:1 on muted,
+ * primary-foreground on primary 8.9:1, input border 3.7:1 against white.
+ * Plain :root (no @layer): this file is imported from JS, outside Tailwind's
+ * @tailwind base, where @layer would be rejected.
+ */
+:root {
+  --background: 0 0% 100%; /* #FFFFFF */
+  --foreground: 0 0% 11%; /* #1B1B1B */
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 11%;
+  --primary: 156 47% 23%; /* #1F5640 deep green */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 42 31% 94%; /* #F4F1EA sand */
+  --secondary-foreground: 0 0% 11%;
+  --muted: 42 31% 94%;
+  --muted-foreground: 0 0% 42%; /* #6A6A6A */
+  --accent: 42 31% 94%;
+  --accent-foreground: 0 0% 11%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 40 18% 84%; /* #DDD8CE hairlines */
+  --input: 38 6% 51%; /* #8A857C: form controls need 3:1 */
+  --ring: 156 47% 23%;
+  --radius: 0.875rem; /* 14px buttons; md 12, sm 10 */
+  --radius-sheet: 1.75rem; /* 28px bottom sheets and hero overlap */
+}

@@ -50,7 +50,7 @@ export function AgendaContainer() {
     return (
       <>
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">Creá tu cuenta</h1>
+          <h1 className="text-[1.75rem] font-extrabold">Creá tu cuenta</h1>
           <p className="text-muted-foreground">
             En 3 pasos tenés tu link para recibir turnos.
           </p>
@@ -70,7 +70,7 @@ export function AgendaContainer() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Tu agenda</h1>
+      <h1 className="text-[1.75rem] font-extrabold">Tu agenda</h1>
       <AgendaNav current="agenda" />
       <DayAgendaContainer
         timeZone={me.data.account.timezone}

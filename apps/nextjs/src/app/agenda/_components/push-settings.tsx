@@ -14,7 +14,7 @@ const MESSAGES: Record<Exclude<PushStatus, "loading">, string> = {
   error: "No pudimos revisar los avisos de este dispositivo.",
 };
 
-/** On/off for push notices on this device (presentational). */
+/** What push notices do on this device and how to turn them on/off (presentational; the sheet around it has the title). */
 export function PushSettings(props: {
   status: PushStatus;
   isWorking: boolean;
@@ -26,15 +26,9 @@ export function PushSettings(props: {
   const { status } = props;
 
   return (
-    <section
-      aria-labelledby="push-settings-title"
-      className="space-y-3 rounded-lg border p-4"
-    >
-      <h2 id="push-settings-title" className="font-semibold">
-        Avisos de turnos
-      </h2>
+    <div className="space-y-4">
       {status !== "loading" && (
-        <p className="text-sm text-muted-foreground">{MESSAGES[status]}</p>
+        <p className="text-muted-foreground">{MESSAGES[status]}</p>
       )}
       {props.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -44,6 +38,8 @@ export function PushSettings(props: {
       {status === "off" && (
         <Button
           type="button"
+          size="lg"
+          className="h-14 w-full rounded-xl text-base font-bold"
           disabled={props.isWorking}
           onClick={props.onEnable}
         >
@@ -58,6 +54,8 @@ export function PushSettings(props: {
       {status === "on" && (
         <Button
           type="button"
+          size="lg"
+          className="h-14 w-full rounded-xl text-base font-bold"
           variant="outline"
           disabled={props.isWorking}
           onClick={props.onDisable}
@@ -65,6 +63,6 @@ export function PushSettings(props: {
           {props.isWorking ? "Desactivando..." : "Desactivar"}
         </Button>
       )}
-    </section>
+    </div>
   );
 }

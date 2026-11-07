@@ -40,6 +40,13 @@ describe("profile summary", () => {
     expect(screen.getByText("Mitre 123")).toBeInTheDocument();
   });
 
+  it("treats an empty shop name as missing", () => {
+    render(<ProfileSummary {...base} locationName="" />);
+
+    expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
+    expect(screen.queryByText("Sin local cargado")).toBeNull();
+  });
+
   it("copes with accounts created before photo, WhatsApp and address existed", () => {
     render(
       <ProfileSummary

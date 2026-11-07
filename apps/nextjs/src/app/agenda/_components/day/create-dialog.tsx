@@ -6,14 +6,13 @@ import { ExclamationTriangleIcon } from "@radix-ui/react-icons";
 
 import { cn } from "@acme/ui";
 import { Button } from "@acme/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@acme/ui/dialog";
 import { Input } from "@acme/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@acme/ui/sheet";
 
 import type { BookableService } from "./types";
 import type { BlockChoice, Span } from "~/lib/agenda-day";
@@ -64,14 +63,14 @@ interface CreateDialogProps {
 /** Enter an appointment that arrived by WhatsApp, or block time. Remounts per tap. */
 export function CreateDialog(props: CreateDialogProps) {
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[100dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Agregar a tu agenda</DialogTitle>
-          <DialogDescription>
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent className="gap-4 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="space-y-1 pr-12 pt-2">
+          <SheetTitle>Agregar a tu agenda</SheetTitle>
+          <SheetDescription>
             Cargá un turno que ya tenés o bloqueá un rato.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </div>
         {props.start && (
           <CreateForm
             key={props.start.toISOString()}
@@ -79,8 +78,8 @@ export function CreateDialog(props: CreateDialogProps) {
             start={props.start}
           />
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
