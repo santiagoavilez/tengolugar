@@ -31,22 +31,25 @@ vi.mock("~/lib/use-push-notifications", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     notification: {
+      // Keys share the module prefix, as tRPC's do; pathFilter covers both.
+      pathFilter: () => ({ queryKey: ["notification"] }),
       list: {
         infiniteQueryOptions: (
           input: { limit: number },
           opts: { getNextPageParam: (last: unknown) => unknown },
         ) => ({
-          queryKey: ["list"],
+          queryKey: ["notification", "list", "infinite"],
           queryFn: ({ pageParam }: { pageParam?: string }) =>
             api.list({ ...input, cursor: pageParam }),
           initialPageParam: undefined,
           ...opts,
         }),
-        queryKey: () => ["list"],
       },
       unreadCount: {
-        queryOptions: () => ({ queryKey: ["unread"], queryFn: api.unread }),
-        queryKey: () => ["unread"],
+        queryOptions: () => ({
+          queryKey: ["notification", "unreadCount"],
+          queryFn: api.unread,
+        }),
       },
       markRead: {
         mutationOptions: (opts: object) => ({
@@ -162,9 +165,14 @@ describe("notifications container", () => {
     expect(api.push).toHaveBeenCalledWith("/agenda?fecha=2030-01-02");
   });
 
-  it("marks all as read when there are unread notices", async () => {
-    api.unread.mockResolvedValue(2);
-    api.list.mockResolvedValue({ items: [notice("n2")], nextCursor: null });
+  it("marks all as read and refreshes both the list and the count", async () => {
+    api.unread.mockResolvedValueOnce(1).mockResolvedValue(0);
+    api.list
+      .mockResolvedValueOnce({ items: [notice("n2")], nextCursor: null })
+      .mockResolvedValue({
+        items: [notice("n2", new Date())],
+        nextCursor: null,
+      });
     api.markAllRead.mockResolvedValue(undefined);
     wrap();
 
@@ -173,6 +181,15 @@ describe("notifications container", () => {
     );
 
     await waitFor(() => expect(api.markAllRead).toHaveBeenCalled());
+    // The list is refetched too, not only the count.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Nuevo turno n2/ }),
+      ).not.toHaveAccessibleName(/sin leer/),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Marcar todas como leídas" }),
+    ).toBeNull();
   });
 
   it("hides mark all as read when everything is read", async () => {

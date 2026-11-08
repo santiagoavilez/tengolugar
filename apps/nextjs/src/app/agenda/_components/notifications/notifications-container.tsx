@@ -38,15 +38,10 @@ export function NotificationsContainer() {
   );
   const unread = useQuery(trpc.notification.unreadCount.queryOptions());
 
+  // The whole module: the list is an infinite query, which a plain query key
+  // (list.queryKey()) does not match, so it would keep showing stale rows.
   const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: trpc.notification.list.queryKey(),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: trpc.notification.unreadCount.queryKey(),
-      }),
-    ]);
+    queryClient.invalidateQueries(trpc.notification.pathFilter());
   const markRead = useMutation(
     trpc.notification.markRead.mutationOptions({ onSettled: refresh }),
   );
