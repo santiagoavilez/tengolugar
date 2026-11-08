@@ -13,6 +13,8 @@ const mockService = vi.hoisted(() => ({
   signPhotoUpload: vi.fn(),
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
+  editProfile: vi.fn(),
+  updatePhoto: vi.fn(),
 }));
 const mockRepo = vi.hoisted(() => ({ findContextByClerkUserId: vi.fn() }));
 
@@ -69,6 +71,33 @@ describe("account router", () => {
     expect(mockService.updateSettings).toHaveBeenCalledWith("acc_1", {
       slotStepMin: 15,
     });
+  });
+
+  it("editProfile and updatePhoto use the ids from context, never from input", async () => {
+    await as("user_1").editProfile({
+      name: "Juan",
+      whatsapp: "2984 123456",
+      locationAddress: "Roca 123",
+      slug: "evil",
+      accountId: "evil",
+    } as any);
+    await as("user_1").updatePhoto({
+      photoPublicId: "dev/professionals/user_1/new",
+      professionalId: "evil",
+    } as any);
+
+    // The slug is not editable: it never reaches the service.
+    expect(mockService.editProfile).toHaveBeenCalledWith("acc_1", "pro_1", {
+      name: "Juan",
+      whatsapp: "5492984123456",
+      locationAddress: "Roca 123",
+    });
+    expect(mockService.updatePhoto).toHaveBeenCalledWith(
+      "user_1",
+      "acc_1",
+      "pro_1",
+      "dev/professionals/user_1/new",
+    );
   });
 
   it("checkSlug delegates the slug and returns the verdict", async () => {

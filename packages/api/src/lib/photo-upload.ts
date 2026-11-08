@@ -11,6 +11,8 @@ export interface PhotoUploadsPort {
   /** Every public id the user may attach starts with this. */
   prefixFor: (clerkUserId: string) => string;
   sign: (clerkUserId: string) => SignedPhotoUpload;
+  /** Deletes a stored photo; resolves when it is gone (or was already gone). */
+  destroy: (publicId: string) => Promise<void>;
 }
 
 export interface SignedPhotoUpload {
@@ -49,8 +51,12 @@ export const createPhotoUploads = (deps: {
   credentials: () => CloudinaryCredentials;
   now?: () => number;
   randomId?: () => string;
+  fetch?: typeof fetch;
+  destroyTimeoutMs?: number;
 }): PhotoUploadsPort => {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
+  const doFetch = deps.fetch ?? fetch;
+  const destroyTimeoutMs = deps.destroyTimeoutMs ?? 5000;
   const randomId = deps.randomId ?? (() => randomBytes(8).toString("hex"));
   const folder = (deps.folder ?? "").trim() || "dev";
   const prefixFor = (clerkUserId: string) =>
@@ -81,5 +87,32 @@ export const createPhotoUploads = (deps: {
     };
   };
 
-  return { prefixFor, sign };
+  const destroy = async (publicId: string) => {
+    const { cloudName, apiKey, apiSecret } = deps.credentials();
+    const timestamp = now();
+    // invalidate: also purge the CDN copy, or the old URL keeps serving for days.
+    const params = { invalidate: "true", public_id: publicId, timestamp };
+    const body = new FormData();
+    body.append("public_id", publicId);
+    body.append("invalidate", "true");
+    body.append("timestamp", String(timestamp));
+    body.append("api_key", apiKey);
+    body.append("signature", signCloudinaryParams(params, apiSecret));
+    const res = await doFetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`,
+      // Bounded: callers await this after their own write is committed.
+      {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(destroyTimeoutMs),
+      },
+    );
+    const json = (await res.json().catch(() => ({}))) as { result?: string };
+    if (!res.ok || (json.result !== "ok" && json.result !== "not found"))
+      throw new Error(
+        `Cloudinary destroy failed (${res.status}, ${json.result})`,
+      );
+  };
+
+  return { prefixFor, sign, destroy };
 };

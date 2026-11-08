@@ -3,8 +3,10 @@ import { TRPCError } from "@trpc/server";
 
 import {
   CheckSlugSchema,
+  EditProfileSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
+  UpdatePhotoSchema,
   UpdateProfileSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
@@ -58,5 +60,20 @@ export const createAccountRouter = () =>
       .input(UpdateAccountSettingsSchema)
       .mutation(({ ctx, input }) =>
         service.updateSettings(ctx.accountId, input),
+      ),
+    editProfile: professionalProcedure
+      .input(EditProfileSchema)
+      .mutation(({ ctx, input }) =>
+        service.editProfile(ctx.accountId, ctx.professionalId, input),
+      ),
+    updatePhoto: professionalProcedure
+      .input(UpdatePhotoSchema)
+      .mutation(({ ctx, input }) =>
+        service.updatePhoto(
+          ctx.auth.userId,
+          ctx.accountId,
+          ctx.professionalId,
+          input.photoPublicId,
+        ),
       ),
   }) satisfies TRPCRouterRecord;
