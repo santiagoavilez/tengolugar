@@ -9,7 +9,9 @@ import {
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
   DeleteScheduleExceptionSchema,
+  ListNotificationsSchema,
   ListScheduleExceptionsSchema,
+  MarkNotificationReadSchema,
   OnboardSchema,
   PublicBookingTokenSchema,
   PublicCreateBookingSchema,
@@ -686,5 +688,29 @@ describe("push subscription schemas", () => {
       PushUnsubscribeSchema.safeParse({ endpoint: device.endpoint }).success,
     ).toBe(true);
     expect(PushUnsubscribeSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("notification schemas", () => {
+  const id = "3f2b8c1e-8d4a-4c7e-9b1a-2d5e6f7a8b9c";
+
+  it("lists the first page by default, 20 rows", () => {
+    expect(ListNotificationsSchema.parse({})).toEqual({ limit: 20 });
+  });
+
+  it("continues after a cursor and caps the page size", () => {
+    expect(ListNotificationsSchema.parse({ cursor: id, limit: 50 })).toEqual({
+      cursor: id,
+      limit: 50,
+    });
+    for (const input of [{ cursor: "nope" }, { limit: 0 }, { limit: 51 }])
+      expect(ListNotificationsSchema.safeParse(input).success).toBe(false);
+  });
+
+  it("marks one notification read by its id", () => {
+    expect(MarkNotificationReadSchema.safeParse({ id }).success).toBe(true);
+    expect(MarkNotificationReadSchema.safeParse({ id: "x" }).success).toBe(
+      false,
+    );
   });
 });

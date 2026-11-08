@@ -351,3 +351,11 @@ export const PushSubscribeSchema = z.object({
 export const PushUnsubscribeSchema = PushSubscribeSchema.pick({
   endpoint: true,
 });
+
+/** The notification list: newest first, continuing after the `cursor` row. */
+export const ListNotificationsSchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+});
+
+export const MarkNotificationReadSchema = z.object({ id: z.string().uuid() });
