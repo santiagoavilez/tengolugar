@@ -16,8 +16,8 @@ Branch `feat/notification-history` from `main`. Delivery: one PR, one work-unit 
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2: `notification` table (account + professional composite FK, `read_at`, index `(account_id, professional_id, created_at desc, id)`), migration 0006, Zod schemas | inline | [ ] | |
-| T2 | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel | inline | [ ] | |
+| T1 | S1, S2: `notification` table (account + professional composite FK, `read_at`, index `(account_id, professional_id, created_at desc, id)`), migration 0006, Zod schemas | inline | [x] | 10bb51d |
+| T2 | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel | inline | [x] | 224e1b8 |
 | T3 | S3, S4, S5: bell with unread count in the top bar, `/agenda/notificaciones` page (banner, push controls, list, mark all read, load more) | inline | [ ] | |
 | T4 | S1-S5: e2e (public booking -> bell count -> list -> tap opens the day) + docs (migrations README, CLAUDE.md, e2e README) | inline | [ ] | |
 
@@ -30,4 +30,6 @@ Forecast: about 1100 authored changed lines, mostly tests.
 - L1 (2026-11-06, the user, from `odd/tasks/agenda-settings-nav.md` S3): "en un futuro dejar incluso una página de notificaciones para que esté el historial de las notificaciones, si alguien cancelo, reservo, etc. Eso para follow up, en fulbbo tengo las notificaciones resueltas, puedes reusar eso y mejorarlo para este dominio". 2026-11-08: "Sigamos con el historial de notificaciones".
 - L2 (2026-11-08, the user, choosing the entry point): "Opción 1: campana en la barra superior. Cuando los avisos push ya están activos, ocultá el botón "Activar avisos" y poné en su lugar la campana con el contador de no leídas. Cuando todavía no están activos, mostrá la campana igual, y arriba de la lista de notificaciones un banner: "Activá los avisos para enterarte al instante", con el botón para activarlos. La navegación de abajo queda como está: Agenda + Ajustes."
 - L3 Exploration (2026-11-08): today only public create (`public-booking.service.ts:253`) and cancel (`:307`) push, through `tellBarber` (3.5 s budget), and nothing is stored. Latest migration is 0005. Fulbbo defects listed in S2 were found in `fulbito/packages/api/src/modules/notification/` and `packages/db/src/schema/notification.ts`.
-- Next: T1.
+- L4 T1 (2026-11-08): table + migration 0006 + input schemas, db unit 111/111 and integration 32/32, migration applied on the test DB. Also added `notification` to `truncateAll` and to the e2e `resetUserData` (its restrict FK would block deleting the barber). RDD review (risk + reliability) approved and acknowledged; advisory: the list index is `DESC NULLS LAST`, so the list query must order `desc nulls last` to use it (handled in T2, checked with EXPLAIN).
+- L5 T2 (2026-11-08): `notification` module (list with id cursor + one extra row for `nextCursor`, unread count via `count(*)` on the partial index, mark one / mark all read as one scoped UPDATE that keeps the first read time) and `recordNotice` wired into public create and cancel, written before the push; a failed write is logged and the push still goes. api unit 216/216, integration 68/68. The list query orders `desc nulls last`; an EXPLAIN test with seq scan off proves no Sort step, and it goes red with plain `desc` (the T1 advisory was right).
+- Next: T3.

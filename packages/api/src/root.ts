@@ -1,6 +1,7 @@
 import { createAccountRouter } from "./modules/account/account.router";
 import { createBookingRouter } from "./modules/booking/booking.router";
 import { createHealthRouter } from "./modules/health/health.router";
+import { createNotificationRouter } from "./modules/notification/notification.router";
 import { createPublicBookingRouter } from "./modules/public-booking/public-booking.router";
 import { createPushRouter } from "./modules/push/push.router";
 import { createScheduleRouter } from "./modules/schedule/schedule.router";
@@ -15,6 +16,7 @@ export const appRouter = createTRPCRouter({
   booking: createBookingRouter(),
   publicBooking: createPublicBookingRouter(),
   push: createPushRouter(),
+  notification: createNotificationRouter(),
 });
 
 // export type definition of API

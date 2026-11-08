@@ -59,11 +59,13 @@ const createTestService = () => {
     markCancelledByClient: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
+  const recordNotice = vi.fn().mockResolvedValue(undefined);
   const service = createPublicBookingService({
     repository,
     now: () => NOW,
     generateToken: () => "token-token-token-token-token-token-1234",
     notifyBarber,
+    recordNotice,
   });
   repository.findProfile.mockResolvedValue(PROFILE);
   repository.findService.mockResolvedValue(SERVICE);
@@ -74,7 +76,7 @@ const createTestService = () => {
     (_a: string, _p: string, data: object) =>
       Promise.resolve({ id: "bk_1", ...data }),
   );
-  return { service, repository, notifyBarber };
+  return { service, repository, notifyBarber, recordNotice };
 };
 
 describe("public booking service: profile", () => {
@@ -260,6 +262,35 @@ describe("public booking service: create", () => {
     });
   });
 
+  it("keeps the new booking in the barber's history before pushing it", async () => {
+    const { service, notifyBarber, recordNotice } = createTestService();
+
+    await service.create(input);
+
+    expect(recordNotice).toHaveBeenCalledWith("acc_1", "pro_1", {
+      kind: "booking_created",
+      title: "Nuevo turno",
+      body: "Juan · Corte · lun 9/11 10:00",
+      url: "/agenda?fecha=2026-11-09",
+    });
+    expect(recordNotice.mock.invocationCallOrder[0]).toBeLessThan(
+      notifyBarber.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("books and still pushes when keeping the history fails", async () => {
+    const { service, notifyBarber, recordNotice } = createTestService();
+    recordNotice.mockRejectedValue(new Error("db down"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(service.create(input)).resolves.toMatchObject({
+      serviceName: "Corte",
+    });
+    expect(notifyBarber).toHaveBeenCalled();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("books even when telling the barber fails", async () => {
     const { service, notifyBarber } = createTestService();
     notifyBarber.mockRejectedValue(new Error("push down"));
@@ -284,11 +315,13 @@ describe("public booking service: create", () => {
   });
 
   it("tells the barber nothing when the booking is refused", async () => {
-    const { service, repository, notifyBarber } = createTestService();
+    const { service, repository, notifyBarber, recordNotice } =
+      createTestService();
     repository.insertWithPhoneLimit.mockRejectedValue(new PhoneLimitError());
 
     await expect(service.create(input)).rejects.toBeInstanceOf(TRPCError);
     expect(notifyBarber).not.toHaveBeenCalled();
+    expect(recordNotice).not.toHaveBeenCalled();
   });
 
   it("generates a 32-byte base64url token by default", async () => {
@@ -466,6 +499,26 @@ describe("public booking service: get and cancel", () => {
     repository.findByToken.mockResolvedValue(row({ status: "cancelled" }));
     await service.cancel("t");
     expect(notifyBarber).not.toHaveBeenCalled();
+  });
+
+  it("keeps the cancellation in the barber's history, and only then", async () => {
+    const { service, repository, recordNotice } = createTestService();
+    repository.findByToken.mockResolvedValue(row());
+    repository.markCancelledByClient.mockResolvedValue({ id: "bk_1" });
+
+    await service.cancel("t");
+
+    expect(recordNotice).toHaveBeenCalledWith("acc_1", "pro_1", {
+      kind: "booking_cancelled",
+      title: "Turno cancelado",
+      body: "Juan canceló Corte · lun 9/11 10:00",
+      url: "/agenda?fecha=2026-11-09",
+    });
+
+    recordNotice.mockClear();
+    repository.findByToken.mockResolvedValue(row({ status: "cancelled" }));
+    await service.cancel("t");
+    expect(recordNotice).not.toHaveBeenCalled();
   });
 
   it("cancels even when telling the barber fails", async () => {
