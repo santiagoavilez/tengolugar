@@ -1,0 +1,141 @@
+"use client";
+
+import type { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+
+import { BIO_MAX_LENGTH, EditProfileSchema } from "@acme/db";
+import { Button } from "@acme/ui/button";
+import { Input } from "@acme/ui/input";
+import { Textarea } from "@acme/ui/textarea";
+
+import { Field } from "./onboarding/field";
+
+type EditProfileInput = z.input<typeof EditProfileSchema>;
+export type EditProfileValues = z.output<typeof EditProfileSchema>;
+
+/** Profile fields form; the link is shown but never editable (shared links would break). */
+export function ProfileEditForm(props: {
+  defaultValues: EditProfileInput;
+  publicLink: string;
+  onSubmit: (values: EditProfileValues) => void;
+  onCancel: () => void;
+  isPending: boolean;
+  submitError?: string;
+}) {
+  const form = useForm<EditProfileInput, unknown, EditProfileValues>({
+    resolver: zodResolver(EditProfileSchema),
+    mode: "onTouched",
+    defaultValues: props.defaultValues,
+  });
+  const { errors } = form.formState;
+  const bioLength = (form.watch("bio") ?? "").length;
+
+  return (
+    <form
+      onSubmit={form.handleSubmit((values) => props.onSubmit(values))}
+      noValidate
+      className="space-y-6"
+    >
+      <Field label="Tu nombre" id="name" error={errors.name?.message}>
+        <Input
+          id="name"
+          autoComplete="name"
+          aria-invalid={!!errors.name}
+          {...form.register("name")}
+        />
+      </Field>
+
+      <Field
+        label="WhatsApp"
+        id="whatsapp"
+        error={errors.whatsapp?.message}
+        hint="Sin el 0 y sin el 15. Por ejemplo 2984 123456."
+      >
+        <Input
+          id="whatsapp"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          aria-invalid={!!errors.whatsapp}
+          {...form.register("whatsapp")}
+        />
+      </Field>
+
+      <Field
+        label="Dirección donde atendés"
+        id="locationAddress"
+        error={errors.locationAddress?.message}
+      >
+        <Input
+          id="locationAddress"
+          autoComplete="street-address"
+          aria-invalid={!!errors.locationAddress}
+          {...form.register("locationAddress")}
+        />
+      </Field>
+
+      <Field
+        label="Nombre del local (opcional)"
+        id="locationName"
+        error={errors.locationName?.message}
+        hint="Si atendés en tu casa, dejalo vacío."
+      >
+        <Input id="locationName" {...form.register("locationName")} />
+      </Field>
+
+      <Field label="Sobre vos (opcional)" id="bio" error={errors.bio?.message}>
+        <Textarea
+          id="bio"
+          rows={3}
+          aria-invalid={!!errors.bio}
+          {...form.register("bio")}
+        />
+        <p
+          className={
+            bioLength > BIO_MAX_LENGTH
+              ? "text-right text-sm text-destructive"
+              : "text-right text-sm text-muted-foreground"
+          }
+        >
+          {bioLength}/{BIO_MAX_LENGTH}
+        </p>
+      </Field>
+
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium">Tu link</p>
+        <p className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+          {props.publicLink}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Tu link no se puede cambiar: ya lo compartiste con tus clientes.
+        </p>
+      </div>
+
+      {props.submitError && (
+        <p role="alert" className="text-sm text-destructive">
+          {props.submitError}
+        </p>
+      )}
+
+      <div className="flex gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={props.onCancel}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={props.isPending}
+        >
+          {props.isPending ? "Guardando..." : "Guardar cambios"}
+        </Button>
+      </div>
+    </form>
+  );
+}
