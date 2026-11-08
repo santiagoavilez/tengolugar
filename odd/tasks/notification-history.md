@@ -17,8 +17,8 @@ Branch `feat/notification-history` from `main`. Delivery: one PR, one work-unit 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S2: `notification` table (account + professional composite FK, `read_at`, index `(account_id, professional_id, created_at desc, id)`), migration 0006, Zod schemas | inline | [x] | 10bb51d |
-| T2 | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel | inline | [x] | 224e1b8 |
-| T3 | S3, S4, S5: bell with unread count in the top bar, `/agenda/notificaciones` page (banner, push controls, list, mark all read, load more) | inline | [ ] | |
+| T2 | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel | inline | [x] | c62006a |
+| T3 | S3, S4, S5: bell with unread count in the top bar, `/agenda/notificaciones` page (banner, push controls, list, mark all read, load more) | inline | [x] | (next commit after c62006a; hash recorded with T4) |
 | T4 | S1-S5: e2e (public booking -> bell count -> list -> tap opens the day) + docs (migrations README, CLAUDE.md, e2e README) | inline | [ ] | |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
@@ -32,4 +32,6 @@ Forecast: about 1100 authored changed lines, mostly tests.
 - L3 Exploration (2026-11-08): today only public create (`public-booking.service.ts:253`) and cancel (`:307`) push, through `tellBarber` (3.5 s budget), and nothing is stored. Latest migration is 0005. Fulbbo defects listed in S2 were found in `fulbito/packages/api/src/modules/notification/` and `packages/db/src/schema/notification.ts`.
 - L4 T1 (2026-11-08): table + migration 0006 + input schemas, db unit 111/111 and integration 32/32, migration applied on the test DB. Also added `notification` to `truncateAll` and to the e2e `resetUserData` (its restrict FK would block deleting the barber). RDD review (risk + reliability) approved and acknowledged; advisory: the list index is `DESC NULLS LAST`, so the list query must order `desc nulls last` to use it (handled in T2, checked with EXPLAIN).
 - L5 T2 (2026-11-08): `notification` module (list with id cursor + one extra row for `nextCursor`, unread count via `count(*)` on the partial index, mark one / mark all read as one scoped UPDATE that keeps the first read time) and `recordNotice` wired into public create and cancel, written before the push; a failed write is logged and the push still goes. api unit 216/216, integration 68/68. The list query orders `desc nulls last`; an EXPLAIN test with seq scan off proves no Sort step, and it goes red with plain `desc` (the T1 advisory was right).
-- Next: T3.
+- L6 T2 review: assessed medium / `under_budget` against 10bb51d, no review due yet (pending in the slice). Hash note: amending a commit to write its own hash changes the hash, so hashes are recorded in the following commit.
+- L7 T3 (2026-11-08): `NotificationBell` (link to `/agenda/notificaciones`, unread count polled every 30 s while visible, `99+` cap) in the top bar: with notices on it replaces the push button, otherwise both show (reading of L2: "mostrá la campana igual"). `/agenda/notificaciones`: S3 banner when off, `PushSettings` otherwise (turn off, iPhone/blocked/error explanations, S5), "Marcar todas como leídas" only with unread rows, list with unread dot, tap marks read and opens `url`, "Ver más" with the cursor. `SettingsHeader` takes an optional back link. web 309/309, full gate and build green.
+- Next: T4.
