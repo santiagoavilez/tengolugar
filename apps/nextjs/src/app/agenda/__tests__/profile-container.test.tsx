@@ -1,10 +1,25 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProfileContainer } from "../_components/profile-container";
 
-const api = vi.hoisted(() => ({ me: vi.fn(), replace: vi.fn() }));
+const api = vi.hoisted(() => ({
+  me: vi.fn(),
+  replace: vi.fn(),
+  sign: vi.fn(),
+  updatePhoto: vi.fn(),
+  editProfile: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: api.replace }),
@@ -18,7 +33,25 @@ vi.mock("~/env", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
-      me: { queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }) },
+      me: {
+        queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }),
+        queryKey: () => ["me"],
+      },
+      signPhotoUpload: {
+        mutationOptions: () => ({ mutationFn: api.sign }),
+      },
+      updatePhoto: {
+        mutationOptions: (opts: object) => ({
+          mutationFn: api.updatePhoto,
+          ...opts,
+        }),
+      },
+      editProfile: {
+        mutationOptions: (opts: object) => ({
+          mutationFn: api.editProfile,
+          ...opts,
+        }),
+      },
     },
   }),
 }));
@@ -69,6 +102,190 @@ describe("profile container", () => {
         .getAllByRole("link", { name: /Ajustes/ })
         .map((l) => l.getAttribute("href")),
     ).toEqual(["/agenda/ajustes", "/agenda/ajustes"]);
+  });
+
+  describe("editing", () => {
+    const barber = {
+      account: {
+        name: "Juan",
+        locationName: "Barbería Centro",
+        locationAddress: "Roca 123",
+      },
+      professional: {
+        name: "Juan",
+        slug: "juan",
+        whatsapp: "5492984123456",
+        photoPublicId: "dev/professionals/user_1/old",
+        bio: "Cortes clásicos",
+      },
+    };
+    // Restored even when a test fails midway, so no stub leaks into the next test.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- static functions, restored as-is
+    const { createObjectURL, revokeObjectURL } = URL;
+    afterEach(() => {
+      // Unmount first: the picker revokes its preview URL on unmount.
+      cleanup();
+      vi.unstubAllGlobals();
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+
+    /** Browser upload to Cloudinary succeeds with the public id `.../new`. */
+    const stubUpload = () => {
+      URL.createObjectURL = vi.fn(() => "blob:preview");
+      URL.revokeObjectURL = vi.fn();
+      api.sign.mockResolvedValue({
+        cloudName: "demo",
+        apiKey: "k",
+        timestamp: 1,
+        allowedFormats: "jpg",
+        assetFolder: "dev/professionals/user_1",
+        publicId: "dev/professionals/user_1/new",
+        signature: "s",
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: () =>
+            Promise.resolve({ public_id: "dev/professionals/user_1/new" }),
+        }),
+      );
+    };
+    const openEditor = async () => {
+      api.me.mockResolvedValue(barber);
+      wrap();
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Editar perfil" }),
+      );
+    };
+
+    it("prefills the fields and shows the link as fixed, not editable", async () => {
+      await openEditor();
+
+      expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
+      expect(screen.getByLabelText("WhatsApp")).toHaveValue("2984123456");
+      expect(screen.getByLabelText("Nombre del local (opcional)")).toHaveValue(
+        "Barbería Centro",
+      );
+      expect(screen.getByText("turnobarberia.com/juan")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Tu link no se puede cambiar/),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Tu link")).not.toBeInTheDocument();
+    });
+
+    it("saves the edited fields, clearing a blanked optional one, and closes the editor", async () => {
+      api.editProfile.mockResolvedValue({});
+      await openEditor();
+
+      fireEvent.change(screen.getByLabelText("Tu nombre"), {
+        target: { value: "Juan Pérez" },
+      });
+      fireEvent.change(screen.getByLabelText("Nombre del local (opcional)"), {
+        target: { value: "" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+      await waitFor(() => expect(api.editProfile).toHaveBeenCalled());
+      expect(api.editProfile.mock.calls[0]?.[0]).toEqual({
+        name: "Juan Pérez",
+        whatsapp: "5492984123456",
+        locationAddress: "Roca 123",
+        bio: "Cortes clásicos",
+      });
+      expect(
+        await screen.findByRole("button", { name: "Editar perfil" }),
+      ).toBeInTheDocument();
+      expect(api.toast.success).toHaveBeenCalledWith("Perfil actualizado");
+    });
+
+    it("shows the server error and stays in the editor", async () => {
+      api.editProfile.mockRejectedValue(
+        Object.assign(new Error("Algo falló"), { data: { code: "CONFLICT" } }),
+      );
+      await openEditor();
+
+      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+      expect(await screen.findByText("Algo falló")).toBeInTheDocument();
+      expect(screen.getByLabelText("Tu nombre")).toBeInTheDocument();
+    });
+
+    it("never shows a raw network error when saving the fields fails", async () => {
+      api.editProfile.mockRejectedValue(new Error("Failed to fetch"));
+      await openEditor();
+
+      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+      expect(
+        await screen.findByText(
+          "No pudimos guardar los cambios. Probá de nuevo.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
+    });
+
+    it("goes back to the stored photo, with a Spanish message, when saving it fails", async () => {
+      stubUpload();
+      api.updatePhoto.mockRejectedValue(new Error("Failed to fetch"));
+      await openEditor();
+
+      fireEvent.change(screen.getByLabelText(/subí tu foto/i), {
+        target: { files: [new File(["x"], "f.png", { type: "image/png" })] },
+      });
+
+      await waitFor(() =>
+        expect(api.toast.error).toHaveBeenCalledWith(
+          "No pudimos guardar la foto. Probá de nuevo.",
+        ),
+      );
+      // The unsaved preview must not stay on screen as if it were saved.
+      await waitFor(() =>
+        expect(screen.getByAltText("Tu foto").getAttribute("src")).toContain(
+          "dev/professionals/user_1/old",
+        ),
+      );
+    });
+
+    it("blocks another pick until the photo is saved", async () => {
+      stubUpload();
+      let finish: (value: unknown) => void = () => undefined;
+      api.updatePhoto.mockImplementation(
+        () => new Promise((resolve) => (finish = resolve)),
+      );
+      await openEditor();
+
+      fireEvent.change(screen.getByLabelText(/subí tu foto/i), {
+        target: { files: [new File(["x"], "f.png", { type: "image/png" })] },
+      });
+
+      await waitFor(() => expect(api.updatePhoto).toHaveBeenCalled());
+      expect(screen.getByLabelText(/subí tu foto/i)).toBeDisabled();
+      finish({});
+      await waitFor(() =>
+        expect(screen.getByLabelText(/subí tu foto/i)).toBeEnabled(),
+      );
+    });
+
+    it("saves a new photo as soon as it is uploaded", async () => {
+      stubUpload();
+      api.updatePhoto.mockResolvedValue({});
+      await openEditor();
+
+      fireEvent.change(screen.getByLabelText(/subí tu foto/i), {
+        target: { files: [new File(["x"], "f.png", { type: "image/png" })] },
+      });
+
+      await waitFor(() =>
+        expect(api.updatePhoto.mock.calls[0]?.[0]).toEqual({
+          photoPublicId: "dev/professionals/user_1/new",
+        }),
+      );
+      await waitFor(() =>
+        expect(api.toast.success).toHaveBeenCalledWith("Foto actualizada"),
+      );
+    });
   });
 
   it("sends a barber who has not onboarded to /agenda", async () => {

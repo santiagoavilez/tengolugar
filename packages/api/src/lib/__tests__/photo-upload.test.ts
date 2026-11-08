@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createPhotoUploads, signCloudinaryParams } from "../photo-upload";
 
@@ -56,5 +56,91 @@ describe("createPhotoUploads", () => {
 
   it("never leaks the secret", () => {
     expect(JSON.stringify(uploads.sign("user_1"))).not.toContain("s3cret");
+  });
+});
+
+describe("destroy", () => {
+  const withFetch = (response: { ok: boolean; result?: string }) => {
+    const fetch = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ result: response.result }), {
+          status: response.ok ? 200 : 500,
+        }),
+      ),
+    );
+    const uploads = createPhotoUploads({
+      folder: "dev",
+      credentials: () => ({
+        cloudName: "demo",
+        apiKey: "key_1",
+        apiSecret: "s3cret",
+      }),
+      now: () => 1700000000,
+      fetch,
+    });
+    return { uploads, fetch };
+  };
+
+  it("posts a signed destroy that also purges the CDN copy", async () => {
+    const { uploads, fetch } = withFetch({ ok: true, result: "ok" });
+
+    await uploads.destroy("dev/professionals/user_1/old");
+
+    const [url, init] = fetch.mock.calls[0] as unknown as [
+      string,
+      { method: string; body: FormData },
+    ];
+    expect(url).toBe("https://api.cloudinary.com/v1_1/demo/image/destroy");
+    expect(init.method).toBe("POST");
+    expect(Object.fromEntries(init.body.entries())).toEqual({
+      public_id: "dev/professionals/user_1/old",
+      invalidate: "true",
+      timestamp: "1700000000",
+      api_key: "key_1",
+      signature: signCloudinaryParams(
+        {
+          invalidate: "true",
+          public_id: "dev/professionals/user_1/old",
+          timestamp: 1700000000,
+        },
+        "s3cret",
+      ),
+    });
+  });
+
+  it("treats an already deleted photo as done", async () => {
+    const { uploads } = withFetch({ ok: true, result: "not found" });
+
+    await expect(uploads.destroy("x")).resolves.toBeUndefined();
+  });
+
+  it.each([
+    { ok: false, result: undefined },
+    { ok: true, result: "error" },
+  ])("throws when Cloudinary does not confirm (%j)", async (response) => {
+    const { uploads } = withFetch(response);
+
+    await expect(uploads.destroy("x")).rejects.toThrow();
+  });
+
+  it("gives up when Cloudinary does not answer in time", async () => {
+    // Never answers; only the abort signal can end the request.
+    const fetch = vi.fn(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise<Response>((_resolve, reject) =>
+          init.signal.addEventListener("abort", () =>
+            reject(init.signal.reason as Error),
+          ),
+        ),
+    );
+    const uploads = createPhotoUploads({
+      credentials: () => ({ cloudName: "c", apiKey: "k", apiSecret: "s" }),
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      destroyTimeoutMs: 20,
+    });
+
+    await expect(uploads.destroy("x")).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
   });
 });

@@ -211,6 +211,14 @@ export const OnboardSchema = z.object({
   photoPublicId: z.string().trim().min(1, "Subí tu foto").max(255),
 });
 
+/** Profile edit: the onboarding fields minus the slug (shared links would break) and the photo (own procedure). */
+export const EditProfileSchema = OnboardSchema.omit({
+  slug: true,
+  photoPublicId: true,
+});
+
+export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
+
 /** Loose on purpose: a malformed slug is answered with `reason: "invalid"`, not an error. */
 export const CheckSlugSchema = z.object({ slug: z.string().max(100) });
 

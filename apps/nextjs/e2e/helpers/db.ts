@@ -169,3 +169,39 @@ export const seedBlock = async (
       [accountId, professionalId, block.startsAt, block.endsAt, block.note],
     );
   });
+
+/** Sets the stored photo of the e2e barber (after seedOnboardedBarber). */
+export const seedPhoto = async (
+  clerkUserId: string,
+  photoPublicId: string,
+): Promise<void> =>
+  withClient(async (client) => {
+    const { professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      "update professional set photo_public_id = $1 where id = $2",
+      [photoPublicId, professionalId],
+    );
+  });
+
+/** What the profile edit persisted for the e2e barber, straight from the DB. */
+export const readProfile = async (clerkUserId: string) =>
+  withClient(async (client) => {
+    const { rows } = await client.query<{
+      account_name: string;
+      location_name: string | null;
+      location_address: string | null;
+      name: string;
+      slug: string;
+      whatsapp: string | null;
+      bio: string | null;
+      photo_public_id: string | null;
+    }>(
+      `select a.name as account_name, a.location_name, a.location_address,
+              p.name, p.slug, p.whatsapp, p.bio, p.photo_public_id
+       from professional p join account a on a.id = p.account_id
+       where a.owner_clerk_user_id = $1`,
+      [clerkUserId],
+    );
+    if (!rows[0]) throw new Error("seedOnboardedBarber must run first");
+    return rows[0];
+  });

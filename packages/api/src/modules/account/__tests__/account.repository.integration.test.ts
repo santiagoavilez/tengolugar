@@ -111,4 +111,70 @@ describe("account repository (real Postgres)", () => {
       (await repo().findContextByClerkUserId("user_a"))?.professional.name,
     ).toBe("A2");
   });
+
+  it("editProfile updates the account and professional together, never the slug", async () => {
+    const a = await repo().onboard("user_a", {
+      ...input,
+      locationName: "Barbería",
+    });
+
+    await repo().editProfile(a.account.id, a.professional.id, {
+      name: "Juan Pérez",
+      whatsapp: "5492994000000",
+      locationAddress: "Mitre 50",
+      locationName: null,
+      bio: null,
+    });
+
+    const ctx = await repo().findContextByClerkUserId("user_a");
+    expect(ctx?.account).toMatchObject({
+      name: "Juan Pérez",
+      locationAddress: "Mitre 50",
+      locationName: null,
+    });
+    expect(ctx?.professional).toMatchObject({
+      name: "Juan Pérez",
+      whatsapp: "5492994000000",
+      bio: null,
+      slug: "juan",
+    });
+  });
+
+  it("editProfile and replacePhoto match nothing across accounts", async () => {
+    const a = await repo().onboard("user_a", { ...input, slug: "a" });
+    const b = await repo().onboard("user_b", { ...input, slug: "b" });
+    const edit = {
+      name: "hack",
+      whatsapp: "5492994000000",
+      locationAddress: "x",
+      locationName: null,
+      bio: null,
+    };
+
+    expect(
+      await repo().editProfile(a.account.id, b.professional.id, edit),
+    ).toBeNull();
+    expect(
+      await repo().replacePhoto(a.account.id, b.professional.id, "x"),
+    ).toBeNull();
+    // Atomic: the account half of the edit did not stick either.
+    expect(
+      (await repo().findContextByClerkUserId("user_a"))?.account.name,
+    ).toBe("Juan");
+  });
+
+  it("replacePhoto returns the photo it replaced", async () => {
+    const a = await repo().onboard("user_a", input);
+
+    const result = await repo().replacePhoto(
+      a.account.id,
+      a.professional.id,
+      "dev/professionals/user_1/new",
+    );
+
+    expect(result?.previous).toBe("dev/professionals/user_1/abc");
+    expect(result?.professional.photoPublicId).toBe(
+      "dev/professionals/user_1/new",
+    );
+  });
 });

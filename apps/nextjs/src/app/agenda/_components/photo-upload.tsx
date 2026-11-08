@@ -35,6 +35,8 @@ export function PhotoUpload(props: {
   signUpload: () => Promise<SignedUpload>;
   onUploaded: (publicId: string) => void;
   error?: string;
+  /** The parent is still handling the last upload (e.g. saving it). */
+  disabled?: boolean;
 }) {
   const [status, setStatus] = useState<Status>("idle");
   const [file, setFile] = useState<File | null>(null);
@@ -133,6 +135,8 @@ export function PhotoUpload(props: {
         accept="image/*"
         aria-label="Subí tu foto"
         className="sr-only"
+        // One photo at a time: a second pick could land before the first one.
+        disabled={status === "uploading" || props.disabled === true}
         onChange={handleChange}
       />
       <p className="text-sm text-muted-foreground">
@@ -142,6 +146,7 @@ export function PhotoUpload(props: {
         <Button
           type="button"
           variant="outline"
+          disabled={props.disabled}
           onClick={() => void upload(file)}
         >
           Reintentar

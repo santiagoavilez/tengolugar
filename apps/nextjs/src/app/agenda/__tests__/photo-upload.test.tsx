@@ -108,6 +108,34 @@ describe("photo upload", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("blocks a second pick while the first one is uploading", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((resolve) => (finish = resolve))),
+    );
+    const { pick } = setup();
+
+    pick(file());
+
+    await waitFor(() =>
+      expect(screen.getByLabelText(/subí tu foto/i)).toBeDisabled(),
+    );
+    finish({
+      ok: true,
+      json: () => Promise.resolve({ public_id: signed.publicId }),
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText(/subí tu foto/i)).toBeEnabled(),
+    );
+  });
+
+  it("blocks picking while the parent says it is busy", () => {
+    setup({ disabled: true });
+
+    expect(screen.getByLabelText(/subí tu foto/i)).toBeDisabled();
+  });
+
   it("shows the stored photo from the CDN and a form error", () => {
     setup({
       publicId: "dev/professionals/user_1/abc",

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { addDays, todayIn } from "~/lib/schedule-exceptions";
 import { DayAgendaContainer } from "../_components/day/day-agenda-container";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -127,14 +128,23 @@ describe("day agenda container", () => {
   });
 
   it("navigates by writing the date in the URL", async () => {
+    // Relative to today: the app drops ?fecha= for today, so neither neighbour may be today.
+    const day = addDays(todayIn(new Date(), BA), 10);
+    api.search = new URLSearchParams(`fecha=${day}`);
     wrap();
-    await screen.findByText("Lunes 9 de noviembre");
+    await waitFor(() => expect(api.day).toHaveBeenCalledWith({ date: day }));
 
     fireEvent.click(screen.getByRole("button", { name: "Día siguiente" }));
     fireEvent.click(screen.getByRole("button", { name: "Día anterior" }));
 
-    expect(api.push).toHaveBeenNthCalledWith(1, "/agenda?fecha=2026-11-10");
-    expect(api.push).toHaveBeenNthCalledWith(2, "/agenda?fecha=2026-11-08");
+    expect(api.push).toHaveBeenNthCalledWith(
+      1,
+      `/agenda?fecha=${addDays(day, 1)}`,
+    );
+    expect(api.push).toHaveBeenNthCalledWith(
+      2,
+      `/agenda?fecha=${addDays(day, -1)}`,
+    );
   });
 
   it("falls back to today (account zone) for a bad date and 'Hoy' drops the param", async () => {

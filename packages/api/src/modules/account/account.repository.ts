@@ -11,6 +11,13 @@ interface OnboardInput {
   bio?: string;
   photoPublicId: string;
 }
+interface EditProfileInput {
+  name: string;
+  whatsapp: string;
+  bio: string | null;
+  locationName: string | null;
+  locationAddress: string;
+}
 
 export const createAccountRepository = (db: DbType) => {
   /** The individual account owned by a Clerk user and its professional. */
@@ -100,12 +107,78 @@ export const createAccountRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  /** Name lives on both rows; one transaction keeps them in sync. Null when the ids do not match. */
+  const editProfile = (
+    accountId: string,
+    professionalId: string,
+    input: EditProfileInput,
+  ) =>
+    db.transaction(async (tx) => {
+      const updatedAt = new Date();
+      const [professional] = await tx
+        .update(Professional)
+        .set({
+          name: input.name,
+          whatsapp: input.whatsapp,
+          bio: input.bio,
+          updatedAt,
+        })
+        .where(
+          and(
+            eq(Professional.accountId, accountId),
+            eq(Professional.id, professionalId),
+          ),
+        )
+        .returning();
+      if (!professional) return null;
+      const [account] = await tx
+        .update(Account)
+        .set({
+          name: input.name,
+          locationName: input.locationName,
+          locationAddress: input.locationAddress,
+          updatedAt,
+        })
+        .where(eq(Account.id, accountId))
+        .returning();
+      if (!account) throw new Error("Account update returned no row");
+      return { account, professional };
+    });
+
+  /** Swaps the photo and returns the one it replaced; the row lock orders concurrent swaps. */
+  const replacePhoto = (
+    accountId: string,
+    professionalId: string,
+    photoPublicId: string,
+  ) =>
+    db.transaction(async (tx) => {
+      const scope = and(
+        eq(Professional.accountId, accountId),
+        eq(Professional.id, professionalId),
+      );
+      const [current] = await tx
+        .select({ photoPublicId: Professional.photoPublicId })
+        .from(Professional)
+        .where(scope)
+        .for("update");
+      if (!current) return null;
+      const [professional] = await tx
+        .update(Professional)
+        .set({ photoPublicId, updatedAt: new Date() })
+        .where(scope)
+        .returning();
+      if (!professional) throw new Error("Photo update returned no row");
+      return { previous: current.photoPublicId, professional };
+    });
+
   return {
     findContextByClerkUserId,
     onboard,
     isSlugTaken,
     updateProfessional,
     updateAccount,
+    editProfile,
+    replacePhoto,
   };
 };
 export type AccountRepository = ReturnType<typeof createAccountRepository>;

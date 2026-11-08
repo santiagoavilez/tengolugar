@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
 import type {
+  EditProfileSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
@@ -91,6 +92,61 @@ export const createAccountService = ({
     return row;
   };
 
+  const editProfile = async (
+    accountId: string,
+    professionalId: string,
+    input: z.infer<typeof EditProfileSchema>,
+  ) => {
+    // A blank optional field arrives absent; on an edit that means "clear it".
+    const row = await repository.editProfile(accountId, professionalId, {
+      ...input,
+      locationName: input.locationName ?? null,
+      bio: input.bio ?? null,
+    });
+    if (!row) throw notFound();
+    return row;
+  };
+
+  /** A photo must be one this user uploaded: never attach or delete someone else's. */
+  const assertOwnPhoto = (clerkUserId: string, photoPublicId: string) => {
+    if (!photoPublicId.startsWith(photos.prefixFor(clerkUserId)))
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "La foto no es válida, subila de nuevo",
+      });
+  };
+
+  /** Saves the new photo first, then deletes the old one: a failed save never loses the photo. */
+  const updatePhoto = async (
+    clerkUserId: string,
+    accountId: string,
+    professionalId: string,
+    photoPublicId: string,
+  ) => {
+    assertOwnPhoto(clerkUserId, photoPublicId);
+    const row = await repository.replacePhoto(
+      accountId,
+      professionalId,
+      photoPublicId,
+    );
+    if (!row) throw notFound();
+    // Only ever delete inside the caller's folder: a seeded or shared asset is never ours to destroy.
+    const previous = row.previous;
+    if (
+      previous &&
+      previous !== photoPublicId &&
+      previous.startsWith(photos.prefixFor(clerkUserId))
+    ) {
+      try {
+        await photos.destroy(previous);
+      } catch (error) {
+        // The new photo is saved; an undeleted old one is cleanup, not a failure.
+        console.error("Old profile photo not deleted", previous, error);
+      }
+    }
+    return row.professional;
+  };
+
   const updateSettings = async (
     accountId: string,
     data: z.infer<typeof UpdateAccountSettingsSchema>,
@@ -107,6 +163,8 @@ export const createAccountService = ({
     signPhotoUpload,
     updateProfile,
     updateSettings,
+    editProfile,
+    updatePhoto,
   };
 };
 export type AccountService = ReturnType<typeof createAccountService>;
