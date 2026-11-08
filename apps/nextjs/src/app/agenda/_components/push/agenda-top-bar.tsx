@@ -14,6 +14,7 @@ import {
 
 import { usePushNotifications } from "~/lib/use-push-notifications";
 import { useTRPC } from "~/trpc/react";
+import { NotificationBell } from "../notifications/notification-bell";
 import { PushSettings } from "../push-settings";
 import { PushButton } from "./push-button";
 
@@ -53,12 +54,23 @@ export function AgendaTopBar() {
   );
 }
 
+/**
+ * Once notices are on, the bell takes the push button's place (turning them
+ * off moves to the notifications page); until then both are shown.
+ */
 function PushControl() {
   const push = usePushNotifications();
   const [open, setOpen] = useState(false);
 
+  if (push.status === "on")
+    return (
+      <div className="flex items-center gap-1">
+        <NotificationBell />
+      </div>
+    );
+
   return (
-    <>
+    <div className="flex items-center gap-1">
       <PushButton
         status={push.status}
         isWorking={push.isWorking}
@@ -82,6 +94,7 @@ function PushControl() {
           />
         </SheetContent>
       </Sheet>
-    </>
+      <NotificationBell />
+    </div>
   );
 }

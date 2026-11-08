@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
 import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
@@ -15,6 +16,8 @@ export interface PublicBookingServiceDeps {
   generateToken?: () => string;
   /** Tells the barber about a new or cancelled booking (push). */
   notifyBarber?: BarberNotifier;
+  /** Keeps the same notice in the barber's history. */
+  recordNotice?: NoticeRecorder;
   /** Most the visitor waits for the notice; past it the answer goes out anyway. */
   notifyTimeoutMs?: number;
 }
@@ -64,6 +67,7 @@ export const createPublicBookingService = ({
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString("base64url"),
   notifyBarber = () => Promise.resolve(),
+  recordNotice = () => Promise.resolve(),
   notifyTimeoutMs = 3500,
 }: PublicBookingServiceDeps) => {
   // The booking is already committed: a failed or slow notice must never undo
@@ -73,16 +77,27 @@ export const createPublicBookingService = ({
   const tellBarber = async (
     accountId: string,
     professionalId: string,
-    notice: { title: string; body: string; startsAt: Date; timeZone: string },
+    notice: {
+      kind: Parameters<NoticeRecorder>[2]["kind"];
+      title: string;
+      body: string;
+      startsAt: Date;
+      timeZone: string;
+    },
   ) => {
+    const { kind, title, body } = notice;
+    const url = `/agenda?fecha=${localDate(notice.startsAt, notice.timeZone)}`;
+    // History first: it is the record the barber can still read when the push
+    // is lost. A failed write is logged and never stops the push.
+    try {
+      await recordNotice(accountId, professionalId, { kind, title, body, url });
+    } catch (error) {
+      console.error("Barber notice not kept in history", error);
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        notifyBarber(accountId, professionalId, {
-          title: notice.title,
-          body: notice.body,
-          url: `/agenda?fecha=${localDate(notice.startsAt, notice.timeZone)}`,
-        }),
+        notifyBarber(accountId, professionalId, { title, body, url }),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, notifyTimeoutMs);
         }),
@@ -251,6 +266,7 @@ export const createPublicBookingService = ({
       throw error;
     }
     await tellBarber(professional.accountId, professional.id, {
+      kind: "booking_created",
       title: "Nuevo turno",
       body: `${input.clientName} · ${service.name} · ${shortWhen(input.startsAt, account.timezone)}`,
       startsAt: input.startsAt,
@@ -305,6 +321,7 @@ export const createPublicBookingService = ({
     if (done) {
       const { booking } = row;
       await tellBarber(booking.accountId, booking.professionalId, {
+        kind: "booking_cancelled",
         title: "Turno cancelado",
         body: `${booking.clientName ?? "Un cliente"} canceló ${row.service?.name ?? "su turno"} · ${shortWhen(booking.startsAt, row.timezone)}`,
         startsAt: booking.startsAt,

@@ -49,6 +49,7 @@ pnpm --filter @acme/nextjs typecheck
 - Photo: `PhotoUpload` asks `account.signPhotoUpload` for signed params and POSTs the file directly to Cloudinary (client checks: image, <= 5 MB). Delivery goes through `photoUrl()` (face-centred, `f_auto`, `q_auto`) using the public `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`. Never put the API secret in client code. Follow this split for new screens.
 - Read environment variables only through `~/env` (lint enforces it; `process.env` is allowed only in `env.ts`).
 - Server data: prefetch in Server Components with `~/trpc/server`, consume in Client Components with `useTRPC`. Components stay presentational; data and logic belong to `packages/api`.
+- Cache invalidation after a mutation (tRPC v11): invalidate with `trpc.<module>.pathFilter()` (every query of the module) or the exact key of the query you used. `trpc.x.list.queryKey()` is the key of a PLAIN query and does NOT match an infinite query (`infiniteQueryOptions`), whose key carries `type: "infinite"`; use `trpc.x.list.infiniteQueryKey()` or `pathFilter()` for those. Getting it wrong is silent: the mutation succeeds, other queries refresh, and the infinite list keeps stale rows (the notifications page did, caught by e2e).
 - UI primitives come from `@acme/ui`. UI copy is Spanish (Argentina); code and comments are English.
 - The service worker only provides the offline fallback. Do not add data caching or push without an ADR.
 
@@ -59,9 +60,16 @@ pnpm --filter @acme/nextjs typecheck
 - Those hooks register `/sw.js`. Before them nothing registered it, so the offline fallback was never active.
 - The VAPID public key comes from `push.publicKey` (API), never from a `NEXT_PUBLIC_` variable or a hardcoded fallback. iPhone (Safari) only gets push from the app added to the home screen: `lib/push.ts` reports that as `needs-install`.
 
+## Notification history
+
+- `NotificationBell` (`agenda/_components/notifications/`) sits in the agenda top bar: once push notices are on it replaces the push button, otherwise both show. It polls `notification.unreadCount` every 30 s while the tab is visible.
+- `/agenda/notificaciones` (`NotificationsContainer`): a banner to turn notices on, or `PushSettings` (turn off, iPhone / blocked / error explanations); the list (`notification.list`, infinite query with the API's cursor), "Marcar todas como leídas" only while something is unread, "Ver más". Tapping a notice marks it read and opens its `url`.
+
 ## How to test
 
 Vitest + jsdom + Testing Library (`src/**/*.test.{ts,tsx}`). Clerk and `next/navigation` are mocked globally in `src/test/setup.ts`; override per test. To test role DENIAL, override the `Protect` mock (the default passthrough renders children for everyone).
+
+When you mock `useTRPC`, give the query keys the real shape's prefix (`["notification", "list", ...]`, `["notification", "unreadCount"]`) and mock `pathFilter`/`queryKey` to return a prefix, never one flat key reused by every query. A mock where every key matches hides a wrong invalidation; assert what the user sees after the mutation (the refetched list), not only that the mutation was called.
 
 ## Do NOT
 
