@@ -1,0 +1,57 @@
+name: Deploy
+
+# Production deploy for `main`: migrate Supabase, THEN tell Vercel to build.
+# Vercel's Git deploys for `main` are off (`git.deploymentEnabled` in
+# apps/nextjs/vercel.json), so the new code never runs against an old schema.
+# Tests are not repeated here: they ran on the PR (ci.yml).
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+# One deploy at a time, never cancelled: a cancelled run could leave
+# migrations applied without the code that needs them.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Supabase SESSION pooler string (port 5432, IPv4): the direct host is
+      # IPv6-only and runners cannot reach it.
+      POSTGRES_URL: ${{ secrets.SUPABASE_MIGRATIONS_URL }}
+      VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      # Only what `db:migrate` needs, from the cached store.
+      - name: Install @acme/db
+        run: pnpm install --frozen-lockfile --filter @acme/db...
+
+      - name: Apply migrations
+        shell: bash
+        run: |
+          if [ -z "$POSTGRES_URL" ]; then
+            echo "::warning::SUPABASE_MIGRATIONS_URL is not set; skipping db:migrate"
+            exit 0
+          fi
+          pnpm --filter @acme/db db:migrate
+
+      # Deploys the current head of `main`; runs only if migrations succeeded.
+      - name: Trigger Vercel production deploy
+        shell: bash
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK_URL is not set; production was NOT deployed"
+            exit 1
+          fi
+          curl --fail-with-body -sS -X POST "$VERCEL_DEPLOY_HOOK_URL"
