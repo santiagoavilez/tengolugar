@@ -37,7 +37,7 @@ const createTestService = (opts: { sender?: boolean } = {}) => {
     upsert: vi.fn(),
     remove: vi.fn(),
     listUnsent: vi.fn(),
-    markSent: vi.fn(),
+    claim: vi.fn(),
     drop: vi.fn(),
   };
   const sender = { send: vi.fn() };
@@ -130,6 +130,7 @@ describe("booking reminder service: daily send", () => {
   it("sends tomorrow's reminders once and opens the private link", async () => {
     const { service, repository, sender } = createTestService();
     repository.listUnsent.mockResolvedValue([due()]);
+    repository.claim.mockResolvedValue(true);
     sender.send.mockResolvedValue({ ok: true });
 
     const result = await service.sendDue();
@@ -143,7 +144,12 @@ describe("booking reminder service: daily send", () => {
       body: "Corte con Juan a las 10:00",
       url: "/reserva/tok_1",
     });
-    expect(repository.markSent).toHaveBeenCalledWith("r1", NOW);
+    // Claimed BEFORE the push: an overlapping run cannot send it again.
+    expect(repository.claim).toHaveBeenCalledWith("r1", NOW);
+    expect(repository.claim.mock.invocationCallOrder[0]).toBeLessThan(
+      sender.send.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(repository.drop).not.toHaveBeenCalled();
     expect(result).toEqual({ sent: 1, dropped: 0, failed: 0 });
   });
 
@@ -158,16 +164,26 @@ describe("booking reminder service: daily send", () => {
 
     expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
     expect(sender.send).not.toHaveBeenCalled();
-    expect(repository.markSent).not.toHaveBeenCalled();
+    expect(repository.claim).not.toHaveBeenCalled();
   });
 
-  it("deletes a device the push service dropped and keeps going after a failure", async () => {
+  it("sends nothing for a reminder another run already claimed", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.listUnsent.mockResolvedValue([due()]);
+    repository.claim.mockResolvedValue(false);
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(sender.send).not.toHaveBeenCalled();
+  });
+
+  it("deletes the reminder of any failed push, so the agenda says to use WhatsApp", async () => {
     const { service, repository, sender, log } = createTestService();
     repository.listUnsent.mockResolvedValue([
       due({ id: "gone" }),
       due({ id: "flaky" }),
       due({ id: "ok", serviceName: null }),
     ]);
+    repository.claim.mockResolvedValue(true);
     sender.send
       .mockResolvedValueOnce({ ok: false, gone: true, error: "status 410" })
       .mockResolvedValueOnce({ ok: false, gone: false, error: "status 500" })
@@ -176,9 +192,9 @@ describe("booking reminder service: daily send", () => {
     const result = await service.sendDue();
 
     expect(result).toEqual({ sent: 1, dropped: 1, failed: 1 });
+    expect(repository.drop).toHaveBeenCalledTimes(2);
     expect(repository.drop).toHaveBeenCalledWith("gone");
-    expect(repository.markSent).toHaveBeenCalledTimes(1);
-    expect(repository.markSent).toHaveBeenCalledWith("ok", NOW);
+    expect(repository.drop).toHaveBeenCalledWith("flaky");
     expect(sender.send).toHaveBeenLastCalledWith(
       device,
       expect.objectContaining({ body: "Turno con Juan a las 10:00" }),
@@ -186,13 +202,19 @@ describe("booking reminder service: daily send", () => {
     expect(log).toHaveBeenCalledWith("reminder: send failed", "status 500");
   });
 
-  it("counts a failed bookkeeping write as failed instead of throwing", async () => {
+  it("counts a failed claim as failed, sends nothing, and keeps going", async () => {
     const { service, repository, sender } = createTestService();
-    repository.listUnsent.mockResolvedValue([due()]);
+    repository.listUnsent.mockResolvedValue([
+      due({ id: "a" }),
+      due({ id: "b" }),
+    ]);
+    repository.claim
+      .mockRejectedValueOnce(new Error("db down"))
+      .mockResolvedValueOnce(true);
     sender.send.mockResolvedValue({ ok: true });
-    repository.markSent.mockRejectedValue(new Error("db down"));
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 1 });
+    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
+    expect(sender.send).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing without VAPID keys", async () => {

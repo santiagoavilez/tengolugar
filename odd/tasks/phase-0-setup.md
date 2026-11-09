@@ -23,16 +23,16 @@ The product must live fully separated from Fulbbo (legal and code). The fastest 
 
 ## Tasks
 
-| ID | Task | Route | Status |
-|---|---|---|---|
-| T1 | Root monorepo: `git init`, package.json, pnpm-workspace, turbo.json, tooling/*, .gitignore, .nvmrc, .env.example | delegated (writer trigger: 2+ non-trivial files) | [x] |
-| T2 | `packages/db` skeleton: client, drizzle config, empty schema barrel, tests | delegated | [x] |
-| T3 | `packages/api` skeleton: trpc.ts with Clerk ctx, capabilities (owner/barber), root router with `health`, tests | delegated | [x] |
-| T4 | `packages/ui` copied from Fulbbo (shadcn base only) | delegated | [x] |
-| T5 | `apps/nextjs` shell: Clerk middleware, layout, sign-in, tRPC client, PWA manifest/sw/offline, tests | delegated | [x] |
-| T6 | CI workflow + docs/tests PR guard script + PR template | delegated | [x] |
-| T7 | CLAUDE.md (root + every package/app) + docs/ (architecture, ADR-0001, evaluation, contributing) | delegated | [x] |
-| T8 | Verify: install, format, lint, typecheck, test, build; Fulbbo untouched | parent | [x] |
+| ID  | Task                                                                                                             | Route                                            | Status |
+| --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------ |
+| T1  | Root monorepo: `git init`, package.json, pnpm-workspace, turbo.json, tooling/*, .gitignore, .nvmrc, .env.example | delegated (writer trigger: 2+ non-trivial files) | [x]    |
+| T2  | `packages/db` skeleton: client, drizzle config, empty schema barrel, tests                                       | delegated                                        | [x]    |
+| T3  | `packages/api` skeleton: trpc.ts with Clerk ctx, capabilities (owner/barber), root router with `health`, tests   | delegated                                        | [x]    |
+| T4  | `packages/ui` copied from Fulbbo (shadcn base only)                                                              | delegated                                        | [x]    |
+| T5  | `apps/nextjs` shell: Clerk middleware, layout, sign-in, tRPC client, PWA manifest/sw/offline, tests              | delegated                                        | [x]    |
+| T6  | CI workflow + docs/tests PR guard script + PR template                                                           | delegated                                        | [x]    |
+| T7  | CLAUDE.md (root + every package/app) + docs/ (architecture, ADR-0001, evaluation, contributing)                  | delegated                                        | [x]    |
+| T8  | Verify: install, format, lint, typecheck, test, build; Fulbbo untouched                                          | parent                                           | [x]    |
 
 ## Pending on the user (cannot be done from code)
 

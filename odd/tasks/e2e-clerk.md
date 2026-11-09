@@ -16,11 +16,11 @@ An agent (and CI later) can sign into the app as a real Clerk test user and driv
 
 ## Tasks
 
-| ID | Task | Route | Status |
-|---|---|---|---|
-| T1 | devDeps, `playwright.config.ts`, `e2e/` setup + helpers, scripts, gitignore, eslint override for `e2e/` | delegated writer | [x] |
-| T2 | Smoke spec: signed out `/agenda` -> `/sign-in`; signed in, reset data -> "Creá tu cuenta" | delegated writer | [x] |
-| T3 | Docs: `apps/nextjs/e2e/README.md`, README "E2E" section | delegated writer | [x] |
+| ID  | Task                                                                                                    | Route            | Status |
+| --- | ------------------------------------------------------------------------------------------------------- | ---------------- | ------ |
+| T1  | devDeps, `playwright.config.ts`, `e2e/` setup + helpers, scripts, gitignore, eslint override for `e2e/` | delegated writer | [x]    |
+| T2  | Smoke spec: signed out `/agenda` -> `/sign-in`; signed in, reset data -> "Creá tu cuenta"               | delegated writer | [x]    |
+| T3  | Docs: `apps/nextjs/e2e/README.md`, README "E2E" section                                                 | delegated writer | [x]    |
 
 ## Verification
 

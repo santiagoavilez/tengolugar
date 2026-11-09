@@ -107,11 +107,17 @@ export const createBookingReminderRepository = (db: DbType) => {
         ),
       );
 
-  const markSent = async (id: string, at: Date) => {
-    await db
+  /**
+   * Marks the reminder sent only if no other run did: true = this run owns
+   * it. Called BEFORE the push, so two overlapping cron runs never both send.
+   */
+  const claim = async (id: string, at: Date) => {
+    const claimed = await db
       .update(BookingReminder)
       .set({ sentAt: at })
-      .where(eq(BookingReminder.id, id));
+      .where(and(eq(BookingReminder.id, id), isNull(BookingReminder.sentAt)))
+      .returning({ id: BookingReminder.id });
+    return claimed.length > 0;
   };
 
   const drop = async (id: string) => {
@@ -124,7 +130,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     upsert,
     remove,
     listUnsent,
-    markSent,
+    claim,
     drop,
   };
 };

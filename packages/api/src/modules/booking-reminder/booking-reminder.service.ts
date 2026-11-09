@@ -12,7 +12,7 @@ export interface BookingReminderServiceDeps {
     | "upsert"
     | "remove"
     | "listUnsent"
-    | "markSent"
+    | "claim"
     | "drop"
   >;
   /** null = VAPID keys not configured: the feature is off. */
@@ -88,7 +88,11 @@ export const createBookingReminderService = ({
     await repository.remove(booking.id);
   };
 
-  /** Never throws per reminder: one bad device must not stop the rest. */
+  /**
+   * Never throws per reminder: one bad device must not stop the rest. Each
+   * reminder is claimed before its push (at most once even if runs overlap);
+   * a failed push deletes it instead of being retried.
+   */
   const sendDue = async () => {
     const result = { sent: 0, dropped: 0, failed: 0 };
     if (!sender) return result;
@@ -107,29 +111,33 @@ export const createBookingReminderService = ({
     await Promise.all(
       tomorrow.map(async (r) => {
         try {
-          const sent = await sender.send(
-            { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
-            {
-              title: "Mañana tenés turno",
-              body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
-              url: `/reserva/${r.accessToken}`,
-            },
-          );
-          if (sent.ok) {
-            await repository.markSent(r.id, current);
-            result.sent++;
-            return;
-          }
-          log("reminder: send failed", sent.error);
-          if (!sent.gone) {
-            result.failed++;
-            return;
-          }
-          await repository.drop(r.id);
-          result.dropped++;
+          if (!(await repository.claim(r.id, current))) return;
         } catch (error) {
-          log("reminder: could not process a reminder", error);
+          log("reminder: could not claim a reminder", error);
           result.failed++;
+          return;
+        }
+        const sent = await sender.send(
+          { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
+          {
+            title: "Mañana tenés turno",
+            body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
+            url: `/reserva/${r.accessToken}`,
+          },
+        );
+        if (sent.ok) {
+          result.sent++;
+          return;
+        }
+        // No retry (the push service already holds it 24 h for an offline
+        // phone): the row goes, so the agenda tells the barber to use WhatsApp.
+        log("reminder: send failed", sent.error);
+        if (sent.gone) result.dropped++;
+        else result.failed++;
+        try {
+          await repository.drop(r.id);
+        } catch (error) {
+          log("reminder: could not delete a failed reminder", error);
         }
       }),
     );

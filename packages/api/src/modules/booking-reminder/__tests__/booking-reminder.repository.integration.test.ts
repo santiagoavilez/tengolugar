@@ -67,7 +67,7 @@ describe("booking reminder repository (real Postgres)", () => {
     const b = await book("tok-1", 13);
     await repo().upsert(acc.id, b.id, DEVICE);
     const [first] = await repo().listUnsent(FROM, TO);
-    await repo().markSent(first?.id ?? "", FROM);
+    await repo().claim(first?.id ?? "", FROM);
 
     await repo().upsert(acc.id, b.id, {
       ...DEVICE,
@@ -98,7 +98,7 @@ describe("booking reminder repository (real Postgres)", () => {
     const sentRow = (await repo().listUnsent(FROM, TO)).find(
       (r) => r.accessToken === "tok-sent",
     );
-    await repo().markSent(sentRow?.id ?? "", FROM);
+    await repo().claim(sentRow?.id ?? "", FROM);
 
     const rows = await repo().listUnsent(FROM, TO);
 
@@ -112,6 +112,22 @@ describe("booking reminder repository (real Postgres)", () => {
         serviceName: null,
       }),
     ]);
+  });
+
+  it("lets only one of two concurrent runs claim a reminder", async () => {
+    const { acc, book } = await seed();
+    const b = await book("tok-1", 13);
+    await repo().upsert(acc.id, b.id, DEVICE);
+    const [row] = await repo().listUnsent(FROM, TO);
+    const id = row?.id ?? "";
+
+    const claims = await Promise.all([
+      repo().claim(id, FROM),
+      repo().claim(id, FROM),
+    ]);
+
+    expect(claims.sort()).toEqual([false, true]);
+    expect(await repo().listUnsent(FROM, TO)).toEqual([]);
   });
 
   it("removes, drops, and cascades with the booking", async () => {

@@ -14,12 +14,12 @@ Branch `feat/notification-history` from `main`. Delivery: one PR, one work-unit 
 
 ## Tasks
 
-| ID | Specs | Route | Status | Commit |
-|---|---|---|---|---|
-| T1 | S1, S2: `notification` table (account + professional composite FK, `read_at`, index `(account_id, professional_id, created_at desc, id)`), migration 0006, Zod schemas | inline | [x] | 10bb51d |
-| T2 | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel | inline | [x] | c62006a |
-| T3 | S3, S4, S5: bell with unread count in the top bar, `/agenda/notificaciones` page (banner, push controls, list, mark all read, load more) | inline | [x] | 5bf1b0c |
-| T4 | S1-S5: e2e (public booking -> bell count -> list -> tap opens the day) + docs (migrations README, CLAUDE.md, e2e README) | inline | [x] | (last commit of the feature) |
+| ID  | Specs                                                                                                                                                                  | Route  | Status | Commit                       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ---------------------------- |
+| T1  | S1, S2: `notification` table (account + professional composite FK, `read_at`, index `(account_id, professional_id, created_at desc, id)`), migration 0006, Zod schemas | inline | [x]    | 10bb51d                      |
+| T2  | S1, S2, S4: api `notification` module (list with cursor paging, unread count, mark one read, mark all read) + record on public create and cancel                       | inline | [x]    | c62006a                      |
+| T3  | S3, S4, S5: bell with unread count in the top bar, `/agenda/notificaciones` page (banner, push controls, list, mark all read, load more)                               | inline | [x]    | 5bf1b0c                      |
+| T4  | S1-S5: e2e (public booking -> bell count -> list -> tap opens the day) + docs (migrations README, CLAUDE.md, e2e README)                                               | inline | [x]    | (last commit of the feature) |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
 Risk: T1 item 1 (migration, new table). T2 item 3 is not hit (new procedures only), but it touches the public booking flow: the write must never fail a booking. Native review runs per commit when RDD assesses it due.
