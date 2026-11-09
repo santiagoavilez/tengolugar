@@ -12,11 +12,13 @@ export const metadata: Metadata = {
 
 export default async function ReservationPage(props: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ nuevo?: string }>;
 }) {
   const { token } = await props.params;
+  const { nuevo } = await props.searchParams;
   return (
     <main className="mx-auto w-full max-w-md px-4 py-10">
-      <ReservationContainer token={token} />
+      <ReservationContainer token={token} fresh={nuevo === "1"} />
     </main>
   );
 }

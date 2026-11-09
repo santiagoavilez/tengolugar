@@ -44,14 +44,14 @@ const view = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const wrap = () =>
+const wrap = (props: { fresh?: boolean } = {}) =>
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <ReservationContainer token="tok_123" />
+      <ReservationContainer token="tok_123" {...props} />
     </QueryClientProvider>,
   );
 
@@ -73,6 +73,34 @@ describe("reservation container", () => {
     expect(
       screen.getByRole("link", { name: /Barbería Centro/ }),
     ).toHaveAttribute("href", expect.stringContaining("google.com/maps"));
+  });
+
+  it("right after booking (?nuevo=1) celebrates it, with the WhatsApp nudge, and keeps it on reload", async () => {
+    api.get.mockResolvedValue(view());
+    wrap({ fresh: true });
+
+    expect(await screen.findByText("¡Listo, Juan!")).toBeInTheDocument();
+    expect(
+      screen.getByText("Lunes 9 de noviembre · 10:00–10:30"),
+    ).toBeVisible();
+    const chat = screen.getByRole("link", { name: /Avisale por WhatsApp/ });
+    expect(decodeURIComponent(chat.getAttribute("href") ?? "")).toContain(
+      "https://wa.me/5492984123456?text=Hola Manuel! Soy Juan, reservé un turno de Corte para el lunes 9 de noviembre a las 10:00",
+    );
+    expect(
+      screen.getByRole("link", { name: "Ver o cancelar mi turno" }),
+    ).toHaveAttribute("href", "/reserva/tok_123");
+    expect(
+      screen.getByRole("link", { name: "Reservar otro turno" }),
+    ).toHaveAttribute("href", "/manuel");
+  });
+
+  it("does not celebrate a booking that is no longer upcoming, even with ?nuevo=1", async () => {
+    api.get.mockResolvedValue(view({ status: "cancelled", canCancel: false }));
+    wrap({ fresh: true });
+
+    expect(await screen.findByText("Turno cancelado")).toBeInTheDocument();
+    expect(screen.queryByText(/¡Listo/)).toBeNull();
   });
 
   it("cancels only after an inline confirmation", async () => {

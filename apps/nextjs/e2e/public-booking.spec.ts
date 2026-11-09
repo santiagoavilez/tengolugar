@@ -152,6 +152,11 @@ for (const { name, size } of VIEWPORTS) {
       );
       await shot(page, testInfo, name, "4-confirmation");
 
+      // The confirmation is its own page: a reload keeps it.
+      await expect(page).toHaveURL(/\/reserva\/[A-Za-z0-9_-]{43}\?nuevo=1$/);
+      await page.reload({ waitUntil: "commit" });
+      await expect(page.getByText("¡Listo, Juan!")).toBeVisible();
+
       // The private link shows the booking, and is never indexed.
       await page.getByRole("link", { name: "Ver o cancelar mi turno" }).click();
       await expect(page).toHaveURL(/\/reserva\/[A-Za-z0-9_-]{43}$/);
