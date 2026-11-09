@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { BellIcon, CheckIcon } from "@radix-ui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isTRPCClientError } from "@trpc/client";
 
 import { Button } from "@acme/ui/button";
 
 import {
   browserPushEnv,
+  pushRegistration,
   pushSupport,
   urlBase64ToUint8Array,
   usesKey,
@@ -75,15 +77,13 @@ export function BookingReminderView(props: {
   );
 }
 
-const registration = () => navigator.serviceWorker.register("/sw.js");
-
 /**
  * The browser's push subscription for `key`, reusing the one this device
  * already has (the barber's notices on the same phone share it): only a
  * subscription made with an old key is replaced.
  */
 const browserSubscription = async (key: string) => {
-  const reg = await registration();
+  const reg = await pushRegistration();
   const current = await reg.pushManager.getSubscription();
   if (current && usesKey(current, key)) return current;
   if (current) await current.unsubscribe();
@@ -139,7 +139,8 @@ function BookingReminderControls(props: { token: string }) {
       });
     } catch (e) {
       setError(
-        e instanceof Error
+        // Browser errors (DOMException) carry English, technical text.
+        isTRPCClientError(e)
           ? errorMessage(e)
           : "No pudimos activar el aviso. Probá de nuevo.",
       );

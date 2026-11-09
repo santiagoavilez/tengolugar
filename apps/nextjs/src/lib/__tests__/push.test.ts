@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { pushSupport, urlBase64ToUint8Array, usesKey } from "../push";
+import {
+  pushRegistration,
+  pushSupport,
+  urlBase64ToUint8Array,
+  usesKey,
+} from "../push";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
@@ -83,5 +88,40 @@ describe("usesKey", () => {
 
   it("trusts a browser that does not report the key", () => {
     expect(usesKey(sub(null), "aGk_")).toBe(true);
+  });
+});
+
+describe("pushRegistration", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
+  it("waits for the active worker: register() resolves before it can subscribe", async () => {
+    const installing = { active: null };
+    const active = { active: {} };
+    const register = vi.fn().mockResolvedValue(installing);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { register, ready: Promise.resolve(active) },
+    });
+
+    await expect(pushRegistration()).resolves.toBe(active);
+    expect(register).toHaveBeenCalledWith("/sw.js");
+  });
+
+  it("gives up when the worker never activates (a failed install), instead of hanging", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        register: vi.fn().mockResolvedValue({}),
+        ready: new Promise(() => undefined),
+      },
+    });
+
+    const result = expect(pushRegistration()).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await result;
   });
 });

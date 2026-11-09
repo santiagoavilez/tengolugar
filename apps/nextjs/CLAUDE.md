@@ -59,6 +59,7 @@ pnpm --filter @acme/nextjs typecheck
 - `lib/use-push-notifications.ts`: `usePushNotifications` (status, enable, disable) backs the card in `/agenda/perfil` (`push-settings` + its container). `usePushResync` is mounted on every `/agenda` page by `app/agenda/layout.tsx` (`PushSync`); it re-registers the browser's current subscription, so an endpoint the browser rotated is picked up the next time the barber opens the app.
 - Those hooks register `/sw.js`. Before them nothing registered it, so the offline fallback was never active.
 - The VAPID public key comes from `push.publicKey` (API), never from a `NEXT_PUBLIC_` variable or a hardcoded fallback. iPhone (Safari) only gets push from the app added to the home screen: `lib/push.ts` reports that as `needs-install`.
+- Get the registration only through `pushRegistration()` (`lib/push.ts`), never `serviceWorker.register()` alone: on a first visit `register()` resolves while the worker is still installing and `pushManager.subscribe` rejects with "no active Service Worker". It waits for `serviceWorker.ready` and rejects after 10 s, since `ready` never rejects when the install fails. Only tRPC errors show their own message; browser errors (DOMException) show a Spanish fallback.
 
 ## Notification history
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { TRPCClientError } from "@trpc/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -153,7 +154,7 @@ describe("usePushNotifications", () => {
   it("shows the server's message when saving the device fails", async () => {
     notification.requestPermission.mockResolvedValue("granted");
     api.subscribe.mockRejectedValue(
-      new Error(
+      new TRPCClientError(
         "No pudimos activar las notificaciones en este dispositivo. Probá de nuevo.",
       ),
     );
@@ -168,6 +169,25 @@ describe("usePushNotifications", () => {
     );
     // The browser drops it too, so a reload does not claim notices are on.
     expect(created?.unsubscribe).toHaveBeenCalled();
+  });
+
+  it("shows a Spanish message, not the browser's, when the browser fails", async () => {
+    notification.requestPermission.mockResolvedValue("granted");
+    pushManager.subscribe.mockRejectedValueOnce(
+      new DOMException(
+        "Subscription failed - no active Service Worker",
+        "AbortError",
+      ),
+    );
+    const { result } = renderHook(() => usePushNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe("off"));
+
+    await act(() => result.current.enable());
+
+    expect(result.current.error).toBe(
+      "No pudimos activar los avisos. Probá de nuevo.",
+    );
+    expect(api.subscribe).not.toHaveBeenCalled();
   });
 
   it("treats a subscription made with an old server key as off and replaces it on enable", async () => {

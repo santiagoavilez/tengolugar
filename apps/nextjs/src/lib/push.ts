@@ -1,3 +1,26 @@
+/**
+ * The service worker registration once its worker is active. `register()`
+ * resolves while the worker is still installing on a first visit, and
+ * `pushManager.subscribe` rejects with "no active Service Worker" until then.
+ * `ready` never rejects: a failed install (the offline page precache) would
+ * leave the caller spinning, so it gives up after 10 seconds.
+ */
+export const pushRegistration = async () => {
+  await navigator.serviceWorker.register("/sw.js");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Service worker did not activate")),
+      10_000,
+    );
+  });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export type PushSupport = "supported" | "unsupported" | "needs-install";
 
 /**
