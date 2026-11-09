@@ -57,7 +57,7 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 0. Pre-release only: the migrations were regenerated from scratch while nothing had been applied anywhere. After the first `main` deploy they are append-only (see `migrations/README.md`).
 1. Edit `src/schema/`, run `db:generate`, commit the SQL and `meta/`.
 2. SQL Drizzle cannot express (EXCLUDE, triggers, REVOKE, seed data): `drizzle-kit generate --custom --name <name>`.
-3. Merging to `main` applies pending migrations (CI `migrate` job, tracked in `drizzle.__drizzle_migrations`).
+3. Merging to `main` applies pending migrations (`deploy.yml`, before the Vercel deploy; tracked in `drizzle.__drizzle_migrations`).
 4. No down migrations: a revert is a new forward migration. Never edit an applied one.
 5. `db:push` is banned for any shared database.
 

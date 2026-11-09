@@ -48,10 +48,11 @@ Rules:
 1. Edit the schema, run `db:generate`, commit the SQL and `meta/`.
 2. Use `drizzle-kit generate --custom --name <name>` for SQL Drizzle cannot
    express (EXCLUDE, triggers, REVOKE, seed data).
-3. Merging to `main` runs the CI `migrate` job (after the `ci` job is
-   green), which runs `db:migrate` against Supabase. Jobs are
-   serialized (`concurrency: db-migrate`). Migrations never run from the Vercel
-   build.
+3. Merging to `main` runs `.github/workflows/deploy.yml`: `db:migrate`
+   against Supabase, then the Vercel Deploy Hook. Vercel's Git deploys for
+   `main` are off, so production never serves code ahead of its schema. Runs
+   are serialized (`concurrency: deploy-main`). Migrations never run from the
+   Vercel build.
 4. There are no down migrations. To revert, add a new forward migration.
 5. `db:push` is banned for any shared database: it skips history and custom SQL.
 6. Integration tests (`pnpm test:integration`) apply these same files to a
@@ -59,9 +60,14 @@ Rules:
 
 ### Secret `SUPABASE_MIGRATIONS_URL`
 
-Repo secret read by the `migrate` job as `POSTGRES_URL`. It must be the
+Repo secret read by `deploy.yml` as `POSTGRES_URL`. It must be the
 Supabase **Session pooler** connection string (port 5432, IPv4). The direct
 `db.<ref>.supabase.co` host is IPv6-only and GitHub runners cannot reach it. If
-the secret is empty the job prints a `::warning::` and exits 0.
+the secret is empty the step prints a `::warning::` and skips migrating.
+
+### Secret `VERCEL_DEPLOY_HOOK_URL`
+
+Vercel Deploy Hook for the `main` branch (Project → Settings → Git → Deploy
+Hooks). Without it `deploy.yml` fails: nothing reaches production.
 
 - `0007_booking_reminder.sql`: generated, additive: new `booking_reminder` table (the client's device for the day-before reminder; `booking_id` unique with ON DELETE CASCADE, `sent_at` set once sent).

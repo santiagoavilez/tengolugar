@@ -1,8 +1,8 @@
 name: CI
 
 # Cost policy (private repo, GitHub Free = 2000 Actions minutes/month):
-# CI runs only where it protects something — PRs into `main` and pushes to
-# `main`. PRs between feature branches (slices of a feature-branch chain) do
+# CI runs only where it protects something — PRs into `main`. A merge to
+# `main` does not re-run it: deploy.yml migrates and deploys. PRs between feature branches (slices of a feature-branch chain) do
 # not run CI; every slice is checked locally before pushing
 # (`pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 # and `pnpm test:integration`). The PR that brings the feature into `main`
@@ -10,8 +10,6 @@ name: CI
 # it on any branch by hand.
 on:
   pull_request:
-    branches: ["main"]
-  push:
     branches: ["main"]
   merge_group:
   workflow_dispatch:
@@ -112,30 +110,3 @@ jobs:
       - name: PR guard (tests and docs accompany source changes)
         if: ${{ !cancelled() && steps.env.conclusion == 'success' && github.event_name == 'pull_request' }}
         run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}
-
-  # Applies versioned SQL migrations to Supabase after CI is green on `main`.
-  # Never run from the Vercel build. The secret must be the Supabase SESSION
-  # pooler string (port 5432, IPv4): the direct host is IPv6-only.
-  migrate:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [ci]
-    runs-on: ubuntu-latest
-    concurrency:
-      group: db-migrate
-      cancel-in-progress: false
-    env:
-      POSTGRES_URL: ${{ secrets.SUPABASE_MIGRATIONS_URL }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup
-        uses: ./tooling/github/setup
-
-      - name: Apply migrations
-        shell: bash
-        run: |
-          if [ -z "$POSTGRES_URL" ]; then
-            echo "::warning::SUPABASE_MIGRATIONS_URL is not set; skipping db:migrate"
-            exit 0
-          fi
-          pnpm --filter @acme/db db:migrate
