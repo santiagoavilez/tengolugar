@@ -64,6 +64,16 @@ describe("installTimeTravel (TEST_SHIFT_DAYS)", () => {
     );
   });
 
+  it("keeps the real Date.prototype, which libraries patch method by method", () => {
+    uninstall = installTimeTravel("3");
+
+    // @date-fns/tz walks the OWN methods of Date.prototype to install its
+    // time-zone getters; a prototype with none left getHours() on the process
+    // zone, which only failed where that zone is not the account's (CI, UTC).
+    expect(Date.prototype).toBe(RealDate.prototype);
+    expect(Object.getOwnPropertyNames(Date.prototype)).toContain("getHours");
+  });
+
   it("keeps subclasses working (date-fns TZDate extends Date)", () => {
     uninstall = installTimeTravel("3");
     class Sub extends Date {
