@@ -1,0 +1,45 @@
+name: Time travel
+
+# Daily early warning for tests that depend on today's date. It runs the unit
+# tests as if today were tomorrow and the day after (`TEST_SHIFT_DAYS`, see
+# the root CLAUDE.md, "Dates in tests"), so a test that would break on a given
+# day fails here one or two days before, and GitHub emails the failure.
+# Cost: one job of about 3 minutes a day (~90 of the 2000 monthly minutes).
+on:
+  schedule:
+    # 09:00 UTC = 06:00 in Argentina, before the working day.
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+# It only checks out the code and runs tests.
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: 3
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+
+jobs:
+  unit-tests-ahead:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Copy env
+        shell: bash
+        run: cp .env.example .env
+
+      - name: Unit tests, clock one day ahead
+        env:
+          TEST_SHIFT_DAYS: 1
+        run: pnpm test
+
+      - name: Unit tests, clock two days ahead
+        if: ${{ !cancelled() }}
+        env:
+          TEST_SHIFT_DAYS: 2
+        run: pnpm test

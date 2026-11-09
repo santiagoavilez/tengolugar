@@ -20,6 +20,10 @@
       "types": "./dist/timeouts.d.ts",
       "default": "./src/timeouts.ts"
     },
+    "./testing/time-travel": {
+      "types": "./dist/testing/time-travel.d.ts",
+      "default": "./src/testing/time-travel.ts"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./src/testing/index.ts"

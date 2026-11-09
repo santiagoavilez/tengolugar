@@ -12,6 +12,20 @@ import { addDays, todayIn } from "~/lib/schedule-exceptions";
 import { DayAgendaContainer } from "../_components/day/day-agenda-container";
 
 const BA = "America/Argentina/Buenos_Aires";
+const MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
 const z = (hhmm: string, day = "09") => new Date(`2026-11-${day}T${hhmm}:00Z`);
 
 const api = vi.hoisted(() => ({
@@ -118,10 +132,33 @@ describe("day agenda container", () => {
   });
 
   it("loads the day of ?fecha= and titles it in Spanish", async () => {
+    // Relative to today (a fixed date breaks the day it becomes today): the
+    // first Monday at least a week ahead, so the Monday shift still applies.
+    let day = addDays(todayIn(new Date(), BA), 7);
+    while (new Date(`${day}T12:00:00Z`).getUTCDay() !== 1)
+      day = addDays(day, 1);
+    api.search = new URLSearchParams(`fecha=${day}`);
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: day,
+      openRanges: [
+        {
+          startsAt: new Date(`${day}T12:00:00Z`),
+          endsAt: new Date(`${day}T16:00:00Z`),
+        },
+      ],
+      exceptions: [],
+      bookings: [],
+    });
+    const [, month, dayOfMonth] = day.split("-").map(Number);
     wrap();
 
-    expect(await screen.findByText("Lunes 9 de noviembre")).toBeInTheDocument();
-    expect(api.day).toHaveBeenCalledWith({ date: "2026-11-09" });
+    expect(
+      await screen.findByText(
+        `Lunes ${dayOfMonth} de ${MONTHS[(month ?? 1) - 1]}`,
+      ),
+    ).toBeInTheDocument();
+    expect(api.day).toHaveBeenCalledWith({ date: day });
     expect(
       await screen.findByRole("button", { name: "Agregar a las 10:00" }),
     ).toBeInTheDocument();
