@@ -71,12 +71,19 @@ Barbers get a push on their phone when a client books or cancels from the public
 
 All three or none: without them the app runs with push off ("Los avisos todavía no están disponibles"); with only some, the server logs which are missing. Changing the key pair silently breaks every existing subscription, so barbers would have to turn notices on again. On iPhone, push only works from the app added to the home screen (iOS 16.4+).
 
+### Client reminder (day before)
+
+On the booking confirmation and on `/reserva/{token}`, the client can tap **Avisame el día anterior**. The browser asks for permission only after that tap; a client who blocks it gets no reminder and the button is replaced by an explanation (the browser does not let the page ask again). It uses the same VAPID keys and is hidden where the browser cannot receive push (iPhone outside the installed app).
+
+A Vercel cron (`apps/nextjs/vercel.json`, `0 23 * * *` = 20:00 in Argentina) calls `/api/cron/booking-reminders`, which pushes every booking that starts tomorrow in the account's zone, once. The route needs `CRON_SECRET` (at least 16 characters) in Vercel: Vercel sends it as `Authorization: Bearer`, and without it the route refuses every call. Try it locally with `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/booking-reminders`. The agenda's booking details tell the barber whether the client asked for it, so they know when to remind by WhatsApp instead.
+
 ## Pending on the project owner (cannot be done from code)
 
 - Decide the project name and buy the domain (blocks Clerk production).
 - Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
 - Generate the VAPID keys for push (see above) and set them in Vercel.
+- Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
 - Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
 

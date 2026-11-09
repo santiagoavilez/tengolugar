@@ -2,7 +2,12 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { defineConfig, devices } from "@playwright/test";
 
-import { BASE_URL, E2E_DATABASE_URL, E2E_PORT } from "./e2e/test-config";
+import {
+  BASE_URL,
+  E2E_CRON_SECRET,
+  E2E_DATABASE_URL,
+  E2E_PORT,
+} from "./e2e/test-config";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +46,8 @@ export default defineConfig({
       POSTGRES_URL: E2E_DATABASE_URL,
       // The link preview shows this host; .env points it at the dev port.
       NEXT_PUBLIC_APP_URL: BASE_URL,
+      // The cron route refuses every call without it.
+      CRON_SECRET: E2E_CRON_SECRET,
       // Signing is a local HMAC (no network): dummy values are enough because
       // the browser-side Cloudinary calls are stubbed in the specs.
       CLOUDINARY_CLOUD_NAME: "e2e-cloud",

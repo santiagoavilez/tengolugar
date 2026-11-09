@@ -114,6 +114,15 @@ Web push to the barber's devices, adapted from Fulbbo's notification module (ADR
 - **Sending:** `notifyBarber(accountId, professionalId, { title, body, url })` sends to every active device in parallel, each bounded by a 3 s timeout (`lib/web-push-sender.ts`; web-push cannot cancel, so a slow push service is abandoned, not awaited). It never throws: every failed send is logged with its cause (status or timeout, so a wrong VAPID key shows up), and a device the push service dropped (404/410) is deactivated.
 - **Events:** public booking calls it after a client books ("Nuevo turno") and after a client cancels ("Turno cancelado"), only once the row is committed. A failing notice never fails the booking, and the visitor waits at most `notifyTimeoutMs` (3.5 s, device lookup included) for it. It is awaited rather than fire-and-forget because a serverless runtime may stop work that outlives the response. The `url` opens the agenda on that day (`/agenda?fecha=YYYY-MM-DD`). The barber's own actions in the panel do not notify.
 
+## Booking reminder module (client's day-before push)
+
+`bookingReminder.publicKey`, `.status({ token })`, `.subscribe({ token, endpoint, p256dh, auth })` and `.unsubscribe({ token })` are `publicProcedure`: the booking token is the only key, as in public booking. Same VAPID keys and sender as the push module.
+
+- **Rows:** `booking_reminder`, one per booking (`booking_id` unique, ON DELETE CASCADE). Subscribing again replaces the device and keeps `sent_at`. Unknown token (or a block) = `NOT_FOUND`; a cancelled, finished or started booking = `BAD_REQUEST` "Este turno ya no admite recordatorios"; push off = `PRECONDITION_FAILED`. Unsubscribe deletes the row only: the browser subscription is shared with other bookings and the barber's notices on that device.
+- **Sending:** `sendDueReminders()` (exported by `@acme/api`, called by the cron route `apps/nextjs/src/app/api/cron/booking-reminders`) lists unsent reminders of active bookings in the next 48 h and keeps those whose LOCAL date (account zone) is tomorrow. Notice: "Mañana tenés turno" / "{service} con {barber} a las HH:MM", url `/reserva/{token}`. Sent = `sent_at` set; 404/410 = row deleted; any other failure is logged, counted and not retried. Returns `{ sent, dropped, failed }` and never throws per reminder.
+- **Agenda:** `booking.day` returns `reminder: "none" | "on" | "sent"` per booking (left join), so the barber knows whom to remind by WhatsApp.
+- **Cron route:** public in the middleware (`/api/cron(.*)`), guarded by `CRON_SECRET` (`isCronAuthorized`, fail closed without it). The e2e pins both: no secret = 401, secret = 200.
+
 ## Notification module (barber's history)
 
 Every notice public booking pushes is also stored, so the barber can read it later even when the push was lost or never enabled. Copied and trimmed from Fulbbo's notifications (ADR 0005): no templates, delivery rows, priority or user-to-user sending.
