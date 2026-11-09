@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createBookingReminderService } from "../booking-reminder.service";
+
+const TZ = "America/Argentina/Buenos_Aires";
+// 2026-03-10 20:30 in Buenos Aires (UTC-3): the cron's run. `now` is injected,
+// so these fixed dates never meet the real clock.
+const NOW = new Date("2026-03-10T23:30:00Z");
+const at = (iso: string) => new Date(iso);
+
+const device = {
+  endpoint: "https://fcm.googleapis.com/fcm/send/1",
+  p256dh: "BNcR",
+  auth: "tBHI",
+};
+const booking = {
+  id: "b1",
+  accountId: "acc_1",
+  status: "confirmed",
+  startsAt: at("2026-03-11T13:00:00Z"),
+};
+const due = (overrides: Record<string, unknown> = {}) => ({
+  id: "r1",
+  ...device,
+  startsAt: at("2026-03-11T13:00:00Z"), // tomorrow 10:00 local
+  accessToken: "tok_1",
+  timezone: TZ,
+  professionalName: "Juan",
+  serviceName: "Corte",
+  ...overrides,
+});
+
+const createTestService = (opts: { sender?: boolean } = {}) => {
+  const repository = {
+    findBookingByToken: vi.fn(),
+    hasReminder: vi.fn(),
+    upsert: vi.fn(),
+    remove: vi.fn(),
+    listUnsent: vi.fn(),
+    markSent: vi.fn(),
+    drop: vi.fn(),
+  };
+  const sender = { send: vi.fn() };
+  const log = vi.fn();
+  const service = createBookingReminderService({
+    repository: repository,
+    sender: opts.sender === false ? null : sender,
+    publicKey: opts.sender === false ? null : "BPublic",
+    now: () => NOW,
+    log,
+  });
+  return { service, repository, sender, log };
+};
+
+describe("booking reminder service: opt-in", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("stores the device of an upcoming active booking", async () => {
+    const { service, repository } = createTestService();
+    repository.findBookingByToken.mockResolvedValue(booking);
+
+    await service.subscribe("tok_1", device);
+
+    expect(repository.upsert).toHaveBeenCalledWith("acc_1", "b1", device);
+  });
+
+  it("refuses a past or cancelled booking", async () => {
+    const { service, repository } = createTestService();
+    for (const b of [
+      { ...booking, startsAt: at("2026-03-10T23:00:00Z") },
+      { ...booking, status: "cancelled" },
+    ]) {
+      repository.findBookingByToken.mockResolvedValueOnce(b);
+      await expect(service.subscribe("tok_1", device)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "Este turno ya no admite recordatorios",
+      });
+    }
+    expect(repository.upsert).not.toHaveBeenCalled();
+  });
+
+  it("answers NOT_FOUND for an unknown token, on every procedure", async () => {
+    const { service, repository } = createTestService();
+    repository.findBookingByToken.mockResolvedValue(null);
+
+    for (const call of [
+      () => service.subscribe("nope", device),
+      () => service.unsubscribe("nope"),
+      () => service.status("nope"),
+    ])
+      await expect(call()).rejects.toMatchObject({
+        code: "NOT_FOUND",
+        message: "No encontramos este turno",
+      });
+    expect(repository.upsert).not.toHaveBeenCalled();
+    expect(repository.remove).not.toHaveBeenCalled();
+  });
+
+  it("is off without VAPID keys: subscribe fails, publicKey is null", async () => {
+    const { service, repository } = createTestService({ sender: false });
+    repository.findBookingByToken.mockResolvedValue(booking);
+
+    expect(service.publicKey()).toBeNull();
+    await expect(service.subscribe("tok_1", device)).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(repository.upsert).not.toHaveBeenCalled();
+  });
+
+  it("turns off and reports the state of the booking's reminder", async () => {
+    const { service, repository } = createTestService();
+    repository.findBookingByToken.mockResolvedValue(booking);
+    repository.hasReminder.mockResolvedValue(true);
+
+    expect(await service.status("tok_1")).toEqual({ on: true });
+    await service.unsubscribe("tok_1");
+
+    expect(repository.hasReminder).toHaveBeenCalledWith("b1");
+    expect(repository.remove).toHaveBeenCalledWith("b1");
+  });
+});
+
+describe("booking reminder service: daily send", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("sends tomorrow's reminders once and opens the private link", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.listUnsent.mockResolvedValue([due()]);
+    sender.send.mockResolvedValue({ ok: true });
+
+    const result = await service.sendDue();
+
+    expect(repository.listUnsent).toHaveBeenCalledWith(
+      NOW,
+      at("2026-03-12T23:30:00Z"),
+    );
+    expect(sender.send).toHaveBeenCalledWith(device, {
+      title: "Mañana tenés turno",
+      body: "Corte con Juan a las 10:00",
+      url: "/reserva/tok_1",
+    });
+    expect(repository.markSent).toHaveBeenCalledWith("r1", NOW);
+    expect(result).toEqual({ sent: 1, dropped: 0, failed: 0 });
+  });
+
+  it("skips bookings later today and the day after tomorrow, in the account zone", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.listUnsent.mockResolvedValue([
+      // Today 23:00 local (already tomorrow in UTC).
+      due({ id: "today", startsAt: at("2026-03-11T02:00:00Z") }),
+      // The day after tomorrow 00:30 local.
+      due({ id: "later", startsAt: at("2026-03-12T03:30:00Z") }),
+    ]);
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(repository.markSent).not.toHaveBeenCalled();
+  });
+
+  it("deletes a device the push service dropped and keeps going after a failure", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.listUnsent.mockResolvedValue([
+      due({ id: "gone" }),
+      due({ id: "flaky" }),
+      due({ id: "ok", serviceName: null }),
+    ]);
+    sender.send
+      .mockResolvedValueOnce({ ok: false, gone: true, error: "status 410" })
+      .mockResolvedValueOnce({ ok: false, gone: false, error: "status 500" })
+      .mockResolvedValueOnce({ ok: true });
+
+    const result = await service.sendDue();
+
+    expect(result).toEqual({ sent: 1, dropped: 1, failed: 1 });
+    expect(repository.drop).toHaveBeenCalledWith("gone");
+    expect(repository.markSent).toHaveBeenCalledTimes(1);
+    expect(repository.markSent).toHaveBeenCalledWith("ok", NOW);
+    expect(sender.send).toHaveBeenLastCalledWith(
+      device,
+      expect.objectContaining({ body: "Turno con Juan a las 10:00" }),
+    );
+    expect(log).toHaveBeenCalledWith("reminder: send failed", "status 500");
+  });
+
+  it("counts a failed bookkeeping write as failed instead of throwing", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.listUnsent.mockResolvedValue([due()]);
+    sender.send.mockResolvedValue({ ok: true });
+    repository.markSent.mockRejectedValue(new Error("db down"));
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 1 });
+  });
+
+  it("sends nothing without VAPID keys", async () => {
+    const { service, repository } = createTestService({ sender: false });
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(repository.listUnsent).not.toHaveBeenCalled();
+  });
+});
