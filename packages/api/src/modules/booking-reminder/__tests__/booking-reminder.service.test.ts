@@ -217,6 +217,35 @@ describe("booking reminder service: daily send", () => {
     expect(sender.send).toHaveBeenCalledTimes(1);
   });
 
+  it("treats a throwing sender as a failed push: drops it, never throws", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.listUnsent.mockResolvedValue([due({ id: "throws" })]);
+    repository.claim.mockResolvedValue(true);
+    sender.send.mockRejectedValue(new Error("boom"));
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 1 });
+    expect(repository.drop).toHaveBeenCalledWith("throws");
+    expect(log).toHaveBeenCalledWith("reminder: send failed", "boom");
+  });
+
+  it("skips a reminder whose account zone is invalid and sends the rest", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.listUnsent.mockResolvedValue([
+      due({ id: "bad-zone", timezone: "Not/AZone" }),
+      due({ id: "ok" }),
+    ]);
+    repository.claim.mockResolvedValue(true);
+    sender.send.mockResolvedValue({ ok: true });
+
+    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 0 });
+    expect(repository.claim).toHaveBeenCalledTimes(1);
+    expect(repository.claim).toHaveBeenCalledWith("ok", NOW);
+    expect(log).toHaveBeenCalledWith(
+      "reminder: skipped, invalid time zone",
+      expect.any(Error),
+    );
+  });
+
   it("sends nothing without VAPID keys", async () => {
     const { service, repository } = createTestService({ sender: false });
 

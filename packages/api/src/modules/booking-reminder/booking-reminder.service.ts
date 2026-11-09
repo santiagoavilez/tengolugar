@@ -103,11 +103,18 @@ export const createBookingReminderService = ({
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
     );
-    const tomorrow = rows.filter(
-      (r) =>
-        localDate(r.startsAt, r.timezone) ===
-        nextDay(localDate(current, r.timezone)),
-    );
+    const tomorrow = rows.filter((r) => {
+      try {
+        return (
+          localDate(r.startsAt, r.timezone) ===
+          nextDay(localDate(current, r.timezone))
+        );
+      } catch (error) {
+        // A broken account zone must not stop everyone else's reminders.
+        log("reminder: skipped, invalid time zone", error);
+        return false;
+      }
+    });
     await Promise.all(
       tomorrow.map(async (r) => {
         try {
@@ -117,14 +124,24 @@ export const createBookingReminderService = ({
           result.failed++;
           return;
         }
-        const sent = await sender.send(
-          { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
-          {
-            title: "Mañana tenés turno",
-            body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
-            url: `/reserva/${r.accessToken}`,
-          },
-        );
+        // A throw here (sender, a bad zone) is a failed push like any other:
+        // the claimed row must still be dropped and the run must go on.
+        const sent = await Promise.resolve()
+          .then(() =>
+            sender.send(
+              { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
+              {
+                title: "Mañana tenés turno",
+                body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
+                url: `/reserva/${r.accessToken}`,
+              },
+            ),
+          )
+          .catch((error: unknown) => ({
+            ok: false as const,
+            gone: false,
+            error: error instanceof Error ? error.message : String(error),
+          }));
         if (sent.ok) {
           result.sent++;
           return;
