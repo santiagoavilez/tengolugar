@@ -170,6 +170,14 @@ for (const { name, size } of VIEWPORTS) {
       await shot(page, testInfo, name, "5-booking");
       const bookingUrl = page.url();
 
+      // Back on the barber's page, this browser lists it under "Tus turnos".
+      await page.goto(`/${SLUG}`, { waitUntil: "commit" });
+      await expect(
+        page.getByRole("heading", { name: "Tus turnos" }),
+      ).toBeVisible();
+      await page.getByRole("link", { name: /Corte.*10:00–10:30/ }).click();
+      await expect(page).toHaveURL(bookingUrl);
+
       // The barber sees it on the day agenda (their own context, signed in).
       const barber = await barberPage(browser, size);
       await barber.page.goto(`/agenda?fecha=${date}`, { waitUntil: "commit" });
@@ -213,6 +221,16 @@ for (const { name, size } of VIEWPORTS) {
         .getByRole("link", { name: "Reservar otro turno" })
         .first()
         .click();
+      // A cancelled booking is no longer listed: the page forgets it. (Checked
+      // in storage: an absent heading would also pass before the list loads.)
+      await expect
+        .poll(() =>
+          page.evaluate(() => localStorage.getItem("turno:my-bookings")),
+        )
+        .toBe("[]");
+      await expect(
+        page.getByRole("heading", { name: "Tus turnos" }),
+      ).toHaveCount(0);
       await openService(page);
       await page.getByRole("button", { name: chipName(date) }).click();
       await expect(page.getByRole("button", { name: "10:00" })).toBeVisible();
