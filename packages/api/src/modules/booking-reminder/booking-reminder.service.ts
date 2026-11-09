@@ -88,6 +88,14 @@ export const createBookingReminderService = ({
     await repository.remove(booking.id);
   };
 
+  const dropLogged = async (id: string) => {
+    try {
+      await repository.drop(id);
+    } catch (error) {
+      log("reminder: could not delete a failed reminder", error);
+    }
+  };
+
   /**
    * Never throws per reminder: one bad device must not stop the rest. Each
    * reminder is claimed before its push (at most once even if runs overlap);
@@ -103,6 +111,7 @@ export const createBookingReminderService = ({
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
     );
+    const invalidZone: string[] = [];
     const tomorrow = rows.filter((r) => {
       try {
         return (
@@ -111,10 +120,18 @@ export const createBookingReminderService = ({
         );
       } catch (error) {
         // A broken account zone must not stop everyone else's reminders.
-        log("reminder: skipped, invalid time zone", error);
+        log("reminder: dropped, invalid time zone", error);
+        invalidZone.push(r.id);
         return false;
       }
     });
+    // Dropped like a failed push, so the agenda tells the barber to use WhatsApp.
+    await Promise.all(
+      invalidZone.map(async (id) => {
+        result.failed++;
+        await dropLogged(id);
+      }),
+    );
     await Promise.all(
       tomorrow.map(async (r) => {
         try {
@@ -151,11 +168,7 @@ export const createBookingReminderService = ({
         log("reminder: send failed", sent.error);
         if (sent.gone) result.dropped++;
         else result.failed++;
-        try {
-          await repository.drop(r.id);
-        } catch (error) {
-          log("reminder: could not delete a failed reminder", error);
-        }
+        await dropLogged(r.id);
       }),
     );
     return result;

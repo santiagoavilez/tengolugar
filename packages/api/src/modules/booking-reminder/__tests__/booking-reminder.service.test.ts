@@ -228,7 +228,7 @@ describe("booking reminder service: daily send", () => {
     expect(log).toHaveBeenCalledWith("reminder: send failed", "boom");
   });
 
-  it("skips a reminder whose account zone is invalid and sends the rest", async () => {
+  it("drops a reminder whose account zone is invalid and sends the rest", async () => {
     const { service, repository, sender, log } = createTestService();
     repository.listUnsent.mockResolvedValue([
       due({ id: "bad-zone", timezone: "Not/AZone" }),
@@ -237,11 +237,31 @@ describe("booking reminder service: daily send", () => {
     repository.claim.mockResolvedValue(true);
     sender.send.mockResolvedValue({ ok: true });
 
-    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 0 });
+    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
     expect(repository.claim).toHaveBeenCalledTimes(1);
     expect(repository.claim).toHaveBeenCalledWith("ok", NOW);
+    expect(repository.drop).toHaveBeenCalledWith("bad-zone");
     expect(log).toHaveBeenCalledWith(
-      "reminder: skipped, invalid time zone",
+      "reminder: dropped, invalid time zone",
+      expect.any(Error),
+    );
+  });
+
+  it("keeps going when deleting a failed reminder fails too", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.listUnsent.mockResolvedValue([
+      due({ id: "a" }),
+      due({ id: "b" }),
+    ]);
+    repository.claim.mockResolvedValue(true);
+    sender.send
+      .mockResolvedValueOnce({ ok: false, gone: false, error: "status 500" })
+      .mockResolvedValueOnce({ ok: true });
+    repository.drop.mockRejectedValue(new Error("db down"));
+
+    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
+    expect(log).toHaveBeenCalledWith(
+      "reminder: could not delete a failed reminder",
       expect.any(Error),
     );
   });
