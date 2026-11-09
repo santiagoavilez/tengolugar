@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   Account,
   Booking,
+  BookingReminder,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -241,6 +242,37 @@ describe("booking repository (real Postgres)", () => {
         durationMin: 30,
       });
       expect(rows[1]?.service).toBeNull();
+    });
+
+    it("carries the client's reminder: null without one, its sentAt otherwise", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const asked = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+      });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("14:00"),
+        endsAt: at("14:30"),
+      });
+      await testDb().insert(BookingReminder).values({
+        accountId: accA.id,
+        bookingId: asked.id,
+        endpoint: "https://fcm.googleapis.com/fcm/send/1",
+        p256dh: "k",
+        auth: "a",
+        sentAt: NOW,
+      });
+
+      const rows = await repo().listBookings(
+        accA.id,
+        proA.id,
+        window.from,
+        window.to,
+        NOW,
+      );
+
+      expect(rows.map((r) => r.reminder?.sentAt ?? null)).toEqual([NOW, null]);
+      expect(rows[1]?.reminder).toBeNull();
     });
 
     it("hides cancelled bookings and expired holds, keeps live holds", async () => {

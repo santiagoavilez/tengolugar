@@ -126,9 +126,15 @@ export const createBookingService = ({
         endsAt: e.endsAt,
         note: e.note,
       })),
-      bookings: rows.map(({ booking, service }) =>
-        toBookingView(booking, service),
-      ),
+      bookings: rows.map(({ booking, service, reminder }) => ({
+        ...toBookingView(booking, service),
+        // So the barber knows whether to remind the client by WhatsApp.
+        reminder: !reminder
+          ? ("none" as const)
+          : reminder.sentAt
+            ? ("sent" as const)
+            : ("on" as const),
+      })),
     };
   };
 

@@ -10,6 +10,8 @@ export interface DayBooking {
   clientName: string | null;
   clientPhone: string | null;
   service: { id: string; name: string; durationMin: number } | null;
+  /** The client's day-before push reminder: none asked, pending, or sent. */
+  reminder?: "none" | "on" | "sent";
 }
 
 export interface DayException {
