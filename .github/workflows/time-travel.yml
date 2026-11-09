@@ -11,6 +11,10 @@ on:
     - cron: "0 9 * * *"
   workflow_dispatch:
 
+# It only checks out the code and runs tests.
+permissions:
+  contents: read
+
 env:
   FORCE_COLOR: 3
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
