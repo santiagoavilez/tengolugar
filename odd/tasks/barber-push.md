@@ -20,12 +20,12 @@ Branch `feat/barber-push` from `main`. Delivery: one PR, one commit per layer (a
 
 ## Tasks
 
-| ID | Specs | Route | Status | Commit |
-|---|---|---|---|---|
-| T1 | S5: ADR 0005, ADR 0001 status, rule lines in CONTRIBUTING, PR template, package CLAUDE.md files | inline | [x] | 1ff247e |
-| T2 | S3, S4: `push_subscription` table (account + professional composite FK, unique endpoint, isActive, index by barber) + migrations 0004-0005 | inline | [x] | 477f4a1, 0d78740 |
-| T3 | S1, S2, S4: api `push` module (subscribe/unsubscribe/publicKey for the signed-in barber), `web-push` sender with timeout, notify on public create and public cancel | inline | [x] | c6fae8c, bdbaf31, 6e733e7 |
-| T4 | S1–S4: `sw.js` push + notificationclick, `usePushNotifications` hook (resync on app open), card in `/agenda/perfil`, env vars, docs (README setup with VAPID keys, api/web CLAUDE.md) | inline | [x] | (this commit) |
+| ID  | Specs                                                                                                                                                                                 | Route  | Status | Commit                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ------------------------- |
+| T1  | S5: ADR 0005, ADR 0001 status, rule lines in CONTRIBUTING, PR template, package CLAUDE.md files                                                                                       | inline | [x]    | 1ff247e                   |
+| T2  | S3, S4: `push_subscription` table (account + professional composite FK, unique endpoint, isActive, index by barber) + migrations 0004-0005                                            | inline | [x]    | 477f4a1, 0d78740          |
+| T3  | S1, S2, S4: api `push` module (subscribe/unsubscribe/publicKey for the signed-in barber), `web-push` sender with timeout, notify on public create and public cancel                   | inline | [x]    | c6fae8c, bdbaf31, 6e733e7 |
+| T4  | S1–S4: `sw.js` push + notificationclick, `usePushNotifications` hook (resync on app open), card in `/agenda/perfil`, env vars, docs (README setup with VAPID keys, api/web CLAUDE.md) | inline | [x]    | (this commit)             |
 
 Route evidence: no Writer trigger (units depend on each other: web needs the api, api needs the table), so the parent writes inline.
 Risk: T2 item 1 (migration), T3 items 2 and 5 (authenticated subscribe endpoint, new dependency `web-push`), T4 item 5 (new env vars). Native review runs per commit when RDD assesses it due.
@@ -46,6 +46,7 @@ Forecast: about 900 authored changed lines, mostly tests.
   - a partial VAPID config is logged.
 
   Its own review (2 lenses, approved) asked that a refused re-own not answer success; fixed in 6e733e7 (CONFLICT plus a log line). That commit was under the review budget.
+
 - L7 Discovery: nothing registered `/sw.js` before T4, so the offline fallback was never active. The push hooks register it now.
 - L8 Review of 6e733e7 + 40affc5 (raised with item 2; 2 lenses, approved, 4 findings), fixed in the next commit:
   - a tap whose open window is not controlled by the worker opens the day in a new window;

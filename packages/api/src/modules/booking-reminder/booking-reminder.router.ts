@@ -1,0 +1,48 @@
+import type { TRPCRouterRecord } from "@trpc/server";
+
+import {
+  BookingReminderSubscribeSchema,
+  PublicBookingTokenSchema,
+} from "@acme/db";
+import { db } from "@acme/db/client";
+
+import { vapidKeysFromEnv } from "../../lib/vapid-config";
+import { createWebPushSender } from "../../lib/web-push-sender";
+import { publicProcedure } from "../../trpc";
+import { createBookingReminderRepository } from "./booking-reminder.repository";
+import { createBookingReminderService } from "./booking-reminder.service";
+
+// Same VAPID keys as the barber's push: one browser subscription serves both.
+const keys = vapidKeysFromEnv({
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+});
+
+const reminders = createBookingReminderService({
+  repository: createBookingReminderRepository(db),
+  sender: keys ? createWebPushSender(keys) : null,
+  publicKey: keys?.publicKey ?? null,
+});
+
+/** For the daily cron route: remind every booking that starts tomorrow. */
+export const sendDueReminders = () => reminders.sendDue();
+
+// No session: the booking token is the only input that selects data.
+export const createBookingReminderRouter = () =>
+  ({
+    /** The VAPID public key the browser subscribes with; null = off. */
+    publicKey: publicProcedure.query(() => reminders.publicKey()),
+    status: publicProcedure
+      .input(PublicBookingTokenSchema)
+      .query(({ input }) => reminders.status(input.token)),
+    subscribe: publicProcedure
+      .input(BookingReminderSubscribeSchema)
+      .mutation(({ input }) => {
+        const { token, ...device } = input;
+        return reminders.subscribe(token, device);
+      }),
+    unsubscribe: publicProcedure
+      .input(PublicBookingTokenSchema)
+      .mutation(({ input }) => reminders.unsubscribe(input.token)),
+  }) satisfies TRPCRouterRecord;

@@ -4,6 +4,7 @@ import {
   and,
   asc,
   Booking,
+  BookingReminder,
   eq,
   gt,
   inArray,
@@ -95,9 +96,12 @@ export const createBookingRepository = (db: DbType) => {
           name: Service.name,
           durationMin: Service.durationMin,
         },
+        // The client's day-before push reminder; null = not asked for.
+        reminder: { id: BookingReminder.id, sentAt: BookingReminder.sentAt },
       })
       .from(Booking)
       .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .leftJoin(BookingReminder, eq(BookingReminder.bookingId, Booking.id))
       .where(
         and(
           owned(accountId, professionalId),

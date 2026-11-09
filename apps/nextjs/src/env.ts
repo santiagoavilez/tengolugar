@@ -30,6 +30,8 @@ export const env = createEnv({
       .string()
       .regex(/^(mailto:|https:\/\/)/)
       .optional(),
+    // Vercel sends it as a bearer token to the cron routes; unset = they refuse every call.
+    CRON_SECRET: z.string().min(16).optional(),
   },
   /**
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).

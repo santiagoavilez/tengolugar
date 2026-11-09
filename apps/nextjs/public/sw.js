@@ -1,5 +1,5 @@
-// Service worker: offline fallback for navigations, and push notices to the
-// barber. No data caching.
+// Service worker: offline fallback for navigations, and push notices (to the
+// barber, and the client's day-before reminder). No data caching.
 const CACHE_NAME = "turnos-offline-v1";
 const OFFLINE_URL = "/offline";
 
@@ -35,7 +35,8 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Push notices to the barber (new or cancelled booking). The payload is
+// Push notices: to the barber (new or cancelled booking) or the client (the
+// reminder, url = /reserva/{token}). The payload is
 // { title, body, url }; url is where a tap takes them (the agenda on that day).
 self.addEventListener("push", (event) => {
   let notice;

@@ -37,6 +37,12 @@ export function BookingDialog(props: {
   );
 }
 
+const REMINDER_TEXT = {
+  none: "No pidió aviso: recordale por WhatsApp",
+  on: "Le llega una notificación la noche anterior",
+  sent: "Ya le mandamos la notificación",
+} as const;
+
 function Details(props: {
   booking: DayBooking;
   timeZone: string;
@@ -96,6 +102,12 @@ function Details(props: {
                 {booking.clientPhone}
               </a>
             </dd>
+          </div>
+        )}
+        {!isBlock && booking.reminder && (
+          <div>
+            <dt className="text-muted-foreground">Recordatorio</dt>
+            <dd>{REMINDER_TEXT[booking.reminder]}</dd>
           </div>
         )}
         {booking.note && (

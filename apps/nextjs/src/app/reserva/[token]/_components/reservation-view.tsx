@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ChatBubbleIcon,
@@ -38,6 +39,8 @@ export function ReservationView(props: {
   onAskCancel: () => void;
   onKeep: () => void;
   onConfirmCancel: () => void;
+  /** The day-before reminder control, shown while the booking is upcoming. */
+  reminder?: ReactNode;
 }) {
   const { data } = props;
   const cancelled = data.status === "cancelled";
@@ -104,6 +107,8 @@ export function ReservationView(props: {
           )}
         </CardContent>
       </Card>
+
+      {data.canCancel && props.reminder}
 
       {props.error && (
         <p role="alert" className="text-sm text-destructive">

@@ -54,6 +54,20 @@ describe("booking dialog", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("says whether the client gets the push reminder, so the barber knows to write", () => {
+    renderDialog({ ...appointment, reminder: "none" });
+    expect(
+      screen.getByText("No pidió aviso: recordale por WhatsApp"),
+    ).toBeInTheDocument();
+  });
+
+  it("says when the push reminder is on its way", () => {
+    renderDialog({ ...appointment, reminder: "on" });
+    expect(
+      screen.getByText("Le llega una notificación la noche anterior"),
+    ).toBeInTheDocument();
+  });
+
   it("offers a WhatsApp reminder with the message already written", () => {
     renderDialog(appointment);
 

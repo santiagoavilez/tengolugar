@@ -12,6 +12,9 @@
 export const E2E_PORT = 3100;
 export const BASE_URL = `http://localhost:${E2E_PORT}`;
 
+/** Bearer the e2e app expects on its cron routes (Vercel's CRON_SECRET). */
+export const E2E_CRON_SECRET = "e2e-cron-secret-0123456789";
+
 export const E2E_DB_NAME = "turno_barberia_e2e";
 export const E2E_ADMIN_DATABASE_URL =
   "postgres://postgres@localhost:5433/postgres";

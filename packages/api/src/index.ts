@@ -1,6 +1,7 @@
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
+import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { appRouter } from "./root";
 import { createCallerFactory, createTRPCClerkContext } from "./trpc";
 
@@ -22,5 +23,5 @@ type RouterOutputs = inferRouterOutputs<AppRouter>;
 // imports it from `@acme/api/capabilities` (a pure module) so the client bundle
 // never pulls `appRouter`, the DB client or the Clerk server SDK.
 
-export { appRouter, createCaller, createTRPCClerkContext };
+export { appRouter, createCaller, createTRPCClerkContext, sendDueReminders };
 export type { AppRouter, RouterInputs, RouterOutputs };

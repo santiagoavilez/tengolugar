@@ -150,6 +150,10 @@ for (const { name, size } of VIEWPORTS) {
         "href",
         /^https:\/\/wa\.me\/5492984123456\?text=Hola%20Juan!%20Te%20recuerdo/,
       );
+      // A booking the barber entered has no push reminder: WhatsApp it is.
+      await expect(dialog).toContainText(
+        "No pidió aviso: recordale por WhatsApp",
+      );
       await shot(page, testInfo, name, "5-detail");
       await dialog.getByRole("button", { name: "Cancelar turno" }).click();
       await dialog.getByRole("button", { name: "Sí, cancelar" }).click();

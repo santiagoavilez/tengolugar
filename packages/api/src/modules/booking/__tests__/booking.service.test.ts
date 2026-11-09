@@ -183,10 +183,42 @@ describe("booking service: day", () => {
         clientName: "Juan",
         clientPhone: "5492984123456",
         service: { id: "s1", name: "Corte", durationMin: 30 },
+        reminder: "none",
       },
       expect.objectContaining({ id: "b2", kind: "block", service: null }),
     ]);
     expect(bookings[0]).not.toHaveProperty("accessToken");
+  });
+
+  it("tells whether the client asked for the push reminder and whether it went out", async () => {
+    const { service, repository } = setup();
+    const row = (id: string, reminder: unknown) => ({
+      booking: {
+        id,
+        kind: "appointment",
+        status: "confirmed",
+        startsAt: new Date("2026-11-09T13:00:00Z"),
+        endsAt: new Date("2026-11-09T13:30:00Z"),
+        note: null,
+        clientName: "Juan",
+        clientPhone: "5492984123456",
+      },
+      service: null,
+      reminder,
+    });
+    repository.listBookings.mockResolvedValue([
+      row("none", null),
+      row("on", { sentAt: null }),
+      row("sent", { sentAt: new Date("2026-11-08T23:00:00Z") }),
+    ]);
+
+    const { bookings } = await service.day("a", "p", "2026-11-09");
+
+    expect(bookings.map((b) => [b.id, b.reminder])).toEqual([
+      ["none", "none"],
+      ["on", "on"],
+      ["sent", "sent"],
+    ]);
   });
 
   it("fails with NOT_FOUND when the account is missing", async () => {

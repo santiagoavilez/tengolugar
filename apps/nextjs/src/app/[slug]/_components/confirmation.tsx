@@ -7,6 +7,7 @@ import {
 
 import { Button } from "@acme/ui/button";
 
+import { BookingReminder } from "~/app/_components/booking-reminder";
 import { barberWhatsappUrl } from "~/lib/public-booking-links";
 
 const ACTION = "h-14 w-full rounded-xl text-base font-bold";
@@ -49,6 +50,7 @@ export function Confirmation(props: {
           </p>
         )}
       </div>
+      <BookingReminder token={props.token} />
       <div className="space-y-2.5">
         {chat && (
           <Button asChild size="lg" className={ACTION}>

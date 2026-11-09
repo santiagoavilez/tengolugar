@@ -11,7 +11,7 @@ import {
   seedService,
   seedWeeklySchedule,
 } from "./helpers/db";
-import { BASE_URL, requireE2EUserId } from "./test-config";
+import { BASE_URL, E2E_CRON_SECRET, requireE2EUserId } from "./test-config";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = path.join(__dirname, "screenshots");
@@ -301,6 +301,26 @@ test.describe("public routes (anonymous)", () => {
     // An unknown or malformed token says so; nothing about other bookings.
     await page.goto(`/reserva/${"x".repeat(43)}`, { waitUntil: "commit" });
     await expect(page.getByText("No encontramos este turno")).toBeVisible();
+
+    // The reminder cron is reachable without a session, but only with the secret.
+    const cron = "/api/cron/booking-reminders";
+    expect((await page.request.get(cron)).status()).toBe(401);
+    expect(
+      (
+        await page.request.get(cron, {
+          headers: { authorization: "Bearer wrong" },
+        })
+      ).status(),
+    ).toBe(401);
+    const run = await page.request.get(cron, {
+      headers: { authorization: `Bearer ${E2E_CRON_SECRET}` },
+    });
+    expect(run.status()).toBe(200);
+    expect(await run.json()).toEqual({
+      sent: expect.any(Number),
+      dropped: expect.any(Number),
+      failed: expect.any(Number),
+    });
 
     // Reserved words are not barber pages: the middleware still sends them to sign-in.
     await page.goto("/agenda", { waitUntil: "commit" });

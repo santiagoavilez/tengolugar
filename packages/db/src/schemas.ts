@@ -352,6 +352,11 @@ export const PushUnsubscribeSchema = PushSubscribeSchema.pick({
   endpoint: true,
 });
 
+/** The client's device for the reminder of the booking that `token` opens. */
+export const BookingReminderSubscribeSchema = PublicBookingTokenSchema.extend(
+  PushSubscribeSchema.pick({ endpoint: true, p256dh: true, auth: true }).shape,
+);
+
 /** The notification list: newest first, continuing after the `cursor` row. */
 export const ListNotificationsSchema = z.object({
   cursor: z.string().uuid().optional(),

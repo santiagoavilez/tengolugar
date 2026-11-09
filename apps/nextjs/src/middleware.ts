@@ -13,6 +13,8 @@ const isPublicRoute = createRouteMatcher([
   "/sw.js",
   // tRPC enforces auth per procedure (publicProcedure / protectedProcedure / orgProcedure).
   "/api/trpc(.*)",
+  // Vercel calls crons without a session; each route checks CRON_SECRET itself.
+  "/api/cron(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
