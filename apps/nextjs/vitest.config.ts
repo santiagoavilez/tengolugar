@@ -8,7 +8,7 @@ export default defineConfig({
     name: "nextjs",
     environment: "jsdom",
     globals: true,
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["@acme/db/testing/time-travel", "./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["node_modules", ".next", "dist", "**/*.e2e.*", "**/*.spec.*"],
   },

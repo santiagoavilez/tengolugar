@@ -82,6 +82,15 @@ Roles apply to shop accounts only (an individual barber owns their account and n
 - Conventional Commits. Work-unit commits keep tests and docs with the behavior.
 - Strict TDD: write the test, see it fail, then implement.
 
+## Dates in tests
+
+A test that mixes a fixed date with the real clock is a time bomb: it passes for months and breaks on the day the fixed date becomes "today" (or the past). `day-agenda-container.test.tsx` broke CI twice that way (2026-11-08 and 2026-11-09).
+
+- When the code under test reads "today" (the real clock), build dates relative to it: `addDays(todayIn(new Date(), tz), n)` (`apps/nextjs/src/lib/schedule-exceptions.ts`), never a literal. In e2e, `addDays(todayBA(), n)`.
+- A fixed date is fine only when the test also injects `now` (services take `now: () => Date`), so the real clock never enters.
+- Do not freeze the clock to a fixed day to make a test pass: that hides the bomb instead of removing it.
+- `TEST_SHIFT_DAYS=N pnpm test` runs the unit tests as if today were N days ahead (`@acme/db/testing/time-travel`, a Vitest setup file in db, api and web). CI runs them one year ahead on every PR, and `time-travel.yml` runs them one and two days ahead every morning, so a bomb fails before its day. Before merging tests that touch dates, run `TEST_SHIFT_DAYS=1 pnpm test` and `TEST_SHIFT_DAYS=365 pnpm test` locally.
+
 ## Code principles
 
 Rules for every change; reviews check them. Each has the one example to copy.

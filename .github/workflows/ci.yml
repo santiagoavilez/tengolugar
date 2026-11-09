@@ -78,6 +78,15 @@ jobs:
         if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         run: pnpm test
 
+      # The same unit tests one year ahead: a test that mixes a fixed date with
+      # the real clock (a "time bomb") fails here instead of on the day it
+      # breaks. The day-before warning lives in `time-travel.yml`.
+      - name: Unit tests, clock one year ahead
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
+        env:
+          TEST_SHIFT_DAYS: 365
+        run: pnpm test
+
       - name: Integration tests (DB and API)
         if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         env:
