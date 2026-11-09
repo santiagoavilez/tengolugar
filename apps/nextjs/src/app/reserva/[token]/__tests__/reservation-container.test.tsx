@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { savedBookings } from "~/lib/my-bookings";
 import { ReservationContainer } from "../_components/reservation-container";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -56,7 +57,28 @@ const wrap = (props: { fresh?: boolean } = {}) =>
   );
 
 describe("reservation container", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    localStorage.clear();
+  });
+
+  it("remembers an upcoming booking in this browser, for the barber's page", async () => {
+    api.get.mockResolvedValue(view());
+    wrap();
+
+    await screen.findByText("Tu turno está confirmado");
+    expect(savedBookings("manuel")).toEqual([
+      { token: "tok_123", slug: "manuel" },
+    ]);
+  });
+
+  it("does not remember a booking that is no longer upcoming", async () => {
+    api.get.mockResolvedValue(view({ status: "cancelled", canCancel: false }));
+    wrap();
+
+    await screen.findByText("Turno cancelado");
+    expect(savedBookings("manuel")).toEqual([]);
+  });
 
   it("shows the booking in the barber's zone", async () => {
     api.get.mockResolvedValue(view());

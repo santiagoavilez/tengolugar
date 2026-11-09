@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -9,6 +9,7 @@ import { Skeleton } from "@acme/ui/skeleton";
 
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
+import { saveBooking } from "~/lib/my-bookings";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
 import { useTRPC } from "~/trpc/react";
 import { ReservationView } from "./reservation-view";
@@ -53,6 +54,12 @@ export function ReservationContainer(props: {
       },
     }),
   );
+
+  // Remember an upcoming booking for "Tus turnos" on the barber's page.
+  const slug = query.data?.canCancel ? query.data.professional.slug : null;
+  useEffect(() => {
+    if (slug) saveBooking({ token: props.token, slug });
+  }, [slug, props.token]);
 
   if (query.isPending) return <Skeleton className="h-64 w-full" />;
 

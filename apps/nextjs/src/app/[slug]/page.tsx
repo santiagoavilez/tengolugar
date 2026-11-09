@@ -8,6 +8,7 @@ import { cloudName } from "~/app/agenda/_components/public-config";
 import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
 import { BookingFlow } from "./_components/booking-flow";
+import { MyBookings } from "./_components/my-bookings";
 import { profileOrNull } from "./profile-or-null";
 
 const getProfile = cache(async (slug: string) =>
@@ -47,6 +48,7 @@ export default async function BarberPage(props: {
         locationAddress={profile.locationAddress}
       />
       <div className="px-5 pt-6">
+        <MyBookings slug={profile.slug} />
         <BookingFlow
           profile={profile}
           today={todayIn(new Date(), profile.timezone)}
