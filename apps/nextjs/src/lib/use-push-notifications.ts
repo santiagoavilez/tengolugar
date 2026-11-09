@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { isTRPCClientError } from "@trpc/client";
 
 import type { PushSupport } from "./push";
 import { useTRPC } from "~/trpc/react";
 import {
   browserPushEnv,
+  pushRegistration,
   pushSupport,
   urlBase64ToUint8Array,
   usesKey,
@@ -25,10 +27,6 @@ export type PushStatus =
   | "off"
   | "on";
 
-const SW_URL = "/sw.js";
-
-const registration = () => navigator.serviceWorker.register(SW_URL);
-
 /** The fields the API stores, from a browser `PushSubscription`. */
 const toDevice = (subscription: PushSubscription) => {
   const json = subscription.toJSON();
@@ -40,8 +38,9 @@ const toDevice = (subscription: PushSubscription) => {
   };
 };
 
+// Browser errors (DOMException) carry English, technical text: show ours.
 const failure = (e: unknown, fallback: string) =>
-  e instanceof Error ? errorMessage(e) : fallback;
+  isTRPCClientError(e) ? errorMessage(e) : fallback;
 
 /**
  * Push notices for the device the barber is on. Adapted from Fulbbo's hook
@@ -73,7 +72,7 @@ export function usePushNotifications() {
     if (found !== "supported") return;
     setPermission(Notification.permission);
     let alive = true;
-    void registration()
+    void pushRegistration()
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => alive && setCurrent(sub))
       .catch(() => alive && setCurrent(null));
@@ -92,7 +91,7 @@ export function usePushNotifications() {
       const granted = await Notification.requestPermission();
       setPermission(granted);
       if (granted !== "granted") return;
-      const reg = await registration();
+      const reg = await pushRegistration();
       // A subscription made with an old key blocks subscribing with the new one.
       const old = await reg.pushManager.getSubscription();
       if (old && !usesKey(old, key)) await old.unsubscribe();
@@ -121,7 +120,7 @@ export function usePushNotifications() {
     setIsWorking(true);
     setError(undefined);
     try {
-      const reg = await registration();
+      const reg = await pushRegistration();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
         // Browser first: once it holds no subscription, nothing can revive
@@ -186,7 +185,7 @@ export function usePushResync() {
 
   useEffect(() => {
     if (!ready || !key) return;
-    void registration()
+    void pushRegistration()
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => {
         // A subscription made with an old key cannot receive pushes: the

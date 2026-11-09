@@ -64,7 +64,10 @@ const stubPushBrowser = (permission: NotificationPermission = "default") => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
-    value: { register: vi.fn().mockResolvedValue({ pushManager }) },
+    value: {
+      register: vi.fn().mockResolvedValue({ pushManager: null }),
+      ready: Promise.resolve({ pushManager }),
+    },
   });
 };
 
@@ -141,6 +144,27 @@ describe("booking reminder", () => {
     await waitFor(() => expect(api.subscribe).toHaveBeenCalled());
     expect(pushManager.subscribe).not.toHaveBeenCalled();
     expect(subscription.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("shows a Spanish message, not the browser's, when subscribing fails", async () => {
+    stubPushBrowser();
+    requestPermission.mockResolvedValue("granted");
+    pushManager.subscribe.mockRejectedValue(
+      new DOMException(
+        "Subscription failed - no active Service Worker",
+        "AbortError",
+      ),
+    );
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Avisame el día anterior" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos activar el aviso. Probá de nuevo.",
+    );
+    expect(api.subscribe).not.toHaveBeenCalled();
   });
 
   it("explains a blocked permission and saves nothing", async () => {

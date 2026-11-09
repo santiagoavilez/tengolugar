@@ -1,3 +1,13 @@
+/**
+ * The service worker registration once its worker is active. `register()`
+ * resolves while the worker is still installing on a first visit, and
+ * `pushManager.subscribe` rejects with "no active Service Worker" until then.
+ */
+export const pushRegistration = async () => {
+  await navigator.serviceWorker.register("/sw.js");
+  return navigator.serviceWorker.ready;
+};
+
 export type PushSupport = "supported" | "unsupported" | "needs-install";
 
 /**
