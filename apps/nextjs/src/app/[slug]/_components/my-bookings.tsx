@@ -32,6 +32,8 @@ export function MyBookings(props: { slug: string }) {
   });
 
   // Forget what will never show again; a failed load (network) stays for next time.
+  // canCancel is "active and not started yet" (no notice window on the server):
+  // if one is added, forget on "not upcoming" instead, or bookings vanish early.
   useEffect(() => {
     results.forEach((r, i) => {
       const token = tokens[i];

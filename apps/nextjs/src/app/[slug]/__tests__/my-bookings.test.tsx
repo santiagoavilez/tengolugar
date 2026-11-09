@@ -100,12 +100,24 @@ describe("my bookings on the barber page", () => {
 
   it("keeps a booking it could not load (network) for next time", async () => {
     saveBooking({ token: "tok_1", slug: "manuel" });
-    api.get.mockRejectedValue(new Error("Failed to fetch"));
+    saveBooking({ token: "gone", slug: "manuel" });
+    api.get.mockImplementation(({ token }: { token: string }) =>
+      Promise.reject(
+        token === "gone"
+          ? Object.assign(new Error("No encontramos este turno"), {
+              data: { code: "NOT_FOUND" },
+            })
+          : new Error("Failed to fetch"),
+      ),
+    );
     wrap();
 
-    await waitFor(() => expect(api.get).toHaveBeenCalled());
-    expect(savedBookings("manuel")).toEqual([
-      { token: "tok_1", slug: "manuel" },
-    ]);
+    // Both loads failed together: once the NOT_FOUND one is forgotten, the
+    // network failure has been handled too, and it must have been kept.
+    await waitFor(() =>
+      expect(savedBookings("manuel")).toEqual([
+        { token: "tok_1", slug: "manuel" },
+      ]),
+    );
   });
 });
