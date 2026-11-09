@@ -93,6 +93,7 @@ describe("usesKey", () => {
 
 describe("pushRegistration", () => {
   afterEach(() => {
+    vi.useRealTimers();
     Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
@@ -107,5 +108,20 @@ describe("pushRegistration", () => {
 
     await expect(pushRegistration()).resolves.toBe(active);
     expect(register).toHaveBeenCalledWith("/sw.js");
+  });
+
+  it("gives up when the worker never activates (a failed install), instead of hanging", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        register: vi.fn().mockResolvedValue({}),
+        ready: new Promise(() => undefined),
+      },
+    });
+
+    const result = expect(pushRegistration()).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await result;
   });
 });
