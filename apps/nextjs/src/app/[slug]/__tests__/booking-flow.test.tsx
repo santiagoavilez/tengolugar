@@ -175,6 +175,8 @@ describe("booking flow", () => {
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith("/reserva/tok_123?nuevo=1"),
     );
+    // Until the page changes, a second tap must not book again.
+    expect(screen.getByRole("button", { name: "Reservando…" })).toBeDisabled();
     expect(api.create.mock.calls[0]?.[0]).toEqual({
       slug: "manuel",
       serviceId: "s1",

@@ -180,7 +180,8 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
                     : ""
                 }
                 onSubmit={submit}
-                isPending={create.isPending}
+                // Still busy after success: the sheet stays up until the page changes.
+                isPending={create.isPending || create.isSuccess}
                 // Without a slot the times view shows the error instead.
                 error={slot ? error : undefined}
               />

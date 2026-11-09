@@ -72,6 +72,8 @@ export function ReservationContainer(props: {
     );
 
   const data = query.data;
+  // canCancel is "active and not started yet" (the server has no notice
+  // window): if one is added, gate on "upcoming" here instead.
   if (props.fresh && data.canCancel && data.status !== "cancelled") {
     const serviceName = data.service?.name ?? "Turno";
     return (
