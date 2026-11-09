@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@acme/ui/button";
 import { Skeleton } from "@acme/ui/skeleton";
 
+import { BookingReminder } from "~/app/_components/booking-reminder";
 import { useTRPC } from "~/trpc/react";
 import { ReservationView } from "./reservation-view";
 
@@ -70,6 +71,7 @@ export function ReservationContainer(props: { token: string }) {
       onAskCancel={() => setConfirming(true)}
       onKeep={() => setConfirming(false)}
       onConfirmCancel={() => cancel.mutate({ token: props.token })}
+      reminder={<BookingReminder token={props.token} />}
     />
   );
 }
