@@ -63,3 +63,5 @@ Repo secret read by the `migrate` job as `POSTGRES_URL`. It must be the
 Supabase **Session pooler** connection string (port 5432, IPv4). The direct
 `db.<ref>.supabase.co` host is IPv6-only and GitHub runners cannot reach it. If
 the secret is empty the job prints a `::warning::` and exits 0.
+
+- `0007_booking_reminder.sql`: generated, additive: new `booking_reminder` table (the client's device for the day-before reminder; `booking_id` unique with ON DELETE CASCADE, `sent_at` set once sent).

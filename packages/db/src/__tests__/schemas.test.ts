@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BookingDaySchema,
+  BookingReminderSubscribeSchema,
   CancelBookingSchema,
   CreateAppointmentSchema,
   CreateBlockSchema,
@@ -688,6 +689,25 @@ describe("push subscription schemas", () => {
       PushUnsubscribeSchema.safeParse({ endpoint: device.endpoint }).success,
     ).toBe(true);
     expect(PushUnsubscribeSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("subscribes a booking reminder by token, with the same endpoint rules", () => {
+    const token = "a".repeat(43);
+    const { userAgent: _ua, ...keys } = device;
+    expect(BookingReminderSubscribeSchema.parse({ token, ...device })).toEqual({
+      token,
+      ...keys,
+    });
+    expect(BookingReminderSubscribeSchema.safeParse({ ...keys }).success).toBe(
+      false,
+    );
+    expect(
+      BookingReminderSubscribeSchema.safeParse({
+        token,
+        ...keys,
+        endpoint: "https://internal.example/hook",
+      }).success,
+    ).toBe(false);
   });
 });
 

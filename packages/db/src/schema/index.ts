@@ -5,5 +5,6 @@ export * from "./catalog";
 export * from "./schedule";
 export * from "./booking";
 export * from "./push";
+export * from "./reminder";
 export * from "./notification";
 export * from "./relations";
