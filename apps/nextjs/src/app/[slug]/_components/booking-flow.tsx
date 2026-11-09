@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   skipToken,
   useMutation,
@@ -20,12 +21,11 @@ import {
 
 import type { ClientValues } from "./client-form";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
-import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
+import { bookingWhen } from "~/lib/public-booking-links";
 import { timeOf } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
-import { Confirmation } from "./confirmation";
 import { DayPicker, ServicePicker, SlotGrid } from "./pickers";
 
 type Profile = RouterOutputs["publicBooking"]["profile"];
@@ -34,14 +34,6 @@ const DAYS_SHOWN = 14;
 // Codes whose message the server wrote for the client; anything else is generic.
 const FRIENDLY = ["CONFLICT", "BAD_REQUEST", "NOT_FOUND"];
 const GENERIC = "No pudimos reservar el turno. Probá de nuevo en un rato.";
-
-interface Booked {
-  accessToken: string;
-  startsAt: Date;
-  endsAt: Date;
-  serviceName: string;
-  clientName: string;
-}
 
 const errorMessage = (error: {
   message: string;
@@ -69,6 +61,7 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   const { profile } = props;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const [serviceId, setServiceId] = useState<string | null>(
     profile.services.length === 1 ? (profile.services[0]?.id ?? null) : null,
@@ -78,7 +71,6 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
     null,
   );
   const [error, setError] = useState<string>();
-  const [booked, setBooked] = useState<Booked | null>(null);
   // The sheet holds day + time ("when"), then the client's details.
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
@@ -103,10 +95,10 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
 
   const create = useMutation(
     trpc.publicBooking.create.mutationOptions({
-      onSuccess: (result, variables) => {
-        setBooked({ ...result, clientName: variables.clientName });
-        setOpen(false);
-      },
+      // The confirmation lives on the booking's own page: a reload or "back"
+      // must not lose it (it held the only link to cancel).
+      onSuccess: (result) =>
+        router.push(`/reserva/${result.accessToken}?nuevo=1`),
       onError: (e) => {
         setError(errorMessage(e));
         if (e.data?.code !== "CONFLICT") return;
@@ -119,40 +111,6 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
       },
     }),
   );
-
-  const reset = () => {
-    setBooked(null);
-    setSlot(null);
-    setDetails(false);
-    setError(undefined);
-    void queryClient.invalidateQueries(trpc.publicBooking.slots.pathFilter());
-  };
-
-  if (booked) {
-    return (
-      <Confirmation
-        clientName={booked.clientName}
-        barberName={profile.name}
-        barberWhatsapp={profile.whatsapp}
-        serviceName={booked.serviceName}
-        when={bookingWhen(booked.startsAt, booked.endsAt, profile.timezone)}
-        place={
-          [profile.locationName, profile.locationAddress]
-            .filter(Boolean)
-            .join(" · ") || null
-        }
-        message={bookingMessage({
-          barberName: profile.name,
-          clientName: booked.clientName,
-          serviceName: booked.serviceName,
-          startsAt: booked.startsAt,
-          timeZone: profile.timezone,
-        })}
-        token={booked.accessToken}
-        onBookAnother={reset}
-      />
-    );
-  }
 
   if (profile.services.length === 0)
     return (

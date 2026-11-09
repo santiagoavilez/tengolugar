@@ -23,7 +23,8 @@ export function Confirmation(props: {
   /** Prefilled text for the barber's WhatsApp. */
   message: string;
   token: string;
-  onBookAnother: () => void;
+  /** The barber's public page, to book again. */
+  bookAnotherHref: string;
 }) {
   const chat = barberWhatsappUrl(props.barberWhatsapp, props.message);
 
@@ -34,7 +35,7 @@ export function Confirmation(props: {
           <CheckIcon aria-hidden className="size-8" />
         </span>
         <h2 className="text-[1.625rem] font-extrabold tracking-tight">
-          ¡Listo, {props.clientName}!
+          {props.clientName ? `¡Listo, ${props.clientName}!` : "¡Listo!"}
         </h2>
         <p className="text-muted-foreground">
           Tu turno con {props.barberName} está confirmado.
@@ -69,11 +70,11 @@ export function Confirmation(props: {
           <Link href={`/reserva/${props.token}`}>Ver o cancelar mi turno</Link>
         </Button>
         <Button
+          asChild
           variant="ghost"
           className="h-12 w-full rounded-xl font-semibold"
-          onClick={props.onBookAnother}
         >
-          Reservar otro turno
+          <Link href={props.bookAnotherHref}>Reservar otro turno</Link>
         </Button>
       </div>
       <p className="text-center text-sm text-muted-foreground">

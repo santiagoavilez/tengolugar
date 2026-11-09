@@ -8,11 +8,20 @@ import { Button } from "@acme/ui/button";
 import { Skeleton } from "@acme/ui/skeleton";
 
 import { BookingReminder } from "~/app/_components/booking-reminder";
+import { Confirmation } from "~/app/_components/confirmation";
+import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
 import { useTRPC } from "~/trpc/react";
 import { ReservationView } from "./reservation-view";
 
-/** /reserva/{token}: reads and cancels ONE booking, keyed only by its private token. */
-export function ReservationContainer(props: { token: string }) {
+/**
+ * /reserva/{token}: reads and cancels ONE booking, keyed only by its private
+ * token. `fresh` (`?nuevo=1`, set by the booking flow) shows the "¡Listo!"
+ * confirmation instead, so a reload right after booking keeps it.
+ */
+export function ReservationContainer(props: {
+  token: string;
+  fresh?: boolean;
+}) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
@@ -61,6 +70,34 @@ export function ReservationContainer(props: { token: string }) {
         </Button>
       </div>
     );
+
+  const data = query.data;
+  if (props.fresh && data.canCancel && data.status !== "cancelled") {
+    const serviceName = data.service?.name ?? "Turno";
+    return (
+      <Confirmation
+        clientName={data.clientName ?? ""}
+        barberName={data.professional.name}
+        barberWhatsapp={data.professional.whatsapp}
+        serviceName={serviceName}
+        when={bookingWhen(data.startsAt, data.endsAt, data.timezone)}
+        place={
+          [data.locationName, data.locationAddress]
+            .filter(Boolean)
+            .join(" · ") || null
+        }
+        message={bookingMessage({
+          barberName: data.professional.name,
+          clientName: data.clientName ?? "",
+          serviceName,
+          startsAt: data.startsAt,
+          timeZone: data.timezone,
+        })}
+        token={props.token}
+        bookAnotherHref={`/${data.professional.slug}`}
+      />
+    );
+  }
 
   return (
     <ReservationView

@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   slots: vi.fn(),
   create: vi.fn(),
 }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
@@ -138,7 +141,7 @@ describe("booking flow", () => {
     });
   });
 
-  it("books: validates the form, sends the normalized request and shows the confirmation", async () => {
+  it("books: validates the form, sends the normalized request and opens the booking's own page", async () => {
     api.create.mockResolvedValue({
       accessToken: "tok_123",
       startsAt: z("12:30"),
@@ -168,8 +171,10 @@ describe("booking flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
 
-    expect(await screen.findByText("¡Listo, Juan!")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The confirmation lives on the booking's page, so a reload keeps it.
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/reserva/tok_123?nuevo=1"),
+    );
     expect(api.create.mock.calls[0]?.[0]).toEqual({
       slug: "manuel",
       serviceId: "s1",
@@ -177,16 +182,6 @@ describe("booking flow", () => {
       clientName: "Juan",
       clientPhone: "5492984111222",
     });
-    expect(
-      screen.getByRole("link", { name: "Ver o cancelar mi turno" }),
-    ).toHaveAttribute("href", "/reserva/tok_123");
-    const chat = screen.getByRole("link", { name: /Avisale por WhatsApp/ });
-    expect(chat.getAttribute("href")).toContain(
-      "https://wa.me/5492984123456?text=",
-    );
-    expect(decodeURIComponent(chat.getAttribute("href") ?? "")).toContain(
-      "Soy Juan, reservé un turno de Corte para el lunes 9 de noviembre a las 09:30",
-    );
   });
 
   it("when the slot was taken meanwhile: says so, goes back to the times (keeping what was typed) and refreshes them", async () => {
