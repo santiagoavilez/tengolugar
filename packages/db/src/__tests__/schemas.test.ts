@@ -758,6 +758,21 @@ describe("AttendanceStatsSchema", () => {
     ).toBe(true);
   });
 
+  it("accepts up to 366 days and rejects a longer range", () => {
+    expect(
+      AttendanceStatsSchema.safeParse({ from: "2028-01-01", to: "2029-01-01" })
+        .success,
+    ).toBe(true);
+    const tooLong = AttendanceStatsSchema.safeParse({
+      from: "2026-01-01",
+      to: "2027-01-03",
+    });
+    expect(tooLong.success).toBe(false);
+    expect(tooLong.error?.issues[0]?.message).toBe(
+      "El rango puede ser de hasta 366 días",
+    );
+  });
+
   it("rejects an empty or reversed range and invalid days", () => {
     for (const input of [
       { from: "2026-11-01", to: "2026-11-01" },
