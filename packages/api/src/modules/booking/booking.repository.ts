@@ -9,11 +9,13 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
   ne,
   or,
+  Professional,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -97,8 +99,8 @@ export const createBookingRepository = (db: DbType) => {
           name: Service.name,
           durationMin: Service.durationMin,
         },
-        // The client's day-before push reminder; null = not asked for.
-        reminder: { id: BookingReminder.id, sentAt: BookingReminder.sentAt },
+        // The client's push device for the day-before reminder; null = none.
+        pushDevice: BookingReminder.id,
       })
       .from(Booking)
       .leftJoin(Service, eq(Service.id, Booking.serviceId))
@@ -256,6 +258,89 @@ export const createBookingRepository = (db: DbType) => {
         ),
       );
 
+  // Tomorrow's appointments still to remind by hand: active (an expired hold
+  // is dead), not reminded, no push device (the cron covers those), and a
+  // phone to write to. The lead-time rule is the service's.
+  const listReminderCandidates = (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+    now: Date,
+  ) =>
+    db
+      .select({
+        id: Booking.id,
+        startsAt: Booking.startsAt,
+        createdAt: Booking.createdAt,
+        clientName: Booking.clientName,
+        clientPhone: Booking.clientPhone,
+        serviceName: Service.name,
+        professionalName: Professional.name,
+      })
+      .from(Booking)
+      .innerJoin(
+        Professional,
+        and(
+          eq(Professional.id, Booking.professionalId),
+          eq(Professional.accountId, Booking.accountId),
+        ),
+      )
+      .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .leftJoin(BookingReminder, eq(BookingReminder.bookingId, Booking.id))
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.kind, "appointment"),
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
+          isNull(Booking.reminderSentAt),
+          isNull(BookingReminder.id),
+          isNotNull(Booking.clientPhone),
+          gte(Booking.startsAt, from),
+          lt(Booking.startsAt, to),
+        ),
+      )
+      .orderBy(asc(Booking.startsAt));
+
+  /**
+   * Claims the reminder for the barber's WhatsApp: null when it was already
+   * reminded (by push or by hand) or the booking is not theirs.
+   */
+  const markReminderSent = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    now: Date,
+  ) => {
+    const [row] = await db
+      .update(Booking)
+      .set({
+        reminderSentAt: now,
+        reminderChannel: "whatsapp_manual",
+        updatedAt: now,
+      })
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.id, id),
+          eq(Booking.kind, "appointment"),
+          isNull(Booking.reminderSentAt),
+        ),
+      )
+      .returning({
+        id: Booking.id,
+        reminderSentAt: Booking.reminderSentAt,
+        reminderChannel: Booking.reminderChannel,
+      });
+    return row ?? null;
+  };
+
   return {
     findAccount,
     listWeekly,
@@ -267,6 +352,8 @@ export const createBookingRepository = (db: DbType) => {
     markCancelled,
     markAttendance,
     listAttendance,
+    listReminderCandidates,
+    markReminderSent,
   };
 };
 export type BookingRepository = ReturnType<typeof createBookingRepository>;

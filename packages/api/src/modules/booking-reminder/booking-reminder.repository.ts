@@ -47,7 +47,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     return !!row;
   };
 
-  /** One device per booking: a new one replaces it; `sentAt` is kept. */
+  /** One device per booking: a new one replaces it. */
   const upsert = async (
     accountId: string,
     bookingId: string,
@@ -73,11 +73,12 @@ export const createBookingReminderRepository = (db: DbType) => {
       .where(eq(BookingReminder.bookingId, bookingId));
   };
 
-  /** Unsent reminders of active bookings starting in [from, to). */
+  /** Push devices of active, not yet reminded bookings starting in [from, to). */
   const listUnsent = (from: Date, to: Date) =>
     db
       .select({
         id: BookingReminder.id,
+        bookingId: Booking.id,
         endpoint: BookingReminder.endpoint,
         p256dh: BookingReminder.p256dh,
         auth: BookingReminder.auth,
@@ -100,7 +101,7 @@ export const createBookingReminderRepository = (db: DbType) => {
       .leftJoin(Service, eq(Service.id, Booking.serviceId))
       .where(
         and(
-          isNull(BookingReminder.sentAt),
+          isNull(Booking.reminderSentAt),
           inArray(Booking.status, [...ACTIVE]),
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
@@ -108,17 +109,35 @@ export const createBookingReminderRepository = (db: DbType) => {
       );
 
   /**
-   * Marks the reminder sent only if no other run did: true = this run owns
-   * it. Called BEFORE the push, so two overlapping cron runs never both send.
+   * Marks the booking reminded by push only if nobody did (another run, or
+   * the barber by WhatsApp): true = this run owns it. Called BEFORE the push,
+   * so two overlapping cron runs never both send.
    */
-  const claim = async (id: string, at: Date) => {
+  const claim = async (bookingId: string, at: Date) => {
     const claimed = await db
-      .update(BookingReminder)
-      .set({ sentAt: at })
-      .where(and(eq(BookingReminder.id, id), isNull(BookingReminder.sentAt)))
-      .returning({ id: BookingReminder.id });
+      .update(Booking)
+      .set({ reminderSentAt: at, reminderChannel: "push" })
+      .where(and(eq(Booking.id, bookingId), isNull(Booking.reminderSentAt)))
+      .returning({ id: Booking.id });
     return claimed.length > 0;
   };
+
+  /**
+   * A push that failed: undo its claim and forget the device, together, so
+   * the booking falls into the barber's WhatsApp list.
+   */
+  const release = (bookingId: string, reminderId: string) =>
+    db.transaction(async (tx) => {
+      await tx
+        .update(Booking)
+        .set({ reminderSentAt: null, reminderChannel: null })
+        .where(
+          and(eq(Booking.id, bookingId), eq(Booking.reminderChannel, "push")),
+        );
+      await tx
+        .delete(BookingReminder)
+        .where(eq(BookingReminder.id, reminderId));
+    });
 
   const drop = async (id: string) => {
     await db.delete(BookingReminder).where(eq(BookingReminder.id, id));
@@ -131,6 +150,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     remove,
     listUnsent,
     claim,
+    release,
     drop,
   };
 };

@@ -10,9 +10,17 @@ export interface DayBooking {
   clientName: string | null;
   clientPhone: string | null;
   service: { id: string; name: string; durationMin: number } | null;
-  /** The client's day-before push reminder: none asked, pending, or sent. */
-  reminder?: "none" | "on" | "sent";
+  /** The day-before reminder; absent where the view does not need it. */
+  reminder?: DayReminder;
 }
+
+/**
+ * Sent (and how), on its way by push, waiting for the barber's WhatsApp, or
+ * not due (booked under 48 h ahead without push).
+ */
+export type DayReminder =
+  | { state: "sent"; channel: "push" | "whatsapp_manual"; sentAt: Date }
+  | { state: "push" | "pending" | "short_lead" };
 
 export interface DayException {
   id: string;

@@ -7,6 +7,7 @@ import {
   CreateAppointmentSchema,
   CreateBlockSchema,
   MarkAttendanceSchema,
+  MarkReminderSentSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
@@ -59,6 +60,15 @@ export const createBookingRouter = () =>
           input.id,
           input.status,
         ),
+      ),
+    /** Tomorrow's clients to remind by WhatsApp (no push, booked 48 h ahead). */
+    reminderList: professionalProcedure.query(({ ctx }) =>
+      booking.reminderList(ctx.accountId, ctx.professionalId),
+    ),
+    markReminderSent: professionalProcedure
+      .input(MarkReminderSentSchema)
+      .mutation(({ ctx, input }) =>
+        booking.markReminderSent(ctx.accountId, ctx.professionalId, input.id),
       ),
     attendanceStats: professionalProcedure
       .input(AttendanceStatsSchema)

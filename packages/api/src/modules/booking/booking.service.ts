@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
 import type { BookingData, BookingRepository } from "./booking.repository";
+import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
 
 export interface BookingServiceDeps {
@@ -20,11 +21,11 @@ const MS_PER_HOUR = 60 * MS_PER_MIN;
 /** Lead time (startsAt - createdAt) that splits the no-show comparison. */
 export const ATTENDANCE_LEAD_HOURS = 48;
 
-/** Local midnight of the calendar day `date` in `timeZone`, as an instant. */
-const localMidnight = (date: string, timeZone: string) => {
-  const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
-  return new Date(new TZDate(y, m - 1, d, 0, 0, 0, timeZone).getTime());
-};
+/**
+ * A client without push gets the barber's WhatsApp reminder only when they
+ * booked this far ahead: the rule the attendance stats (Fase 1) measure.
+ */
+export const REMINDER_MIN_LEAD_HOURS = ATTENDANCE_LEAD_HOURS;
 
 const notFound = (message: string) =>
   new TRPCError({ code: "NOT_FOUND", message });
@@ -52,6 +53,24 @@ const subtract = (range: TimeRange, blockers: TimeRange[]): TimeRange[] =>
     );
 
 type BookingRow = Awaited<ReturnType<BookingRepository["insertBooking"]>>;
+
+const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
+  b.startsAt.getTime() - b.createdAt.getTime() >=
+  REMINDER_MIN_LEAD_HOURS * MS_PER_HOUR;
+
+/** Sent (and how), on its way by push, waiting for the barber, or not due. */
+const reminderState = (b: BookingRow, hasPush: boolean) => {
+  if (b.reminderSentAt && b.reminderChannel)
+    return {
+      state: "sent" as const,
+      channel: b.reminderChannel,
+      sentAt: b.reminderSentAt,
+    };
+  if (hasPush) return { state: "push" as const };
+  return {
+    state: reminderLeadOk(b) ? ("pending" as const) : ("short_lead" as const),
+  };
+};
 
 // Explicit shape: never leak accessToken or deposit data to the client.
 const toBookingView = (
@@ -135,14 +154,10 @@ export const createBookingService = ({
         endsAt: e.endsAt,
         note: e.note,
       })),
-      bookings: rows.map(({ booking, service, reminder }) => ({
+      bookings: rows.map(({ booking, service, pushDevice }) => ({
         ...toBookingView(booking, service),
         // So the barber knows whether to remind the client by WhatsApp.
-        reminder: !reminder
-          ? ("none" as const)
-          : reminder.sentAt
-            ? ("sent" as const)
-            : ("on" as const),
+        reminder: reminderState(booking, pushDevice !== null),
       })),
     };
   };
@@ -344,8 +359,57 @@ export const createBookingService = ({
     };
   };
 
+  /**
+   * Tomorrow's appointments (account zone) the barber reminds by WhatsApp:
+   * no push device, not reminded yet, booked REMINDER_MIN_LEAD_HOURS ahead.
+   */
+  const reminderList = async (accountId: string, professionalId: string) => {
+    const account = await repository.findAccount(accountId);
+    if (!account) throw notFound("Cuenta no encontrada");
+    const current = now();
+    const tomorrow = addDays(localDate(current, account.timezone), 1);
+    const rows = await repository.listReminderCandidates(
+      accountId,
+      professionalId,
+      localMidnight(tomorrow, account.timezone),
+      localMidnight(addDays(tomorrow, 1), account.timezone),
+      current,
+    );
+    return {
+      timezone: account.timezone,
+      reminders: rows
+        .filter(reminderLeadOk)
+        .map(({ createdAt: _createdAt, ...r }) => r),
+    };
+  };
+
+  /** Records the barber's WhatsApp reminder; a repeat tap is a no-op. */
+  const markReminderSent = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+  ) => {
+    const claimed = await repository.markReminderSent(
+      accountId,
+      professionalId,
+      id,
+      now(),
+    );
+    if (claimed) return claimed;
+    const booking = await repository.findBooking(accountId, professionalId, id);
+    if (booking?.kind !== "appointment") throw notFound("Turno no encontrado");
+    // Already reminded (push or a previous tap): nothing to claim.
+    return {
+      id: booking.id,
+      reminderSentAt: booking.reminderSentAt,
+      reminderChannel: booking.reminderChannel,
+    };
+  };
+
   return {
     day,
+    reminderList,
+    markReminderSent,
     createBlock,
     createAppointment,
     cancel,

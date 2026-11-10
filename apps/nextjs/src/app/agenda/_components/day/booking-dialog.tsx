@@ -11,8 +11,9 @@ import {
   SheetTitle,
 } from "@acme/ui/sheet";
 
-import type { DayBooking } from "./types";
+import type { DayBooking, DayReminder } from "./types";
 import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
+import { longDate, timeOf, todayIn } from "~/lib/schedule-exceptions";
 
 export type Attendance = "completed" | "no_show";
 
@@ -48,10 +49,15 @@ export function BookingDialog(props: DialogProps) {
 const ATTENDANCE_TEXT = { completed: "Vino", no_show: "No vino" } as const;
 
 const REMINDER_TEXT = {
-  none: "No pidió aviso: recordale por WhatsApp",
-  on: "Le llega una notificación la noche anterior",
-  sent: "Ya le mandamos la notificación",
+  push: "Pendiente: le llega una notificación el día anterior",
+  pending: "Pendiente: recordale por WhatsApp",
+  short_lead: "No aplica: reservado con menos de 48 h",
 } as const;
+
+const reminderText = (reminder: DayReminder, timeZone: string) =>
+  reminder.state === "sent"
+    ? `Enviado por ${reminder.channel === "push" ? "push" : "WhatsApp"} el ${longDate(todayIn(reminder.sentAt, timeZone))} a las ${timeOf(reminder.sentAt, timeZone)}`
+    : REMINDER_TEXT[reminder.state];
 
 function Details(props: DialogProps & { booking: DayBooking }) {
   const [confirming, setConfirming] = useState(false);
@@ -119,7 +125,7 @@ function Details(props: DialogProps & { booking: DayBooking }) {
         {!isBlock && booking.reminder && (
           <div>
             <dt className="text-muted-foreground">Recordatorio</dt>
-            <dd>{REMINDER_TEXT[booking.reminder]}</dd>
+            <dd>{reminderText(booking.reminder, props.timeZone)}</dd>
           </div>
         )}
         {booking.note && (

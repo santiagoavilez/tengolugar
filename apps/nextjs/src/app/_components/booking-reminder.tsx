@@ -42,7 +42,7 @@ export function BookingReminderView(props: {
             {props.isWorking ? "Activando…" : "Avisame el día anterior"}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
-            Te llega una notificación a este celular la noche anterior.
+            Te llega una notificación a este celular el día anterior.
           </p>
         </>
       )}

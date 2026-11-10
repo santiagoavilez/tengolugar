@@ -20,8 +20,8 @@ Branch `feat/reminders` from `main`. Delivery: one PR, work-unit commits (db, ap
 
 | ID  | Specs      | Route  | Status | Commit |
 | --- | ---------- | ------ | ------ | ------ |
-| T1  | S1         | inline | [x]    | (this commit) |
-| T2  | S2-S5      | inline | [ ]    |        |
+| T1  | S1         | inline | [x]    | 4ce7a03 |
+| T2  | S2-S5      | inline | [x]    | (this commit) |
 | T3  | S6         | inline | [ ]    |        |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
@@ -33,3 +33,5 @@ Risk: T1 item 1 (migration with a data backfill); T2 item 4 (claim/release under
 - L2 (2026-11-10, the user): storage "En el turno (Recomendado)" — `booking.reminder_sent_at` + `reminder_channel`.
 - L3 (2026-11-10, the user): 48 h rule "Solo a WhatsApp (Recomendado)" — push always goes out.
 - L4 (2026-11-10, the user): cron hour "10:00 AR (Recomendado)".
+- L5 (2026-11-10): T1 done. Backfill checked on a scratch DB (0000-0009, seed, 0010): a pushed reminder is copied as `push`, unsent ones stay null, the CHECK rejects a channel without a date. RDD review (risk lens) approved and acknowledged.
+- L6 (2026-11-10): T2 done. Date helpers moved to `packages/api/src/lib/calendar-day.ts` (were duplicated). The day view's `reminder` became `{ state: sent|push|pending|short_lead }`; the dialog's state text ships with T2 so no commit breaks the web typecheck. Client copy "la noche anterior" → "el día anterior" (10:00 cron). Mutation check: dropping `reminder_sent_at IS NULL` from the push claim turns 3 integration tests red. Integration test calls the cron twice (concurrently, then again): one push.
