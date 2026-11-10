@@ -901,3 +901,82 @@ describe("booking service: clients", () => {
     expect(repository.listClients).not.toHaveBeenCalled();
   });
 });
+
+describe("booking service: waitlist hooks", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const setup = () => {
+    const t = createTestService();
+    const waitlist = {
+      onSlotFreed: vi.fn().mockResolvedValue(undefined),
+      onBooked: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = createBookingService({
+      repository: t.repository,
+      now: () => NOW,
+      waitlist,
+    });
+    return { ...t, service, waitlist };
+  };
+
+  it("offers a cancelled appointment's slot to the waitlist, never a block's", async () => {
+    const { service, repository, waitlist } = setup();
+    const startsAt = new Date("2026-11-10T13:00:00Z");
+    repository.findBooking.mockResolvedValue({
+      id: "b1",
+      kind: "appointment",
+      status: "confirmed",
+      startsAt,
+    });
+    repository.markCancelled.mockResolvedValue({
+      id: "b1",
+      status: "cancelled",
+    });
+
+    await service.cancel("a", "p", "b1");
+    expect(waitlist.onSlotFreed).toHaveBeenCalledWith({
+      accountId: "a",
+      professionalId: "p",
+      startsAt,
+    });
+
+    waitlist.onSlotFreed.mockClear();
+    repository.findBooking.mockResolvedValue({
+      id: "b2",
+      kind: "block",
+      status: "confirmed",
+      startsAt,
+    });
+    repository.markCancelled.mockResolvedValue({
+      id: "b2",
+      status: "cancelled",
+    });
+    await service.cancel("a", "p", "b2");
+    expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
+  });
+
+  it("closes the waitlist entry of the number the barber typed, normalized", async () => {
+    const { service, repository, waitlist } = setup();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.findService.mockResolvedValue({
+      id: "s1",
+      durationMin: 30,
+      isActive: true,
+    });
+    repository.insertBooking.mockResolvedValue({ id: "b1" });
+    const input = {
+      serviceId: "s1",
+      startsAt: new Date("2026-11-10T13:00:00Z"),
+      clientName: "Ana",
+    };
+
+    await service.createAppointment("a", "p", "u", {
+      ...input,
+      clientPhone: "2984 12-3456",
+    });
+    expect(waitlist.onBooked).toHaveBeenCalledWith("p", "5492984123456");
+
+    await service.createAppointment("a", "p", "u", input);
+    expect(waitlist.onBooked).toHaveBeenLastCalledWith("p", null);
+  });
+});

@@ -1,14 +1,20 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import { normalizeArgentineWhatsapp } from "@acme/db";
+
+import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
+import { NO_WAITLIST } from "../waitlist/waitlist.service";
 
 export interface BookingServiceDeps {
   repository: BookingRepository;
   /** Injected so tests (and the hold-expiry rule) do not depend on the clock. */
   now?: () => Date;
+  /** A cancelled appointment frees a slot; a booking closes an entry. */
+  waitlist?: WaitlistHooks;
 }
 
 export interface TimeRange {
@@ -91,6 +97,7 @@ const toBookingView = (
 export const createBookingService = ({
   repository,
   now = () => new Date(),
+  waitlist = NO_WAITLIST,
 }: BookingServiceDeps) => {
   // Overlap is decided by Postgres (EXCLUDE constraint), never by a pre-check.
   const insert = async (
@@ -224,6 +231,10 @@ export const createBookingService = ({
       locationAddress: account.locationAddress,
       createdBy: clerkUserId,
     });
+    await waitlist.onBooked(
+      professionalId,
+      input.clientPhone ? normalizeArgentineWhatsapp(input.clientPhone) : null,
+    );
     return toBookingView(created, {
       id: service.id,
       name: service.name,
@@ -255,7 +266,15 @@ export const createBookingService = ({
       id,
       now(),
     );
-    if (cancelled) return { id: cancelled.id, status: cancelled.status };
+    if (cancelled) {
+      if (booking.kind === "appointment")
+        await waitlist.onSlotFreed({
+          accountId,
+          professionalId,
+          startsAt: booking.startsAt,
+        });
+      return { id: cancelled.id, status: cancelled.status };
+    }
     // The guarded UPDATE lost a race: decide from what the row is now.
     const current = await repository.findBooking(accountId, professionalId, id);
     if (!current) throw notFound("Turno no encontrado");

@@ -386,6 +386,33 @@ export const BookingReminderSubscribeSchema = PublicBookingTokenSchema.extend(
   PushSubscribeSchema.pick({ endpoint: true, p256dh: true, auth: true }).shape,
 );
 
+/**
+ * "Avisame si se libera un turno": a client joins the barber's waitlist from
+ * the public page. No date = any day; the push device is optional.
+ */
+export const JoinWaitlistSchema = PublicProfileSchema.extend({
+  clientName: z
+    .string()
+    .trim()
+    .min(1, "Ingresá tu nombre")
+    .max(255, "Máximo 255 caracteres"),
+  // Normalized to digits (`549...`): a later booking is matched by it.
+  clientPhone: WHATSAPP,
+  preferredDate: CALENDAR_DAY.nullable(),
+  preferredBand: z.enum(["morning", "afternoon", "any"]),
+  device: PushSubscribeSchema.pick({
+    endpoint: true,
+    p256dh: true,
+    auth: true,
+  }).optional(),
+});
+
+/** The barber told a waiting client about a freed slot from their WhatsApp. */
+export const MarkWaitlistNotifiedSchema = z.object({
+  entryId: z.string().uuid(),
+  startsAt: z.date(),
+});
+
 /** The notification list: newest first, continuing after the `cursor` row. */
 export const ListNotificationsSchema = z.object({
   cursor: z.string().uuid().optional(),

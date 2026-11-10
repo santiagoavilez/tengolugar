@@ -1,0 +1,54 @@
+import type { TRPCRouterRecord } from "@trpc/server";
+
+import { JoinWaitlistSchema, MarkWaitlistNotifiedSchema } from "@acme/db";
+import { db } from "@acme/db/client";
+
+import type { WaitlistHooks } from "./waitlist.service";
+import { vapidKeysFromEnv } from "../../lib/vapid-config";
+import { createWebPushSender } from "../../lib/web-push-sender";
+import { professionalProcedure, publicProcedure } from "../../trpc";
+import { createWaitlistRepository } from "./waitlist.repository";
+import { createWaitlistService } from "./waitlist.service";
+
+// Same VAPID keys as every other push: one browser subscription serves all.
+const keys = vapidKeysFromEnv({
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+});
+
+const waitlist = createWaitlistService({
+  repository: createWaitlistRepository(db),
+  sender: keys ? createWebPushSender(keys) : null,
+});
+
+/** For the booking modules: a cancellation frees a slot, a booking closes an entry. */
+export const waitlistHooks: WaitlistHooks = {
+  onSlotFreed: (slot) => waitlist.onSlotFreed(slot),
+  onBooked: (professionalId, phone) => waitlist.onBooked(professionalId, phone),
+};
+
+/** For the daily cron route. */
+export const expireWaitlist = () => waitlist.expireDue();
+
+export const createWaitlistRouter = () =>
+  ({
+    // No session: the slug is the only input that selects the barber.
+    join: publicProcedure
+      .input(JoinWaitlistSchema)
+      .mutation(({ input }) => waitlist.join(input)),
+    /** "Avisar a lista de espera": freed slots x waiting clients without push. */
+    pending: professionalProcedure.query(({ ctx }) =>
+      waitlist.pending(ctx.accountId, ctx.professionalId),
+    ),
+    markNotified: professionalProcedure
+      .input(MarkWaitlistNotifiedSchema)
+      .mutation(({ ctx, input }) =>
+        waitlist.markNotified(
+          ctx.accountId,
+          ctx.professionalId,
+          input.entryId,
+          input.startsAt,
+        ),
+      ),
+  }) satisfies TRPCRouterRecord;

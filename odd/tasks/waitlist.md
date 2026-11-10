@@ -17,8 +17,8 @@ Branch `feat/waitlist` from `main` (after #36 and #37). Delivery: one PR, work-u
 
 | ID  | Specs   | Route  | Status | Commit |
 | --- | ------- | ------ | ------ | ------ |
-| T1  | S1      | inline | [x]    | (db commit) |
-| T2  | S2-S6   | inline | [ ]    |        |
+| T1  | S1      | inline | [x]    | 3568961, c1c5a33 |
+| T2  | S2-S6   | inline | [x]    | (api commit) |
 | T3  | S2, S3  | inline | [ ]    |        |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
@@ -31,3 +31,4 @@ Risk: T1 item 1 (new migration); T2 item 4 (concurrent notices and bookings), it
 - L3 (2026-11-10, the user): notified entries keep getting later slots: "Sí, sigue en lista (Recomendado)".
 - L4 (2026-11-10, the user): put on standby for the Clientes view (#37): "agrega esto a las fases del plan, pero priorizalo y deja las demas fases en standby". Resumed after #37 merged: "y luego sigue con la siguiente fase".
 - L5 (2026-11-10): T1 (3568961) gentle-ai review (risk) approved and acknowledged (lineage review-100feac97433bd72). Advisory R1-001 fixed in the next commit: `waitlist_notice` now references its entry with a composite FK `(account_id, entry_id)`, so a notice can never carry another account's id; 0011 regenerated (never applied to a shared database).
+- L6 (2026-11-10): T2 done: module `waitlist` (join public; pending + markNotified for the barber; hooks `onSlotFreed` / `onBooked` called by both cancel paths and both create paths; expiry in the daily cron, summary field `waitlistExpired`). Push link: `/{slug}?fecha=YYYY-MM-DD&hora=HH:MM`. Barber list derived from cancelled appointments whose start is still free, more than 2 h ahead, minus notices already recorded. Checks: format, lint, typecheck, test, build, `test:integration` (90) green. Mutation check: dropping the still-free filter of `listFreedSlots` turns its integration test red.

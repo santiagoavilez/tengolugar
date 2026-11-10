@@ -12,11 +12,13 @@ import {
 import { db } from "@acme/db/client";
 
 import { professionalProcedure } from "../../trpc";
+import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
 
 const booking = createBookingService({
   repository: createBookingRepository(db),
+  waitlist: waitlistHooks,
 });
 
 export const createBookingRouter = () =>
