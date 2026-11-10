@@ -1,6 +1,8 @@
 # App de turnos para barberías: evaluación y plan
 
 > Nota (2026-11-04): el modelo de datos de la sección 5 (tenant = organización de Clerk) fue reemplazado por cuentas `individual` y `shop`. Ver [ADR 0003](adr/0003-accounts-individual-and-shop.md). Este documento se conserva como estaba.
+>
+> Nota (2026-11-10): el MVP es para barberos independientes que alquilan silla; el dueño de la barbería no está interesado todavía. Ver [ADR 0006](adr/0006-mvp-for-independent-barbers.md).
 
 Evaluación de Fulbbo como base para una app nueva de turnos, independiente de Fulbbo, y plan de implementación.
 Fecha: 2 de noviembre de 2026.
