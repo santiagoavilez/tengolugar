@@ -14,7 +14,7 @@ import { parseDateParam } from "~/lib/agenda-day";
 import { addDays, todayIn } from "~/lib/schedule-exceptions";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
-import { BookingDialog } from "./booking-dialog";
+import { BookingSheet } from "./booking-sheet";
 import { CreateDialog } from "./create-dialog";
 import { DayHeader } from "./day-header";
 import { DayTimeline } from "./day-timeline";
@@ -46,8 +46,6 @@ export function DayAgendaContainer(props: {
     router.push(target === today ? pathname : `${pathname}?fecha=${target}`);
 
   const day = useQuery(trpc.booking.day.queryOptions({ date }));
-  // Already loaded by the agenda page: the name the WhatsApp reminder signs.
-  const me = useQuery(trpc.account.me.queryOptions());
   const services = useQuery(trpc.service.list.queryOptions());
   const weekly = useQuery(trpc.schedule.getWeekly.queryOptions());
 
@@ -75,42 +73,6 @@ export function DayAgendaContainer(props: {
       },
     }),
   );
-  const markAttendance = useMutation(
-    trpc.booking.markAttendance.mutationOptions({
-      onSuccess: async () => {
-        toast.success("Asistencia guardada");
-        await Promise.all([
-          refresh(),
-          queryClient.invalidateQueries({
-            queryKey: trpc.booking.attendanceStats.queryKey(),
-          }),
-        ]);
-      },
-    }),
-  );
-  const markReminderSent = useMutation(
-    trpc.booking.markReminderSent.mutationOptions({
-      onError: () =>
-        toast.error("No pudimos registrar el recordatorio. Probá de nuevo."),
-      onSuccess: () =>
-        Promise.all([
-          refresh(),
-          queryClient.invalidateQueries({
-            queryKey: trpc.booking.reminderList.queryKey(),
-          }),
-        ]),
-    }),
-  );
-  const cancel = useMutation(
-    trpc.booking.cancel.mutationOptions({
-      onSuccess: async () => {
-        setSelectedId(null);
-        toast.success("Listo, el horario quedó libre");
-        await refresh();
-      },
-    }),
-  );
-
   // A pending request is left alone: resetting it drops its pending state
   // and lets the other tab send a second request meanwhile.
   const clearCreateError = () => {
@@ -120,11 +82,6 @@ export function DayAgendaContainer(props: {
   const openCreate = (at: Date) => {
     clearCreateError();
     setCreatingAt(at);
-  };
-  const openBooking = (id: string) => {
-    cancel.reset();
-    markAttendance.reset();
-    setSelectedId(id);
   };
 
   const submitAppointment = (value: AppointmentValue) =>
@@ -181,7 +138,7 @@ export function DayAgendaContainer(props: {
           now={now}
           stepMin={props.slotStepMin}
           onSlotTap={openCreate}
-          onBookingTap={(booking) => openBooking(booking.id)}
+          onBookingTap={(booking) => setSelectedId(booking.id)}
         />
       )}
 
@@ -200,23 +157,10 @@ export function DayAgendaContainer(props: {
         onSubmitBlock={submitBlock}
         onClearError={clearCreateError}
       />
-      <BookingDialog
+      <BookingSheet
         booking={selected}
         timeZone={timeZone}
         now={now}
-        professionalName={me.data?.professional.name ?? ""}
-        isPending={cancel.isPending}
-        isMarking={markAttendance.isPending}
-        error={
-          cancel.error
-            ? errorMessage(cancel.error)
-            : markAttendance.error
-              ? errorMessage(markAttendance.error)
-              : undefined
-        }
-        onCancelBooking={(id) => cancel.mutate({ id })}
-        onMarkAttendance={(id, status) => markAttendance.mutate({ id, status })}
-        onRemind={(id) => markReminderSent.mutate({ id })}
         onClose={() => setSelectedId(null)}
       />
     </div>

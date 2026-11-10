@@ -84,6 +84,21 @@ test("week agenda: occupancy per day, and a gap filled from the week", async ({
   ).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS, "agenda-week-2.png") });
 
+  // The new booking opens its details sheet right from the week.
+  await page
+    .getByRole("button", {
+      name: new RegExp(
+        `^Turno de Ana el lunes ${dayNumber} de \\w+, 18:00–18:30$`,
+      ),
+    })
+    .click();
+  await expect(dialog).toContainText("18:00–18:30");
+  await expect(
+    dialog.getByRole("button", { name: "Cancelar turno" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
   // The day header opens the day view with the detail.
   await page
     .getByRole("link", { name: new RegExp(`^lunes ${dayNumber} de`) })

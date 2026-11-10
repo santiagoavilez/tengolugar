@@ -22,7 +22,11 @@ export interface WeekDayView {
   /** The local midnight the minute axis counts from. */
   dayStart: Date;
   openRanges: Span[];
-  busy: (Span & { id: string; kind: "appointment" | "block" })[];
+  busy: (Span & {
+    id: string;
+    kind: "appointment" | "block";
+    clientName: string | null;
+  })[];
   /** Free time that can still be filled. */
   gaps: Span[];
   /** Busy share of the working hours; null when the barber does not work. */
@@ -46,7 +50,7 @@ const box = (day: WeekDayView, span: Span, window: DayWindow) => {
  * booking or a block, empty where the barber is free, striped when closed. No
  * text in the cells (a column is ~45px on a phone); the day header links to
  * the day view and carries the occupancy. Tapping a free gap reports the
- * minute of the day that was tapped.
+ * minute of the day that was tapped; tapping a booking or a block reports it.
  */
 export function WeekGrid(props: {
   days: WeekDayView[];
@@ -54,6 +58,7 @@ export function WeekGrid(props: {
   timeZone: string;
   window: DayWindow;
   onGapTap: (day: WeekDayView, gap: Span, tappedMin: number) => void;
+  onBookingTap: (id: string) => void;
 }) {
   const { window } = props;
   const height = (window.endMin - window.startMin) * WEEK_PX_PER_MIN;
@@ -132,13 +137,24 @@ export function WeekGrid(props: {
             ))}
             {day.busy.map((item) => {
               const b = box(day, item, window);
+              const range = formatRange(
+                item.startsAt,
+                item.endsAt,
+                props.timeZone,
+              );
               return (
-                <div
+                <button
                   key={item.id}
-                  aria-hidden
+                  type="button"
                   data-testid={`busy-${item.kind}`}
+                  aria-label={
+                    item.kind === "block"
+                      ? `Bloqueado el ${longDate(day.date)}, ${range}`
+                      : `Turno de ${item.clientName ?? "un cliente"} el ${longDate(day.date)}, ${range}`
+                  }
+                  onClick={() => props.onBookingTap(item.id)}
                   className={cn(
-                    "absolute inset-x-0.5 rounded-sm",
+                    "absolute inset-x-0.5 z-10 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
                     item.kind === "block"
                       ? "bg-muted-foreground/40"
                       : "bg-primary",

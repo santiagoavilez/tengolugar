@@ -42,6 +42,7 @@ The dev DB (5434) holds your local data and must never be wiped. The integration
 - `resetUserData` deletes the user's rows table by table, children first (their FKs to `account` are restrict). A new table that points at the barber must be added to that list, or every spec's reset fails once a row exists (`notification` was added with the history feature).
 - Dates are relative to today (`addDays(todayBA(), n)`), never fixed: "today" changes what the app renders, so a fixed date breaks the day it becomes today.
 - Never delete or truncate rows you do not own: other specs share the database.
+- An open sheet (booking details, create dialog) hides the rest of the page from the accessibility tree: close it and wait for `getByRole("dialog")` to be hidden before asserting on the agenda behind it (see `agenda-week.spec.ts`, which opens a booking's details sheet from the week view).
 - Navigate with `page.goto(url, { waitUntil: "commit" })` and then wait for a concrete locator. Routes with Suspense/streaming never fire `domcontentloaded`, and `goto` hangs for the whole timeout.
 - A spec must be able to fail: after writing one, break the asserted behavior once and confirm it goes red.
 
