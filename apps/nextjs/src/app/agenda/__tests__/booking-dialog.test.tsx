@@ -104,6 +104,16 @@ describe("booking dialog", () => {
     expect(props.onRemind).toHaveBeenCalledWith("b1");
   });
 
+  it("never records a WhatsApp sent to a client with push, so the push still goes out", () => {
+    const props = renderDialog({ ...appointment, reminder: { state: "push" } });
+
+    fireEvent.click(
+      screen.getByRole("link", { name: "Recordar por WhatsApp" }),
+    );
+
+    expect(props.onRemind).not.toHaveBeenCalled();
+  });
+
   it("offers no WhatsApp reminder once one was sent", () => {
     renderDialog({
       ...appointment,

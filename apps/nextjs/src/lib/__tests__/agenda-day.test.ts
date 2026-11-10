@@ -282,5 +282,13 @@ describe("labels", () => {
     ).toBe(
       "Hola, te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
     );
+    // The barber's name still loading: no dangling "con".
+    expect(
+      reminderMessage({
+        ...args,
+        professionalName: "",
+        now: new Date("2026-11-08T13:00:00Z"),
+      }),
+    ).toMatch(/a las 10:00\. ¿Confirmás\?/);
   });
 });

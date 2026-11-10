@@ -90,6 +90,8 @@ export function DayAgendaContainer(props: {
   );
   const markReminderSent = useMutation(
     trpc.booking.markReminderSent.mutationOptions({
+      onError: () =>
+        toast.error("No pudimos registrar el recordatorio. Probá de nuevo."),
       onSuccess: () =>
         Promise.all([
           refresh(),

@@ -228,5 +228,5 @@ export const reminderMessage = (args: {
   const day = `${isTomorrow ? "mañana" : "el"} ${longDate(date)}`;
   const time = timeOf(args.startsAt, args.timeZone);
   const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
-  return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time} con ${args.professionalName}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
+  return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time}${args.professionalName ? ` con ${args.professionalName}` : ""}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
 };

@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { toast } from "@acme/ui/toast";
+
 import { useTRPC } from "~/trpc/react";
 import { ReminderList } from "./reminder-list";
 
@@ -12,6 +14,9 @@ export function ReminderSummary() {
   const list = useQuery(trpc.booking.reminderList.queryOptions());
   const mark = useMutation(
     trpc.booking.markReminderSent.mutationOptions({
+      // WhatsApp already opened: say it so the item left in the list is clear.
+      onError: () =>
+        toast.error("No pudimos registrar el recordatorio. Probá de nuevo."),
       onSuccess: () =>
         Promise.all([
           queryClient.invalidateQueries({

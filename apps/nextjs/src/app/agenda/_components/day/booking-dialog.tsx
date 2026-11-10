@@ -182,7 +182,11 @@ function Details(props: DialogProps & { booking: DayBooking }) {
             href={reminder}
             target="_blank"
             rel="noreferrer"
-            onClick={() => props.onRemind(booking.id)}
+            // A client with push keeps it: a WhatsApp from here is an extra
+            // message, never recorded (that would cancel tomorrow's push).
+            onClick={() =>
+              booking.reminder?.state !== "push" && props.onRemind(booking.id)
+            }
           >
             Recordar por WhatsApp
           </a>
