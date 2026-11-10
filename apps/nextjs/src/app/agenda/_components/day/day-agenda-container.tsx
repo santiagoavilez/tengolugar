@@ -46,6 +46,8 @@ export function DayAgendaContainer(props: {
     router.push(target === today ? pathname : `${pathname}?fecha=${target}`);
 
   const day = useQuery(trpc.booking.day.queryOptions({ date }));
+  // Already loaded by the agenda page: the name the WhatsApp reminder signs.
+  const me = useQuery(trpc.account.me.queryOptions());
   const services = useQuery(trpc.service.list.queryOptions());
   const weekly = useQuery(trpc.schedule.getWeekly.queryOptions());
 
@@ -84,6 +86,17 @@ export function DayAgendaContainer(props: {
           }),
         ]);
       },
+    }),
+  );
+  const markReminderSent = useMutation(
+    trpc.booking.markReminderSent.mutationOptions({
+      onSuccess: () =>
+        Promise.all([
+          refresh(),
+          queryClient.invalidateQueries({
+            queryKey: trpc.booking.reminderList.queryKey(),
+          }),
+        ]),
     }),
   );
   const cancel = useMutation(
@@ -189,6 +202,7 @@ export function DayAgendaContainer(props: {
         booking={selected}
         timeZone={timeZone}
         now={now}
+        professionalName={me.data?.professional.name ?? ""}
         isPending={cancel.isPending}
         isMarking={markAttendance.isPending}
         error={
@@ -200,6 +214,7 @@ export function DayAgendaContainer(props: {
         }
         onCancelBooking={(id) => cancel.mutate({ id })}
         onMarkAttendance={(id, status) => markAttendance.mutate({ id, status })}
+        onRemind={(id) => markReminderSent.mutate({ id })}
         onClose={() => setSelectedId(null)}
       />
     </div>

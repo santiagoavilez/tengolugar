@@ -28,10 +28,12 @@ const renderDialog = (
     timeZone: BA,
     // Before the appointment starts: no attendance yet.
     now: z("12:00"),
+    professionalName: "Santi",
     isPending: false,
     isMarking: false,
     onCancelBooking: vi.fn(),
     onMarkAttendance: vi.fn(),
+    onRemind: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
@@ -83,17 +85,38 @@ describe("booking dialog", () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it("offers a WhatsApp reminder with the message already written", () => {
-    renderDialog(appointment);
+  it("offers a WhatsApp reminder with the message written, and records it as sent", () => {
+    const props = renderDialog(
+      { ...appointment, reminder: { state: "pending" } },
+      // The day before, 12:00 local.
+      { now: new Date("2026-11-08T15:00:00Z") },
+    );
 
     const link = screen.getByRole("link", { name: "Recordar por WhatsApp" });
     expect(link).toHaveAttribute(
       "href",
       `https://wa.me/5492984123456?text=${encodeURIComponent(
-        "Hola Juan! Te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00. Te espero!",
+        "Hola Juan, te recuerdo tu turno de Corte mañana lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
       )}`,
     );
     expect(link).toHaveAttribute("target", "_blank");
+    fireEvent.click(link);
+    expect(props.onRemind).toHaveBeenCalledWith("b1");
+  });
+
+  it("offers no WhatsApp reminder once one was sent", () => {
+    renderDialog({
+      ...appointment,
+      reminder: {
+        state: "sent",
+        channel: "push",
+        sentAt: new Date("2026-11-08T13:00:00Z"),
+      },
+    });
+
+    expect(
+      screen.queryByRole("link", { name: "Recordar por WhatsApp" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers no reminder for a block", () => {
@@ -215,10 +238,12 @@ describe("booking dialog", () => {
             booking={booking}
             timeZone={BA}
             now={z("13:05")}
+            professionalName="Santi"
             isPending={false}
             isMarking={false}
             onCancelBooking={vi.fn()}
             onMarkAttendance={vi.fn()}
+            onRemind={vi.fn()}
             onClose={vi.fn()}
           />,
         );

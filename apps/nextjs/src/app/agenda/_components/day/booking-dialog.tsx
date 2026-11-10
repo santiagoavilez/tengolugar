@@ -21,12 +21,16 @@ interface DialogProps {
   booking: DayBooking | null;
   timeZone: string;
   now: Date;
+  /** The barber's name, signed in the WhatsApp reminder. */
+  professionalName: string;
   isPending: boolean;
   isMarking: boolean;
   /** Server error shown inline. */
   error?: string;
   onCancelBooking: (id: string) => void;
   onMarkAttendance: (id: string, status: Attendance) => void;
+  /** The barber opened the WhatsApp reminder: record it as sent. */
+  onRemind: (id: string) => void;
   onClose: () => void;
 }
 
@@ -65,14 +69,16 @@ function Details(props: DialogProps & { booking: DayBooking }) {
   const isBlock = booking.kind === "block";
   const whatsapp = whatsappUrl(booking.clientPhone);
   const reminder =
-    !isBlock && booking.clientName && booking.service
+    !isBlock && booking.service && booking.reminder?.state !== "sent"
       ? whatsappUrl(
           booking.clientPhone,
           reminderMessage({
             clientName: booking.clientName,
             serviceName: booking.service.name,
+            professionalName: props.professionalName,
             startsAt: booking.startsAt,
             timeZone: props.timeZone,
+            now: props.now,
           }),
         )
       : null;
@@ -172,7 +178,12 @@ function Details(props: DialogProps & { booking: DayBooking }) {
 
       {reminder && !confirming && !marked && (
         <Button asChild variant="outline" className="w-full">
-          <a href={reminder} target="_blank" rel="noreferrer">
+          <a
+            href={reminder}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => props.onRemind(booking.id)}
+          >
             Recordar por WhatsApp
           </a>
         </Button>

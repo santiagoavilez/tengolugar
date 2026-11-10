@@ -11,6 +11,7 @@ import { AgendaViews } from "./agenda-views";
 import { AttendanceSummary } from "./attendance-summary";
 import { OnboardingForm } from "./onboarding-form";
 import { cloudName, linkHost } from "./public-config";
+import { ReminderSummary } from "./reminder-summary";
 
 export function AgendaContainer() {
   const trpc = useTRPC();
@@ -73,6 +74,7 @@ export function AgendaContainer() {
     <>
       <h1 className="text-[1.75rem] font-extrabold">Tu agenda</h1>
       <AgendaNav current="agenda" />
+      <ReminderSummary />
       <AttendanceSummary timeZone={me.data.account.timezone} />
       <AgendaViews
         timeZone={me.data.account.timezone}

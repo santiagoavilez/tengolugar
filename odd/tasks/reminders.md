@@ -21,8 +21,8 @@ Branch `feat/reminders` from `main`. Delivery: one PR, work-unit commits (db, ap
 | ID  | Specs      | Route  | Status | Commit |
 | --- | ---------- | ------ | ------ | ------ |
 | T1  | S1         | inline | [x]    | 4ce7a03 |
-| T2  | S2-S5      | inline | [x]    | 6d53d3b, (fix commit) |
-| T3  | S6         | inline | [ ]    |        |
+| T2  | S2-S5      | inline | [x]    | 6d53d3b, a09cbe2 |
+| T3  | S6         | inline | [x]    | (last commit) |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
 Risk: T1 item 1 (migration with a data backfill); T2 item 4 (claim/release under concurrent cron runs).
@@ -36,3 +36,5 @@ Risk: T1 item 1 (migration with a data backfill); T2 item 4 (claim/release under
 - L5 (2026-11-10): T1 done. Backfill checked on a scratch DB (0000-0009, seed, 0010): a pushed reminder is copied as `push`, unsent ones stay null, the CHECK rejects a channel without a date. RDD review (risk lens) approved and acknowledged.
 - L6 (2026-11-10): T2 done. Date helpers moved to `packages/api/src/lib/calendar-day.ts` (were duplicated). The day view's `reminder` became `{ state: sent|push|pending|short_lead }`; the dialog's state text ships with T2 so no commit breaks the web typecheck. Client copy "la noche anterior" → "el día anterior" (10:00 cron). Mutation check: dropping `reminder_sent_at IS NULL` from the push claim turns 3 integration tests red. Integration test calls the cron twice (concurrently, then again): one push.
 - L7 (2026-11-10): T2 RDD review (risk, resilience, reliability) approved and acknowledged, with advisories. Fixed: R3-release-reopens-claim (the push claim now requires the device row to still exist, so an overlapping run cannot re-claim a booking another run released; a test reproduces it and fails without the guard) and R3-schema-doc-misattached. Open, for the user: R4-cron-cutover-gap (one day without push if the deploy lands between 13:00 and 23:00 UTC; calling the cron by hand once after the deploy covers it, since it is idempotent) and R4-late-subscriber-orphaned (a client who turns push on after the 10:00 run gets no reminder, and is not in the WhatsApp list either).
+- L8 (2026-11-10): T3 done. `/agenda` shows "Recordatorios para mandar hoy" (`reminder-list.tsx` presentational + `reminder-summary.tsx` container); the dialog's WhatsApp button sends the plan's message signed with the barber's name (from the cached `account.me`) and calls `markReminderSent`. Checks: format, lint, typecheck, test (api 250, web 389), build, `test:integration` green; full e2e 29/29 (new `reminders.spec.ts` at 390px: 48 h rule, wa.me message, DB `whatsapp_manual`, item leaves the list, dialog states).
+- Next: the user decides R4-late-subscriber-orphaned and whether to run the cron by hand after the deploy (L7).
