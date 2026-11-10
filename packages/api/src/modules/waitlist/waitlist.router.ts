@@ -8,7 +8,7 @@ import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
 import { professionalProcedure, publicProcedure } from "../../trpc";
 import { createWaitlistRepository } from "./waitlist.repository";
-import { createWaitlistService } from "./waitlist.service";
+import { createWaitlistService, withinBudget } from "./waitlist.service";
 
 // Same VAPID keys as every other push: one browser subscription serves all.
 const keys = vapidKeysFromEnv({
@@ -22,9 +22,13 @@ const waitlist = createWaitlistService({
   sender: keys ? createWebPushSender(keys) : null,
 });
 
+/** Most a cancellation waits for the waitlist, like the barber's notice. */
+const SLOT_FREED_BUDGET_MS = 3500;
+
 /** For the booking modules: a cancellation frees a slot, a booking closes an entry. */
 export const waitlistHooks: WaitlistHooks = {
-  onSlotFreed: (slot) => waitlist.onSlotFreed(slot),
+  onSlotFreed: (slot) =>
+    withinBudget(waitlist.onSlotFreed(slot), SLOT_FREED_BUDGET_MS),
   onBooked: (professionalId, phone) => waitlist.onBooked(professionalId, phone),
 };
 

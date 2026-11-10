@@ -18,7 +18,7 @@ Branch `feat/waitlist` from `main` (after #36 and #37). Delivery: one PR, work-u
 | ID  | Specs   | Route  | Status | Commit |
 | --- | ------- | ------ | ------ | ------ |
 | T1  | S1      | inline | [x]    | 3568961, c1c5a33 |
-| T2  | S2-S6   | inline | [x]    | (api commit) |
+| T2  | S2-S6   | inline | [x]    | d9ee1a0, (review-fix commit) |
 | T3  | S2, S3  | inline | [ ]    |        |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
@@ -32,3 +32,4 @@ Risk: T1 item 1 (new migration); T2 item 4 (concurrent notices and bookings), it
 - L4 (2026-11-10, the user): put on standby for the Clientes view (#37): "agrega esto a las fases del plan, pero priorizalo y deja las demas fases en standby". Resumed after #37 merged: "y luego sigue con la siguiente fase".
 - L5 (2026-11-10): T1 (3568961) gentle-ai review (risk) approved and acknowledged (lineage review-100feac97433bd72). Advisory R1-001 fixed in the next commit: `waitlist_notice` now references its entry with a composite FK `(account_id, entry_id)`, so a notice can never carry another account's id; 0011 regenerated (never applied to a shared database).
 - L6 (2026-11-10): T2 done: module `waitlist` (join public; pending + markNotified for the barber; hooks `onSlotFreed` / `onBooked` called by both cancel paths and both create paths; expiry in the daily cron, summary field `waitlistExpired`). Push link: `/{slug}?fecha=YYYY-MM-DD&hora=HH:MM`. Barber list derived from cancelled appointments whose start is still free, more than 2 h ahead, minus notices already recorded. Checks: format, lint, typecheck, test, build, `test:integration` (90) green. Mutation check: dropping the still-free filter of `listFreedSlots` turns its integration test red.
+- L7 (2026-11-10): T2 gentle-ai review (risk, resilience, reliability) approved and acknowledged (lineage review-5828e6dd5f607639), 10 advisories. Fixed: R4-001/R3-003 (a cancellation waits for the waitlist at most 3.5 s, `withinBudget`; router test fails without it) and R4-003/R3-001 (the cron isolates the expiry failure: logs it, `waitlistExpired: null`, the reminders summary stands). Not a defect: R3-002 (`normalizeArgentineWhatsapp` returns null, never throws). Accepted, for the user: R1-001 (anyone who knows a waiting client's number can re-join with it and replace the device: there is no proof of ownership without login), R1-002 (no rate limit on joins beyond one per phone per barber), R4-002 (a transient push failure drops the device, like the reminders), R3-004 (a client who joins with push after a cancellation does not hear about that already-free slot), R3-005 (0011 was edited in place: a local DB that applied the earlier 0011 needs a reset; no shared DB ever ran it).

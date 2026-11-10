@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createWaitlistService } from "../waitlist.service";
+import { createWaitlistService, withinBudget } from "../waitlist.service";
 
 const BA = "America/Argentina/Buenos_Aires";
 // Monday 2026-11-09 09:00 in Buenos Aires (UTC-3).
@@ -324,5 +324,31 @@ describe("waitlist service: markNotified, onBooked, expireDue", () => {
 
     await expect(service.expireDue()).resolves.toBe(3);
     expect(repository.expireDue).toHaveBeenCalledWith(NOW);
+  });
+});
+
+describe("withinBudget", () => {
+  it("answers when the work ends, or at the budget if it hangs, and never rejects", async () => {
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const hanging = withinBudget(new Promise(() => undefined), 3500).then(
+        () => (done = true),
+      );
+      await vi.advanceTimersByTimeAsync(3499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await hanging;
+      expect(done).toBe(true);
+
+      await expect(
+        withinBudget(Promise.reject(new Error("boom")), 3500),
+      ).resolves.toBeUndefined();
+      await expect(
+        withinBudget(Promise.resolve(), 3500),
+      ).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

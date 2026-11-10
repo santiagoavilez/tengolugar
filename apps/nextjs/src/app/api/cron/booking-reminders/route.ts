@@ -13,10 +13,13 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), env.CRON_SECRET))
     return new Response(null, { status: 401 });
-  const summary = {
-    ...(await sendDueReminders()),
-    waitlistExpired: await expireWaitlist(),
-  };
+  const reminders = await sendDueReminders();
+  // A waitlist failure must not hide (or fail) the reminders already sent.
+  const waitlistExpired = await expireWaitlist().catch((error: unknown) => {
+    console.error("cron waitlist expiry failed", error);
+    return null;
+  });
+  const summary = { ...reminders, waitlistExpired };
   console.info("cron booking-reminders", JSON.stringify(summary));
   return Response.json(summary);
 }

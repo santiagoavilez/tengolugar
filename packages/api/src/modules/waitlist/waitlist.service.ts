@@ -79,6 +79,21 @@ const dayLabel = (instant: Date, timeZone: string) => {
   const t = wall(instant, timeZone);
   return `${WEEKDAYS[t.getDay()]} ${t.getDate()}/${t.getMonth() + 1}`;
 };
+/**
+ * Waits for `work` at most `ms`: a cancellation answers the user even when
+ * the waitlist fan-out (claims and pushes) is slow. Never rejects.
+ */
+export const withinBudget = (work: Promise<void>, ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    void work
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  });
+
 /** The public page with the freed day and time preselected. */
 export const bookingLink = (slug: string, instant: Date, timeZone: string) =>
   `/${slug}?fecha=${localDate(instant, timeZone)}&hora=${hhmm(instant, timeZone)}`;

@@ -26,7 +26,8 @@ vi.mock("../../account/account.repository", () => ({
 vi.mock("../waitlist.repository", () => ({
   createWaitlistRepository: vi.fn(() => ({})),
 }));
-vi.mock("../waitlist.service", () => ({
+vi.mock("../waitlist.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../waitlist.service")>()),
   createWaitlistService: vi.fn(() => mockService),
 }));
 
@@ -106,9 +107,32 @@ describe("waitlist router", () => {
 
   it("forwards the booking hooks to the service", async () => {
     const slot = { accountId: "a", professionalId: "p", startsAt: new Date() };
+    mockService.onSlotFreed.mockResolvedValue(undefined);
     await waitlistHooks.onSlotFreed(slot);
     await waitlistHooks.onBooked("p", "549");
     expect(mockService.onSlotFreed).toHaveBeenCalledWith(slot);
     expect(mockService.onBooked).toHaveBeenCalledWith("p", "549");
+  });
+
+  it("answers a cancellation within 3.5 s even when the waitlist hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      mockService.onSlotFreed.mockReturnValue(new Promise(() => undefined));
+      let done = false;
+      const freed = waitlistHooks
+        .onSlotFreed({
+          accountId: "a",
+          professionalId: "p",
+          startsAt: new Date(),
+        })
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(3499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await freed;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
