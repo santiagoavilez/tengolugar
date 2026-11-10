@@ -186,4 +186,30 @@ describe("day timeline", () => {
       screen.queryByRole("button", { name: "Agregar a las 21:00" }),
     ).not.toBeInTheDocument();
   });
+
+  it("flags started appointments still waiting for attendance, and only those", () => {
+    renderTimeline({
+      now: z("15:30"),
+      bookings: [
+        appointment,
+        {
+          ...appointment,
+          id: "b3",
+          startsAt: z("14:00"),
+          endsAt: z("14:30"),
+          status: "completed",
+        },
+        { ...appointment, id: "b4", startsAt: z("16:00"), endsAt: z("16:30") },
+        block,
+      ],
+    });
+
+    const flags = screen.getAllByRole("img", {
+      name: "Falta marcar asistencia",
+    });
+    expect(flags).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Juan/ })[0]).toContainElement(
+      flags[0] ?? null,
+    );
+  });
 });

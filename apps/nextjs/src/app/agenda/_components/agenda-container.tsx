@@ -8,6 +8,7 @@ import { Skeleton } from "@acme/ui/skeleton";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
+import { AttendanceSummary } from "./attendance-summary";
 import { OnboardingForm } from "./onboarding-form";
 import { cloudName, linkHost } from "./public-config";
 
@@ -72,6 +73,7 @@ export function AgendaContainer() {
     <>
       <h1 className="text-[1.75rem] font-extrabold">Tu agenda</h1>
       <AgendaNav current="agenda" />
+      <AttendanceSummary timeZone={me.data.account.timezone} />
       <AgendaViews
         timeZone={me.data.account.timezone}
         slotStepMin={me.data.account.slotStepMin}

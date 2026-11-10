@@ -15,9 +15,9 @@ Branch `feat/attendance` from `main`. Delivery: one PR, work-unit commits (db, a
 
 | ID  | Specs  | Route  | Status | Commit |
 | --- | ------ | ------ | ------ | ------ |
-| T1  | S1     | inline | [ ]    |        |
-| T2  | S2, S3 | inline | [ ]    |        |
-| T3  | S4     | inline | [ ]    |        |
+| T1  | S1     | inline | [x]    | 2340929 |
+| T2  | S2, S3 | inline | [x]    | 33e4117 |
+| T3  | S4     | inline | [x]    | (last commit) |
 
 Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
 Risk: T1 item 1 (migration, additive nullable column).
@@ -26,3 +26,6 @@ Risk: T1 item 1 (migration, additive nullable column).
 
 - L1 (2026-11-10, the user): "Lee el plan y inicia por la fase 0 si algo no está claro o difiere de lo que hay en el proyecto pregúntame"
 - L2 (2026-11-10, the user): "Dale con status y agregarle attendanceMarkedAt"
+- L3 (2026-11-10): T1-T3 done. Checks: format, lint, typecheck, test, build, `test:integration` green; e2e `attendance.spec.ts` (mobile) green plus `agenda-*` and `public-booking` specs. Mutation check: removing the `starts_at <= now` guard of `markAttendance` turns the integration suite red. The e2e console guard caught a `<div>` (Badge) inside a `<p>` in the dialog; fixed.
+- Next: Fase 2 (reminders) of the plan.
+
