@@ -30,3 +30,4 @@ Risk: T1 item 1 (new migration); T2 item 4 (concurrent notices and bookings), it
 - L2 (2026-11-10, the user): expiry of an entry without a preferred date: "7 días".
 - L3 (2026-11-10, the user): notified entries keep getting later slots: "Sí, sigue en lista (Recomendado)".
 - L4 (2026-11-10, the user): put on standby for the Clientes view (#37): "agrega esto a las fases del plan, pero priorizalo y deja las demas fases en standby". Resumed after #37 merged: "y luego sigue con la siguiente fase".
+- L5 (2026-11-10): T1 (3568961) gentle-ai review (risk) approved and acknowledged (lineage review-100feac97433bd72). Advisory R1-001 fixed in the next commit: `waitlist_notice` now references its entry with a composite FK `(account_id, entry_id)`, so a notice can never carry another account's id; 0011 regenerated (never applied to a shared database).

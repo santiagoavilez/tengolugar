@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   date,
+  foreignKey,
   index,
   pgEnum,
   pgTable,
@@ -59,6 +60,8 @@ export const WaitlistEntry = pgTable(
   },
   (t) => [
     professionalFk("waitlist_entry_professional_fk", t),
+    // Lets a notice reference the entry together with its account.
+    unique("waitlist_entry_account_id_unique").on(t.accountId, t.id),
     check(
       "waitlist_entry_device",
       sql`(${t.endpoint} IS NULL) = (${t.p256dh} IS NULL) AND (${t.endpoint} IS NULL) = (${t.auth} IS NULL)`,
@@ -83,14 +86,18 @@ export const WaitlistNotice = pgTable(
   {
     id: id(),
     accountId: accountIdColumn(),
-    entryId: uuid()
-      .notNull()
-      .references(() => WaitlistEntry.id, { onDelete: "cascade" }),
+    entryId: uuid().notNull(),
     startsAt: timestamptz().notNull(),
     channel: reminderChannel().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
+    // Composite: a notice can never point at another account's entry.
+    foreignKey({
+      name: "waitlist_notice_entry_fk",
+      columns: [t.accountId, t.entryId],
+      foreignColumns: [WaitlistEntry.accountId, WaitlistEntry.id],
+    }).onDelete("cascade"),
     unique("waitlist_notice_entry_slot_unique").on(t.entryId, t.startsAt),
   ],
 );

@@ -1,5 +1,5 @@
 {
-  "id": "defbaead-b52f-4540-855b-e323bde78fbb",
+  "id": "ead65108-150c-4141-a326-fd965344fff0",
   "prevId": "e231752a-69c9-42b4-b366-fd499cf24969",
   "version": "7",
   "dialect": "postgresql",
@@ -1349,7 +1349,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "waitlist_entry_account_id_unique": {
+          "name": "waitlist_entry_account_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["account_id", "id"]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "waitlist_entry_device": {
@@ -1414,12 +1420,12 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "waitlist_notice_entry_id_waitlist_entry_id_fk": {
-          "name": "waitlist_notice_entry_id_waitlist_entry_id_fk",
+        "waitlist_notice_entry_fk": {
+          "name": "waitlist_notice_entry_fk",
           "tableFrom": "waitlist_notice",
           "tableTo": "waitlist_entry",
-          "columnsFrom": ["entry_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["account_id", "entry_id"],
+          "columnsTo": ["account_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
