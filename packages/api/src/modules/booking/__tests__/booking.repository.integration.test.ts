@@ -687,6 +687,21 @@ describe("booking repository (real Postgres)", () => {
       expect(
         await repo().markReminderSent(accA.id, proA.id, pushed.id, NOW),
       ).toBeNull();
+      // Push still due: the barber's WhatsApp must not cancel it.
+      const withDevice = await seedBooking(accA.id, proA.id, {
+        startsAt: at("12:00"),
+        endsAt: at("12:30"),
+      });
+      await testDb().insert(BookingReminder).values({
+        accountId: accA.id,
+        bookingId: withDevice.id,
+        endpoint: "https://push/1",
+        p256dh: "k",
+        auth: "a",
+      });
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, withDevice.id, NOW),
+      ).toBeNull();
 
       const rows = await testDb()
         .select({
@@ -700,6 +715,7 @@ describe("booking repository (real Postgres)", () => {
           { id: mine.id, at: NOW, channel: "whatsapp_manual" },
           { id: theirs.id, at: null, channel: null },
           { id: pushed.id, at: NOW, channel: "push" },
+          { id: withDevice.id, at: null, channel: null },
         ]),
       );
     });

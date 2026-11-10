@@ -14,6 +14,7 @@ import {
   lt,
   lte,
   ne,
+  notExists,
   or,
   Professional,
   ScheduleException,
@@ -310,7 +311,8 @@ export const createBookingRepository = (db: DbType) => {
 
   /**
    * Claims the reminder for the barber's WhatsApp: null when it was already
-   * reminded (by push or by hand) or the booking is not theirs.
+   * reminded (by push or by hand), push is on its way, or the booking is not
+   * theirs.
    */
   const markReminderSent = async (
     accountId: string,
@@ -331,6 +333,14 @@ export const createBookingRepository = (db: DbType) => {
           eq(Booking.id, id),
           eq(Booking.kind, "appointment"),
           isNull(Booking.reminderSentAt),
+          // A client with push keeps it: the barber's extra WhatsApp is not
+          // recorded, or it would cancel tomorrow's push.
+          notExists(
+            db
+              .select({ id: BookingReminder.id })
+              .from(BookingReminder)
+              .where(eq(BookingReminder.bookingId, Booking.id)),
+          ),
         ),
       )
       .returning({
