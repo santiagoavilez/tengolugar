@@ -41,14 +41,14 @@ export const createDemoService = ({
     if (!userId) throw off();
     // Never seeded yet (a fresh deploy before the first night): without an
     // account the panel would show onboarding, which the demo cannot finish.
-    if (!(await repository.hasDemoAccount(userId)))
-      await repository.replaceDemoAccount(userId, buildDemoSeed(now()));
     try {
+      if (!(await repository.hasDemoAccount(userId)))
+        await repository.replaceDemoAccount(userId, buildDemoSeed(now()));
       return { ticket: await createSignInToken(userId) };
     } catch (error) {
       if (error instanceof TRPCError) throw error;
-      // Clerk's own error is English and says nothing useful to a visitor.
-      console.error("demo sign-in token failed", error);
+      // Clerk's or the seed's own error is English and useless to a visitor.
+      console.error("demo session failed", error);
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "No pudimos abrir la demo. Probá de nuevo en un momento.",

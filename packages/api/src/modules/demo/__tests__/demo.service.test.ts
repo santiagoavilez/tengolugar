@@ -103,4 +103,18 @@ describe("demo service", () => {
 
     expect(repository.replaceDemoAccount).not.toHaveBeenCalled();
   });
+
+  it("startSession hides a failed first seed behind the Spanish message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { service, repository } = createTestService("user_demo");
+    repository.hasDemoAccount.mockResolvedValue(false);
+    repository.replaceDemoAccount.mockRejectedValue(
+      new Error('slug "demo" belongs to another user'),
+    );
+
+    await expect(service.startSession()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "No pudimos abrir la demo. Probá de nuevo en un momento.",
+    });
+  });
 });
