@@ -312,6 +312,18 @@ describe("booking flow", () => {
     });
   });
 
+  it("drops the notice's time when the client moves to another day", async () => {
+    wrap({}, { date: "2026-11-10", time: "09:30" });
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    await screen.findByRole("dialog", { name: "¿Cuándo venís?" });
+
+    // Before the grid of the freed day answers, the client picks today.
+    fireEvent.click(screen.getByRole("button", { name: /^Hoy/ }));
+
+    expect(await screen.findByRole("button", { name: "09:30" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Continuar/ })).toBeNull();
+  });
+
   it("ignores a notice for a day outside the bookable range", () => {
     wrap({}, { date: "2027-01-01", time: "09:30" });
     expect(screen.queryByText(/Se liberó un turno/)).toBeNull();

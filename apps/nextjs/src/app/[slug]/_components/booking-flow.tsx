@@ -234,6 +234,8 @@ export function BookingFlow(props: {
                     selected={date}
                     onSelect={(next) => {
                       setDate(next);
+                      // The notice's time belongs to its own day only.
+                      setPendingTime(null);
                       setSlot(null);
                       setError(undefined);
                     }}

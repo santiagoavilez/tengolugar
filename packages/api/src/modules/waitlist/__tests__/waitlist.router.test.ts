@@ -108,6 +108,7 @@ describe("waitlist router", () => {
   it("forwards the booking hooks to the service", async () => {
     const slot = { accountId: "a", professionalId: "p", startsAt: new Date() };
     mockService.onSlotFreed.mockResolvedValue(undefined);
+    mockService.onBooked.mockResolvedValue(undefined);
     await waitlistHooks.onSlotFreed(slot);
     await waitlistHooks.onBooked("p", "549");
     expect(mockService.onSlotFreed).toHaveBeenCalledWith(slot);
@@ -130,6 +131,24 @@ describe("waitlist router", () => {
       expect(done).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       await freed;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("confirms a booking within 3.5 s even when closing the entry hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      mockService.onBooked.mockReturnValue(new Promise(() => undefined));
+      let done = false;
+      const booked = waitlistHooks
+        .onBooked("p", "549")
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(3499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await booked;
       expect(done).toBe(true);
     } finally {
       vi.useRealTimers();

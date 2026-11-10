@@ -22,14 +22,19 @@ const waitlist = createWaitlistService({
   sender: keys ? createWebPushSender(keys) : null,
 });
 
-/** Most a cancellation waits for the waitlist, like the barber's notice. */
+/** Most a cancellation or a booking waits for the waitlist, like the barber's notice. */
 const SLOT_FREED_BUDGET_MS = 3500;
 
 /** For the booking modules: a cancellation frees a slot, a booking closes an entry. */
 export const waitlistHooks: WaitlistHooks = {
   onSlotFreed: (slot) =>
     withinBudget(waitlist.onSlotFreed(slot), SLOT_FREED_BUDGET_MS),
-  onBooked: (professionalId, phone) => waitlist.onBooked(professionalId, phone),
+  // A confirmed booking never waits long on closing the entry either.
+  onBooked: (professionalId, phone) =>
+    withinBudget(
+      waitlist.onBooked(professionalId, phone),
+      SLOT_FREED_BUDGET_MS,
+    ),
 };
 
 /** For the daily cron route. */
