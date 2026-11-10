@@ -171,6 +171,20 @@ describe("account service", () => {
       expect(repository.isSlugTaken).toHaveBeenCalledWith("ciro");
     });
 
+    it("keeps the demo barber's link /demo for the demo", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(false);
+
+      expect(await service.checkSlug("demo")).toEqual({
+        available: false,
+        reason: "reserved",
+      });
+      await expect(
+        service.onboard("user_1", { ...input, slug: "demo" }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(repository.onboard).not.toHaveBeenCalled();
+    });
+
     it("reports taken from the repository", async () => {
       const { service, repository } = createTestService();
       repository.isSlugTaken.mockResolvedValue(true);

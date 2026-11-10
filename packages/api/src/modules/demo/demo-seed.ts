@@ -1,9 +1,9 @@
 import { TZDate } from "@date-fns/tz";
 
+import { DEMO_SLUG } from "@acme/db";
+
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 
-/** Public page of the demo barber: `/demo`. Seeded, never onboarded. */
-export const DEMO_SLUG = "demo";
 export const DEMO_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 const LOCATION = {
