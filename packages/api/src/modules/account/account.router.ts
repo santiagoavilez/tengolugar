@@ -11,8 +11,13 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { isDemoUser } from "../../lib/demo";
 import { createPhotoUploads } from "../../lib/photo-upload";
-import { professionalProcedure, protectedProcedure } from "../../trpc";
+import {
+  nonDemoProfessionalProcedure,
+  nonDemoProtectedProcedure,
+  protectedProcedure,
+} from "../../trpc";
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
@@ -34,6 +39,7 @@ const photos = createPhotoUploads({
 const service = createAccountService({
   repository: createAccountRepository(db),
   photos,
+  isDemoUser,
 });
 
 // No return annotation: it would erase the procedure types the web client infers.
@@ -47,26 +53,26 @@ export const createAccountRouter = () =>
       .input(CheckSlugSchema)
       .query(({ input }) => service.checkSlug(input.slug)),
     // A mutation (not a query): every call mints a fresh public id and signature.
-    signPhotoUpload: protectedProcedure.mutation(({ ctx }) =>
+    signPhotoUpload: nonDemoProtectedProcedure.mutation(({ ctx }) =>
       service.signPhotoUpload(ctx.auth.userId),
     ),
     // The slug is not editable: changing it would break shared links.
-    updateProfile: professionalProcedure
+    updateProfile: nonDemoProfessionalProcedure
       .input(UpdateProfileSchema)
       .mutation(({ ctx, input }) =>
         service.updateProfile(ctx.accountId, ctx.professionalId, input),
       ),
-    updateSettings: professionalProcedure
+    updateSettings: nonDemoProfessionalProcedure
       .input(UpdateAccountSettingsSchema)
       .mutation(({ ctx, input }) =>
         service.updateSettings(ctx.accountId, input),
       ),
-    editProfile: professionalProcedure
+    editProfile: nonDemoProfessionalProcedure
       .input(EditProfileSchema)
       .mutation(({ ctx, input }) =>
         service.editProfile(ctx.accountId, ctx.professionalId, input),
       ),
-    updatePhoto: professionalProcedure
+    updatePhoto: nonDemoProfessionalProcedure
       .input(UpdatePhotoSchema)
       .mutation(({ ctx, input }) =>
         service.updatePhoto(

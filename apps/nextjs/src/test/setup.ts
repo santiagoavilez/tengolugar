@@ -35,6 +35,7 @@ vi.mock("@clerk/nextjs", () => ({
     getToken: vi.fn().mockResolvedValue(null),
   })),
   ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSignIn: vi.fn(() => ({ isLoaded: false })),
   SignIn: () => null,
   Protect: ({ children }: { children: React.ReactNode }) => children,
 }));

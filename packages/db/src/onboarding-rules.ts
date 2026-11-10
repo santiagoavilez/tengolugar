@@ -27,6 +27,8 @@ export const RESERVED_SLUGS: readonly string[] = [
   "reserva",
   // Future shop pages: /barberia/{shop}/barbero/{barber} (ADR 0003).
   "barberia",
+  // Entry to the demo panel (the demo barber's own page is /demo, a seeded slug).
+  "probar",
 ];
 
 /** "Manuel Pérez" -> "manuel-perez": accents stripped, spaces to hyphens. */

@@ -75,4 +75,17 @@ describe("push router", () => {
       code: "UNAUTHORIZED",
     });
   });
+
+  it("does not subscribe the demo barber's devices (visitors would get its pushes)", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+
+    await expect(as("user_demo").subscribe(device)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(mockService.subscribe).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
 });

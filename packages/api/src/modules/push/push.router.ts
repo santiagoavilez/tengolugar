@@ -6,7 +6,10 @@ import { db } from "@acme/db/client";
 import type { BarberNotifier } from "./push.service";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
-import { professionalProcedure } from "../../trpc";
+import {
+  nonDemoProfessionalProcedure,
+  professionalProcedure,
+} from "../../trpc";
 import { createPushRepository } from "./push.repository";
 import { createPushService } from "./push.service";
 
@@ -31,7 +34,7 @@ export const createPushRouter = () =>
   ({
     /** The VAPID public key the browser subscribes with; null = push is off. */
     publicKey: professionalProcedure.query(() => push.publicKey()),
-    subscribe: professionalProcedure
+    subscribe: nonDemoProfessionalProcedure
       .input(PushSubscribeSchema)
       .mutation(({ ctx, input }) =>
         push.subscribe(ctx.accountId, ctx.professionalId, input),

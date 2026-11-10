@@ -20,6 +20,7 @@ const PROFILE = {
     photoPublicId: "photo_1",
     bio: "Cortes clásicos",
     minLeadMinutes: 30,
+    clerkUserId: "user_manuel",
   },
   account: {
     timezone: "America/Argentina/Buenos_Aires",
@@ -108,8 +109,22 @@ describe("public booking service: profile", () => {
       locationName: "Barbería Centro",
       locationAddress: "Roca 123",
       timezone: "America/Argentina/Buenos_Aires",
+      isDemo: false,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
     });
+  });
+
+  it("marks the demo barber's page, and only it", async () => {
+    const repository = {
+      findProfile: vi.fn().mockResolvedValue(PROFILE),
+      listActiveServices: vi.fn().mockResolvedValue([]),
+    };
+    const service = createPublicBookingService({
+      repository: repository as any,
+      isDemoUser: (id) => id === "user_manuel",
+    });
+
+    expect((await service.profile("manuel")).isDemo).toBe(true);
   });
 
   it("is NOT_FOUND for an unknown or inactive barber", async () => {

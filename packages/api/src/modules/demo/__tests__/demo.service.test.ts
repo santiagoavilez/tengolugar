@@ -8,7 +8,8 @@ const createTestService = (demoUserId: string | null) => {
   const repository = { replaceDemoAccount: vi.fn() };
   const service = createDemoService({
     repository,
-    demoUserId,
+    demoUserId: () => demoUserId,
+    createSignInToken: (userId: string) => Promise.resolve(`tkt_${userId}`),
     now: () => NOW,
   });
   return { service, repository };
@@ -42,5 +43,20 @@ describe("demo service", () => {
 
     expect(await service.reset()).toEqual({ skipped: true });
     expect(repository.replaceDemoAccount).not.toHaveBeenCalled();
+  });
+
+  it("startSession signs in as the demo user", async () => {
+    const { service } = createTestService("user_demo");
+
+    expect(await service.startSession()).toEqual({ ticket: "tkt_user_demo" });
+  });
+
+  it("startSession is NOT_FOUND while the demo is off", async () => {
+    const { service } = createTestService(null);
+
+    await expect(service.startSession()).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "La demo no está disponible",
+    });
   });
 });

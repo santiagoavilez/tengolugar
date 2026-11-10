@@ -47,6 +47,7 @@ export const createPublicBookingRepository = (db: DbType) => {
           photoPublicId: Professional.photoPublicId,
           bio: Professional.bio,
           minLeadMinutes: Professional.minLeadMinutes,
+          clerkUserId: Professional.clerkUserId,
         },
         account: {
           timezone: Account.timezone,

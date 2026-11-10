@@ -24,6 +24,8 @@ export interface PublicBookingServiceDeps {
   notifyTimeoutMs?: number;
   /** A cancelled appointment frees a slot; a booking closes an entry. */
   waitlist?: WaitlistHooks;
+  /** The demo barber (`/demo`): the page shows a demo banner. */
+  isDemoUser?: (clerkUserId: string | null) => boolean;
 }
 
 const MS_PER_MIN = 60_000;
@@ -74,6 +76,7 @@ export const createPublicBookingService = ({
   recordNotice = () => Promise.resolve(),
   notifyTimeoutMs = 3500,
   waitlist = NO_WAITLIST,
+  isDemoUser = () => false,
 }: PublicBookingServiceDeps) => {
   // The booking is already committed: a failed or slow notice must never undo
   // it nor hold the visitor's answer past this budget (device lookup included).
@@ -201,6 +204,7 @@ export const createPublicBookingService = ({
       locationName: account.locationName,
       locationAddress: account.locationAddress,
       timezone: account.timezone,
+      isDemo: isDemoUser(professional.clerkUserId),
       services: await repository.listActiveServices(
         professional.accountId,
         professional.id,

@@ -16,6 +16,8 @@ import { uniqueViolation } from "../../lib/pg-errors";
 export interface AccountServiceDeps {
   repository: AccountRepository;
   photos: PhotoUploadsPort;
+  /** The demo barber's session (`/probar`); the panel says so. */
+  isDemoUser?: (clerkUserId: string) => boolean;
 }
 
 const CONFLICT_BY_CONSTRAINT: Record<string, string> = {
@@ -29,9 +31,12 @@ const notFound = () =>
 export const createAccountService = ({
   repository,
   photos,
+  isDemoUser = () => false,
 }: AccountServiceDeps) => {
-  const me = (clerkUserId: string) =>
-    repository.findContextByClerkUserId(clerkUserId);
+  const me = async (clerkUserId: string) => {
+    const found = await repository.findContextByClerkUserId(clerkUserId);
+    return found ? { ...found, isDemo: isDemoUser(clerkUserId) } : null;
+  };
 
   const onboard = async (
     clerkUserId: string,

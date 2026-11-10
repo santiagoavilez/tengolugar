@@ -8,6 +8,7 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { isDemoUser } from "../../lib/demo";
 import { publicProcedure } from "../../trpc";
 import { recordNotice } from "../notification/notification.router";
 import { notifyBarber } from "../push/push.router";
@@ -18,6 +19,7 @@ import { createPublicBookingService } from "./public-booking.service";
 const publicBooking = createPublicBookingService({
   repository: createPublicBookingRepository(db),
   notifyBarber,
+  isDemoUser,
   recordNotice,
   waitlist: waitlistHooks,
 });
