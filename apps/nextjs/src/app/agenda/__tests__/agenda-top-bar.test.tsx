@@ -105,4 +105,20 @@ describe("agenda top bar", () => {
       await screen.findByRole("button", { name: "Cerrar sesión" }),
     ).toBeVisible();
   });
+
+  it("tells the demo visitor where they are and how to leave, instead of push", async () => {
+    api.me.mockResolvedValue({ account: {}, professional: {}, isDemo: true });
+    wrap();
+
+    expect(
+      await screen.findByText(/Estás en el panel de demostración/),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Ver su página de reservas" }),
+    ).toHaveAttribute("href", "/demo");
+    expect(
+      screen.getByRole("button", { name: "Crear mi agenda" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Activar avisos" })).toBeNull();
+  });
 });

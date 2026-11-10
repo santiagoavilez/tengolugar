@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { createCaller, createTRPCClerkContext } from "@acme/api";
 
+import { DemoStrip } from "~/app/_components/demo-strip";
 import { cloudName } from "~/app/agenda/_components/public-config";
 import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
@@ -48,6 +49,7 @@ export default async function BarberPage(props: {
 
   return (
     <main className="mx-auto w-full max-w-md pb-16">
+      {profile.isDemo && <DemoStrip where="public" />}
       <BarberHeader
         name={profile.name}
         bio={profile.bio}

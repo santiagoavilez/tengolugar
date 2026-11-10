@@ -18,7 +18,7 @@ Objective: anyone can try the real public page and the real barber panel of a de
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2 | inline | done (unit 16, integration 93, gate green) | see log |
 | T2 | S3, S4 | inline (Risk: item 2, own commit) | done (api 301, guard teeth checked, gate green) | see log |
-| T3 | S5, S6 | inline | pending | |
+| T3 | S5, S6 | inline | done (web 413, gate green) | see log |
 
 Route evidence: units run one after another in this session; no parallel writers (shared files: `trpc.ts`, `account.service.ts`).
 
