@@ -7,13 +7,7 @@ import { isTRPCClientError } from "@trpc/client";
 
 import { Button } from "@acme/ui/button";
 
-import {
-  browserPushEnv,
-  pushRegistration,
-  pushSupport,
-  urlBase64ToUint8Array,
-  usesKey,
-} from "~/lib/push";
+import { browserPushEnv, browserSubscription, pushSupport } from "~/lib/push";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 
@@ -76,22 +70,6 @@ export function BookingReminderView(props: {
     </div>
   );
 }
-
-/**
- * The browser's push subscription for `key`, reusing the one this device
- * already has (the barber's notices on the same phone share it): only a
- * subscription made with an old key is replaced.
- */
-const browserSubscription = async (key: string) => {
-  const reg = await pushRegistration();
-  const current = await reg.pushManager.getSubscription();
-  if (current && usesKey(current, key)) return current;
-  if (current) await current.unsubscribe();
-  return reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(key),
-  });
-};
 
 function BookingReminderControls(props: { token: string }) {
   const trpc = useTRPC();

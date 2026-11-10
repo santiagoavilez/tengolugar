@@ -11,8 +11,9 @@ import { AgendaNav } from "../agenda-nav";
 import { AttendanceSummary } from "../attendance-summary";
 import { ReminderSummary } from "../reminder-summary";
 import { ClientList } from "./client-list";
+import { WaitlistSummary } from "./waitlist-summary";
 
-/** No-shows of the month, today's WhatsApp reminders and every client. */
+/** No-shows of the month, today's WhatsApp reminders and waitlist notices, and every client. */
 export function ClientsContainer() {
   const trpc = useTRPC();
   const router = useRouter();
@@ -42,6 +43,7 @@ export function ClientsContainer() {
         <>
           <AttendanceSummary timeZone={me.data.account.timezone} />
           <ReminderSummary />
+          <WaitlistSummary />
           {clients.isError ? (
             <p role="alert" className="text-destructive">
               No pudimos cargar tus clientes. Probá de nuevo en un rato.

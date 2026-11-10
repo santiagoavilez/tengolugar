@@ -30,11 +30,21 @@ export async function generateMetadata(props: {
   };
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export default async function BarberPage(props: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ fecha?: string; hora?: string }>;
 }) {
   const profile = await getProfile((await props.params).slug);
   if (!profile) notFound();
+  // A waitlist notice links here with the freed day and time.
+  const { fecha, hora } = await props.searchParams;
+  const preselect =
+    fecha && hora && DATE.test(fecha) && TIME.test(hora)
+      ? { date: fecha, time: hora }
+      : null;
 
   return (
     <main className="mx-auto w-full max-w-md pb-16">
@@ -52,6 +62,7 @@ export default async function BarberPage(props: {
         <BookingFlow
           profile={profile}
           today={todayIn(new Date(), profile.timezone)}
+          preselect={preselect}
         />
       </div>
     </main>

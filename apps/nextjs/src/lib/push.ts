@@ -84,3 +84,19 @@ export const usesKey = (
     bytes.length === wanted.length && bytes.every((b, i) => b === wanted[i])
   );
 };
+
+/**
+ * The browser's push subscription for `key`, reusing the one this device
+ * already has (the barber's notices on the same phone share it): only a
+ * subscription made with an old key is replaced.
+ */
+export const browserSubscription = async (key: string) => {
+  const reg = await pushRegistration();
+  const current = await reg.pushManager.getSubscription();
+  if (current && usesKey(current, key)) return current;
+  if (current) await current.unsubscribe();
+  return reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(key),
+  });
+};

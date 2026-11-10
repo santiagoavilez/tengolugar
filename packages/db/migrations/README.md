@@ -32,6 +32,7 @@ and on failure the full error (message, pg `code`/`detail`) to stderr with exit 
 - `0008_booking_attendance.sql`: generated, additive: `booking.attendance_marked_at` (nullable; set when the barber marks `completed` / `no_show`).
 - `0009_booking_reminder_sent.sql`: generated, additive: `reminder_channel` enum (`push`, `whatsapp_manual`), `booking.reminder_sent_at` + `booking.reminder_channel` (nullable, CHECK `booking_reminder_pair`: both null or both set). The day-before reminder is claimed on the booking, whatever the channel.
 - `0010_booking_reminder_backfill.sql`: CUSTOM data backfill: copies `booking_reminder.sent_at` to the booking as channel `push`, so a booking reminded before 0009 is not reminded again. `booking_reminder.sent_at` is no longer read (drop it in a later migration).
+- `0011_waitlist.sql`: generated, additive: `waitlist_band` / `waitlist_status` enums, `waitlist_entry` (a client waiting for a slot with one barber: preferred date or any day, band, optional push device under CHECK `waitlist_entry_device`, `expires_at`; partial unique `(professional_id, client_phone)` while `active`/`notified`) and `waitlist_notice` (one entry told about one freed slot, composite FK `(account_id, entry_id)` so it never points at another account's entry; unique `(entry_id, starts_at)` is the claim).
 
 Rules:
 

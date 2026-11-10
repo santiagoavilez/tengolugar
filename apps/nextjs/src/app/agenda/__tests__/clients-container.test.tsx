@@ -21,6 +21,9 @@ vi.mock("../_components/attendance-summary", () => ({
 vi.mock("../_components/reminder-summary", () => ({
   ReminderSummary: () => <p>reminders</p>,
 }));
+vi.mock("../_components/clients/waitlist-summary", () => ({
+  WaitlistSummary: () => <p>waitlist</p>,
+}));
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
@@ -68,6 +71,7 @@ describe("clients container", () => {
     expect(await screen.findByText("Ana")).toBeVisible();
     expect(screen.getByText(`attendance ${BA}`)).toBeVisible();
     expect(screen.getByText("reminders")).toBeVisible();
+    expect(screen.getByText("waitlist")).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "Clientes", level: 1 }),
     ).toBeVisible();

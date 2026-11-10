@@ -11,6 +11,7 @@ import { db } from "@acme/db/client";
 import { publicProcedure } from "../../trpc";
 import { recordNotice } from "../notification/notification.router";
 import { notifyBarber } from "../push/push.router";
+import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createPublicBookingRepository } from "./public-booking.repository";
 import { createPublicBookingService } from "./public-booking.service";
 
@@ -18,6 +19,7 @@ const publicBooking = createPublicBookingService({
   repository: createPublicBookingRepository(db),
   notifyBarber,
   recordNotice,
+  waitlist: waitlistHooks,
 });
 
 // No session here: the slug and the booking token are the only inputs that

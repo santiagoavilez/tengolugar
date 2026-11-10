@@ -4,9 +4,11 @@ import { TRPCError } from "@trpc/server";
 
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
+import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { computeProfessionalSlots } from "../availability/domain";
+import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import { PhoneLimitError } from "./public-booking.repository";
 
 export interface PublicBookingServiceDeps {
@@ -20,6 +22,8 @@ export interface PublicBookingServiceDeps {
   recordNotice?: NoticeRecorder;
   /** Most the visitor waits for the notice; past it the answer goes out anyway. */
   notifyTimeoutMs?: number;
+  /** A cancelled appointment frees a slot; a booking closes an entry. */
+  waitlist?: WaitlistHooks;
 }
 
 const MS_PER_MIN = 60_000;
@@ -69,6 +73,7 @@ export const createPublicBookingService = ({
   notifyBarber = () => Promise.resolve(),
   recordNotice = () => Promise.resolve(),
   notifyTimeoutMs = 3500,
+  waitlist = NO_WAITLIST,
 }: PublicBookingServiceDeps) => {
   // The booking is already committed: a failed or slow notice must never undo
   // it nor hold the visitor's answer past this budget (device lookup included).
@@ -272,6 +277,7 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       timeZone: account.timezone,
     });
+    await waitlist.onBooked(professional.id, input.clientPhone);
     return {
       accessToken,
       startsAt: input.startsAt,
@@ -326,6 +332,11 @@ export const createPublicBookingService = ({
         body: `${booking.clientName ?? "Un cliente"} canceló ${row.service?.name ?? "su turno"} · ${shortWhen(booking.startsAt, row.timezone)}`,
         startsAt: booking.startsAt,
         timeZone: row.timezone,
+      });
+      await waitlist.onSlotFreed({
+        accountId: booking.accountId,
+        professionalId: booking.professionalId,
+        startsAt: booking.startsAt,
       });
       return view(row, "cancelled");
     }

@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  callerAs,
+  professionalContext,
+} from "../../../testing/professional-caller";
+import { createWaitlistRouter, waitlistHooks } from "../waitlist.router";
+
+const mockService = vi.hoisted(() => ({
+  join: vi.fn(),
+  pending: vi.fn(),
+  markNotified: vi.fn(),
+  onSlotFreed: vi.fn(),
+  onBooked: vi.fn(),
+  expireDue: vi.fn(),
+}));
+const mockAccountRepo = vi.hoisted(() => ({
+  findContextByClerkUserId: vi.fn(),
+}));
+
+vi.mock("@acme/db/client", () => ({ db: {} }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("../../account/account.repository", () => ({
+  createAccountRepository: vi.fn(() => mockAccountRepo),
+}));
+vi.mock("../waitlist.repository", () => ({
+  createWaitlistRepository: vi.fn(() => ({})),
+}));
+vi.mock("../waitlist.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../waitlist.service")>()),
+  createWaitlistService: vi.fn(() => mockService),
+}));
+
+const as = callerAs("waitlist", createWaitlistRouter());
+const uuid = "123e4567-e89b-42d3-a456-426614174000";
+
+describe("waitlist router", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+  });
+
+  it("lets a signed-out client join with a normalized WhatsApp", async () => {
+    await as(null).join({
+      slug: "santi",
+      clientName: " Ana ",
+      clientPhone: "2984 12-3456",
+      preferredDate: null,
+      preferredBand: "morning",
+    });
+
+    expect(mockService.join).toHaveBeenCalledWith({
+      slug: "santi",
+      clientName: "Ana",
+      clientPhone: "5492984123456",
+      preferredDate: null,
+      preferredBand: "morning",
+    });
+  });
+
+  it("rejects a phone that is not a WhatsApp and an unknown band", async () => {
+    const base = {
+      slug: "santi",
+      clientName: "Ana",
+      preferredDate: null,
+      preferredBand: "any",
+    };
+    await expect(
+      as(null).join({ ...base, clientPhone: "123" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      as(null).join({
+        ...base,
+        clientPhone: "2984123456",
+        preferredBand: "noche",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.join).not.toHaveBeenCalled();
+  });
+
+  it("scopes the barber's list and marks to the ids from context", async () => {
+    const startsAt = new Date("2026-11-10T13:00:00Z");
+    await as("user_1").pending();
+    await as("user_1").markNotified({
+      entryId: uuid,
+      startsAt,
+      professionalId: "evil",
+    });
+
+    expect(mockService.pending).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(mockService.markNotified).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      uuid,
+      startsAt,
+    );
+  });
+
+  it("keeps the barber's list for signed-in barbers", async () => {
+    await expect(as(null).pending()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    expect(mockService.pending).not.toHaveBeenCalled();
+  });
+
+  it("forwards the booking hooks to the service", async () => {
+    const slot = { accountId: "a", professionalId: "p", startsAt: new Date() };
+    mockService.onSlotFreed.mockResolvedValue(undefined);
+    mockService.onBooked.mockResolvedValue(undefined);
+    await waitlistHooks.onSlotFreed(slot);
+    await waitlistHooks.onBooked("p", "549");
+    expect(mockService.onSlotFreed).toHaveBeenCalledWith(slot);
+    expect(mockService.onBooked).toHaveBeenCalledWith("p", "549");
+  });
+
+  it("answers a cancellation within 3.5 s even when the waitlist hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      mockService.onSlotFreed.mockReturnValue(new Promise(() => undefined));
+      let done = false;
+      const freed = waitlistHooks
+        .onSlotFreed({
+          accountId: "a",
+          professionalId: "p",
+          startsAt: new Date(),
+        })
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(3499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await freed;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("confirms a booking within 3.5 s even when closing the entry hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      mockService.onBooked.mockReturnValue(new Promise(() => undefined));
+      let done = false;
+      const booked = waitlistHooks
+        .onBooked("p", "549")
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(3499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await booked;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

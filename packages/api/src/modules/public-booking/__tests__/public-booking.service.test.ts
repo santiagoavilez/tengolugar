@@ -60,12 +60,17 @@ const createTestService = () => {
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
+  const waitlist = {
+    onSlotFreed: vi.fn().mockResolvedValue(undefined),
+    onBooked: vi.fn().mockResolvedValue(undefined),
+  };
   const service = createPublicBookingService({
     repository,
     now: () => NOW,
     generateToken: () => "token-token-token-token-token-token-1234",
     notifyBarber,
     recordNotice,
+    waitlist,
   });
   repository.findProfile.mockResolvedValue(PROFILE);
   repository.findService.mockResolvedValue(SERVICE);
@@ -76,7 +81,7 @@ const createTestService = () => {
     (_a: string, _p: string, data: object) =>
       Promise.resolve({ id: "bk_1", ...data }),
   );
-  return { service, repository, notifyBarber, recordNotice };
+  return { service, repository, notifyBarber, recordNotice, waitlist };
 };
 
 describe("public booking service: profile", () => {
@@ -582,5 +587,60 @@ describe("public booking service: get and cancel", () => {
     const error = await rejects(service.cancel("t"));
     expect(error.code).toBe("BAD_REQUEST");
     expect(error.message).toBe("Este turno ya no se puede cancelar");
+  });
+});
+
+describe("public booking service: waitlist", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("closes the waitlist entry of the phone that just booked", async () => {
+    const { service, waitlist } = createTestService();
+
+    await service.create({
+      slug: "manuel",
+      serviceId: "svc_1",
+      startsAt: z("13:00"),
+      clientName: "Juan",
+      clientPhone: "5492984111222",
+    });
+
+    expect(waitlist.onBooked).toHaveBeenCalledWith("pro_1", "5492984111222");
+  });
+
+  it("offers the slot a client cancelled to the waitlist, and only then", async () => {
+    const { service, repository, waitlist } = createTestService();
+    const booking = {
+      id: "bk_1",
+      accountId: "acc_1",
+      professionalId: "pro_1",
+      status: "confirmed",
+      startsAt: z("13:00"),
+      endsAt: z("13:30"),
+      clientName: "Juan",
+    };
+    const row = {
+      booking,
+      service: { name: "Corte", durationMin: 30, price: 8000 },
+      professional: { name: "Manuel", slug: "manuel" },
+      timezone: "America/Argentina/Buenos_Aires",
+    };
+    repository.findByToken.mockResolvedValue(row);
+    repository.markCancelledByClient.mockResolvedValue(true);
+
+    await service.cancel("token");
+    expect(waitlist.onSlotFreed).toHaveBeenCalledWith({
+      accountId: "acc_1",
+      professionalId: "pro_1",
+      startsAt: z("13:00"),
+    });
+
+    // Already cancelled: nothing new was freed.
+    waitlist.onSlotFreed.mockClear();
+    repository.findByToken.mockResolvedValue({
+      ...row,
+      booking: { ...booking, status: "cancelled" },
+    });
+    await service.cancel("token");
+    expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
   });
 });

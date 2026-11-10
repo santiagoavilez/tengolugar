@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   skipToken,
@@ -27,6 +27,7 @@ import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
 import { DayPicker, ServicePicker, SlotGrid } from "./pickers";
+import { WaitlistJoin } from "./waitlist-join";
 
 type Profile = RouterOutputs["publicBooking"]["profile"];
 
@@ -57,7 +58,12 @@ function Step(props: { title: string; children: ReactNode }) {
  * `today` comes from the server (account zone) so the first render matches
  * what the server rendered; every time shown is in the barber's zone.
  */
-export function BookingFlow(props: { profile: Profile; today: string }) {
+export function BookingFlow(props: {
+  profile: Profile;
+  today: string;
+  /** A freed slot from a waitlist notice (`?fecha=&hora=`): opened on that day and time. */
+  preselect?: { date: string; time: string } | null;
+}) {
   const { profile } = props;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -66,7 +72,17 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   const [serviceId, setServiceId] = useState<string | null>(
     profile.services.length === 1 ? (profile.services[0]?.id ?? null) : null,
   );
-  const [date, setDate] = useState(props.today);
+  const days = useMemo(
+    () => bookingDays(props.today, DAYS_SHOWN),
+    [props.today],
+  );
+  const preselect =
+    props.preselect && days.some((d) => d.date === props.preselect?.date)
+      ? props.preselect
+      : null;
+  const [date, setDate] = useState(preselect?.date ?? props.today);
+  // The notice's time, picked once the grid of the chosen service loads.
+  const [pendingTime, setPendingTime] = useState(preselect?.time ?? null);
   const [slot, setSlot] = useState<{ startsAt: Date; endsAt: Date } | null>(
     null,
   );
@@ -75,10 +91,6 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
 
-  const days = useMemo(
-    () => bookingDays(props.today, DAYS_SHOWN),
-    [props.today],
-  );
   const service = profile.services.find((s) => s.id === serviceId);
 
   const slots = useQuery({
@@ -88,6 +100,16 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
     // Availability changes under us (other clients, the barber): never serve a stale grid.
     staleTime: 0,
   });
+  // One shot: cleared on the first loaded grid, so it never fights the client's own pick.
+  useEffect(() => {
+    if (!pendingTime || !slots.data) return;
+    const match = slots.data.slots.find(
+      (s) => timeOf(s.startsAt, profile.timezone) === pendingTime,
+    );
+    if (match) setSlot(match);
+    setPendingTime(null);
+  }, [pendingTime, slots.data, profile.timezone]);
+
   const groups = useMemo(
     () => groupSlots(slots.data?.slots ?? [], profile.timezone),
     [slots.data, profile.timezone],
@@ -138,6 +160,13 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
 
   return (
     <>
+      {preselect && (
+        <p className="mb-4 rounded-2xl bg-secondary px-4 py-3 text-sm font-semibold">
+          Se liberó un turno:{" "}
+          {days.find((d) => d.date === preselect.date)?.label} a las{" "}
+          {preselect.time}. Elegí el servicio para reservarlo.
+        </p>
+      )}
       <Step title="Elegí el servicio">
         <ServicePicker
           services={profile.services}
@@ -153,6 +182,10 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
           }}
         />
       </Step>
+
+      <div className="mt-6">
+        <WaitlistJoin slug={profile.slug} today={props.today} />
+      </div>
 
       <Sheet open={open} onOpenChange={setOpen}>
         {service && (
@@ -201,6 +234,8 @@ export function BookingFlow(props: { profile: Profile; today: string }) {
                     selected={date}
                     onSelect={(next) => {
                       setDate(next);
+                      // The notice's time belongs to its own day only.
+                      setPendingTime(null);
                       setSlot(null);
                       setError(undefined);
                     }}
