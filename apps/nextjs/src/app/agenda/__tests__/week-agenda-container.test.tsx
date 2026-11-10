@@ -25,6 +25,21 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
+// The sheet's own actions are covered by the day view's tests.
+vi.mock("../_components/day/booking-sheet", () => ({
+  BookingSheet: (props: {
+    booking: { id: string; clientName: string | null } | null;
+    onClose: () => void;
+  }) =>
+    props.booking ? (
+      <div role="dialog" aria-label="Detalle del turno">
+        <p>{`sheet ${props.booking.id} ${props.booking.clientName ?? ""}`}</p>
+        <button type="button" onClick={props.onClose}>
+          Cerrar
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: api.push }),
   usePathname: () => "/agenda",
@@ -155,6 +170,30 @@ describe("week agenda container", () => {
     ).toBeEmptyDOMElement();
     expect(within(column).getByTestId("busy-block")).toBeEmptyDOMElement();
     expect(column).not.toHaveTextContent("Juan");
+  });
+
+  it("opens the booking's details sheet from the week, as in the day view", async () => {
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Turno de Juan el ${longDate(monday)}, 09:00–10:00`,
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Detalle del turno" }),
+    ).toHaveTextContent("sheet b1 Juan");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A block opens its own details too (to unblock it).
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `Bloqueado el ${longDate(monday)}, 10:00–11:00`,
+      }),
+    );
+    expect(await screen.findByRole("dialog")).toHaveTextContent("sheet b2");
   });
 
   it("opens the day view's sheet at the gap's time and blocks it", async () => {

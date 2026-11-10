@@ -30,6 +30,7 @@ import {
 import { addDays, todayIn } from "~/lib/schedule-exceptions";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { BookingSheet } from "../day/booking-sheet";
 import { CreateDialog } from "../day/create-dialog";
 import { WeekGrid } from "./week-grid";
 
@@ -40,7 +41,8 @@ const TICK_MS = MS_PER_MIN;
  * The week agenda (`?vista=semana`): the seven `booking.day` queries of the
  * week that holds `?fecha=` (one batched request, same cache as the day view),
  * drawn as an occupancy map. Tapping a free gap opens the day view's
- * "Agregar a tu agenda" sheet at that time.
+ * "Agregar a tu agenda" sheet at that time; tapping a booking or a block opens
+ * its details sheet, as in the day view.
  */
 export function WeekAgendaContainer(props: {
   timeZone: string;
@@ -74,6 +76,7 @@ export function WeekAgendaContainer(props: {
   const [creating, setCreating] = useState<{ day: string; at: Date } | null>(
     null,
   );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: trpc.booking.day.queryKey() });
@@ -173,6 +176,7 @@ export function WeekAgendaContainer(props: {
     const busy = data.bookings.map((b) => ({
       id: b.id,
       kind: b.kind,
+      clientName: b.clientName,
       startsAt: b.startsAt,
       endsAt: b.endsAt,
     }));
@@ -201,6 +205,8 @@ export function WeekAgendaContainer(props: {
   };
 
   const creatingDay = creating ? loaded[days.indexOf(creating.day)] : undefined;
+  const selected =
+    loaded.flatMap((d) => d.bookings).find((b) => b.id === selectedId) ?? null;
   const createFailure = createAppointment.error ?? createBlock.error;
 
   return (
@@ -218,6 +224,7 @@ export function WeekAgendaContainer(props: {
             at: gapStartAt(gap, day.dayStart, tappedMin, slotStepMin),
           });
         }}
+        onBookingTap={setSelectedId}
       />
       <CreateDialog
         open={!!creating}
@@ -235,6 +242,12 @@ export function WeekAgendaContainer(props: {
         }
         onSubmitBlock={(value: BlockValue) => createBlock.mutate(value)}
         onClearError={clearCreateError}
+      />
+      <BookingSheet
+        booking={selected}
+        timeZone={timeZone}
+        now={now}
+        onClose={() => setSelectedId(null)}
       />
     </div>
   );
