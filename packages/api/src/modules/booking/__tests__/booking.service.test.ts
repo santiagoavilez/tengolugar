@@ -20,6 +20,8 @@ const createTestService = () => {
     insertBooking: vi.fn(),
     findBooking: vi.fn(),
     markCancelled: vi.fn(),
+    markAttendance: vi.fn(),
+    listAttendance: vi.fn(),
   };
   const service = createBookingService({ repository, now: () => NOW });
   return { service, repository };
@@ -547,5 +549,187 @@ describe("booking service: cancel", () => {
       code: "NOT_FOUND",
       message: "Turno no encontrado",
     });
+  });
+});
+
+describe("booking service: markAttendance", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const started = {
+    id: "b1",
+    kind: "appointment",
+    status: "confirmed",
+    startsAt: new Date("2026-11-05T11:00:00Z"),
+  };
+
+  it("marks a started appointment and returns its new state", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue(started);
+    repository.markAttendance.mockResolvedValue({
+      id: "b1",
+      status: "no_show",
+      attendanceMarkedAt: NOW,
+    });
+
+    const result = await service.markAttendance("a", "p", "b1", "no_show");
+
+    expect(repository.markAttendance).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "b1",
+      "no_show",
+      NOW,
+    );
+    expect(result).toEqual({
+      id: "b1",
+      status: "no_show",
+      attendanceMarkedAt: NOW,
+    });
+  });
+
+  it("lets the barber correct an already marked appointment", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue({ ...started, status: "no_show" });
+    repository.markAttendance.mockResolvedValue({
+      id: "b1",
+      status: "completed",
+      attendanceMarkedAt: NOW,
+    });
+
+    const result = await service.markAttendance("a", "p", "b1", "completed");
+
+    expect(result.status).toBe("completed");
+  });
+
+  it("refuses an appointment that has not started yet", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue({
+      ...started,
+      startsAt: new Date("2026-11-05T12:30:00Z"),
+    });
+
+    await expect(
+      service.markAttendance("a", "p", "b1", "completed"),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "El turno todavía no empezó",
+    });
+    expect(repository.markAttendance).not.toHaveBeenCalled();
+  });
+
+  it("refuses cancelled bookings, unpaid holds and blocks", async () => {
+    const { service, repository } = createTestService();
+    for (const over of [
+      { status: "cancelled" },
+      { status: "pending_deposit" },
+      { kind: "block" },
+    ]) {
+      repository.findBooking.mockResolvedValueOnce({ ...started, ...over });
+      await expect(
+        service.markAttendance("a", "p", "b1", "completed"),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "La asistencia de este turno no se puede marcar",
+      });
+    }
+    expect(repository.markAttendance).not.toHaveBeenCalled();
+  });
+
+  it("is not found for another barber's booking", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue(null);
+
+    await expect(
+      service.markAttendance("a", "p", "b1", "completed"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("refuses when the guarded update loses a race", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue(started);
+    repository.markAttendance.mockResolvedValue(null);
+
+    await expect(
+      service.markAttendance("a", "p", "b1", "completed"),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("booking service: attendanceStats", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const HOUR = 60 * 60 * 1000;
+  const row = (status: string, leadHours: number, price: number | null) => {
+    const startsAt = new Date("2026-11-04T15:00:00Z");
+    return {
+      status,
+      startsAt,
+      createdAt: new Date(startsAt.getTime() - leadHours * HOUR),
+      price,
+    };
+  };
+
+  it("reads the local-day window of the account zone", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listAttendance.mockResolvedValue([]);
+
+    await service.attendanceStats("a", "p", "2026-11-01", "2026-12-01");
+
+    expect(repository.listAttendance).toHaveBeenCalledWith(
+      "a",
+      "p",
+      new Date("2026-11-01T03:00:00Z"),
+      new Date("2026-12-01T03:00:00Z"),
+    );
+  });
+
+  it("splits by the 48 h lead, counts lost money and unmarked ones", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listAttendance.mockResolvedValue([
+      row("no_show", 2, 8000),
+      row("completed", 47.9, 8000),
+      row("no_show", 48, 10000),
+      row("completed", 72, 10000),
+      row("completed", 100, 10000),
+      row("confirmed", 5, 8000),
+      {
+        ...row("confirmed", 5, 8000),
+        startsAt: new Date("2026-11-06T15:00:00Z"),
+      },
+    ]);
+
+    const stats = await service.attendanceStats(
+      "a",
+      "p",
+      "2026-11-01",
+      "2026-12-01",
+    );
+
+    expect(stats).toEqual({
+      leadHours: 48,
+      noShow: 2,
+      lostAmount: 18000,
+      unmarked: 1,
+      underLead: { total: 2, noShow: 1, rate: 0.5 },
+      overLead: { total: 3, noShow: 1, rate: 1 / 3 },
+    });
+  });
+
+  it("has no rate for an empty bucket", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listAttendance.mockResolvedValue([]);
+
+    const stats = await service.attendanceStats(
+      "a",
+      "p",
+      "2026-11-01",
+      "2026-12-01",
+    );
+
+    expect(stats.underLead).toEqual({ total: 0, noShow: 0, rate: null });
+    expect(stats.lostAmount).toBe(0);
   });
 });

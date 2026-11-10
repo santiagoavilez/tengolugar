@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Badge } from "@acme/ui/badge";
 import { Button } from "@acme/ui/button";
 import {
   Sheet,
@@ -13,16 +14,23 @@ import {
 import type { DayBooking } from "./types";
 import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
 
-/** Details of one booking with an inline-confirmed cancel. */
-export function BookingDialog(props: {
+export type Attendance = "completed" | "no_show";
+
+interface DialogProps {
   booking: DayBooking | null;
   timeZone: string;
+  now: Date;
   isPending: boolean;
+  isMarking: boolean;
   /** Server error shown inline. */
   error?: string;
   onCancelBooking: (id: string) => void;
+  onMarkAttendance: (id: string, status: Attendance) => void;
   onClose: () => void;
-}) {
+}
+
+/** Details of one booking: attendance once started, and an inline-confirmed cancel. */
+export function BookingDialog(props: DialogProps) {
   return (
     <Sheet
       open={!!props.booking}
@@ -37,20 +45,15 @@ export function BookingDialog(props: {
   );
 }
 
+const ATTENDANCE_TEXT = { completed: "Vino", no_show: "No vino" } as const;
+
 const REMINDER_TEXT = {
   none: "No pidió aviso: recordale por WhatsApp",
   on: "Le llega una notificación la noche anterior",
   sent: "Ya le mandamos la notificación",
 } as const;
 
-function Details(props: {
-  booking: DayBooking;
-  timeZone: string;
-  isPending: boolean;
-  error?: string;
-  onCancelBooking: (id: string) => void;
-  onClose: () => void;
-}) {
+function Details(props: DialogProps & { booking: DayBooking }) {
   const [confirming, setConfirming] = useState(false);
   const { booking } = props;
   const isBlock = booking.kind === "block";
@@ -68,6 +71,15 @@ function Details(props: {
         )
       : null;
   const label = isBlock ? "Quitar bloqueo" : "Cancelar turno";
+  const marked: Attendance | null =
+    booking.status === "completed" || booking.status === "no_show"
+      ? booking.status
+      : null;
+  // Same rule as the server: a started appointment, not cancelled nor an unpaid hold.
+  const canMark =
+    !isBlock &&
+    booking.startsAt <= props.now &&
+    (booking.status === "confirmed" || marked !== null);
 
   return (
     <>
@@ -118,7 +130,41 @@ function Details(props: {
         )}
       </dl>
 
-      {reminder && !confirming && (
+      {canMark && !confirming && (
+        <div className="space-y-2">
+          {/* div, not p: Badge renders a div. */}
+          <div className="flex items-center gap-2 text-sm font-medium">
+            Asistencia
+            {marked ? (
+              <Badge
+                variant={marked === "no_show" ? "destructive" : "secondary"}
+              >
+                {ATTENDANCE_TEXT[marked]}
+              </Badge>
+            ) : (
+              <span className="font-normal text-muted-foreground">
+                Sin marcar
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["completed", "no_show"] as const).map((status) => (
+              <Button
+                key={status}
+                type="button"
+                variant={marked === status ? "default" : "outline"}
+                aria-pressed={marked === status}
+                disabled={props.isMarking || marked === status}
+                onClick={() => props.onMarkAttendance(booking.id, status)}
+              >
+                {ATTENDANCE_TEXT[status]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {reminder && !confirming && !marked && (
         <Button asChild variant="outline" className="w-full">
           <a href={reminder} target="_blank" rel="noreferrer">
             Recordar por WhatsApp
@@ -164,13 +210,15 @@ function Details(props: {
           <Button type="button" variant="outline" onClick={props.onClose}>
             Cerrar
           </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => setConfirming(true)}
-          >
-            {label}
-          </Button>
+          {!marked && (
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => setConfirming(true)}
+            >
+              {label}
+            </Button>
+          )}
         </div>
       )}
     </>

@@ -171,6 +171,50 @@ export const seedBlock = async (
     );
   });
 
+/**
+ * An appointment of the e2e barber with their first service (after
+ * seedService), booked `createdAt`. Returns its id.
+ */
+export const seedAppointment = async (
+  clerkUserId: string,
+  appointment: {
+    startsAt: string;
+    endsAt: string;
+    createdAt: string;
+    clientName: string;
+  },
+): Promise<string> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    const { rows } = await client.query<{ id: string }>(
+      `insert into booking (account_id, professional_id, service_id, kind, status, starts_at, ends_at, client_name, created_at)
+       select $1, $2, s.id, 'appointment', 'confirmed', $3, $4, $5, $6
+       from service s where s.professional_id = $2 order by s.created_at limit 1
+       returning id`,
+      [
+        accountId,
+        professionalId,
+        appointment.startsAt,
+        appointment.endsAt,
+        appointment.clientName,
+        appointment.createdAt,
+      ],
+    );
+    const id = rows[0]?.id;
+    if (!id) throw new Error("seedAppointment: seed a service first");
+    return id;
+  });
+
+/** Status and attendance timestamp of one booking, as stored. */
+export const readBooking = async (id: string) =>
+  withClient(async (client) => {
+    const { rows } = await client.query<{
+      status: string;
+      attendance_marked_at: Date | null;
+    }>("select status, attendance_marked_at from booking where id = $1", [id]);
+    return rows[0] ?? null;
+  });
+
 /** Sets the stored photo of the e2e barber (after seedOnboardedBarber). */
 export const seedPhoto = async (
   clerkUserId: string,

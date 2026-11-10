@@ -111,6 +111,7 @@ export function DayTimeline(props: {
             booking={booking}
             box={spanLayout(booking, start, window)}
             timeZone={props.timeZone}
+            now={props.now}
             onTap={props.onBookingTap}
           />
         ))}
@@ -134,10 +135,14 @@ function BookingCard(props: {
   booking: DayBooking;
   box: { top: number; height: number };
   timeZone: string;
+  now: Date;
   onTap: (booking: DayBooking) => void;
 }) {
   const { booking, box } = props;
   const isBlock = booking.kind === "block";
+  // Started and still unmarked: the barber owes a "Vino / No vino".
+  const unmarked =
+    !isBlock && booking.status === "confirmed" && booking.startsAt <= props.now;
   const time = formatRange(booking.startsAt, booking.endsAt, props.timeZone);
   const title = isBlock
     ? `Bloqueado${booking.note ? ` · ${booking.note}` : ""}`
@@ -165,6 +170,13 @@ function BookingCard(props: {
       )}
       {!isBlock && booking.service && compact && (
         <span className="truncate opacity-90">· {booking.service.name}</span>
+      )}
+      {unmarked && (
+        <span
+          role="img"
+          aria-label="Falta marcar asistencia"
+          className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-amber-400 ring-2 ring-primary"
+        />
       )}
     </button>
   );

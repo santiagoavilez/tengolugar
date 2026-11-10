@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AttendanceStatsSchema,
   BookingDaySchema,
   BookingReminderSubscribeSchema,
   CancelBookingSchema,
@@ -12,6 +13,7 @@ import {
   DeleteScheduleExceptionSchema,
   ListNotificationsSchema,
   ListScheduleExceptionsSchema,
+  MarkAttendanceSchema,
   MarkNotificationReadSchema,
   OnboardSchema,
   PublicBookingTokenSchema,
@@ -732,5 +734,51 @@ describe("notification schemas", () => {
     expect(MarkNotificationReadSchema.safeParse({ id: "x" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("MarkAttendanceSchema", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+
+  it("accepts only came (completed) or did not come (no_show)", () => {
+    for (const status of ["completed", "no_show"])
+      expect(MarkAttendanceSchema.safeParse({ id, status }).success).toBe(true);
+    for (const status of ["confirmed", "cancelled", "pending_deposit"])
+      expect(MarkAttendanceSchema.safeParse({ id, status }).success).toBe(
+        false,
+      );
+  });
+});
+
+describe("AttendanceStatsSchema", () => {
+  it("accepts a half-open range of calendar days", () => {
+    expect(
+      AttendanceStatsSchema.safeParse({ from: "2026-11-01", to: "2026-12-01" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("accepts up to 366 days and rejects a longer range", () => {
+    expect(
+      AttendanceStatsSchema.safeParse({ from: "2028-01-01", to: "2029-01-01" })
+        .success,
+    ).toBe(true);
+    const tooLong = AttendanceStatsSchema.safeParse({
+      from: "2026-01-01",
+      to: "2027-01-03",
+    });
+    expect(tooLong.success).toBe(false);
+    expect(tooLong.error?.issues[0]?.message).toBe(
+      "El rango puede ser de hasta 366 días",
+    );
+  });
+
+  it("rejects an empty or reversed range and invalid days", () => {
+    for (const input of [
+      { from: "2026-11-01", to: "2026-11-01" },
+      { from: "2026-12-01", to: "2026-11-01" },
+      { from: "2026-02-30", to: "2026-03-01" },
+    ])
+      expect(AttendanceStatsSchema.safeParse(input).success).toBe(false);
   });
 });

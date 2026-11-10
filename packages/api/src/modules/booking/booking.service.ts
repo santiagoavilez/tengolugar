@@ -16,6 +16,15 @@ export interface TimeRange {
 }
 
 const MS_PER_MIN = 60_000;
+const MS_PER_HOUR = 60 * MS_PER_MIN;
+/** Lead time (startsAt - createdAt) that splits the no-show comparison. */
+export const ATTENDANCE_LEAD_HOURS = 48;
+
+/** Local midnight of the calendar day `date` in `timeZone`, as an instant. */
+const localMidnight = (date: string, timeZone: string) => {
+  const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+  return new Date(new TZDate(y, m - 1, d, 0, 0, 0, timeZone).getTime());
+};
 
 const notFound = (message: string) =>
   new TRPCError({ code: "NOT_FOUND", message });
@@ -240,6 +249,108 @@ export const createBookingService = ({
     throw refuseFinished();
   };
 
-  return { day, createBlock, createAppointment, cancel };
+  const unmarkable = () =>
+    new TRPCError({
+      code: "BAD_REQUEST",
+      message: "La asistencia de este turno no se puede marcar",
+    });
+
+  /** Came (`completed`) or not (`no_show`); can be corrected later. */
+  const markAttendance = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    status: "completed" | "no_show",
+  ) => {
+    const booking = await repository.findBooking(accountId, professionalId, id);
+    if (!booking) throw notFound("Turno no encontrado");
+    if (
+      booking.kind !== "appointment" ||
+      booking.status === "cancelled" ||
+      booking.status === "pending_deposit"
+    )
+      throw unmarkable();
+    const current = now();
+    if (booking.startsAt > current)
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "El turno todavía no empezó",
+      });
+    const marked = await repository.markAttendance(
+      accountId,
+      professionalId,
+      id,
+      status,
+      current,
+    );
+    // The guarded UPDATE lost a race (e.g. cancelled meanwhile).
+    if (!marked) throw unmarkable();
+    return {
+      id: marked.id,
+      status: marked.status,
+      attendanceMarkedAt: marked.attendanceMarkedAt,
+    };
+  };
+
+  /**
+   * No-shows of the barber's appointments starting on the local days
+   * [from, to), split by lead time. Rates count marked appointments only;
+   * started ones still unmarked are reported apart.
+   */
+  const attendanceStats = async (
+    accountId: string,
+    professionalId: string,
+    from: string,
+    to: string,
+  ) => {
+    const account = await repository.findAccount(accountId);
+    if (!account) throw notFound("Cuenta no encontrada");
+    const rows = await repository.listAttendance(
+      accountId,
+      professionalId,
+      localMidnight(from, account.timezone),
+      localMidnight(to, account.timezone),
+    );
+    const current = now();
+    const bucket = () => ({ total: 0, noShow: 0 });
+    const under = bucket();
+    const over = bucket();
+    let unmarked = 0;
+    let lostAmount = 0;
+    for (const row of rows) {
+      if (row.status === "confirmed") {
+        if (row.startsAt <= current) unmarked++;
+        continue;
+      }
+      const lead = row.startsAt.getTime() - row.createdAt.getTime();
+      const b = lead >= ATTENDANCE_LEAD_HOURS * MS_PER_HOUR ? over : under;
+      b.total++;
+      if (row.status === "no_show") {
+        b.noShow++;
+        lostAmount += row.price ?? 0;
+      }
+    }
+    const withRate = (b: { total: number; noShow: number }) => ({
+      ...b,
+      rate: b.total === 0 ? null : b.noShow / b.total,
+    });
+    return {
+      leadHours: ATTENDANCE_LEAD_HOURS,
+      noShow: under.noShow + over.noShow,
+      lostAmount,
+      unmarked,
+      underLead: withRate(under),
+      overLead: withRate(over),
+    };
+  };
+
+  return {
+    day,
+    createBlock,
+    createAppointment,
+    cancel,
+    markAttendance,
+    attendanceStats,
+  };
 };
 export type BookingService = ReturnType<typeof createBookingService>;

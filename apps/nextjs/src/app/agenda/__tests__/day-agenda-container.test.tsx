@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
   createAppointment: vi.fn(),
   createBlock: vi.fn(),
   cancel: vi.fn(),
+  markAttendance: vi.fn(),
   push: vi.fn(),
   search: new URLSearchParams(),
   toast: { success: vi.fn(), error: vi.fn() },
@@ -68,6 +69,13 @@ vi.mock("~/trpc/react", () => ({
       cancel: {
         mutationOptions: (o: object) => ({ mutationFn: api.cancel, ...o }),
       },
+      markAttendance: {
+        mutationOptions: (o: object) => ({
+          mutationFn: api.markAttendance,
+          ...o,
+        }),
+      },
+      attendanceStats: { queryKey: () => ["attendanceStats"] },
     },
     service: {
       list: {
@@ -358,6 +366,34 @@ describe("day agenda container", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+  });
+
+  it("marks the attendance of a past appointment and keeps the details open", async () => {
+    // 2026-11-09 is already in the past for the real clock.
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
+      exceptions: [],
+      bookings: [appointment],
+    });
+    api.markAttendance.mockResolvedValue({ id: "b1", status: "no_show" });
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Juan/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "No vino" }));
+
+    await waitFor(() =>
+      expect(api.markAttendance).toHaveBeenCalledWith(
+        { id: "b1", status: "no_show" },
+        expect.anything(),
+      ),
+    );
+    await waitFor(() =>
+      expect(api.toast.success).toHaveBeenCalledWith("Asistencia guardada"),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("points to Horarios when there is no weekly schedule", async () => {

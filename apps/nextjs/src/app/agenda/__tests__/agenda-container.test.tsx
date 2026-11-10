@@ -31,6 +31,9 @@ vi.mock("../_components/agenda-views", () => ({
     <p>{`agenda views ${props.timeZone} ${props.slotStepMin}`}</p>
   ),
 }));
+vi.mock("../_components/attendance-summary", () => ({
+  AttendanceSummary: () => null,
+}));
 vi.mock("~/env", () => ({
   env: {
     NEXT_PUBLIC_APP_URL: undefined,

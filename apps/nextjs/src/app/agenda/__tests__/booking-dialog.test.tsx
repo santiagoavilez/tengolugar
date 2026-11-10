@@ -26,8 +26,12 @@ const renderDialog = (
   const props = {
     booking,
     timeZone: BA,
+    // Before the appointment starts: no attendance yet.
+    now: z("12:00"),
     isPending: false,
+    isMarking: false,
     onCancelBooking: vi.fn(),
+    onMarkAttendance: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
@@ -148,5 +152,75 @@ describe("booking dialog", () => {
     renderDialog(null);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  describe("attendance", () => {
+    const started = { now: z("13:05") };
+
+    it("is not offered before the appointment starts", () => {
+      renderDialog(appointment);
+
+      expect(screen.queryByRole("button", { name: "Vino" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "No vino" })).toBeNull();
+    });
+
+    it("lets the barber mark a started appointment", () => {
+      const props = renderDialog(appointment, started);
+
+      expect(screen.getByText("Sin marcar")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "No vino" }));
+
+      expect(props.onMarkAttendance).toHaveBeenCalledWith("b1", "no_show");
+    });
+
+    it("shows the marked state and lets the barber change it", () => {
+      const props = renderDialog(
+        { ...appointment, status: "completed" },
+        started,
+      );
+
+      const came = screen.getByRole("button", { name: "Vino" });
+      expect(came).toBeDisabled();
+      expect(came).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(screen.getByRole("button", { name: "No vino" }));
+      expect(props.onMarkAttendance).toHaveBeenCalledWith("b1", "no_show");
+      // A finished appointment cannot be cancelled nor reminded.
+      expect(
+        screen.queryByRole("button", { name: "Cancelar turno" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Recordar por WhatsApp" }),
+      ).toBeNull();
+    });
+
+    it("is not offered for a cancelled booking, an unpaid hold or a block", () => {
+      for (const booking of [
+        { ...appointment, status: "cancelled" },
+        { ...appointment, status: "pending_deposit" },
+        { ...appointment, kind: "block" as const, clientName: null },
+      ]) {
+        const { unmount } = render(
+          <BookingDialog
+            booking={booking}
+            timeZone={BA}
+            now={z("13:05")}
+            isPending={false}
+            isMarking={false}
+            onCancelBooking={vi.fn()}
+            onMarkAttendance={vi.fn()}
+            onClose={vi.fn()}
+          />,
+        );
+        expect(screen.queryByRole("button", { name: "Vino" })).toBeNull();
+        unmount();
+      }
+    });
+
+    it("disables both buttons while saving", () => {
+      renderDialog(appointment, { ...started, isMarking: true });
+
+      expect(screen.getByRole("button", { name: "Vino" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "No vino" })).toBeDisabled();
+    });
   });
 });

@@ -73,6 +73,19 @@ export function DayAgendaContainer(props: {
       },
     }),
   );
+  const markAttendance = useMutation(
+    trpc.booking.markAttendance.mutationOptions({
+      onSuccess: async () => {
+        toast.success("Asistencia guardada");
+        await Promise.all([
+          refresh(),
+          queryClient.invalidateQueries({
+            queryKey: trpc.booking.attendanceStats.queryKey(),
+          }),
+        ]);
+      },
+    }),
+  );
   const cancel = useMutation(
     trpc.booking.cancel.mutationOptions({
       onSuccess: async () => {
@@ -95,6 +108,7 @@ export function DayAgendaContainer(props: {
   };
   const openBooking = (id: string) => {
     cancel.reset();
+    markAttendance.reset();
     setSelectedId(id);
   };
 
@@ -174,9 +188,18 @@ export function DayAgendaContainer(props: {
       <BookingDialog
         booking={selected}
         timeZone={timeZone}
+        now={now}
         isPending={cancel.isPending}
-        error={cancel.error ? errorMessage(cancel.error) : undefined}
+        isMarking={markAttendance.isPending}
+        error={
+          cancel.error
+            ? errorMessage(cancel.error)
+            : markAttendance.error
+              ? errorMessage(markAttendance.error)
+              : undefined
+        }
         onCancelBooking={(id) => cancel.mutate({ id })}
+        onMarkAttendance={(id, status) => markAttendance.mutate({ id, status })}
         onClose={() => setSelectedId(null)}
       />
     </div>
