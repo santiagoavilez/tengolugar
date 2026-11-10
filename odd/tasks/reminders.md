@@ -1,0 +1,35 @@
+# Day-before reminders: automatic push + manual WhatsApp list
+
+Objective: every appointment of tomorrow gets one reminder, by push when the client turned it on, otherwise from the barber's "Recordatorios para mandar hoy" list by WhatsApp; never two.
+Branch `feat/reminders` from `main`. Delivery: one PR, work-unit commits (db, api, web + docs). Test runner: Vitest (`pnpm --filter <pkg> test`), `pnpm test:integration`, Playwright e2e.
+
+## Specs
+
+- **S1** Storage (L2): `booking.reminder_sent_at` (timestamptz, nullable) and `booking.reminder_channel` (enum nullable: `push`, `whatsapp_manual`; room for `whatsapp_api` later), set together. The migration copies the existing `booking_reminder.sent_at` as channel `push`. `booking_reminder` keeps only the client's push device; its `sent_at` is no longer read (dropped in a later PR).
+- **S2** Business rule (plan): remind the appointments of **tomorrow** (account zone), not cancelled, with `reminderSentAt IS NULL`. Push goes out automatically to every client with an active push device, whatever the lead time (L3). Without push, only appointments booked with `>= 48 h` lead (`startAt - createdAt >= 48h`, constant `REMINDER_MIN_LEAD_HOURS = 48`) appear in the manual list (L3).
+- **S3** Claim (plan): marking the booking as reminded is atomic (`UPDATE ... WHERE reminder_sent_at IS NULL RETURNING`): 1 row = send, 0 = someone else did, do not send. A failed push releases the claim (`reminder_sent_at` back to null) and deletes the device, so the booking falls into the manual list.
+- **S4** Cron: the existing `GET /api/cron/booking-reminders` (Bearer `CRON_SECRET`, else 401) uses this logic; it runs at `0 13 * * *` (13:00 UTC = 10:00 Argentina, L4). Returns and logs a JSON summary. Calling it twice in a row sends nothing twice.
+- **S5** tRPC (barber, `professionalProcedure`): `booking.reminderList()` = the barber's manual candidates of tomorrow (S2, no push device, with a phone); `booking.markReminderSent({ id })` = claim with channel `whatsapp_manual`.
+- **S6** UI: section "Recordatorios para mandar hoy" on `/agenda`: client, service, day and time, button "Recordar por WhatsApp" that opens `https://wa.me/<telefono>?text=<encodeURIComponent(mensaje)>` and calls `markSentManually`; the item disappears. Message:
+  > Hola {nombre}, te recuerdo tu turno de {servicio} mañana {día} a las {hora} con {barbero}. ¿Confirmás? Respondé SÍ o NO PUEDO.
+
+  The booking details show the reminder state: "Enviado por push el …", "Enviado por WhatsApp el …", "Pendiente", "No aplica: reservado con menos de 48 h". The existing "Recordar por WhatsApp" button there also marks it sent.
+- Plan source: "Fase 2 — Recordatorios del día" of `PLAN-recordatorios.md` (user upload). Assumptions: the cron keeps its path (`booking-reminders`, not `recordatorios`); the message says "el {día}" instead of "mañana {día}" when sent from the details for another day.
+
+## Tasks
+
+| ID  | Specs      | Route  | Status | Commit |
+| --- | ---------- | ------ | ------ | ------ |
+| T1  | S1         | inline | [x]    | (this commit) |
+| T2  | S2-S5      | inline | [ ]    |        |
+| T3  | S6         | inline | [ ]    |        |
+
+Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
+Risk: T1 item 1 (migration with a data backfill); T2 item 4 (claim/release under concurrent cron runs).
+
+## Log
+
+- L1 (2026-11-10, the user): "continua con la fase 2"
+- L2 (2026-11-10, the user): storage "En el turno (Recomendado)" — `booking.reminder_sent_at` + `reminder_channel`.
+- L3 (2026-11-10, the user): 48 h rule "Solo a WhatsApp (Recomendado)" — push always goes out.
+- L4 (2026-11-10, the user): cron hour "10:00 AR (Recomendado)".
