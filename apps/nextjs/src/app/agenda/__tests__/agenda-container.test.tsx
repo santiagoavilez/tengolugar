@@ -28,7 +28,7 @@ vi.mock("../_components/photo-upload", () => ({
 }));
 vi.mock("../_components/agenda-views", () => ({
   AgendaViews: (props: { timeZone: string; slotStepMin: number }) => (
-    <p>{`day agenda ${props.timeZone} ${props.slotStepMin}`}</p>
+    <p>{`agenda views ${props.timeZone} ${props.slotStepMin}`}</p>
   ),
 }));
 vi.mock("~/env", () => ({
@@ -120,7 +120,7 @@ describe("agenda container", () => {
     );
   });
 
-  it("shows the day agenda inside Tu agenda when the account exists", async () => {
+  it("shows the agenda views inside Tu agenda when the account exists", async () => {
     api.me.mockResolvedValue({
       account: { timezone: "America/Santiago", slotStepMin: 15 },
       professional: { name: "Juan" },
@@ -131,7 +131,7 @@ describe("agenda container", () => {
       await screen.findByRole("heading", { name: "Tu agenda" }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("day agenda America/Santiago 15"),
+      await screen.findByText("agenda views America/Santiago 15"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute(
       "aria-current",

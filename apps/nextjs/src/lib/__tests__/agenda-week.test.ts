@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   freeGaps,
   gapStartAt,
+  nextStepAt,
   occupancyPct,
   weekDays,
   weekTitle,
@@ -150,5 +151,19 @@ describe("gapStartAt", () => {
 
   it("never starts at or after the gap's end", () => {
     expect(gapStartAt(gap, dayStart, 2000, 30)).toEqual(at("16:30"));
+  });
+});
+
+describe("nextStepAt", () => {
+  const dayStart = at("03:00"); // local midnight
+
+  it("rounds up to the next step counted from local midnight", () => {
+    // 12:10Z = 09:10 local; 40-min steps from midnight fall on 09:20 local = 12:20Z.
+    // Counted from the Unix epoch they would fall on 12:40Z (UTC-3 is not a multiple of 40).
+    expect(nextStepAt(at("12:10"), dayStart, 40)).toEqual(at("12:20"));
+  });
+
+  it("keeps an instant already on a step", () => {
+    expect(nextStepAt(at("12:20"), dayStart, 40)).toEqual(at("12:20"));
   });
 });

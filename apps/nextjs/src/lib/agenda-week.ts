@@ -4,7 +4,7 @@ import { addDays, dayMonth } from "./schedule-exceptions";
 // Pure logic of the week agenda: which days, how full each one is, and where
 // the free gaps are. Instants come from `booking.day`, already in the account zone.
 
-const MS_PER_MIN = 60_000;
+export const MS_PER_MIN = 60_000;
 const minutes = (s: Span) =>
   (s.endsAt.getTime() - s.startsAt.getTime()) / MS_PER_MIN;
 
@@ -41,15 +41,14 @@ const merge = (spans: Span[]): Span[] =>
 export const occupancyPct = (open: Span[], busy: Span[]): number | null => {
   const openMin = open.reduce((sum, o) => sum + minutes(o), 0);
   if (openMin === 0) return null;
-  const busyMin = open.reduce(
-    (sum, o) =>
-      merge(busy).reduce((acc, b) => {
-        const from = Math.max(o.startsAt.getTime(), b.startsAt.getTime());
-        const to = Math.min(o.endsAt.getTime(), b.endsAt.getTime());
-        return acc + Math.max(0, to - from) / MS_PER_MIN;
-      }, sum),
-    0,
-  );
+  const taken = merge(busy);
+  let busyMin = 0;
+  for (const o of open)
+    for (const b of taken) {
+      const from = Math.max(o.startsAt.getTime(), b.startsAt.getTime());
+      const to = Math.min(o.endsAt.getTime(), b.endsAt.getTime());
+      busyMin += Math.max(0, to - from) / MS_PER_MIN;
+    }
   return Math.round((busyMin / openMin) * 100);
 };
 
@@ -76,6 +75,20 @@ export const freeGaps = (
     if (cursor < o.endsAt) gaps.push({ startsAt: cursor, endsAt: o.endsAt });
     return gaps.filter((g) => minutes(g) >= minMin);
   });
+};
+
+/**
+ * The first step boundary at or after `now`, counting steps from local
+ * midnight (`dayStart`) like the slot grid does, not from the Unix epoch.
+ */
+export const nextStepAt = (
+  now: Date,
+  dayStart: Date,
+  stepMin: number,
+): Date => {
+  const step = stepMin * MS_PER_MIN;
+  const base = dayStart.getTime();
+  return new Date(base + Math.ceil((now.getTime() - base) / step) * step);
 };
 
 /**

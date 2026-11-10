@@ -197,10 +197,39 @@ describe("week agenda container", () => {
     await screen.findByRole("link", {
       name: `${longDate(monday)}, 50% ocupado`,
     });
-    await waitFor(() => expect(api.services).toHaveBeenCalled());
+    // Wait for the 150-min service to load: until then one step is the minimum
+    // and the 120-min gap is offered, so this waits on the real rule.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /^Libre el/ }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps showing the week when a refresh fails after it loaded", async () => {
+    api.createBlock.mockResolvedValue({ id: "new" });
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Libre el ${longDate(monday)}, 11:00–13:00`,
+      }),
+    );
+    // The refresh after saving fails: the week already on screen stays.
+    api.day.mockRejectedValue(new Error("boom"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Bloquear" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Bloquear horario" }),
+    );
+
+    // All seven days refetched (and failed), then let the rejections settle.
+    await waitFor(() => expect(api.day).toHaveBeenCalledTimes(14));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Libre el/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: `${longDate(monday)}, 50% ocupado` }),
+    ).toBeInTheDocument();
   });
 
   it("moves a whole week and keeps the week view in the URL", async () => {

@@ -4,13 +4,16 @@ import { cn } from "@acme/ui";
 
 import type { DayWindow, Span } from "~/lib/agenda-day";
 import { formatRange } from "~/lib/agenda-day";
+import { MS_PER_MIN } from "~/lib/agenda-week";
 import { longDate } from "~/lib/schedule-exceptions";
 
 /** Smaller than the day view's scale so a whole week fits on a phone screen. */
 export const WEEK_PX_PER_MIN = 0.75;
 const MIN_BUSY_PX = 3;
-const MS_PER_MIN = 60_000;
-const INITIALS = ["L", "M", "M", "J", "V", "S", "D"];
+// Indexed by getUTCDay(): Sunday first.
+const INITIALS = ["D", "L", "M", "M", "J", "V", "S"];
+const initialOf = (date: string) =>
+  INITIALS[new Date(`${date}T12:00:00Z`).getUTCDay()];
 const STRIPES =
   "repeating-linear-gradient(135deg, transparent 0 6px, hsl(var(--muted-foreground) / 0.12) 6px 7px)";
 
@@ -62,7 +65,7 @@ export function WeekGrid(props: {
     <div className="space-y-3">
       <div className="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))] gap-x-1">
         <span />
-        {props.days.map((day, i) => {
+        {props.days.map((day) => {
           const isToday = day.date === props.today;
           const label = `${longDate(day.date)}${
             day.pct === null ? ", no atendés" : `, ${day.pct}% ocupado`
@@ -77,7 +80,7 @@ export function WeekGrid(props: {
                 isToday ? "font-bold text-primary" : "text-muted-foreground",
               )}
             >
-              <span aria-hidden>{INITIALS[i]}</span>
+              <span aria-hidden>{initialOf(day.date)}</span>
               <span aria-hidden className="text-base font-semibold">
                 {Number(day.date.slice(8))}
               </span>
@@ -157,8 +160,11 @@ export function WeekGrid(props: {
                   props.timeZone,
                 )}`}
                 onClick={(e) => {
+                  // Gaps are placed from the column's padding box: skip its border.
                   const column = e.currentTarget.parentElement;
-                  const top = column?.getBoundingClientRect().top ?? 0;
+                  const top = column
+                    ? column.getBoundingClientRect().top + column.clientTop
+                    : 0;
                   // A keyboard click has no pointer position: it lands on the gap's start.
                   const offset = e.clientY ? e.clientY - top : 0;
                   props.onGapTap(
