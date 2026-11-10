@@ -160,7 +160,10 @@ for (const { name, size } of VIEWPORTS) {
       // The private link shows the booking, and is never indexed.
       await page.getByRole("link", { name: "Ver o cancelar mi turno" }).click();
       await expect(page).toHaveURL(/\/reserva\/[A-Za-z0-9_-]{43}$/);
-      await expect(page.getByText("Tu turno está confirmado")).toBeVisible();
+      // By role: Next's route announcer may repeat the title as text.
+      await expect(
+        page.getByRole("heading", { name: "Tu turno está confirmado" }),
+      ).toBeVisible();
       await expect(page.getByText("10:00–10:30")).toBeVisible();
       await expect(page.getByText("Corte", { exact: true })).toBeVisible();
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
@@ -343,6 +346,7 @@ test.describe("public routes (anonymous)", () => {
       sent: expect.any(Number),
       dropped: expect.any(Number),
       failed: expect.any(Number),
+      waitlistExpired: expect.any(Number),
     });
 
     // Reserved words are not barber pages: the middleware still sends them to sign-in.

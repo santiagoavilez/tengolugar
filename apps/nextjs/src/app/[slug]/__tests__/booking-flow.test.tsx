@@ -19,6 +19,10 @@ const api = vi.hoisted(() => ({
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// The waitlist form has its own tests.
+vi.mock("../_components/waitlist-join", () => ({
+  WaitlistJoin: () => <button type="button">waitlist</button>,
+}));
 
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
@@ -56,14 +60,21 @@ const profile = {
   ],
 };
 
-const wrap = (over: Partial<typeof profile> = {}) =>
+const wrap = (
+  over: Partial<typeof profile> = {},
+  preselect: { date: string; time: string } | null = null,
+) =>
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <BookingFlow profile={{ ...profile, ...over }} today="2026-11-09" />
+      <BookingFlow
+        profile={{ ...profile, ...over }}
+        today="2026-11-09"
+        preselect={preselect}
+      />
     </QueryClientProvider>,
   );
 
@@ -280,6 +291,30 @@ describe("booking flow", () => {
     );
 
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
+  });
+
+  it("opens a waitlist notice's day and time once the service is chosen", async () => {
+    wrap({}, { date: "2026-11-10", time: "09:30" });
+
+    expect(
+      screen.getByText(/Se liberó un turno: Mañana a las 09:30/),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "waitlist" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+
+    expect(
+      await screen.findByRole("button", { name: "Continuar · Mañana 09:30" }),
+    ).toBeVisible();
+    expect(api.slots).toHaveBeenCalledWith({
+      slug: "manuel",
+      serviceId: "s1",
+      date: "2026-11-10",
+    });
+  });
+
+  it("ignores a notice for a day outside the bookable range", () => {
+    wrap({}, { date: "2027-01-01", time: "09:30" });
+    expect(screen.queryByText(/Se liberó un turno/)).toBeNull();
   });
 
   it("says so when the barber has no services yet", () => {

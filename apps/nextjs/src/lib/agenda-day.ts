@@ -230,3 +230,20 @@ export const reminderMessage = (args: {
   const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
   return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time}${args.professionalName ? ` con ${args.professionalName}` : ""}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
 };
+
+/**
+ * Waitlist notice the barber sends from their own WhatsApp: the freed day and
+ * time, and the public link that opens the booking on that slot.
+ */
+export const waitlistMessage = (args: {
+  clientName: string;
+  professionalName: string;
+  startsAt: Date;
+  timeZone: string;
+  bookingLink: string;
+}): string => {
+  const day = longDate(todayIn(args.startsAt, args.timeZone));
+  const time = timeOf(args.startsAt, args.timeZone);
+  const by = args.professionalName ? ` con ${args.professionalName}` : "";
+  return `Hola ${args.clientName}, se liberó un turno el ${day} a las ${time}${by}. Si te sirve, reservalo acá: ${args.bookingLink}`;
+};

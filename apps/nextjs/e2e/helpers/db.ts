@@ -18,6 +18,8 @@ export const resetUserData = async (clerkUserId: string): Promise<void> => {
     );
     for (const { id } of rows) {
       for (const table of [
+        "waitlist_notice",
+        "waitlist_entry",
         "notification",
         "booking",
         "schedule_exception",
@@ -256,4 +258,27 @@ export const readProfile = async (clerkUserId: string) =>
     );
     if (!rows[0]) throw new Error("seedOnboardedBarber must run first");
     return rows[0];
+  });
+
+/** The e2e barber's waitlist entries, with the channels they were told by. */
+export const readWaitlist = async (clerkUserId: string) =>
+  withClient(async (client) => {
+    const { professionalId } = await findOwner(client, clerkUserId);
+    const { rows } = await client.query<{
+      client_name: string;
+      client_phone: string;
+      preferred_date: string | null;
+      preferred_band: string;
+      status: string;
+      channels: string[];
+    }>(
+      `select e.client_name, e.client_phone, e.preferred_date::text as preferred_date,
+              e.preferred_band, e.status,
+              coalesce(array_agg(n.channel::text) filter (where n.id is not null), '{}') as channels
+       from waitlist_entry e left join waitlist_notice n on n.entry_id = e.id
+       where e.professional_id = $1
+       group by e.id order by e.created_at`,
+      [professionalId],
+    );
+    return rows;
   });
