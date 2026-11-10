@@ -25,6 +25,8 @@ export const RESERVED_SLUGS: readonly string[] = [
   "perfil",
   // Public client booking link: /reserva/<token>.
   "reserva",
+  // Future shop pages: /barberia/{shop}/barbero/{barber} (ADR 0003).
+  "barberia",
 ];
 
 /** "Manuel Pérez" -> "manuel-perez": accents stripped, spaces to hyphens. */
