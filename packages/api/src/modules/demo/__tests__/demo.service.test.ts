@@ -59,4 +59,18 @@ describe("demo service", () => {
       message: "La demo no está disponible",
     });
   });
+
+  it("startSession hides Clerk's own error behind a Spanish message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const service = createDemoService({
+      repository: { replaceDemoAccount: vi.fn() },
+      demoUserId: () => "user_demo",
+      createSignInToken: () => Promise.reject(new Error("Not Found")),
+    });
+
+    await expect(service.startSession()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "No pudimos abrir la demo. Probá de nuevo en un momento.",
+    });
+  });
 });

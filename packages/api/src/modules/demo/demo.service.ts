@@ -39,7 +39,17 @@ export const createDemoService = ({
   const startSession = async () => {
     const userId = demoUserId();
     if (!userId) throw off();
-    return { ticket: await createSignInToken(userId) };
+    try {
+      return { ticket: await createSignInToken(userId) };
+    } catch (error) {
+      if (error instanceof TRPCError) throw error;
+      // Clerk's own error is English and says nothing useful to a visitor.
+      console.error("demo sign-in token failed", error);
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "No pudimos abrir la demo. Probá de nuevo en un momento.",
+      });
+    }
   };
 
   return { reset, startSession };
