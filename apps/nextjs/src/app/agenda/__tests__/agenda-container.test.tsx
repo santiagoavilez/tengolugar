@@ -26,8 +26,8 @@ vi.mock("../_components/photo-upload", () => ({
     </button>
   ),
 }));
-vi.mock("../_components/day/day-agenda-container", () => ({
-  DayAgendaContainer: (props: { timeZone: string; slotStepMin: number }) => (
+vi.mock("../_components/agenda-views", () => ({
+  AgendaViews: (props: { timeZone: string; slotStepMin: number }) => (
     <p>{`day agenda ${props.timeZone} ${props.slotStepMin}`}</p>
   ),
 }));

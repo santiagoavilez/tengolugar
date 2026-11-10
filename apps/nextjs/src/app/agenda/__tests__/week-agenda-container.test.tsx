@@ -1,0 +1,231 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { weekDays } from "~/lib/agenda-week";
+import { addDays, longDate, todayIn } from "~/lib/schedule-exceptions";
+import { WeekAgendaContainer } from "../_components/week/week-agenda-container";
+
+const BA = "America/Argentina/Buenos_Aires";
+
+const api = vi.hoisted(() => ({
+  day: vi.fn(),
+  services: vi.fn(),
+  createAppointment: vi.fn(),
+  createBlock: vi.fn(),
+  push: vi.fn(),
+  search: new URLSearchParams(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: api.push }),
+  usePathname: () => "/agenda",
+  useSearchParams: () => api.search,
+}));
+vi.mock("~/trpc/react", () => ({
+  useTRPC: () => ({
+    booking: {
+      day: {
+        queryOptions: (input: { date: string }) => ({
+          queryKey: ["day", input.date],
+          queryFn: () => api.day(input),
+        }),
+        queryKey: () => ["day"],
+      },
+      createAppointment: {
+        mutationOptions: (o: object) => ({
+          mutationFn: api.createAppointment,
+          ...o,
+        }),
+      },
+      createBlock: {
+        mutationOptions: (o: object) => ({ mutationFn: api.createBlock, ...o }),
+      },
+    },
+    service: {
+      list: {
+        queryOptions: () => ({ queryKey: ["services"], queryFn: api.services }),
+      },
+    },
+  }),
+}));
+
+// A week two weeks ahead (relative to today: fixed dates become the past).
+const days = weekDays(addDays(todayIn(new Date(), BA), 14));
+const monday = days[0] ?? "";
+// Buenos Aires is UTC-3: 12:00Z = 09:00 local.
+const at = (hhmm: string, day = monday) => new Date(`${day}T${hhmm}:00Z`);
+
+const dayData = (
+  date: string,
+  openRanges: { startsAt: Date; endsAt: Date }[],
+  bookings: object[] = [],
+) => ({ timezone: BA, date, openRanges, exceptions: [], bookings });
+
+const booking = (id: string, kind: string, from: string, to: string) => ({
+  id,
+  kind,
+  status: "confirmed",
+  startsAt: at(from),
+  endsAt: at(to),
+  note: null,
+  clientName: kind === "appointment" ? "Juan" : null,
+  clientPhone: null,
+  service: null,
+});
+
+const wrap = () =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <WeekAgendaContainer timeZone={BA} slotStepMin={30} />
+    </QueryClientProvider>,
+  );
+
+describe("week agenda container", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.search = new URLSearchParams(`vista=semana&fecha=${days[3]}`);
+    // Monday 09:00-13:00 local: a booking 09:00-10:00 and a block 10:00-11:00.
+    // Every other day is closed.
+    api.day.mockImplementation(({ date }: { date: string }) =>
+      Promise.resolve(
+        date === monday
+          ? dayData(
+              date,
+              [{ startsAt: at("12:00"), endsAt: at("16:00") }],
+              [
+                booking("b1", "appointment", "12:00", "13:00"),
+                booking("b2", "block", "13:00", "14:00"),
+              ],
+            )
+          : dayData(date, []),
+      ),
+    );
+    api.services.mockResolvedValue([
+      { id: "s1", name: "Corte", durationMin: 30, price: 8000, isActive: true },
+    ]);
+  });
+
+  it("loads the seven days of the week that holds ?fecha=", async () => {
+    wrap();
+
+    await waitFor(() => expect(api.day).toHaveBeenCalledTimes(7));
+    for (const day of days) expect(api.day).toHaveBeenCalledWith({ date: day });
+  });
+
+  it("shows each day's occupancy and links the day to the day view", async () => {
+    wrap();
+
+    // Two busy hours of four: the booking and the block both count.
+    const link = await screen.findByRole("link", {
+      name: `${longDate(monday)}, 50% ocupado`,
+    });
+    expect(link).toHaveAttribute("href", `/agenda?fecha=${monday}`);
+    expect(
+      screen.getByRole("link", {
+        name: `${longDate(days[1] ?? "")}, no atendés`,
+      }),
+    ).toHaveAttribute("href", `/agenda?fecha=${days[1]}`);
+    expect(
+      screen.getAllByTestId("day-occupancy").map((e) => e.textContent),
+    ).toEqual(["50%", "—", "—", "—", "—", "—", "—"]);
+  });
+
+  it("draws bookings and blocks without any text in the cells", async () => {
+    wrap();
+
+    const column = await screen.findByTestId(`week-day-${monday}`);
+    await waitFor(() =>
+      expect(within(column).getAllByTestId(/^busy-/)).toHaveLength(2),
+    );
+    expect(
+      within(column).getByTestId("busy-appointment"),
+    ).toBeEmptyDOMElement();
+    expect(within(column).getByTestId("busy-block")).toBeEmptyDOMElement();
+    expect(column).not.toHaveTextContent("Juan");
+  });
+
+  it("opens the day view's sheet at the gap's time and blocks it", async () => {
+    api.createBlock.mockResolvedValue({ id: "new" });
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Libre el ${longDate(monday)}, 11:00–13:00`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Agregar a tu agenda")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Bloquear" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Bloquear horario" }),
+    );
+
+    await waitFor(() =>
+      expect(api.createBlock).toHaveBeenCalledWith(
+        expect.objectContaining({ startsAt: at("14:00") }),
+        expect.anything(),
+      ),
+    );
+    expect(api.toast.success).toHaveBeenCalledWith("Horario bloqueado");
+  });
+
+  it("offers no gap shorter than the shortest service", async () => {
+    api.services.mockResolvedValue([
+      {
+        id: "s1",
+        name: "Corte",
+        durationMin: 150,
+        price: 8000,
+        isActive: true,
+      },
+    ]);
+    wrap();
+
+    await screen.findByRole("link", {
+      name: `${longDate(monday)}, 50% ocupado`,
+    });
+    await waitFor(() => expect(api.services).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: /^Libre el/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("moves a whole week and keeps the week view in the URL", async () => {
+    wrap();
+    await screen.findByRole("link", { name: /50% ocupado/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
+
+    expect(api.push).toHaveBeenNthCalledWith(
+      1,
+      `/agenda?vista=semana&fecha=${addDays(monday, 7)}`,
+    );
+    expect(api.push).toHaveBeenNthCalledWith(
+      2,
+      `/agenda?vista=semana&fecha=${addDays(monday, -7)}`,
+    );
+  });
+
+  it("says so when the week cannot load", async () => {
+    api.day.mockRejectedValue(new Error("boom"));
+    wrap();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos cargar tu agenda",
+    );
+  });
+});
