@@ -828,4 +828,53 @@ describe("booking repository (real Postgres)", () => {
       ]);
     });
   });
+  describe("listClients", () => {
+    it("groups the barber's appointments by number, else by name, newest first", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const appt = (day: string, over: Partial<typeof Booking.$inferInsert>) =>
+        seedBooking(accA.id, proA.id, {
+          startsAt: at("10:00", day),
+          endsAt: at("10:30", day),
+          ...over,
+        });
+      // Same digits, different spelling: one client, latest name wins.
+      await appt("02", {
+        clientName: "Juan",
+        clientPhone: "+54 9 2984 12-3456",
+      });
+      await appt("03", {
+        clientName: "Juan Pérez",
+        clientPhone: "5492984123456",
+        status: "cancelled",
+      });
+      // No number: grouped by the name, ignoring case and spaces.
+      await appt("04", { clientName: "Ana ", clientPhone: null });
+      await appt("06", { clientName: "ana", clientPhone: "" });
+      // Not clients: a block, and another barber's appointment.
+      await seedBooking(accA.id, proA.id, block("12:00", "12:30"));
+      await seedBooking(accB.id, proB.id, {
+        startsAt: at("10:00", "07"),
+        endsAt: at("10:30", "07"),
+        clientName: "Otro",
+        clientPhone: "111",
+      });
+
+      const rows = await repo().listClients(accA.id, proA.id);
+
+      expect(rows).toEqual([
+        {
+          name: "ana",
+          phone: null,
+          bookings: 2,
+          lastStartsAt: at("10:00", "06"),
+        },
+        {
+          name: "Juan Pérez",
+          phone: "5492984123456",
+          bookings: 2,
+          lastStartsAt: at("10:00", "03"),
+        },
+      ]);
+    });
+  });
 });

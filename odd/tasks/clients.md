@@ -17,7 +17,7 @@ Plan position: inserted before Fase 3 (waitlist), which is on standby (L1; its T
 
 | ID  | Specs  | Route  | Status | Commit |
 | --- | ------ | ------ | ------ | ------ |
-| T1  | S4     | inline | [ ]    |        |
+| T1  | S4     | inline | [x]    | (api commit) |
 | T2  | S1-S5  | inline | [ ]    |        |
 | T3  | S6     | inline | [x]    | (this commit) |
 

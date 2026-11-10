@@ -65,6 +65,10 @@ export const createBookingRouter = () =>
     reminderList: professionalProcedure.query(({ ctx }) =>
       booking.reminderList(ctx.accountId, ctx.professionalId),
     ),
+    /** Everyone who booked with the barber: name, number, count, last one. */
+    clients: professionalProcedure.query(({ ctx }) =>
+      booking.clients(ctx.accountId, ctx.professionalId),
+    ),
     markReminderSent: professionalProcedure
       .input(MarkReminderSentSchema)
       .mutation(({ ctx, input }) =>

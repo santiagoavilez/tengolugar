@@ -19,6 +19,7 @@ import {
   Professional,
   ScheduleException,
   Service,
+  sql,
   WeeklySchedule,
 } from "@acme/db";
 
@@ -310,6 +311,40 @@ export const createBookingRepository = (db: DbType) => {
       .orderBy(asc(Booking.startsAt));
 
   /**
+   * One row per client of the barber's appointments (cancelled included): the
+   * same WhatsApp digits are one client, and without a number the same name.
+   * The name and number shown are the latest ones used. Newest first.
+   */
+  const listClients = (accountId: string, professionalId: string) => {
+    const phone = sql`nullif(btrim(${Booking.clientPhone}), '')`;
+    const digits = sql`nullif(regexp_replace(coalesce(${Booking.clientPhone}, ''), '[^0-9]', '', 'g'), '')`;
+    const key = sql`coalesce(${digits}, 'name:' || lower(btrim(${Booking.clientName})))`;
+    // shortcut: no paging; one barber's clients fit in a page for years.
+    return db
+      .select({
+        name: sql<string>`(array_agg(${Booking.clientName} order by ${Booking.startsAt} desc))[1]`,
+        phone: sql<
+          string | null
+        >`(array_agg(${phone} order by ${phone} is null, ${Booking.startsAt} desc))[1]`,
+        bookings: sql<number>`count(*)::int`,
+        lastStartsAt: sql<Date>`max(${Booking.startsAt})`.mapWith(
+          Booking.startsAt,
+        ),
+      })
+      .from(Booking)
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.kind, "appointment"),
+          isNotNull(Booking.clientName),
+          ne(sql`btrim(${Booking.clientName})`, ""),
+        ),
+      )
+      .groupBy(key)
+      .orderBy(sql`max(${Booking.startsAt}) desc`);
+  };
+
+  /**
    * Claims the reminder for the barber's WhatsApp: null when it was already
    * reminded (by push or by hand), push is on its way, or the booking is not
    * theirs.
@@ -364,6 +399,7 @@ export const createBookingRepository = (db: DbType) => {
     listAttendance,
     listReminderCandidates,
     markReminderSent,
+    listClients,
   };
 };
 export type BookingRepository = ReturnType<typeof createBookingRepository>;
