@@ -7,4 +7,5 @@ export * from "./booking";
 export * from "./push";
 export * from "./reminder";
 export * from "./notification";
+export * from "./waitlist";
 export * from "./relations";

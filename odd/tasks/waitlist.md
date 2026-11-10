@@ -1,0 +1,32 @@
+# Waitlist: offer a freed slot to the clients waiting for one
+
+Objective: when an appointment is cancelled, the clients on the barber's waitlist who match the day and time band hear about it (push, or the barber's WhatsApp list); the first one who books keeps it.
+Branch `feat/waitlist` from `main` (after #36 and #37). Delivery: one PR, work-unit commits (db, api, web + docs). Test runner: Vitest (`pnpm --filter <pkg> test`), `pnpm test:integration`, Playwright e2e.
+
+## Specs
+
+- **S1** Storage (plan): "Tabla `waitlist_entries`: `id`, `orgId`, `barberId`, `clientName`, `clientPhone`, `preferredDate` (date, nullable = cualquier día), `preferredSlot` (`manana` | `tarde` | `cualquiera`), `status` (`activo` | `avisado` | `reservo` | `vencido`), `createdAt`, `notifiedAt`." Repo names: table `waitlist_entry`, `account_id` + `professional_id`, enums in English (`morning|afternoon|any`, `active|notified|booked|expired`), plus the client's optional push device and `expires_at` (S6). One notice per entry and freed slot is recorded, so nobody hears about the same slot twice (assumption).
+- **S2** Join (plan): "En la página pública de reservas: \"Avisame si se libera un turno\" (nombre, WhatsApp, día y franja preferidos). Ofrecer activar push en ese momento."
+- **S3** Slot freed (plan): "Cuando un turno se cancela (por cualquier camino: barbero, cliente o \"NO PUEDO\"), ejecutar `onSlotFreed(appointment)`:" "Solo si el turno empieza en más de 2 horas." "Buscar entradas `activo` del mismo barbero que coincidan con el día y la franja." "Con push: mandar \"Se liberó un turno {día} {hora} con {barbero}\" con link a la reserva con ese horario preseleccionado." "Sin push: mostrarlas en el panel del barbero como \"Avisar a lista de espera\", con botón `wa.me` y mensaje armado." The panel lives in `/agenda/clientes`, next to the reminders (assumption, after #37). "NO PUEDO" arrives by WhatsApp, so it is the barber's cancel. Band (assumption): morning = starts before 13:00 local, afternoon = from 13:00.
+- **S4** Race (plan): "Se lo queda el primero que reserva. Verificá que el flujo de reserva ya impida dos turnos en el mismo horario (constraint o chequeo transaccional); si no lo impide, agregalo." Already true: the `booking_no_overlap` EXCLUDE constraint (migration 0001). Everyone matching is told at once.
+- **S5** Re-notify (L3): an entry already told about a slot keeps getting the next ones until it books or expires ("Sí, sigue en lista (Recomendado)").
+- **S6** Lifecycle (plan + L2): "Marcar `reservo` cuando esa persona reserva y `vencido` cuando pasa la fecha preferida." Same person = same WhatsApp number (digits) booking with the same barber (assumption). An entry without a preferred date expires 7 days after joining ("7 días").
+- Done when (plan): "cancelar un turno avisa a la lista de espera y el horario se puede volver a reservar sin choques."
+
+## Tasks
+
+| ID  | Specs   | Route  | Status | Commit |
+| --- | ------- | ------ | ------ | ------ |
+| T1  | S1      | inline | [x]    | (db commit) |
+| T2  | S2-S6   | inline | [ ]    |        |
+| T3  | S2, S3  | inline | [ ]    |        |
+
+Route evidence: no Writer trigger (each layer depends on the previous one), so the parent writes inline.
+Risk: T1 item 1 (new migration); T2 item 4 (concurrent notices and bookings), item 2 (public, unauthenticated join).
+
+## Log
+
+- L1 (2026-11-10, the user): "sigue con la siguiente fase" (Fase 3 — Lista de espera para llenar huecos, `PLAN-recordatorios.md`).
+- L2 (2026-11-10, the user): expiry of an entry without a preferred date: "7 días".
+- L3 (2026-11-10, the user): notified entries keep getting later slots: "Sí, sigue en lista (Recomendado)".
+- L4 (2026-11-10, the user): put on standby for the Clientes view (#37): "agrega esto a las fases del plan, pero priorizalo y deja las demas fases en standby". Resumed after #37 merged: "y luego sigue con la siguiente fase".
