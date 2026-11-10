@@ -446,6 +446,7 @@ describe("public booking service: get and cancel", () => {
       photoPublicId: "photo_1",
       whatsapp: "5492984123456",
     },
+    professionalClerkUserId: "user_manuel",
     timezone: "America/Argentina/Buenos_Aires",
   });
 
@@ -472,7 +473,24 @@ describe("public booking service: get and cancel", () => {
         whatsapp: "5492984123456",
       },
       canCancel: true,
+      isDemo: false,
     });
+  });
+
+  it("get marks a booking with the demo barber, without exposing whose Clerk user it is", async () => {
+    const repository = {
+      findByToken: vi.fn().mockResolvedValue(row()),
+    };
+    const service = createPublicBookingService({
+      repository: repository as any,
+      now: () => NOW,
+      isDemoUser: (id) => id === "user_manuel",
+    });
+
+    const view = await service.get("t");
+
+    expect(view.isDemo).toBe(true);
+    expect(JSON.stringify(view)).not.toContain("user_manuel");
   });
 
   it("get: canCancel is false once started or no longer active; unknown token is NOT_FOUND", async () => {

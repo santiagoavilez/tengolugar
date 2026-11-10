@@ -88,6 +88,7 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 ## Live demo
 
 - `/demo` is the seeded demo barber's ordinary `/{slug}` page; `publicBooking.profile` returns `isDemo`, and the page then shows `DemoStrip where="public"` (`app/_components/demo-strip.tsx`) with links to the panel (`/probar`) and to sign up.
+- `/reserva/{token}` of a demo booking (`publicBooking.get` returns `isDemo`) keeps the same public banner above the confirmation and the booking view, so the visitor can still reach the panel after booking.
 - `/probar` (`probar/_components/demo-entry.tsx`): "Entrar al panel" calls `demo.startSession`, signs in with `signIn.create({ strategy: "ticket", ticket })`, activates the session and opens `/agenda`. A tRPC error shows its own message; a Clerk failure shows a Spanish fallback. Signed in already: a link to the own agenda, the session is never replaced.
 - In the panel, `account.me.isDemo` makes `AgendaTopBar` show `DemoStrip where="panel"` and a "Salir" button instead of the push controls (push is refused for the demo). "Crear mi agenda" signs out first, or sign-in would land back in the shared demo session.
 - The landing links both: "Ver la demo" (`/demo`) and "Probar el panel" (`/probar`).

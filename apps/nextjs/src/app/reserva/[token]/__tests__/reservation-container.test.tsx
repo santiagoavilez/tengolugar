@@ -194,4 +194,23 @@ describe("reservation container", () => {
       ).toBeVisible(),
     );
   });
+
+  it("keeps the demo banner, with the way to the panel, on a demo booking", async () => {
+    api.get.mockResolvedValue(view({ isDemo: true }));
+    wrap({ fresh: true });
+
+    expect(
+      await screen.findByRole("link", { name: "Ver el panel del barbero" }),
+    ).toHaveAttribute("href", "/probar");
+  });
+
+  it("shows no demo banner on a real booking", async () => {
+    api.get.mockResolvedValue(view({ isDemo: false }));
+    wrap();
+
+    await screen.findByText("Tu turno está confirmado");
+    expect(
+      screen.queryByRole("link", { name: "Ver el panel del barbero" }),
+    ).toBeNull();
+  });
 });

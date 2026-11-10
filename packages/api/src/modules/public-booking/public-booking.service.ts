@@ -307,6 +307,7 @@ export const createPublicBookingService = ({
       professional: row.professional,
       // Cancel cutoff: until the appointment starts (slice 5 may add a notice window).
       canCancel: ACTIVE.includes(status) && b.startsAt > now(),
+      isDemo: isDemoUser(row.professionalClerkUserId),
     };
   };
 

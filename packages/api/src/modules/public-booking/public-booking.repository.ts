@@ -158,6 +158,8 @@ export const createPublicBookingRepository = (db: DbType) => {
           photoPublicId: Professional.photoPublicId,
           whatsapp: Professional.whatsapp,
         },
+        // Outside `professional`: it decides `isDemo` and never reaches the client.
+        professionalClerkUserId: Professional.clerkUserId,
         timezone: Account.timezone,
       })
       .from(Booking)
