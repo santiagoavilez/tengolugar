@@ -255,16 +255,40 @@ describe("labels", () => {
     expect(whatsappUrl(null, "Hola")).toBeNull();
   });
 
-  it("writes the reminder in the account zone", () => {
+  it("writes the plan's reminder, saying mañana only when it is tomorrow", () => {
+    const args = {
+      clientName: "Juan",
+      serviceName: "Corte",
+      professionalName: "Santi",
+      startsAt: new Date("2026-11-09T13:00:00Z"), // Monday 10:00 local
+      timeZone: BA,
+    };
+
+    expect(
+      reminderMessage({ ...args, now: new Date("2026-11-08T13:00:00Z") }),
+    ).toBe(
+      "Hola Juan, te recuerdo tu turno de Corte mañana lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
+    );
+    // Sunday 22:30 local is still the day before; the UTC date is not.
+    expect(
+      reminderMessage({ ...args, now: new Date("2026-11-09T01:30:00Z") }),
+    ).toContain("mañana lunes 9 de noviembre");
     expect(
       reminderMessage({
-        clientName: "Juan",
-        serviceName: "Corte",
-        startsAt: new Date("2026-11-09T13:00:00Z"),
-        timeZone: BA,
+        ...args,
+        clientName: null,
+        now: new Date("2026-11-05T13:00:00Z"),
       }),
     ).toBe(
-      "Hola Juan! Te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00. Te espero!",
+      "Hola, te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
     );
+    // The barber's name still loading: no dangling "con".
+    expect(
+      reminderMessage({
+        ...args,
+        professionalName: "",
+        now: new Date("2026-11-08T13:00:00Z"),
+      }),
+    ).toMatch(/a las 10:00\. ¿Confirmás\?/);
   });
 });

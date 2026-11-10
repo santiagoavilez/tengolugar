@@ -244,7 +244,7 @@ describe("booking repository (real Postgres)", () => {
       expect(rows[1]?.service).toBeNull();
     });
 
-    it("carries the client's reminder: null without one, its sentAt otherwise", async () => {
+    it("carries the client's push device: its id, or null without one", async () => {
       const { accA, proA } = await seedTwoBarbers();
       const asked = await seedBooking(accA.id, proA.id, {
         startsAt: at("13:00"),
@@ -271,8 +271,7 @@ describe("booking repository (real Postgres)", () => {
         NOW,
       );
 
-      expect(rows.map((r) => r.reminder?.sentAt ?? null)).toEqual([NOW, null]);
-      expect(rows[1]?.reminder).toBeNull();
+      expect(rows.map((r) => r.pushDevice)).toEqual([expect.any(String), null]);
     });
 
     it("hides cancelled bookings and expired holds, keeps live holds", async () => {
@@ -573,6 +572,152 @@ describe("booking repository (real Postgres)", () => {
           price: 9000,
         },
       ]);
+    });
+  });
+
+  describe("listReminderCandidates", () => {
+    const DEVICE = { endpoint: "https://push/1", p256dh: "k", auth: "a" };
+    const appt = (hhmm: string, over = {}) => ({
+      startsAt: at(hhmm),
+      endsAt: at(hhmm.replace(/:00$/, ":30")),
+      clientName: "Ana",
+      clientPhone: "+54 9 299 555 0000",
+      ...over,
+    });
+
+    it("lists the barber's active, unreminded appointments without push nor a phone gap", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const service = await seedService(accA.id, proA.id);
+      const ok = await seedBooking(accA.id, proA.id, {
+        ...appt("10:00"),
+        serviceId: service.id,
+      });
+      const hold = await seedBooking(accA.id, proA.id, {
+        ...appt("11:00"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+      await seedBooking(accA.id, proA.id, {
+        ...appt("12:00"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() - 1),
+      });
+      await seedBooking(accA.id, proA.id, {
+        ...appt("13:00"),
+        status: "cancelled",
+      });
+      await seedBooking(accA.id, proA.id, {
+        ...appt("14:00"),
+        reminderSentAt: NOW,
+        reminderChannel: "whatsapp_manual",
+      });
+      const pushed = await seedBooking(accA.id, proA.id, appt("15:00"));
+      await testDb()
+        .insert(BookingReminder)
+        .values({ accountId: accA.id, bookingId: pushed.id, ...DEVICE });
+      await seedBooking(accA.id, proA.id, appt("16:00", { clientPhone: null }));
+      await seedBooking(accA.id, proA.id, {
+        ...block("17:00", "17:30"),
+        clientPhone: "+54 9 299 555 0000",
+      });
+      await seedBooking(accB.id, proB.id, appt("10:00"));
+      // Starts at the end of the window: outside.
+      await seedBooking(accA.id, proA.id, {
+        ...appt("00:00"),
+        startsAt: at("00:00", "10"),
+        endsAt: at("00:30", "10"),
+      });
+
+      const rows = await repo().listReminderCandidates(
+        accA.id,
+        proA.id,
+        at("00:00"),
+        at("00:00", "10"),
+        NOW,
+      );
+
+      expect(rows).toEqual([
+        {
+          id: ok.id,
+          startsAt: ok.startsAt,
+          createdAt: expect.any(Date),
+          clientName: "Ana",
+          clientPhone: "+54 9 299 555 0000",
+          serviceName: "Corte",
+          professionalName: expect.any(String),
+        },
+        expect.objectContaining({ id: hold.id, serviceName: null }),
+      ]);
+    });
+  });
+
+  describe("markReminderSent: claim and scoping", () => {
+    it("claims once as whatsapp_manual, never another barber's nor a reminded one", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const mine = await seedBooking(accA.id, proA.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+      });
+      const theirs = await seedBooking(accB.id, proB.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+      });
+      const pushed = await seedBooking(accA.id, proA.id, {
+        startsAt: at("11:00"),
+        endsAt: at("11:30"),
+        reminderSentAt: NOW,
+        reminderChannel: "push",
+      });
+      const later = new Date(NOW.getTime() + 60_000);
+
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, mine.id, NOW),
+      ).toEqual({
+        id: mine.id,
+        reminderSentAt: NOW,
+        reminderChannel: "whatsapp_manual",
+      });
+      // A second tap does not move the first claim.
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, mine.id, later),
+      ).toBeNull();
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, theirs.id, NOW),
+      ).toBeNull();
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, pushed.id, NOW),
+      ).toBeNull();
+      // Push still due: the barber's WhatsApp must not cancel it.
+      const withDevice = await seedBooking(accA.id, proA.id, {
+        startsAt: at("12:00"),
+        endsAt: at("12:30"),
+      });
+      await testDb().insert(BookingReminder).values({
+        accountId: accA.id,
+        bookingId: withDevice.id,
+        endpoint: "https://push/1",
+        p256dh: "k",
+        auth: "a",
+      });
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, withDevice.id, NOW),
+      ).toBeNull();
+
+      const rows = await testDb()
+        .select({
+          id: Booking.id,
+          at: Booking.reminderSentAt,
+          channel: Booking.reminderChannel,
+        })
+        .from(Booking);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { id: mine.id, at: NOW, channel: "whatsapp_manual" },
+          { id: theirs.id, at: null, channel: null },
+          { id: pushed.id, at: NOW, channel: "push" },
+          { id: withDevice.id, at: null, channel: null },
+        ]),
+      );
     });
   });
 

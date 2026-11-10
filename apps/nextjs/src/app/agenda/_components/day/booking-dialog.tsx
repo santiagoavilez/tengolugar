@@ -11,8 +11,9 @@ import {
   SheetTitle,
 } from "@acme/ui/sheet";
 
-import type { DayBooking } from "./types";
+import type { DayBooking, DayReminder } from "./types";
 import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
+import { longDate, timeOf, todayIn } from "~/lib/schedule-exceptions";
 
 export type Attendance = "completed" | "no_show";
 
@@ -20,12 +21,16 @@ interface DialogProps {
   booking: DayBooking | null;
   timeZone: string;
   now: Date;
+  /** The barber's name, signed in the WhatsApp reminder. */
+  professionalName: string;
   isPending: boolean;
   isMarking: boolean;
   /** Server error shown inline. */
   error?: string;
   onCancelBooking: (id: string) => void;
   onMarkAttendance: (id: string, status: Attendance) => void;
+  /** The barber opened the WhatsApp reminder: record it as sent. */
+  onRemind: (id: string) => void;
   onClose: () => void;
 }
 
@@ -48,10 +53,15 @@ export function BookingDialog(props: DialogProps) {
 const ATTENDANCE_TEXT = { completed: "Vino", no_show: "No vino" } as const;
 
 const REMINDER_TEXT = {
-  none: "No pidió aviso: recordale por WhatsApp",
-  on: "Le llega una notificación la noche anterior",
-  sent: "Ya le mandamos la notificación",
+  push: "Pendiente: le llega una notificación el día anterior",
+  pending: "Pendiente: recordale por WhatsApp",
+  short_lead: "No aplica: reservado con menos de 48 h",
 } as const;
+
+const reminderText = (reminder: DayReminder, timeZone: string) =>
+  reminder.state === "sent"
+    ? `Enviado por ${reminder.channel === "push" ? "push" : "WhatsApp"} el ${longDate(todayIn(reminder.sentAt, timeZone))} a las ${timeOf(reminder.sentAt, timeZone)}`
+    : REMINDER_TEXT[reminder.state];
 
 function Details(props: DialogProps & { booking: DayBooking }) {
   const [confirming, setConfirming] = useState(false);
@@ -59,14 +69,16 @@ function Details(props: DialogProps & { booking: DayBooking }) {
   const isBlock = booking.kind === "block";
   const whatsapp = whatsappUrl(booking.clientPhone);
   const reminder =
-    !isBlock && booking.clientName && booking.service
+    !isBlock && booking.service && booking.reminder?.state !== "sent"
       ? whatsappUrl(
           booking.clientPhone,
           reminderMessage({
             clientName: booking.clientName,
             serviceName: booking.service.name,
+            professionalName: props.professionalName,
             startsAt: booking.startsAt,
             timeZone: props.timeZone,
+            now: props.now,
           }),
         )
       : null;
@@ -119,7 +131,7 @@ function Details(props: DialogProps & { booking: DayBooking }) {
         {!isBlock && booking.reminder && (
           <div>
             <dt className="text-muted-foreground">Recordatorio</dt>
-            <dd>{REMINDER_TEXT[booking.reminder]}</dd>
+            <dd>{reminderText(booking.reminder, props.timeZone)}</dd>
           </div>
         )}
         {booking.note && (
@@ -166,7 +178,16 @@ function Details(props: DialogProps & { booking: DayBooking }) {
 
       {reminder && !confirming && !marked && (
         <Button asChild variant="outline" className="w-full">
-          <a href={reminder} target="_blank" rel="noreferrer">
+          <a
+            href={reminder}
+            target="_blank"
+            rel="noreferrer"
+            // A client with push keeps it: a WhatsApp from here is an extra
+            // message, never recorded (that would cancel tomorrow's push).
+            onClick={() =>
+              booking.reminder?.state !== "push" && props.onRemind(booking.id)
+            }
+          >
             Recordar por WhatsApp
           </a>
         </Button>

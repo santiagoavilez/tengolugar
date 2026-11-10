@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
+import { addDays, localDate } from "../../lib/calendar-day";
 
 export interface BookingReminderServiceDeps {
   repository: Pick<
@@ -13,6 +14,7 @@ export interface BookingReminderServiceDeps {
     | "remove"
     | "listUnsent"
     | "claim"
+    | "release"
     | "drop"
   >;
   /** null = VAPID keys not configured: the feature is off. */
@@ -26,15 +28,6 @@ const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-/** "YYYY-MM-DD" of an instant on the wall clock of `timeZone`. */
-const localDate = (instant: Date, timeZone: string) => {
-  const t = new TZDate(instant.getTime(), timeZone);
-  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-};
-const nextDay = (date: string) => {
-  const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-};
 const localTime = (instant: Date, timeZone: string) => {
   const t = new TZDate(instant.getTime(), timeZone);
   return `${pad(t.getHours())}:${pad(t.getMinutes())}`;
@@ -98,8 +91,9 @@ export const createBookingReminderService = ({
 
   /**
    * Never throws per reminder: one bad device must not stop the rest. Each
-   * reminder is claimed before its push (at most once even if runs overlap);
-   * a failed push deletes it instead of being retried.
+   * booking is claimed before its push (at most once even if runs overlap, or
+   * if the barber already sent it by WhatsApp); a failed push releases the
+   * claim and deletes the device instead of being retried.
    */
   const sendDue = async () => {
     const result = { sent: 0, dropped: 0, failed: 0 };
@@ -116,7 +110,7 @@ export const createBookingReminderService = ({
       try {
         return (
           localDate(r.startsAt, r.timezone) ===
-          nextDay(localDate(current, r.timezone))
+          addDays(localDate(current, r.timezone), 1)
         );
       } catch (error) {
         // A broken account zone must not stop everyone else's reminders.
@@ -135,7 +129,7 @@ export const createBookingReminderService = ({
     await Promise.all(
       tomorrow.map(async (r) => {
         try {
-          if (!(await repository.claim(r.id, current))) return;
+          if (!(await repository.claim(r.bookingId, r.id, current))) return;
         } catch (error) {
           log("reminder: could not claim a reminder", error);
           result.failed++;
@@ -164,11 +158,16 @@ export const createBookingReminderService = ({
           return;
         }
         // No retry (the push service already holds it 24 h for an offline
-        // phone): the row goes, so the agenda tells the barber to use WhatsApp.
+        // phone): the claim is undone and the device goes, so the booking
+        // falls into the barber's WhatsApp list.
         log("reminder: send failed", sent.error);
         if (sent.gone) result.dropped++;
         else result.failed++;
-        await dropLogged(r.id);
+        try {
+          await repository.release(r.bookingId, r.id);
+        } catch (error) {
+          log("reminder: could not release a failed reminder", error);
+        }
       }),
     );
     return result;

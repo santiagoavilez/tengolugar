@@ -182,13 +182,14 @@ export const seedAppointment = async (
     endsAt: string;
     createdAt: string;
     clientName: string;
+    clientPhone?: string;
   },
 ): Promise<string> =>
   withClient(async (client) => {
     const { accountId, professionalId } = await findOwner(client, clerkUserId);
     const { rows } = await client.query<{ id: string }>(
-      `insert into booking (account_id, professional_id, service_id, kind, status, starts_at, ends_at, client_name, created_at)
-       select $1, $2, s.id, 'appointment', 'confirmed', $3, $4, $5, $6
+      `insert into booking (account_id, professional_id, service_id, kind, status, starts_at, ends_at, client_name, created_at, client_phone)
+       select $1, $2, s.id, 'appointment', 'confirmed', $3, $4, $5, $6, $7
        from service s where s.professional_id = $2 order by s.created_at limit 1
        returning id`,
       [
@@ -198,6 +199,7 @@ export const seedAppointment = async (
         appointment.endsAt,
         appointment.clientName,
         appointment.createdAt,
+        appointment.clientPhone ?? null,
       ],
     );
     const id = rows[0]?.id;
@@ -205,13 +207,18 @@ export const seedAppointment = async (
     return id;
   });
 
-/** Status and attendance timestamp of one booking, as stored. */
+/** Status, attendance and reminder of one booking, as stored. */
 export const readBooking = async (id: string) =>
   withClient(async (client) => {
     const { rows } = await client.query<{
       status: string;
       attendance_marked_at: Date | null;
-    }>("select status, attendance_marked_at from booking where id = $1", [id]);
+      reminder_sent_at: Date | null;
+      reminder_channel: string | null;
+    }>(
+      "select status, attendance_marked_at, reminder_sent_at, reminder_channel from booking where id = $1",
+      [id],
+    );
     return rows[0] ?? null;
   });
 

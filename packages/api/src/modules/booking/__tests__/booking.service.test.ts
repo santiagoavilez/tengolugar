@@ -22,6 +22,8 @@ const createTestService = () => {
     markCancelled: vi.fn(),
     markAttendance: vi.fn(),
     listAttendance: vi.fn(),
+    listReminderCandidates: vi.fn(),
+    markReminderSent: vi.fn(),
   };
   const service = createBookingService({ repository, now: () => NOW });
   return { service, repository };
@@ -154,8 +156,10 @@ describe("booking service: day", () => {
           clientPhone: "5492984123456",
           accessToken: "secret",
           depositAmount: 100,
+          createdAt: new Date("2026-11-05T12:00:00Z"),
         },
         service: { id: "s1", name: "Corte", durationMin: 30 },
+        pushDevice: null,
       },
       {
         booking: {
@@ -185,41 +189,65 @@ describe("booking service: day", () => {
         clientName: "Juan",
         clientPhone: "5492984123456",
         service: { id: "s1", name: "Corte", durationMin: 30 },
-        reminder: "none",
+        reminder: { state: "pending" },
       },
       expect.objectContaining({ id: "b2", kind: "block", service: null }),
     ]);
     expect(bookings[0]).not.toHaveProperty("accessToken");
   });
 
-  it("tells whether the client asked for the push reminder and whether it went out", async () => {
+  it("tells how the reminder went out, or whether push, the barber or nobody is due to send it", async () => {
     const { service, repository } = setup();
-    const row = (id: string, reminder: unknown) => ({
+    const startsAt = new Date("2026-11-09T13:00:00Z");
+    const ahead = (hours: number) =>
+      new Date(startsAt.getTime() - hours * 3_600_000);
+    const sentAt = new Date("2026-11-08T13:00:00Z");
+    const row = (
+      id: string,
+      over: object,
+      pushDevice: string | null = null,
+    ) => ({
       booking: {
         id,
         kind: "appointment",
         status: "confirmed",
-        startsAt: new Date("2026-11-09T13:00:00Z"),
+        startsAt,
         endsAt: new Date("2026-11-09T13:30:00Z"),
         note: null,
         clientName: "Juan",
         clientPhone: "5492984123456",
+        createdAt: ahead(72),
+        reminderSentAt: null,
+        reminderChannel: null,
+        ...over,
       },
       service: null,
-      reminder,
+      pushDevice,
     });
     repository.listBookings.mockResolvedValue([
-      row("none", null),
-      row("on", { sentAt: null }),
-      row("sent", { sentAt: new Date("2026-11-08T23:00:00Z") }),
+      row(
+        "push-sent",
+        { reminderSentAt: sentAt, reminderChannel: "push" },
+        "d1",
+      ),
+      row("manual-sent", {
+        reminderSentAt: sentAt,
+        reminderChannel: "whatsapp_manual",
+      }),
+      // A device on, even booked the same day: push goes out (no 48 h rule).
+      row("push", { createdAt: ahead(5) }, "d2"),
+      row("pending", { createdAt: ahead(48) }),
+      row("short", { createdAt: ahead(47) }),
     ]);
 
     const { bookings } = await service.day("a", "p", "2026-11-09");
 
     expect(bookings.map((b) => [b.id, b.reminder])).toEqual([
-      ["none", "none"],
-      ["on", "on"],
-      ["sent", "sent"],
+      ["push-sent", { state: "sent", channel: "push", sentAt }],
+      ["manual-sent", { state: "sent", channel: "whatsapp_manual", sentAt }],
+      ["push", { state: "push" }],
+      ["pending", { state: "pending" }],
+      ["short", { state: "short_lead" }],
     ]);
   });
 
@@ -731,5 +759,115 @@ describe("booking service: attendanceStats", () => {
 
     expect(stats.underLead).toEqual({ total: 0, noShow: 0, rate: null });
     expect(stats.lostAmount).toBe(0);
+  });
+});
+
+describe("booking service: reminderList", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const candidate = (id: string, leadHours: number) => {
+    const startsAt = new Date("2026-11-06T13:00:00Z");
+    return {
+      id,
+      startsAt,
+      createdAt: new Date(startsAt.getTime() - leadHours * 3_600_000),
+      clientName: "Ana",
+      clientPhone: "5492984123456",
+      serviceName: "Corte",
+      professionalName: "Juan",
+    };
+  };
+
+  it("lists tomorrow in the account zone, only appointments booked 48 h or more ahead", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listReminderCandidates.mockResolvedValue([
+      candidate("exactly-48", 48),
+      candidate("short", 47.9),
+      candidate("long", 200),
+    ]);
+
+    const result = await service.reminderList("acc", "pro");
+
+    // NOW is 2026-11-05 09:00 in Buenos Aires: tomorrow is the 6th, local.
+    expect(repository.listReminderCandidates).toHaveBeenCalledWith(
+      "acc",
+      "pro",
+      new Date("2026-11-06T03:00:00Z"),
+      new Date("2026-11-07T03:00:00Z"),
+      NOW,
+    );
+    expect(result.timezone).toBe(BA.timezone);
+    expect(result.reminders.map((r) => r.id)).toEqual(["exactly-48", "long"]);
+    expect(result.reminders[0]).not.toHaveProperty("createdAt");
+    expect(result.reminders[0]).toMatchObject({
+      clientName: "Ana",
+      clientPhone: "5492984123456",
+      serviceName: "Corte",
+      professionalName: "Juan",
+    });
+  });
+
+  it("fails with NOT_FOUND when the account is missing", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(null);
+
+    await expect(service.reminderList("acc", "pro")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+});
+
+describe("booking service: markReminderSent", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("claims the reminder as sent by WhatsApp now", async () => {
+    const { service, repository } = createTestService();
+    const claimed = {
+      id: "b1",
+      reminderSentAt: NOW,
+      reminderChannel: "whatsapp_manual",
+    };
+    repository.markReminderSent.mockResolvedValue(claimed);
+
+    expect(await service.markReminderSent("acc", "pro", "b1")).toEqual(claimed);
+    expect(repository.markReminderSent).toHaveBeenCalledWith(
+      "acc",
+      "pro",
+      "b1",
+      NOW,
+    );
+    expect(repository.findBooking).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first reminder when it was already sent (a repeat tap, or push)", async () => {
+    const { service, repository } = createTestService();
+    const sentAt = new Date("2026-11-04T13:00:00Z");
+    repository.markReminderSent.mockResolvedValue(null);
+    repository.findBooking.mockResolvedValue({
+      id: "b1",
+      kind: "appointment",
+      reminderSentAt: sentAt,
+      reminderChannel: "push",
+    });
+
+    expect(await service.markReminderSent("acc", "pro", "b1")).toEqual({
+      id: "b1",
+      reminderSentAt: sentAt,
+      reminderChannel: "push",
+    });
+  });
+
+  it("answers NOT_FOUND for another barber's booking or a block", async () => {
+    const { service, repository } = createTestService();
+    repository.markReminderSent.mockResolvedValue(null);
+    repository.findBooking
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "b2", kind: "block" });
+
+    for (const id of ["b1", "b2"])
+      await expect(
+        service.markReminderSent("acc", "pro", id),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

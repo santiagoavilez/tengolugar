@@ -28,10 +28,12 @@ const renderDialog = (
     timeZone: BA,
     // Before the appointment starts: no attendance yet.
     now: z("12:00"),
+    professionalName: "Santi",
     isPending: false,
     isMarking: false,
     onCancelBooking: vi.fn(),
     onMarkAttendance: vi.fn(),
+    onRemind: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
@@ -58,31 +60,73 @@ describe("booking dialog", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("says whether the client gets the push reminder, so the barber knows to write", () => {
-    renderDialog({ ...appointment, reminder: "none" });
-    expect(
-      screen.getByText("No pidió aviso: recordale por WhatsApp"),
-    ).toBeInTheDocument();
+  it.each([
+    [{ state: "pending" }, "Pendiente: recordale por WhatsApp"],
+    [{ state: "push" }, "Pendiente: le llega una notificación el día anterior"],
+    [{ state: "short_lead" }, "No aplica: reservado con menos de 48 h"],
+    [
+      {
+        state: "sent",
+        channel: "push",
+        sentAt: new Date("2026-11-08T13:05:00Z"),
+      },
+      "Enviado por push el domingo 8 de noviembre a las 10:05",
+    ],
+    [
+      {
+        state: "sent",
+        channel: "whatsapp_manual",
+        sentAt: new Date("2026-11-08T21:30:00Z"),
+      },
+      "Enviado por WhatsApp el domingo 8 de noviembre a las 18:30",
+    ],
+  ] as const)("says the reminder state: %o", (reminder, text) => {
+    renderDialog({ ...appointment, reminder });
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it("says when the push reminder is on its way", () => {
-    renderDialog({ ...appointment, reminder: "on" });
-    expect(
-      screen.getByText("Le llega una notificación la noche anterior"),
-    ).toBeInTheDocument();
-  });
-
-  it("offers a WhatsApp reminder with the message already written", () => {
-    renderDialog(appointment);
+  it("offers a WhatsApp reminder with the message written, and records it as sent", () => {
+    const props = renderDialog(
+      { ...appointment, reminder: { state: "pending" } },
+      // The day before, 12:00 local.
+      { now: new Date("2026-11-08T15:00:00Z") },
+    );
 
     const link = screen.getByRole("link", { name: "Recordar por WhatsApp" });
     expect(link).toHaveAttribute(
       "href",
       `https://wa.me/5492984123456?text=${encodeURIComponent(
-        "Hola Juan! Te recuerdo tu turno de Corte el lunes 9 de noviembre a las 10:00. Te espero!",
+        "Hola Juan, te recuerdo tu turno de Corte mañana lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
       )}`,
     );
     expect(link).toHaveAttribute("target", "_blank");
+    fireEvent.click(link);
+    expect(props.onRemind).toHaveBeenCalledWith("b1");
+  });
+
+  it("never records a WhatsApp sent to a client with push, so the push still goes out", () => {
+    const props = renderDialog({ ...appointment, reminder: { state: "push" } });
+
+    fireEvent.click(
+      screen.getByRole("link", { name: "Recordar por WhatsApp" }),
+    );
+
+    expect(props.onRemind).not.toHaveBeenCalled();
+  });
+
+  it("offers no WhatsApp reminder once one was sent", () => {
+    renderDialog({
+      ...appointment,
+      reminder: {
+        state: "sent",
+        channel: "push",
+        sentAt: new Date("2026-11-08T13:00:00Z"),
+      },
+    });
+
+    expect(
+      screen.queryByRole("link", { name: "Recordar por WhatsApp" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers no reminder for a block", () => {
@@ -204,10 +248,12 @@ describe("booking dialog", () => {
             booking={booking}
             timeZone={BA}
             now={z("13:05")}
+            professionalName="Santi"
             isPending={false}
             isMarking={false}
             onCancelBooking={vi.fn()}
             onMarkAttendance={vi.fn()}
+            onRemind={vi.fn()}
             onClose={vi.fn()}
           />,
         );

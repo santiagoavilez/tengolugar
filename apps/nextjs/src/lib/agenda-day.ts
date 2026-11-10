@@ -211,14 +211,22 @@ export const whatsappUrl = (
     : `https://wa.me/${digits}`;
 };
 
-/** Reminder the barber sends from their own WhatsApp ("Hola Juan! Te recuerdo..."). */
+/**
+ * Reminder the barber sends from their own WhatsApp. Says "mañana" only when
+ * the appointment really is tomorrow (it can be sent from the details any day).
+ */
 export const reminderMessage = (args: {
-  clientName: string;
+  clientName: string | null;
   serviceName: string;
+  professionalName: string;
   startsAt: Date;
   timeZone: string;
+  now: Date;
 }): string => {
-  const day = longDate(todayIn(args.startsAt, args.timeZone));
+  const date = todayIn(args.startsAt, args.timeZone);
+  const isTomorrow = date === addDays(todayIn(args.now, args.timeZone), 1);
+  const day = `${isTomorrow ? "mañana" : "el"} ${longDate(date)}`;
   const time = timeOf(args.startsAt, args.timeZone);
-  return `Hola ${args.clientName}! Te recuerdo tu turno de ${args.serviceName} el ${day} a las ${time}. Te espero!`;
+  const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
+  return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time}${args.professionalName ? ` con ${args.professionalName}` : ""}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
 };

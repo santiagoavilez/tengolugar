@@ -36,6 +36,8 @@ const api = vi.hoisted(() => ({
   createBlock: vi.fn(),
   cancel: vi.fn(),
   markAttendance: vi.fn(),
+  markReminderSent: vi.fn(),
+  me: vi.fn(),
   push: vi.fn(),
   search: new URLSearchParams(),
   toast: { success: vi.fn(), error: vi.fn() },
@@ -76,6 +78,16 @@ vi.mock("~/trpc/react", () => ({
         }),
       },
       attendanceStats: { queryKey: () => ["attendanceStats"] },
+      markReminderSent: {
+        mutationOptions: (o: object) => ({
+          mutationFn: api.markReminderSent,
+          ...o,
+        }),
+      },
+      reminderList: { queryKey: () => ["reminderList"] },
+    },
+    account: {
+      me: { queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }) },
     },
     service: {
       list: {
@@ -116,6 +128,7 @@ const wrap = () =>
 describe("day agenda container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    api.me.mockResolvedValue({ professional: { name: "Santi" } });
     api.search = new URLSearchParams("fecha=2026-11-09");
     api.day.mockResolvedValue({
       timezone: BA,
@@ -394,6 +407,43 @@ describe("day agenda container", () => {
       expect(api.toast.success).toHaveBeenCalledWith("Asistencia guardada"),
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("records the WhatsApp reminder when the barber opens it, signed with their name", async () => {
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [],
+      exceptions: [],
+      bookings: [
+        {
+          ...appointment,
+          clientPhone: "5492984123456",
+          reminder: { state: "pending" },
+        },
+      ],
+    });
+    api.markReminderSent.mockResolvedValue({ id: "b1" });
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Juan/ }));
+    const dialog = await screen.findByRole("dialog");
+    const link = within(dialog).getByRole("link", {
+      name: "Recordar por WhatsApp",
+    });
+    await waitFor(() =>
+      expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain(
+        "con Santi.",
+      ),
+    );
+    fireEvent.click(link);
+
+    await waitFor(() =>
+      expect(api.markReminderSent).toHaveBeenCalledWith(
+        { id: "b1" },
+        expect.anything(),
+      ),
+    );
   });
 
   it("points to Horarios when there is no weekly schedule", async () => {

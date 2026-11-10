@@ -13,6 +13,8 @@ const mockService = vi.hoisted(() => ({
   cancel: vi.fn(),
   markAttendance: vi.fn(),
   attendanceStats: vi.fn(),
+  reminderList: vi.fn(),
+  markReminderSent: vi.fn(),
 }));
 const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
@@ -68,6 +70,8 @@ describe("booking router", () => {
       professionalId: "evil",
     });
     await caller.attendanceStats({ from: "2026-11-01", to: "2026-12-01" });
+    await caller.reminderList();
+    await caller.markReminderSent({ id: uuid, professionalId: "evil" });
 
     expect(mockService.day).toHaveBeenCalledWith(
       "acc_1",
@@ -99,6 +103,12 @@ describe("booking router", () => {
       "2026-11-01",
       "2026-12-01",
     );
+    expect(mockService.reminderList).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(mockService.markReminderSent).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      uuid,
+    );
   });
 
   it("rejects an attendance other than completed or no_show", async () => {
@@ -106,6 +116,13 @@ describe("booking router", () => {
       as("user_1").markAttendance({ id: uuid, status: "cancelled" as never }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mockService.markAttendance).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reminder id that is not a uuid", async () => {
+    await expect(
+      as("user_1").markReminderSent({ id: "nope" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.markReminderSent).not.toHaveBeenCalled();
   });
 
   it("rejects invalid input before reaching the service", async () => {

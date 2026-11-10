@@ -7,9 +7,9 @@ import { accountIdColumn } from "./catalog";
 /**
  * The client's request to be reminded of a booking the day before, by web
  * push. One device per booking (`booking_id` unique: turning it on again
- * replaces the device). `sentAt` is set once the reminder went out, so the
- * daily cron never sends it twice. Deleted with its booking, and when the
- * push service answers 404/410.
+ * replaces the device). Whether the reminder went out lives on the booking
+ * (`reminder_sent_at`); `sentAt` here is legacy, no longer read, and goes in a
+ * later migration. Deleted with its booking, and when a push fails.
  */
 export const BookingReminder = pgTable("booking_reminder", {
   id: id(),

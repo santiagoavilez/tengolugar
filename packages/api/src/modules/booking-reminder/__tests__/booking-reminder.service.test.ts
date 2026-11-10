@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBookingReminderService } from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
-// 2026-03-10 20:30 in Buenos Aires (UTC-3): the cron's run. `now` is injected,
+// 2026-03-10 20:30 in Buenos Aires (UTC-3): a cron run. `now` is injected,
 // so these fixed dates never meet the real clock.
 const NOW = new Date("2026-03-10T23:30:00Z");
 const at = (iso: string) => new Date(iso);
@@ -19,8 +19,9 @@ const booking = {
   status: "confirmed",
   startsAt: at("2026-03-11T13:00:00Z"),
 };
-const due = (overrides: Record<string, unknown> = {}) => ({
+const due = (overrides: { id?: string } & Record<string, unknown> = {}) => ({
   id: "r1",
+  bookingId: `b-${overrides.id ?? "r1"}`,
   ...device,
   startsAt: at("2026-03-11T13:00:00Z"), // tomorrow 10:00 local
   accessToken: "tok_1",
@@ -38,6 +39,7 @@ const createTestService = (opts: { sender?: boolean } = {}) => {
     remove: vi.fn(),
     listUnsent: vi.fn(),
     claim: vi.fn(),
+    release: vi.fn(),
     drop: vi.fn(),
   };
   const sender = { send: vi.fn() };
@@ -145,11 +147,11 @@ describe("booking reminder service: daily send", () => {
       url: "/reserva/tok_1",
     });
     // Claimed BEFORE the push: an overlapping run cannot send it again.
-    expect(repository.claim).toHaveBeenCalledWith("r1", NOW);
+    expect(repository.claim).toHaveBeenCalledWith("b-r1", "r1", NOW);
     expect(repository.claim.mock.invocationCallOrder[0]).toBeLessThan(
       sender.send.mock.invocationCallOrder[0] ?? 0,
     );
-    expect(repository.drop).not.toHaveBeenCalled();
+    expect(repository.release).not.toHaveBeenCalled();
     expect(result).toEqual({ sent: 1, dropped: 0, failed: 0 });
   });
 
@@ -167,7 +169,7 @@ describe("booking reminder service: daily send", () => {
     expect(repository.claim).not.toHaveBeenCalled();
   });
 
-  it("sends nothing for a reminder another run already claimed", async () => {
+  it("sends nothing for a booking already reminded (another run, or WhatsApp)", async () => {
     const { service, repository, sender } = createTestService();
     repository.listUnsent.mockResolvedValue([due()]);
     repository.claim.mockResolvedValue(false);
@@ -176,7 +178,7 @@ describe("booking reminder service: daily send", () => {
     expect(sender.send).not.toHaveBeenCalled();
   });
 
-  it("deletes the reminder of any failed push, so the agenda says to use WhatsApp", async () => {
+  it("releases the claim and deletes the device of any failed push, so it falls into the WhatsApp list", async () => {
     const { service, repository, sender, log } = createTestService();
     repository.listUnsent.mockResolvedValue([
       due({ id: "gone" }),
@@ -192,9 +194,9 @@ describe("booking reminder service: daily send", () => {
     const result = await service.sendDue();
 
     expect(result).toEqual({ sent: 1, dropped: 1, failed: 1 });
-    expect(repository.drop).toHaveBeenCalledTimes(2);
-    expect(repository.drop).toHaveBeenCalledWith("gone");
-    expect(repository.drop).toHaveBeenCalledWith("flaky");
+    expect(repository.release).toHaveBeenCalledTimes(2);
+    expect(repository.release).toHaveBeenCalledWith("b-gone", "gone");
+    expect(repository.release).toHaveBeenCalledWith("b-flaky", "flaky");
     expect(sender.send).toHaveBeenLastCalledWith(
       device,
       expect.objectContaining({ body: "Turno con Juan a las 10:00" }),
@@ -217,14 +219,14 @@ describe("booking reminder service: daily send", () => {
     expect(sender.send).toHaveBeenCalledTimes(1);
   });
 
-  it("treats a throwing sender as a failed push: drops it, never throws", async () => {
+  it("treats a throwing sender as a failed push: releases it, never throws", async () => {
     const { service, repository, sender, log } = createTestService();
     repository.listUnsent.mockResolvedValue([due({ id: "throws" })]);
     repository.claim.mockResolvedValue(true);
     sender.send.mockRejectedValue(new Error("boom"));
 
     expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 1 });
-    expect(repository.drop).toHaveBeenCalledWith("throws");
+    expect(repository.release).toHaveBeenCalledWith("b-throws", "throws");
     expect(log).toHaveBeenCalledWith("reminder: send failed", "boom");
   });
 
@@ -239,7 +241,7 @@ describe("booking reminder service: daily send", () => {
 
     expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
     expect(repository.claim).toHaveBeenCalledTimes(1);
-    expect(repository.claim).toHaveBeenCalledWith("ok", NOW);
+    expect(repository.claim).toHaveBeenCalledWith("b-ok", "ok", NOW);
     expect(repository.drop).toHaveBeenCalledWith("bad-zone");
     expect(log).toHaveBeenCalledWith(
       "reminder: dropped, invalid time zone",
@@ -247,7 +249,7 @@ describe("booking reminder service: daily send", () => {
     );
   });
 
-  it("keeps going when deleting a failed reminder fails too", async () => {
+  it("keeps going when releasing a failed reminder fails too", async () => {
     const { service, repository, sender, log } = createTestService();
     repository.listUnsent.mockResolvedValue([
       due({ id: "a" }),
@@ -257,11 +259,11 @@ describe("booking reminder service: daily send", () => {
     sender.send
       .mockResolvedValueOnce({ ok: false, gone: false, error: "status 500" })
       .mockResolvedValueOnce({ ok: true });
-    repository.drop.mockRejectedValue(new Error("db down"));
+    repository.release.mockRejectedValue(new Error("db down"));
 
     expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
     expect(log).toHaveBeenCalledWith(
-      "reminder: could not delete a failed reminder",
+      "reminder: could not release a failed reminder",
       expect.any(Error),
     );
   });

@@ -34,6 +34,9 @@ vi.mock("../_components/agenda-views", () => ({
 vi.mock("../_components/attendance-summary", () => ({
   AttendanceSummary: () => null,
 }));
+vi.mock("../_components/reminder-summary", () => ({
+  ReminderSummary: () => null,
+}));
 vi.mock("~/env", () => ({
   env: {
     NEXT_PUBLIC_APP_URL: undefined,

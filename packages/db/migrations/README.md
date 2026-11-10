@@ -30,6 +30,8 @@ and on failure the full error (message, pg `code`/`detail`) to stderr with exit 
 - `0005_push_subscription_professional_idx.sql`: generated, additive: index on `push_subscription(account_id, professional_id)` (every public booking reads the barber's devices; the composite FK alone does not index the referencing side).
 - `0006_notification.sql`: generated, additive: new `notification` table (the barber's event history: `notification_kind` enum, title/body/url, `read_at` null while unread, composite `(account_id, professional_id)` FK). Two indexes: `(account_id, professional_id, created_at desc, id desc)` for the newest-first list and its cursor, and a partial one on unread rows for the bell's count.
 - `0008_booking_attendance.sql`: generated, additive: `booking.attendance_marked_at` (nullable; set when the barber marks `completed` / `no_show`).
+- `0009_booking_reminder_sent.sql`: generated, additive: `reminder_channel` enum (`push`, `whatsapp_manual`), `booking.reminder_sent_at` + `booking.reminder_channel` (nullable, CHECK `booking_reminder_pair`: both null or both set). The day-before reminder is claimed on the booking, whatever the channel.
+- `0010_booking_reminder_backfill.sql`: CUSTOM data backfill: copies `booking_reminder.sent_at` to the booking as channel `push`, so a booking reminded before 0009 is not reminded again. `booking_reminder.sent_at` is no longer read (drop it in a later migration).
 
 Rules:
 

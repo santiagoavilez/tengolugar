@@ -21,6 +21,11 @@ export const bookingStatus = pgEnum("booking_status", [
   "completed",
   "no_show",
 ]);
+/** How the day-before reminder went out (`whatsapp_api` may join later). */
+export const reminderChannel = pgEnum("reminder_channel", [
+  "push",
+  "whatsapp_manual",
+]);
 export const bookingCancelledBy = pgEnum("booking_cancelled_by", [
   "client",
   "professional",
@@ -61,6 +66,12 @@ export const Booking = pgTable(
     cancelledAt: timestamptz(),
     /** When the barber last marked `completed` / `no_show` (attendance). */
     attendanceMarkedAt: timestamptz(),
+    /**
+     * When the day-before reminder went out, and how. Set together, only
+     * through a claim (`WHERE reminder_sent_at IS NULL`), so no client gets two.
+     */
+    reminderSentAt: timestamptz(),
+    reminderChannel: reminderChannel(),
     /** Clerk user id of the staff member who created it. */
     createdBy: text(),
     createdAt: createdAt(),
@@ -75,6 +86,10 @@ export const Booking = pgTable(
       foreignColumns: [Service.professionalId, Service.id],
     }).onDelete("restrict"),
     check("booking_range", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "booking_reminder_pair",
+      sql`(${t.reminderSentAt} IS NULL) = (${t.reminderChannel} IS NULL)`,
+    ),
     index("booking_professional_starts_idx").on(t.professionalId, t.startsAt),
   ],
 );
