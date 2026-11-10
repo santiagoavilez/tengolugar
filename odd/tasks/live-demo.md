@@ -1,0 +1,29 @@
+# Live demo
+
+Objective: anyone can try the real public page and the real barber panel of a demo barber, without signing up. Branch `feat/live-demo` (stacked on `feat/landing-legal`). Delivery: `ask-on-risk`. Test runner: Vitest (unit + integration on Postgres 5433), Playwright e2e.
+
+## Specs
+
+- S1. Demo barber: one Clerk user (id in `DEMO_CLERK_USER_ID`) owns an individual account whose public page is `/demo`. Without the variable the demo is off and nothing else changes.
+- S2. Reset: a daily cron (`/api/cron/reset-demo`, `CRON_SECRET`) deletes everything of the demo account and seeds it again: services, weekly hours, an upcoming day off, bookings (past ones marked attended or no-show, today and the next days confirmed, a manual block), waitlist entries and notifications, all relative to "today" in the account zone. It refuses to touch a `demo` slug owned by another user.
+- S3. Panel entry: `/probar` signs the visitor in as the demo user with a one-time Clerk sign-in token (`createSignInToken`, then `signIn.create({ strategy: "ticket" })`) and opens `/agenda`. Signed in as someone else: no switch, a link to their agenda. Demo off: the page says the demo is not available.
+- S4. Guards (server): for the demo user, photo upload, profile and settings edits and push subscriptions are refused with a Spanish message. Services, hours, bookings and attendance stay usable: they are the demo.
+- S5. Banners: `/demo` shows "Demostración" with links to the panel (`/probar`) and to create an account; the panel shows that it is the demo, that data resets every night, and a "Crear mi agenda" exit that signs out.
+- S6. Landing: a CTA to the demo next to "Crear mi agenda".
+- User request (verbatim, L1): "dale, avanzá con la demo con Clerk".
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S1, S2 | inline | done (unit 16, integration 93, gate green) | see log |
+| T2 | S3, S4 | inline (Risk: item 2, own commit) | pending | |
+| T3 | S5, S6 | inline | pending | |
+
+Route evidence: units run one after another in this session; no parallel writers (shared files: `trpc.ts`, `account.service.ts`).
+
+## Log
+
+- L1 (2026-11-10, user): "dale, avanzá con la demo con Clerk". Context from the same conversation: "sobre todo la demo es lo que más valor veo"; the competitor (Chairfy) shows a demo shop and a panel; the user asked whether a front-end mock in localStorage was easier than a Clerk demo session; recommendation accepted: Clerk session + nightly reset (real code, no duplicated logic).
+- L2: Clerk APIs verified in installed packages: `@clerk/backend` `signInTokens.createSignInToken({ userId, expiresInSeconds })`; client `SignInCreateParams` accepts `{ strategy: "ticket", ticket }`.
+- L3: Manual setup the user owns: create the demo user in the Clerk dev and prod instances and set `DEMO_CLERK_USER_ID` locally and on Vercel.

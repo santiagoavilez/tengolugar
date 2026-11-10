@@ -131,3 +131,10 @@ Every notice public booking pushes is also stored, so the barber can read it lat
 - **Reading:** `notification.list` (newest first; `cursor` is the last row's id, the service fetches one extra row to return `nextCursor`), `notification.unreadCount` (`count(*)` on a partial index of unread rows), `notification.markRead` and `notification.markAllRead` (one scoped `UPDATE` each; a read notice keeps its first `readAt`). All `professionalProcedure`, ids from context only. A cursor of another barber matches no row, so nothing leaks.
 - **Index order:** the list index is `created_at DESC NULLS LAST, id DESC NULLS LAST` (Drizzle's `.desc()`). Postgres treats plain `ORDER BY ... DESC` as NULLS FIRST and would add a sort step, so the query orders `desc nulls last` explicitly. `notification.repository.integration.test.ts` pins it with EXPLAIN (seq scan off): no `Sort` node.
 - Retention: rows are never deleted yet (follow-up).
+
+## Demo module (live demo, `odd/tasks/live-demo.md`)
+
+- `lib/demo.ts`: `demoUserId()` reads `DEMO_CLERK_USER_ID`; `isDemoUser(clerkUserId)` is true only for that user, and always false while the variable is unset (demo off).
+- `modules/demo/demo-seed.ts`: `buildDemoSeed(now)` is pure. It returns the demo barber (`/demo`, individual account), services, weekly hours, a day off in 9 days, three weeks of attended / no-show history, today and the next five days booked, one manual block today, two waitlist entries and three notifications, all relative to `now` in `America/Argentina/Buenos_Aires`. Phones are fake (`5491155500xxx`). Its tests check what the database would reject (overlapping active bookings, bookings outside the weekly hours).
+- `demo.repository.ts`: `replaceDemoAccount(clerkUserId, seed)` deletes the user's account and every child row (FKs are RESTRICT, so children first; push subscriptions included) and inserts the seed, in one transaction. It throws `DemoSlugTakenError` when the `demo` slug belongs to another user, so a real barber is never overwritten.
+- `resetDemo()` (exported from `@acme/api`) is called by the nightly cron `/api/cron/reset-demo`; it is a no-op while the demo is off.

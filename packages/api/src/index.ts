@@ -2,6 +2,7 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
+import { resetDemo } from "./modules/demo/demo.router";
 import { expireWaitlist } from "./modules/waitlist/waitlist.router";
 import { appRouter } from "./root";
 import { createCallerFactory, createTRPCClerkContext } from "./trpc";
@@ -29,6 +30,7 @@ export {
   createCaller,
   createTRPCClerkContext,
   expireWaitlist,
+  resetDemo,
   sendDueReminders,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };
