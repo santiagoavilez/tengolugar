@@ -383,6 +383,16 @@ export const createBookingService = ({
     };
   };
 
+  /** Everyone who booked with the barber, newest first, in the account zone. */
+  const clients = async (accountId: string, professionalId: string) => {
+    const account = await repository.findAccount(accountId);
+    if (!account) throw notFound("Cuenta no encontrada");
+    return {
+      timezone: account.timezone,
+      clients: await repository.listClients(accountId, professionalId),
+    };
+  };
+
   /** Records the barber's WhatsApp reminder; a repeat tap is a no-op. */
   const markReminderSent = async (
     accountId: string,
@@ -410,6 +420,7 @@ export const createBookingService = ({
     day,
     reminderList,
     markReminderSent,
+    clients,
     createBlock,
     createAppointment,
     cancel,

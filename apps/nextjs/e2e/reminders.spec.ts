@@ -59,10 +59,25 @@ test("the barber empties tomorrow's WhatsApp reminders with one tap per client",
   });
   await signInAsE2EUser(page);
 
-  await page.goto("/agenda", { waitUntil: "commit" });
   const list = page.getByRole("region", {
     name: "Recordatorios para mandar hoy",
   });
+  // The list lives in Clientes, not on the agenda.
+  await page.goto("/agenda", { waitUntil: "commit" });
+  await expect(
+    page.getByRole("heading", { name: "Tu agenda", level: 1 }),
+  ).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await page.goto("/agenda/clientes", { waitUntil: "commit" });
+
+  // Everyone who booked, with the name and number they used.
+  const clients = page.getByRole("region", { name: "Tus clientes" });
+  await expect(
+    clients.getByRole("link", { name: "WhatsApp de Ana: +54 9 299 555-0000" }),
+  ).toHaveAttribute("href", "https://wa.me/5492995550000");
+  await expect(
+    clients.getByRole("link", { name: "WhatsApp de Beto: +54 9 299 555-1111" }),
+  ).toBeVisible();
   const remindAna = list.getByRole("link", {
     name: "Recordar por WhatsApp a Ana",
   });

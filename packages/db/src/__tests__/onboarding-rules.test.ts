@@ -61,6 +61,8 @@ describe("slugProblem", () => {
         "privacidad",
         "cuenta",
         "perfil",
+        // Shop pages: /barberia/{shop}/barbero/{barber} (ADR 0003).
+        "barberia",
       ]),
     );
   });

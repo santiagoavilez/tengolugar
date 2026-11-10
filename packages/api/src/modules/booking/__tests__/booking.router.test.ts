@@ -15,6 +15,7 @@ const mockService = vi.hoisted(() => ({
   attendanceStats: vi.fn(),
   reminderList: vi.fn(),
   markReminderSent: vi.fn(),
+  clients: vi.fn(),
 }));
 const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
@@ -72,6 +73,7 @@ describe("booking router", () => {
     await caller.attendanceStats({ from: "2026-11-01", to: "2026-12-01" });
     await caller.reminderList();
     await caller.markReminderSent({ id: uuid, professionalId: "evil" });
+    await caller.clients();
 
     expect(mockService.day).toHaveBeenCalledWith(
       "acc_1",
@@ -109,6 +111,7 @@ describe("booking router", () => {
       "pro_1",
       uuid,
     );
+    expect(mockService.clients).toHaveBeenCalledWith("acc_1", "pro_1");
   });
 
   it("rejects an attendance other than completed or no_show", async () => {

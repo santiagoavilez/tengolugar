@@ -24,6 +24,7 @@ const createTestService = () => {
     listAttendance: vi.fn(),
     listReminderCandidates: vi.fn(),
     markReminderSent: vi.fn(),
+    listClients: vi.fn(),
   };
   const service = createBookingService({ repository, now: () => NOW });
   return { service, repository };
@@ -869,5 +870,34 @@ describe("booking service: markReminderSent", () => {
       await expect(
         service.markReminderSent("acc", "pro", id),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("booking service: clients", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("lists the barber's clients with the account zone", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    const rows = [
+      { name: "Ana", phone: "2984 123456", bookings: 3, lastStartsAt: NOW },
+    ];
+    repository.listClients.mockResolvedValue(rows);
+
+    await expect(service.clients("acc_1", "pro_1")).resolves.toEqual({
+      timezone: BA.timezone,
+      clients: rows,
+    });
+    expect(repository.listClients).toHaveBeenCalledWith("acc_1", "pro_1");
+  });
+
+  it("refuses an account that does not exist", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(null);
+
+    await expect(service.clients("acc_1", "pro_1")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(repository.listClients).not.toHaveBeenCalled();
   });
 });
