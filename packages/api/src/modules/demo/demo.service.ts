@@ -4,7 +4,7 @@ import type { DemoRepository } from "./demo.repository";
 import { buildDemoSeed } from "./demo-seed";
 
 export interface DemoServiceDeps {
-  repository: Pick<DemoRepository, "replaceDemoAccount">;
+  repository: Pick<DemoRepository, "replaceDemoAccount" | "hasDemoAccount">;
   /** Clerk user that owns the demo; null = the demo is off. Read per call. */
   demoUserId: () => string | null;
   /** One-time Clerk sign-in token for a user (Backend API). */
@@ -39,6 +39,10 @@ export const createDemoService = ({
   const startSession = async () => {
     const userId = demoUserId();
     if (!userId) throw off();
+    // Never seeded yet (a fresh deploy before the first night): without an
+    // account the panel would show onboarding, which the demo cannot finish.
+    if (!(await repository.hasDemoAccount(userId)))
+      await repository.replaceDemoAccount(userId, buildDemoSeed(now()));
     try {
       return { ticket: await createSignInToken(userId) };
     } catch (error) {

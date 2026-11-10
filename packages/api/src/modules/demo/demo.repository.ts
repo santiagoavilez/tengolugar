@@ -108,20 +108,27 @@ export const createDemoRepository = (db: DbType) => {
       await tx
         .insert(WaitlistEntry)
         .values(seed.waitlist.map((w) => ({ ...owned, ...w })));
-      await tx
-        .insert(Notification)
-        .values(
-          seed.notifications.map((n) => ({
-            ...owned,
-            kind: "booking_created" as const,
-            ...n,
-          })),
-        );
+      await tx.insert(Notification).values(
+        seed.notifications.map((n) => ({
+          ...owned,
+          kind: "booking_created" as const,
+          ...n,
+        })),
+      );
 
       return { accountId, bookings: seed.bookings.length };
     });
 
-  return { replaceDemoAccount };
+  /** Whether the demo user already has its seeded account. */
+  const hasDemoAccount = async (clerkUserId: string) => {
+    const found = await db.query.Account.findFirst({
+      where: eq(Account.ownerClerkUserId, clerkUserId),
+      columns: { id: true },
+    });
+    return !!found;
+  };
+
+  return { replaceDemoAccount, hasDemoAccount };
 };
 
 export type DemoRepository = ReturnType<typeof createDemoRepository>;

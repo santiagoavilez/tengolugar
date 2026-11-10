@@ -10,7 +10,9 @@ vi.mock("@clerk/backend", () => ({
   createClerkClient: vi.fn(() => ({ signInTokens: { createSignInToken } })),
 }));
 vi.mock("../demo.repository", () => ({
-  createDemoRepository: vi.fn(() => ({})),
+  createDemoRepository: vi.fn(() => ({
+    hasDemoAccount: vi.fn().mockResolvedValue(true),
+  })),
 }));
 
 const { createDemoRouter } = await import("../demo.router");
