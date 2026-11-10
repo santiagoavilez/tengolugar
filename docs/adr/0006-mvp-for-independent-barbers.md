@@ -21,6 +21,30 @@ Status: accepted (2026-11-10). Narrows the launch scope of [ADR 0003](0003-accou
   7. Deposits ("seña") **last**: the schema has `pending_deposit`, `depositAmount` and `transferAlias`, but there is no UI and barbers do not ask for it yet.
 - Copy on public pages speaks to independent barbers: the link, the clients and the agenda are theirs, even if they move to another shop.
 
+## Pricing
+
+- ARS 20,000 per month per barber. Billing is not built yet; until it is, it is collected outside the app.
+
+## Roadmap additions (2026-11-10, from a competitor review)
+
+Gaps found by comparing the barber panel and the public page with a competitor's demo. Reviews are excluded on purpose.
+
+MVP (before showing it to barbers):
+
+- **Live demo**: a seeded demo barber whose public page and panel anyone can try without signing up, with the data reset regularly. It is the landing's strongest asset.
+- **Share kit** on the panel: a ready-made image for WhatsApp status and Instagram, a printable poster with a QR code to the booking link, and an optional logo upload.
+- **Day summary** on the agenda: clients today, expected income and collected income.
+- **Client record** in Clientes: search by name or WhatsApp, notes (how they like the cut) and visit history.
+- **Public page**: "open now / until HH:MM", today's next free times in the header, the price list and weekly hours visible before booking, a map with Google Maps and Waze buttons, and "Agregar al calendario" (.ics) on the confirmation.
+- **Help** entry in the panel (how to share the link, turn on notices, install the app).
+
+Post-MVP:
+
+- **Gallery** of the barber's cuts (panel menu + public page section).
+- **Color themes** for the public page and the panel.
+- **Loyalty points** (each visit marked as attended adds points toward a discount).
+- **Client install prompt** for the barber's page as an app.
+
 ## Consequences
 
 - No owner view, invitations, roles or per-barber billing in the MVP. `capabilities.ts` and `orgProcedure` stay unused.
