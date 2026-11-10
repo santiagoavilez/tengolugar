@@ -284,10 +284,10 @@ export const CreateAppointmentSchema = z.object({
 
 export const CancelBookingSchema = z.object({ id: z.string().uuid() });
 
-/** Attendance of a started appointment: came (`completed`) or not (`no_show`). */
 /** The barber reminded the client from their own WhatsApp. */
 export const MarkReminderSentSchema = z.object({ id: z.string().uuid() });
 
+/** Attendance of a started appointment: came (`completed`) or not (`no_show`). */
 export const MarkAttendanceSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(["completed", "no_show"]),

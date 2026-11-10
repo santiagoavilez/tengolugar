@@ -106,7 +106,11 @@ describe("booking reminder repository (real Postgres)", () => {
     });
     for (const b of [ok, cancelled, sent, manual, outside])
       await repo().upsert(acc.id, b.id, DEVICE);
-    await repo().claim(sent.id, FROM);
+    const [sentDevice] = await testDb()
+      .select({ id: BookingReminder.id })
+      .from(BookingReminder)
+      .where(eq(BookingReminder.bookingId, sent.id));
+    await repo().claim(sent.id, sentDevice?.id ?? "", FROM);
 
     const rows = await repo().listUnsent(FROM, TO);
 
@@ -127,10 +131,12 @@ describe("booking reminder repository (real Postgres)", () => {
     const { acc, book } = await seed();
     const b = await book("tok-1", 13);
     await repo().upsert(acc.id, b.id, DEVICE);
+    const [device] = await repo().listUnsent(FROM, TO);
+    const reminderId = device?.id ?? "";
 
     const claims = await Promise.all([
-      repo().claim(b.id, FROM),
-      repo().claim(b.id, FROM),
+      repo().claim(b.id, reminderId, FROM),
+      repo().claim(b.id, reminderId, FROM),
     ]);
 
     expect(claims.sort()).toEqual([false, true]);
@@ -143,13 +149,15 @@ describe("booking reminder repository (real Postgres)", () => {
   });
 
   it("never claims a booking the barber already reminded by WhatsApp", async () => {
-    const { book } = await seed();
+    const { acc, book } = await seed();
     const b = await book("tok-1", 13, {
       reminderSentAt: FROM,
       reminderChannel: "whatsapp_manual",
     });
+    await repo().upsert(acc.id, b.id, DEVICE);
+    const [device] = await testDb().select().from(BookingReminder);
 
-    expect(await repo().claim(b.id, TO)).toBe(false);
+    expect(await repo().claim(b.id, device?.id ?? "", TO)).toBe(false);
     const [row] = await testDb()
       .select({ channel: Booking.reminderChannel })
       .from(Booking)
@@ -162,7 +170,7 @@ describe("booking reminder repository (real Postgres)", () => {
     const b = await book("tok-1", 13);
     await repo().upsert(acc.id, b.id, DEVICE);
     const [device] = await repo().listUnsent(FROM, TO);
-    await repo().claim(b.id, FROM);
+    await repo().claim(b.id, device?.id ?? "", FROM);
 
     await repo().release(b.id, device?.id ?? "");
 
@@ -172,6 +180,20 @@ describe("booking reminder repository (real Postgres)", () => {
       .where(eq(Booking.id, b.id));
     expect(row).toEqual({ at: null, channel: null });
     expect(await repo().hasReminder(b.id)).toBe(false);
+  });
+
+  it("never re-claims a booking whose failed push already released it (overlapping runs)", async () => {
+    const { acc, book } = await seed();
+    const b = await book("tok-1", 13);
+    await repo().upsert(acc.id, b.id, DEVICE);
+    // Both runs listed the device before either claimed.
+    const [device] = await repo().listUnsent(FROM, TO);
+    const reminderId = device?.id ?? "";
+    expect(await repo().claim(b.id, reminderId, FROM)).toBe(true);
+    await repo().release(b.id, reminderId);
+
+    // The second run's stale row must not push to the dropped device.
+    expect(await repo().claim(b.id, reminderId, FROM)).toBe(false);
   });
 
   it("sends each push once when the cron runs twice in a row", async () => {

@@ -129,7 +129,7 @@ export const createBookingReminderService = ({
     await Promise.all(
       tomorrow.map(async (r) => {
         try {
-          if (!(await repository.claim(r.bookingId, current))) return;
+          if (!(await repository.claim(r.bookingId, r.id, current))) return;
         } catch (error) {
           log("reminder: could not claim a reminder", error);
           result.failed++;

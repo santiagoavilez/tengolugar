@@ -147,7 +147,7 @@ describe("booking reminder service: daily send", () => {
       url: "/reserva/tok_1",
     });
     // Claimed BEFORE the push: an overlapping run cannot send it again.
-    expect(repository.claim).toHaveBeenCalledWith("b-r1", NOW);
+    expect(repository.claim).toHaveBeenCalledWith("b-r1", "r1", NOW);
     expect(repository.claim.mock.invocationCallOrder[0]).toBeLessThan(
       sender.send.mock.invocationCallOrder[0] ?? 0,
     );
@@ -241,7 +241,7 @@ describe("booking reminder service: daily send", () => {
 
     expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
     expect(repository.claim).toHaveBeenCalledTimes(1);
-    expect(repository.claim).toHaveBeenCalledWith("b-ok", NOW);
+    expect(repository.claim).toHaveBeenCalledWith("b-ok", "ok", NOW);
     expect(repository.drop).toHaveBeenCalledWith("bad-zone");
     expect(log).toHaveBeenCalledWith(
       "reminder: dropped, invalid time zone",

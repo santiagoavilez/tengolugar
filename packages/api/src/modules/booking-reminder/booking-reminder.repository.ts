@@ -5,6 +5,7 @@ import {
   Booking,
   BookingReminder,
   eq,
+  exists,
   gte,
   inArray,
   isNull,
@@ -110,14 +111,26 @@ export const createBookingReminderRepository = (db: DbType) => {
 
   /**
    * Marks the booking reminded by push only if nobody did (another run, or
-   * the barber by WhatsApp): true = this run owns it. Called BEFORE the push,
-   * so two overlapping cron runs never both send.
+   * the barber by WhatsApp) and its device is still there (a failed push of
+   * an overlapping run releases the booking AND drops the device): true =
+   * this run owns it. Called BEFORE the push, so no booking is pushed twice.
    */
-  const claim = async (bookingId: string, at: Date) => {
+  const claim = async (bookingId: string, reminderId: string, at: Date) => {
     const claimed = await db
       .update(Booking)
       .set({ reminderSentAt: at, reminderChannel: "push" })
-      .where(and(eq(Booking.id, bookingId), isNull(Booking.reminderSentAt)))
+      .where(
+        and(
+          eq(Booking.id, bookingId),
+          isNull(Booking.reminderSentAt),
+          exists(
+            db
+              .select({ id: BookingReminder.id })
+              .from(BookingReminder)
+              .where(eq(BookingReminder.id, reminderId)),
+          ),
+        ),
+      )
       .returning({ id: Booking.id });
     return claimed.length > 0;
   };
