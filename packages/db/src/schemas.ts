@@ -284,6 +284,20 @@ export const CreateAppointmentSchema = z.object({
 
 export const CancelBookingSchema = z.object({ id: z.string().uuid() });
 
+/** Attendance of a started appointment: came (`completed`) or not (`no_show`). */
+export const MarkAttendanceSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["completed", "no_show"]),
+});
+
+/** No-show stats for the local days [from, to) of the account zone. */
+export const AttendanceStatsSchema = z
+  .object({ from: CALENDAR_DAY, to: CALENDAR_DAY })
+  .refine((v) => v.to > v.from, {
+    message: "El fin del rango debe ser posterior al inicio",
+    path: ["to"],
+  });
+
 /**
  * Public booking (no session). The slug and the token are the only keys a
  * visitor holds; every other id is resolved server-side.

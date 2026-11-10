@@ -57,6 +57,13 @@
       "when": 1794190874578,
       "tag": "0007_booking_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794308018660,
+      "tag": "0008_booking_attendance",
+      "breakpoints": true
     }
   ]
 }

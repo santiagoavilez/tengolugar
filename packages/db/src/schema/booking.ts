@@ -59,6 +59,8 @@ export const Booking = pgTable(
     depositRejectionReason: text(),
     cancelledBy: bookingCancelledBy(),
     cancelledAt: timestamptz(),
+    /** When the barber last marked `completed` / `no_show` (attendance). */
+    attendanceMarkedAt: timestamptz(),
     /** Clerk user id of the staff member who created it. */
     createdBy: text(),
     createdAt: createdAt(),
