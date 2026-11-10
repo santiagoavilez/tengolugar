@@ -17,9 +17,9 @@ Plan position: inserted before Fase 3 (waitlist), which is on standby (L1; its T
 
 | ID  | Specs  | Route  | Status | Commit |
 | --- | ------ | ------ | ------ | ------ |
-| T1  | S4     | inline | [x]    | (api commit) |
-| T2  | S1-S5  | inline | [ ]    |        |
-| T3  | S6     | inline | [x]    | (this commit) |
+| T1  | S4     | inline | [x]    | a1e55bc |
+| T2  | S1-S5  | inline | [x]    | last commit |
+| T3  | S6     | inline | [x]    | 4c78663 |
 
 Risk: T1 item 2 (a new barber read: must be scoped by account and professional).
 
@@ -29,3 +29,5 @@ Risk: T1 item 2 (a new barber read: must be scoped by account and professional).
 - L2 (2026-11-10, the user): route "/agenda/clientes (Recomendado)".
 - L3 (2026-11-10, the user): "si luego sumo barberias se romperian los slug de los barberos osea si la ruta va en la raiz que pasa si quiero mostrar /barberia/{slug_barberia}/barbero/{slug_barbero}? la idea es que no afecte el link publico de los barberos"
 - L4 (2026-11-10, the user): "si, sumala a este PR". Production checked first (read-only): 1 professional, none with slug `barberia`. RED (test lists `barberia`) then GREEN.
+- L5 (2026-11-10): T1 done: `booking.clients` (repository groups by phone digits, else lower(trim(name)); blank phones count as none). Mutation check: dropping the account/professional filter turns the integration test red.
+- L6 (2026-11-10): T2 done: `/agenda/clientes` (ClientsContainer + presentational ClientList), third nav tab, card and reminders removed from the agenda home. Checks: format, lint, typecheck, test, build green; full e2e 29/29 (attendance and reminders specs now read the card and the list on /agenda/clientes and assert the home no longer shows the list).
