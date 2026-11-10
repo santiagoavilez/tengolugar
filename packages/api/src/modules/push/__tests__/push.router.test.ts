@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   callerAs,
@@ -36,6 +36,9 @@ const device = {
 };
 
 describe("push router", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
@@ -86,6 +89,5 @@ describe("push router", () => {
       code: "FORBIDDEN",
     });
     expect(mockService.subscribe).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
   });
 });
