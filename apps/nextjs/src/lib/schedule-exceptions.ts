@@ -168,7 +168,7 @@ export const KIND_LABEL: Record<ExceptionKind, string> = {
   break: "Pausa",
 };
 
-const dayMonth = (date: string) => {
+export const dayMonth = (date: string) => {
   const [, m, d] = date.split("-").map(Number);
   return { day: d ?? 1, month: MONTHS[(m ?? 1) - 1] ?? "" };
 };
