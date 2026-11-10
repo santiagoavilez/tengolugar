@@ -1,10 +1,12 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 
 import {
+  AttendanceStatsSchema,
   BookingDaySchema,
   CancelBookingSchema,
   CreateAppointmentSchema,
   CreateBlockSchema,
+  MarkAttendanceSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
@@ -47,5 +49,25 @@ export const createBookingRouter = () =>
       .input(CancelBookingSchema)
       .mutation(({ ctx, input }) =>
         booking.cancel(ctx.accountId, ctx.professionalId, input.id),
+      ),
+    markAttendance: professionalProcedure
+      .input(MarkAttendanceSchema)
+      .mutation(({ ctx, input }) =>
+        booking.markAttendance(
+          ctx.accountId,
+          ctx.professionalId,
+          input.id,
+          input.status,
+        ),
+      ),
+    attendanceStats: professionalProcedure
+      .input(AttendanceStatsSchema)
+      .query(({ ctx, input }) =>
+        booking.attendanceStats(
+          ctx.accountId,
+          ctx.professionalId,
+          input.from,
+          input.to,
+        ),
       ),
   }) satisfies TRPCRouterRecord;

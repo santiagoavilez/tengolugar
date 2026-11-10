@@ -7,6 +7,7 @@ import {
   BookingReminder,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -203,6 +204,58 @@ export const createBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  // Attendance only for a started appointment that is not cancelled nor an
+  // unpaid hold; a concurrent cancel makes this match nothing.
+  const markAttendance = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    status: "completed" | "no_show",
+    now: Date,
+  ) => {
+    const [row] = await db
+      .update(Booking)
+      .set({ status, attendanceMarkedAt: now, updatedAt: now })
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.id, id),
+          eq(Booking.kind, "appointment"),
+          inArray(Booking.status, ["confirmed", "completed", "no_show"]),
+          lte(Booking.startsAt, now),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  };
+
+  // Appointments starting in [from, to) that count for attendance, with the
+  // price of their service (lost money of a no-show).
+  const listAttendance = (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ) =>
+    db
+      .select({
+        startsAt: Booking.startsAt,
+        createdAt: Booking.createdAt,
+        status: Booking.status,
+        price: Service.price,
+      })
+      .from(Booking)
+      .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.kind, "appointment"),
+          inArray(Booking.status, ["confirmed", "completed", "no_show"]),
+          gte(Booking.startsAt, from),
+          lt(Booking.startsAt, to),
+        ),
+      );
+
   return {
     findAccount,
     listWeekly,
@@ -212,6 +265,8 @@ export const createBookingRepository = (db: DbType) => {
     insertBooking,
     findBooking,
     markCancelled,
+    markAttendance,
+    listAttendance,
   };
 };
 export type BookingRepository = ReturnType<typeof createBookingRepository>;

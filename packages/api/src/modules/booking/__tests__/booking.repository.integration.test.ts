@@ -443,6 +443,139 @@ describe("booking repository (real Postgres)", () => {
     });
   });
 
+  describe("markAttendance: guard and scoping", () => {
+    const after = new Date("2026-11-10T00:00:00Z");
+    const statusOf = async (id: string) => {
+      const [row] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, id));
+      return row;
+    };
+
+    it("marks a started appointment, records when, and allows correcting it", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const mine = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("14:00"),
+      });
+
+      const first = await repo().markAttendance(
+        accA.id,
+        proA.id,
+        mine.id,
+        "no_show",
+        after,
+      );
+      expect(first).toMatchObject({
+        status: "no_show",
+        attendanceMarkedAt: after,
+      });
+      const fixed = await repo().markAttendance(
+        accA.id,
+        proA.id,
+        mine.id,
+        "completed",
+        after,
+      );
+      expect(fixed?.status).toBe("completed");
+    });
+
+    it("never marks a future, cancelled, held or block booking, nor another barber's", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const theirs = await seedBooking(accB.id, proB.id, {
+        startsAt: at("09:00"),
+        endsAt: at("09:30"),
+      });
+      const rows = [
+        await seedBooking(accA.id, proA.id, {
+          startsAt: at("10:00", "11"),
+          endsAt: at("10:30", "11"),
+        }),
+        await seedBooking(accA.id, proA.id, {
+          startsAt: at("11:00"),
+          endsAt: at("11:30"),
+          status: "cancelled",
+        }),
+        await seedBooking(accA.id, proA.id, {
+          startsAt: at("12:00"),
+          endsAt: at("12:30"),
+          status: "pending_deposit",
+        }),
+        await seedBooking(accA.id, proA.id, {
+          ...block("13:00", "13:30"),
+        }),
+      ];
+
+      for (const row of rows) {
+        expect(
+          await repo().markAttendance(
+            accA.id,
+            proA.id,
+            row.id,
+            "no_show",
+            after,
+          ),
+        ).toBeNull();
+        expect((await statusOf(row.id))?.attendanceMarkedAt).toBeNull();
+      }
+      expect(
+        await repo().markAttendance(
+          accA.id,
+          proA.id,
+          theirs.id,
+          "no_show",
+          after,
+        ),
+      ).toBeNull();
+      expect((await statusOf(theirs.id))?.status).toBe("confirmed");
+    });
+  });
+
+  describe("listAttendance", () => {
+    it("returns the barber's appointments in [from, to) with their service price", async () => {
+      const { accA, accB, proA, proB } = await seedTwoBarbers();
+      const service = await seedService(accA.id, proA.id, { price: 9000 });
+      await seedBooking(accB.id, proB.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+      });
+      await seedBooking(accA.id, proA.id, {
+        serviceId: service.id,
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "no_show",
+      });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("11:00"),
+        endsAt: at("11:30"),
+        status: "cancelled",
+      });
+      await seedBooking(accA.id, proA.id, block("12:00", "12:30"));
+      // Touching the end of the window: outside.
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("00:00", "10"),
+        endsAt: at("00:30", "10"),
+      });
+
+      const rows = await repo().listAttendance(
+        accA.id,
+        proA.id,
+        at("00:00"),
+        at("00:00", "10"),
+      );
+
+      expect(rows).toEqual([
+        {
+          startsAt: at("10:00"),
+          createdAt: expect.any(Date),
+          status: "no_show",
+          price: 9000,
+        },
+      ]);
+    });
+  });
+
   describe("read scoping", () => {
     it("findService, listWeekly and listExceptions are scoped", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
