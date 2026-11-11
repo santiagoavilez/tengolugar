@@ -32,7 +32,7 @@ pnpm --filter @acme/db typecheck
 
 ## Conventions
 
-- EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). No exceptions; a table without it is a cross-business data leak waiting to happen. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
+- EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). A table without it is a cross-business data leak waiting to happen. The single exception is `rate_limit` (`key`, `window_start`, `count`): per-IP abuse counters written before any barber is resolved, with no tenant data; `schema.test.ts` pins its columns, so never add one that identifies a business or a client. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
 - Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, accountId, timestamps). Update schemas are the create schema made `.partial()`.
 - Onboarding rules (slug, reserved words, Argentine WhatsApp) are pure functions in `src/onboarding-rules.ts` with their own tests; `OnboardSchema` has Spanish messages because the web form shows them as-is. `professional.photo_public_id` and `bio` are nullable in the DB (a barber invited by a shop may not have a photo yet) but required by onboarding.
@@ -63,7 +63,7 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 ## Do NOT
 
-- Add a table without `accountId`.
+- Add a table without `accountId` (`rate_limit` is the only one, see Conventions).
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
 - Import from `../fulbito`; a copied Fulbbo table still needs `accountId` and this repo's migration flow (ADR 0005).

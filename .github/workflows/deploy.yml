@@ -37,12 +37,13 @@ jobs:
       - name: Install @acme/db
         run: pnpm install --frozen-lockfile --filter @acme/db...
 
+      # Missing credentials must stop the deploy, not bypass migrations.
       - name: Apply migrations
         shell: bash
         run: |
           if [ -z "$POSTGRES_URL" ]; then
-            echo "::warning::SUPABASE_MIGRATIONS_URL is not set; skipping db:migrate"
-            exit 0
+            echo "::error::SUPABASE_MIGRATIONS_URL is not set; production was NOT migrated or deployed"
+            exit 1
           fi
           pnpm --filter @acme/db db:migrate
 

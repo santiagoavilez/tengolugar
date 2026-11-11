@@ -13,11 +13,13 @@ Status: accepted (2026-11-10). Narrows the launch scope of [ADR 0003](0003-accou
 - The MVP is built for **`individual` accounts only**. Shop accounts (owner, several barbers, "any barber", owner view) stay in the schema and are not built until a shop owner asks for them.
 - Launch order for the MVP (gaps found on 2026-11-10):
   1. Public landing page, terms of service and privacy policy.
-  2. Abuse limits on the public endpoints (booking, cancel, waitlist) beyond the per-phone cap.
+  2. Abuse limits on the public endpoints (booking, cancel, waitlist) beyond the per-phone cap. Done 2026-11-11: per-IP limits counted in Postgres on every public mutation (`odd/tasks/abuse-limits.md`).
   3. Branding: name, domain, icons, share image (owned by the user).
   4. Client reschedule from the booking link.
   5. A cancellation window set by the barber.
   6. Automatic WhatsApp reminders.
+     - **WhatsApp confirmation code required for the MVP** (owner decision, 2026-11-11): a public booking is confirmed only after the client proves the phone number with a code sent by WhatsApp. Like automatic reminders, this depends on WhatsApp Business API approval. Per-IP limits only stop scripts: a person can still fill a barber's agenda by hand with invented numbers, and even two or three fake bookings cost the product its credibility. Once numbers are verified, the existing cap of 2 upcoming bookings per phone with the same barber becomes a real defense.
+     - **2026-11-11:** revisit the per-IP limits when confirmation codes are introduced, because every attempt will send a paid message.
   7. Deposits ("seña") **last**: the schema has `pending_deposit`, `depositAmount` and `transferAlias`, but there is no UI and barbers do not ask for it yet.
 - Copy on public pages speaks to independent barbers: the link, the clients and the agenda are theirs, even if they move to another shop.
 

@@ -91,6 +91,7 @@ Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar
 
 ## Pending on the project owner (cannot be done from code)
 
+- Obtain WhatsApp Business API approval for automatic reminders and the MVP-required booking confirmation code; see [ADR 0006](docs/adr/0006-mvp-for-independent-barbers.md).
 - Decide the project name and buy the domain (blocks Clerk production).
 - Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.

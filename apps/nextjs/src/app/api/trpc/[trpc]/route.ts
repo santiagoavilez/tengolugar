@@ -30,7 +30,7 @@ const handler = async (req: Request) => {
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createTRPCClerkContext(),
+    createContext: () => createTRPCClerkContext(req.headers),
     onError({ error, path }) {
       console.error(`>>> tRPC Error on '${path}'`, error);
     },

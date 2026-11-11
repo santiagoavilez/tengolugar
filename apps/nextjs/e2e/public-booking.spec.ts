@@ -347,6 +347,7 @@ test.describe("public routes (anonymous)", () => {
       dropped: expect.any(Number),
       failed: expect.any(Number),
       waitlistExpired: expect.any(Number),
+      rateLimitsPurged: expect.any(Number),
     });
 
     // Reserved words are not barber pages: the middleware still sends them to sign-in.

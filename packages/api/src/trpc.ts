@@ -16,6 +16,7 @@ import type { Capability } from "./auth/capabilities";
 import { hasCapability } from "./auth/capabilities";
 import { isDemoUser } from "./lib/demo";
 import { createAccountRepository } from "./modules/account/account.repository";
+import { clientIp } from "./modules/rate-limit/rate-limit.service";
 
 /**
  * 1. CONTEXT
@@ -24,15 +25,19 @@ import { createAccountRepository } from "./modules/account/account.repository";
  * The tenant is an Account (`account.id`), resolved server-side from the Clerk
  * user (individual barber) or organization (shop), never from client input.
  * `auth.orgId` identifies a SHOP account only; every query must be scoped by
- * the resolved `accountId`.
+ * the resolved `accountId`. `ip` is the visitor's address (null when the call
+ * does not come from an HTTP request), used only by the abuse limits.
  */
 export interface TRPCContext {
   auth: Awaited<ReturnType<typeof clerkAuth>>;
   db: typeof db;
+  ip: string | null;
 }
 
-export const createTRPCClerkContext = async (): Promise<TRPCContext> => {
-  return { auth: await clerkAuth(), db };
+export const createTRPCClerkContext = async (
+  headers?: Headers,
+): Promise<TRPCContext> => {
+  return { auth: await clerkAuth(), db, ip: clientIp(headers) };
 };
 
 /**

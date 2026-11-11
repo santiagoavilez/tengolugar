@@ -4,7 +4,8 @@ import { createClerkClient } from "@clerk/backend";
 import { db } from "@acme/db/client";
 
 import { demoUserId } from "../../lib/demo";
-import { publicProcedure } from "../../trpc";
+import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
+import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createDemoRepository } from "./demo.repository";
 import { createDemoService } from "./demo.service";
 
@@ -30,5 +31,7 @@ export const resetDemo = () => demo.reset();
 export const createDemoRouter = () =>
   ({
     // Public on purpose: it is the "try the panel" button. It takes no input.
-    startSession: publicProcedure.mutation(() => demo.startSession()),
+    startSession: rateLimitedProcedure(RATE_LIMITS.demoSession).mutation(() =>
+      demo.startSession(),
+    ),
   }) satisfies TRPCRouterRecord;

@@ -47,7 +47,7 @@ export function ReservationContainer(props: {
       onError: (e) => {
         setConfirming(false);
         setError(
-          e.data?.code === "BAD_REQUEST"
+          e.data?.code === "BAD_REQUEST" || e.data?.code === "TOO_MANY_REQUESTS"
             ? e.message
             : "No pudimos cancelar el turno. Probá de nuevo en un rato.",
         );

@@ -6,7 +6,9 @@ import { db } from "@acme/db/client";
 import type { WaitlistHooks } from "./waitlist.service";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
-import { professionalProcedure, publicProcedure } from "../../trpc";
+import { professionalProcedure } from "../../trpc";
+import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
+import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createWaitlistRepository } from "./waitlist.repository";
 import { createWaitlistService, withinBudget } from "./waitlist.service";
 
@@ -43,7 +45,7 @@ export const expireWaitlist = () => waitlist.expireDue();
 export const createWaitlistRouter = () =>
   ({
     // No session: the slug is the only input that selects the barber.
-    join: publicProcedure
+    join: rateLimitedProcedure(RATE_LIMITS.waitlistJoin)
       .input(JoinWaitlistSchema)
       .mutation(({ input }) => waitlist.join(input)),
     /** "Avisar a lista de espera": freed slots x waiting clients without push. */
