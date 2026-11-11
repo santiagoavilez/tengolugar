@@ -11,7 +11,7 @@ vi.mock("@clerk/backend", () => ({
 }));
 vi.mock("../demo.repository", () => ({
   createDemoRepository: vi.fn(() => ({
-    hasDemoAccount: vi.fn().mockResolvedValue(true),
+    seedDemoAccountIfMissing: vi.fn().mockResolvedValue({ seeded: false }),
   })),
 }));
 

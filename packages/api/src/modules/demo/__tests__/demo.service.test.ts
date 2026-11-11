@@ -7,7 +7,7 @@ const NOW = new Date("2026-11-10T06:00:00Z");
 const createTestService = (demoUserId: string | null) => {
   const repository = {
     replaceDemoAccount: vi.fn(),
-    hasDemoAccount: vi.fn().mockResolvedValue(true),
+    seedDemoAccountIfMissing: vi.fn().mockResolvedValue({ seeded: false }),
   };
   const service = createDemoService({
     repository,
@@ -68,7 +68,7 @@ describe("demo service", () => {
     const service = createDemoService({
       repository: {
         replaceDemoAccount: vi.fn(),
-        hasDemoAccount: vi.fn().mockResolvedValue(true),
+        seedDemoAccountIfMissing: vi.fn().mockResolvedValue({ seeded: false }),
       },
       demoUserId: () => "user_demo",
       createSignInToken: () => Promise.reject(new Error("Not Found")),
@@ -82,15 +82,13 @@ describe("demo service", () => {
 
   it("startSession seeds the demo first when it was never seeded", async () => {
     const { service, repository } = createTestService("user_demo");
-    repository.hasDemoAccount.mockResolvedValue(false);
-    repository.replaceDemoAccount.mockResolvedValue({
+    repository.seedDemoAccountIfMissing.mockResolvedValue({
+      seeded: true,
       accountId: "a1",
       bookings: 1,
     });
-
     expect(await service.startSession()).toEqual({ ticket: "tkt_user_demo" });
-    expect(repository.hasDemoAccount).toHaveBeenCalledWith("user_demo");
-    expect(repository.replaceDemoAccount).toHaveBeenCalledWith(
+    expect(repository.seedDemoAccountIfMissing).toHaveBeenCalledWith(
       "user_demo",
       expect.anything(),
     );
@@ -101,14 +99,13 @@ describe("demo service", () => {
 
     await service.startSession();
 
-    expect(repository.replaceDemoAccount).not.toHaveBeenCalled();
+    expect(repository.seedDemoAccountIfMissing).toHaveBeenCalledOnce();
   });
 
   it("startSession hides a failed first seed behind the Spanish message", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { service, repository } = createTestService("user_demo");
-    repository.hasDemoAccount.mockResolvedValue(false);
-    repository.replaceDemoAccount.mockRejectedValue(
+    repository.seedDemoAccountIfMissing.mockRejectedValue(
       new Error('slug "demo" belongs to another user'),
     );
 

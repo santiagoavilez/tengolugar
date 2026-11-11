@@ -97,11 +97,15 @@ describe("demo repository (real Postgres)", () => {
     expect(await total(Booking)).toBe(0);
   });
 
-  it("hasDemoAccount is false until the first seed", async () => {
-    expect(await repo().hasDemoAccount("user_demo")).toBe(false);
+  it("seeds only once when two first visitors arrive together", async () => {
+    const seed = buildDemoSeed(NOW);
+    const results = await Promise.all([
+      repo().seedDemoAccountIfMissing("user_demo", seed),
+      repo().seedDemoAccountIfMissing("user_demo", seed),
+    ]);
 
-    await repo().replaceDemoAccount("user_demo", buildDemoSeed(NOW));
-
-    expect(await repo().hasDemoAccount("user_demo")).toBe(true);
+    expect(results.filter((result) => result.seeded)).toHaveLength(1);
+    expect(await total(Account)).toBe(1);
+    expect(await total(Booking)).toBe(seed.bookings.length);
   });
 });
