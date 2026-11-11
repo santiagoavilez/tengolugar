@@ -5,6 +5,26 @@ import { isCronAuthorized } from "~/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
 
+// A stalled cleanup must leave the cron time to send reminders.
+const PURGE_BUDGET_MS = 5000;
+
+async function purgeWithinBudget() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      purgeRateLimits(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Rate limit purge timed out")),
+          PURGE_BUDGET_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Daily at 10:00 Argentina (vercel.json): push the client's reminder of every
  * booking tomorrow (clients without push are left to the barber's WhatsApp
@@ -14,7 +34,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), env.CRON_SECRET))
     return new Response(null, { status: 401 });
-  const rateLimitsPurged = await purgeRateLimits().catch((error: unknown) => {
+  const rateLimitsPurged = await purgeWithinBudget().catch((error: unknown) => {
     console.error("cron rate limit purge failed", error);
     return null;
   });

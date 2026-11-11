@@ -39,6 +39,45 @@ describe("booking reminders cron", () => {
     expect(api.purgeRateLimits).toHaveBeenCalledOnce();
   });
 
+  it("sends reminders even when purging counters rejects", async () => {
+    const error = new Error("purge failed");
+    api.purgeRateLimits.mockRejectedValueOnce(error);
+
+    const response = await GET(request);
+
+    expect(api.sendDueReminders).toHaveBeenCalledOnce();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ rateLimitsPurged: null });
+    expect(console.error).toHaveBeenCalledWith(
+      "cron rate limit purge failed",
+      error,
+    );
+  });
+
+  it("sends reminders after the purge exceeds its 5 s budget", async () => {
+    vi.useFakeTimers();
+    try {
+      api.purgeRateLimits.mockReturnValueOnce(new Promise<number>(vi.fn()));
+
+      const pending = GET(request);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(api.sendDueReminders).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(2);
+      const response = await pending;
+
+      expect(api.sendDueReminders).toHaveBeenCalledOnce();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ rateLimitsPurged: null });
+      expect(console.error).toHaveBeenCalledWith(
+        "cron rate limit purge failed",
+        expect.any(Error),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns the reminder, waitlist and purge counts on success", async () => {
     const response = await GET(request);
 

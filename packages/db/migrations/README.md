@@ -68,7 +68,8 @@ Rules:
 Repo secret read by `deploy.yml` as `POSTGRES_URL`. It must be the
 Supabase **Session pooler** connection string (port 5432, IPv4). The direct
 `db.<ref>.supabase.co` host is IPv6-only and GitHub runners cannot reach it. If
-the secret is empty the step prints a `::warning::` and skips migrating.
+the secret is empty the step prints an `::error::` and fails, preventing the
+production deploy. Migration failures also stop the deploy.
 
 ### Secret `VERCEL_DEPLOY_HOOK_URL`
 
