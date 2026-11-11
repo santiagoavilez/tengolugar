@@ -14,6 +14,7 @@ import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
 import { hasCapability } from "./auth/capabilities";
+import { isDemoUser } from "./lib/demo";
 import { createAccountRepository } from "./modules/account/account.repository";
 
 /**
@@ -83,6 +84,27 @@ const authMiddleware = t.middleware<BaseContext>(({ ctx, next }) => {
 export const protectedProcedure = t.procedure.use(authMiddleware);
 
 /**
+ * Refuses the demo barber (`/probar`): every visitor shares that session, so
+ * whatever shows on the public page or reaches a device stays out of reach.
+ * Hours and bookings stay open: they are what the demo shows.
+ */
+const refuseDemo = (clerkUserId: string) => {
+  if (isDemoUser(clerkUserId))
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Esto no se puede cambiar en la demo",
+    });
+};
+
+/** `protectedProcedure` that the demo barber cannot call. */
+export const nonDemoProtectedProcedure = protectedProcedure.use(
+  ({ ctx, next }) => {
+    refuseDemo(ctx.auth.userId);
+    return next();
+  },
+);
+
+/**
  * Capability gate. Requires (1) an active organization and (2) that the
  * session's org role (`ctx.auth.orgRole`, provided by Clerk server-side) is
  * allowed to run the capability. The policy lives ONLY in
@@ -150,5 +172,13 @@ export const professionalProcedure = createProfessionalProcedure(
     return found
       ? { accountId: found.account.id, professionalId: found.professional.id }
       : null;
+  },
+);
+
+/** `professionalProcedure` that the demo barber cannot call. */
+export const nonDemoProfessionalProcedure = professionalProcedure.use(
+  ({ ctx, next }) => {
+    refuseDemo(ctx.auth.userId);
+    return next();
   },
 );

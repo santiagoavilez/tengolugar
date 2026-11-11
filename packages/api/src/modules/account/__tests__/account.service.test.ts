@@ -37,13 +37,27 @@ describe("account service", () => {
     vi.resetAllMocks();
   });
 
+  it("me tells the demo barber's session apart", async () => {
+    const repository = { findContextByClerkUserId: vi.fn() };
+    const service = createAccountService({
+      repository: repository as any,
+      photos: {} as any,
+      isDemoUser: (id) => id === "user_demo",
+    });
+    const ctx = { account: { id: "a" }, professional: { id: "p" } };
+    repository.findContextByClerkUserId.mockResolvedValue(ctx);
+
+    expect(await service.me("user_demo")).toEqual({ ...ctx, isDemo: true });
+    expect(await service.me("user_1")).toEqual({ ...ctx, isDemo: false });
+  });
+
   it("me returns the account and professional, or null before onboarding", async () => {
     const { service, repository } = createTestService();
     const ctx = { account: { id: "a" }, professional: { id: "p" } };
     repository.findContextByClerkUserId.mockResolvedValueOnce(ctx);
     repository.findContextByClerkUserId.mockResolvedValueOnce(null);
 
-    expect(await service.me("user_1")).toEqual(ctx);
+    expect(await service.me("user_1")).toEqual({ ...ctx, isDemo: false });
     expect(await service.me("user_1")).toBeNull();
     expect(repository.findContextByClerkUserId).toHaveBeenCalledWith("user_1");
   });
@@ -155,6 +169,20 @@ describe("account service", () => {
 
       expect(await service.checkSlug("ciro")).toEqual({ available: true });
       expect(repository.isSlugTaken).toHaveBeenCalledWith("ciro");
+    });
+
+    it("keeps the demo barber's link /demo for the demo", async () => {
+      const { service, repository } = createTestService();
+      repository.isSlugTaken.mockResolvedValue(false);
+
+      expect(await service.checkSlug("demo")).toEqual({
+        available: false,
+        reason: "reserved",
+      });
+      await expect(
+        service.onboard("user_1", { ...input, slug: "demo" }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(repository.onboard).not.toHaveBeenCalled();
     });
 
     it("reports taken from the repository", async () => {

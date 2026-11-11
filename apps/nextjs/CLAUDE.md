@@ -14,6 +14,7 @@ src/
   app/
     layout.tsx           # ClerkProvider + tRPC provider + Toaster
     page.tsx             # public landing for independent barbers (ADR 0006); CTA -> /sign-in, footer -> legal pages
+    probar/              # PUBLIC demo panel entry: DemoEntry signs in as the demo barber with a Clerk ticket (`demo.startSession`), never replacing an open session
     terminos/, privacidad/  # PUBLIC terms and privacy (Ley 25.326 notices), shell in _components/legal-page.tsx
     sign-in/[[...sign-in]]/page.tsx
     agenda/              # signed-in barber area (private via middleware)
@@ -42,7 +43,7 @@ pnpm --filter @acme/nextjs typecheck
 
 ## Conventions
 
-- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts` or matched by `isPublicBookingPath` (`src/lib/public-routes.ts`). Static public pages (`/`, `/terminos`, `/privacidad`, `/offline`) are listed in `isPublicRoute`. Public customer-facing pages, on purpose: `/{slug}` (barber booking page; one segment that is a valid, non-reserved slug) and `/reserva/{token}` (a client's own booking; noindex, no-referrer). Every other top-level route MUST be in `RESERVED_SLUGS` (`@acme/db`): `src/__tests__/public-routes.test.ts` scans `src/app` and fails otherwise.
+- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts` or matched by `isPublicBookingPath` (`src/lib/public-routes.ts`). Static public pages (`/`, `/terminos`, `/privacidad`, `/offline`, `/probar`) are listed in `isPublicRoute`. Public customer-facing pages, on purpose: `/{slug}` (barber booking page; one segment that is a valid, non-reserved slug) and `/reserva/{token}` (a client's own booking; noindex, no-referrer). Every other top-level route MUST be in `RESERVED_SLUGS` (`@acme/db`): `src/__tests__/public-routes.test.ts` scans `src/app` and fails otherwise.
 - Public pages (`/{slug}`, `/reserva/{token}`): the server page loads the barber through `createCaller` (404 for unknown), passes plain data to client containers (`BookingFlow`, `ReservationContainer`) that talk to `publicBooking.*` only. Times are always in the account timezone with the `Intl` helpers, never the browser's.
 - A successful booking navigates to `/reserva/{token}?nuevo=1`, where `ReservationContainer` renders `Confirmation` (`app/_components/`) from `publicBooking.get` while the booking is upcoming. Never keep the confirmation in React state only: a reload or "back" lost it, and with it the only link to cancel.
 - "Tus turnos" (no client accounts): `/reserva/{token}` saves `{ token, slug }` of an upcoming booking in localStorage (`lib/my-bookings.ts`, key `turno:my-bookings`, max 20, corrupt data ignored); `MyBookings` on `/{slug}` lists this browser's upcoming bookings with that barber and forgets the ones that are cancelled, past or NOT_FOUND (a failed load stays). Only that browser sees them.
@@ -83,3 +84,12 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - Read `process.env` outside `src/env.ts`.
 - Put business logic or Drizzle queries in the app.
 - Add `as any` in production code.
+
+## Live demo
+
+- `/demo` is the seeded demo barber's ordinary `/{slug}` page; `publicBooking.profile` returns `isDemo`, and the page then shows `DemoStrip where="public"` (`app/_components/demo-strip.tsx`) with links to the panel (`/probar`) and to sign up.
+- `/reserva/{token}` of a demo booking (`publicBooking.get` returns `isDemo`) keeps the same public banner above the confirmation and the booking view, so the visitor can still reach the panel after booking.
+- `/probar` (`probar/_components/demo-entry.tsx`): "Entrar al panel" calls `demo.startSession`, signs in with `signIn.create({ strategy: "ticket", ticket })`, activates the session and opens `/agenda`. A tRPC error shows its own message; a Clerk failure shows a Spanish fallback. Signed in already: a link to the own agenda, the session is never replaced.
+- In the panel, `account.me.isDemo` makes `AgendaTopBar` show `DemoStrip where="panel"` and a "Salir" button instead of the push controls (push is refused for the demo). "Crear mi agenda" signs out first, or sign-in would land back in the shared demo session.
+- Demo visitors cannot create, edit, or activate/deactivate services; visitor-entered booking and waitlist phone numbers are masked in the shared panel, while seeded contacts remain readable. The API owns this policy (`packages/api/src/modules/demo/demo-phone.ts`); `agenda-day.ts` recognizes its mask marker to suppress WhatsApp links.
+- The landing links both: "Ver la demo" (`/demo`) and "Probar el panel" (`/probar`).

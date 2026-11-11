@@ -79,6 +79,7 @@ describe("booking router", () => {
       "acc_1",
       "pro_1",
       "2026-11-09",
+      "user_1",
     );
     expect(mockService.createBlock).toHaveBeenCalledWith(
       "acc_1",
@@ -105,13 +106,21 @@ describe("booking router", () => {
       "2026-11-01",
       "2026-12-01",
     );
-    expect(mockService.reminderList).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(mockService.reminderList).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+    );
     expect(mockService.markReminderSent).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
       uuid,
     );
-    expect(mockService.clients).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(mockService.clients).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+    );
   });
 
   it("rejects an attendance other than completed or no_show", async () => {

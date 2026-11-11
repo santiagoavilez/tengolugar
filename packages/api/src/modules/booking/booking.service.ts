@@ -7,6 +7,7 @@ import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
+import { visiblePhone } from "../demo/demo-phone";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 
 export interface BookingServiceDeps {
@@ -123,6 +124,7 @@ export const createBookingService = ({
     accountId: string,
     professionalId: string,
     date: string,
+    clerkUserId?: string,
   ) => {
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
@@ -163,6 +165,7 @@ export const createBookingService = ({
       })),
       bookings: rows.map(({ booking, service, pushDevice }) => ({
         ...toBookingView(booking, service),
+        clientPhone: visiblePhone(booking.clientPhone, clerkUserId),
         // So the barber knows whether to remind the client by WhatsApp.
         reminder: reminderState(booking, pushDevice !== null),
       })),
@@ -382,7 +385,11 @@ export const createBookingService = ({
    * Tomorrow's appointments (account zone) the barber reminds by WhatsApp:
    * no push device, not reminded yet, booked REMINDER_MIN_LEAD_HOURS ahead.
    */
-  const reminderList = async (accountId: string, professionalId: string) => {
+  const reminderList = async (
+    accountId: string,
+    professionalId: string,
+    clerkUserId?: string,
+  ) => {
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
     const current = now();
@@ -398,17 +405,29 @@ export const createBookingService = ({
       timezone: account.timezone,
       reminders: rows
         .filter(reminderLeadOk)
-        .map(({ createdAt: _createdAt, ...r }) => r),
+        .map(({ createdAt: _createdAt, ...r }) => ({
+          ...r,
+          clientPhone: visiblePhone(r.clientPhone, clerkUserId),
+        })),
     };
   };
 
   /** Everyone who booked with the barber, newest first, in the account zone. */
-  const clients = async (accountId: string, professionalId: string) => {
+  const clients = async (
+    accountId: string,
+    professionalId: string,
+    clerkUserId?: string,
+  ) => {
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
     return {
       timezone: account.timezone,
-      clients: await repository.listClients(accountId, professionalId),
+      clients: (await repository.listClients(accountId, professionalId)).map(
+        (client) => ({
+          ...client,
+          phone: visiblePhone(client.phone, clerkUserId),
+        }),
+      ),
     };
   };
 

@@ -204,6 +204,8 @@ export const whatsappUrl = (
   phone: string | null | undefined,
   text?: string,
 ): string | null => {
+  // Must match DEMO_PHONE_MASK_CHAR in packages/api/src/modules/demo/demo-phone.ts.
+  if (phone?.includes("•")) return null;
   const digits = phone?.replace(/\D/g, "") ?? "";
   if (!digits) return null;
   return text

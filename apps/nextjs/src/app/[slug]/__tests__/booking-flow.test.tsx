@@ -48,6 +48,7 @@ skipTokenRef.value = skipToken;
 const profile = {
   name: "Manuel Pérez",
   slug: "manuel",
+  isDemo: false,
   photoPublicId: null,
   bio: null,
   whatsapp: "5492984123456",

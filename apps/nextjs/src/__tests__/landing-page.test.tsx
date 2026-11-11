@@ -44,4 +44,14 @@ describe("landing page", () => {
       "/privacidad",
     );
   });
+
+  it("invites to try the demo as a client and as the barber", () => {
+    render(<HomePage />);
+
+    for (const link of screen.getAllByRole("link", { name: "Ver la demo" }))
+      expect(link).toHaveAttribute("href", "/demo");
+    expect(
+      screen.getByRole("link", { name: "Probar el panel" }),
+    ).toHaveAttribute("href", "/probar");
+  });
 });

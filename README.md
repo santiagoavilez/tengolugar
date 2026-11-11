@@ -77,6 +77,18 @@ On the booking confirmation and on `/reserva/{token}`, the client can tap **Avis
 
 A Vercel cron (`apps/nextjs/vercel.json`, `0 23 * * *` = 20:00 in Argentina) calls `/api/cron/booking-reminders`, which pushes every booking that starts tomorrow in the account's zone, once. A push that fails is not retried: the reminder is deleted, so the agenda tells the barber to remind by WhatsApp. The route needs `CRON_SECRET` (at least 16 characters) in Vercel: Vercel sends it as `Authorization: Bearer`, and without it the route refuses every call and logs `cron: CRON_SECRET is not set`. Try it locally with `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/booking-reminders`. The agenda's booking details tell the barber whether the client asked for it, so they know when to remind by WhatsApp instead.
 
+## Live demo
+
+`/demo` is the public page of a demo barber and `/probar` opens that barber's real panel without signing up. Its data is reseeded every night at 04:00 (Argentina) by `/api/cron/reset-demo`.
+
+Visitors share the demo panel, so service creation/editing/activation is disabled and visitor-entered phone numbers are masked; seeded demo contacts remain visible. The landing hero also links to "Cómo funciona" and the footer year is build-time generated.
+
+1. In Clerk (dev instance locally, prod instance on Vercel) create a user for the demo (Dashboard -> Users -> Create user) and copy its id (`user_...`).
+2. Set `DEMO_CLERK_USER_ID` to that id in `.env` (and on Vercel for production).
+3. Seed it now instead of waiting for the night: `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/reset-demo`.
+
+Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar` says the demo is not available. The reset refuses to run if the `demo` link belongs to a real barber.
+
 ## Pending on the project owner (cannot be done from code)
 
 - Decide the project name and buy the domain (blocks Clerk production).
@@ -85,6 +97,7 @@ A Vercel cron (`apps/nextjs/vercel.json`, `0 23 * * *` = 20:00 in Argentina) cal
 - Generate the VAPID keys for push (see above) and set them in Vercel.
 - Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
+- Live demo in production: today there is no Clerk production instance (no domain yet), so the demo only works with the development instance. Once the domain is bought and the production instance exists, create the demo user there (e.g. `santiagoavilezdev+demo@gmail.com`, "Nico Ferreyra"), set its id as `DEMO_CLERK_USER_ID` in Vercel (Production) and redeploy. Until then `/probar` in production answers "La demo no está disponible" and `/demo` is a 404 (see "Live demo").
 - Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
 
 ## Rule

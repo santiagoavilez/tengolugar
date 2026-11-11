@@ -132,8 +132,11 @@ export default function HomePage() {
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               <CreateAgenda />
+              <Button asChild size="lg" variant="outline">
+                <Link href="/demo">Ver la demo</Link>
+              </Button>
               <Button asChild size="lg" variant="ghost">
-                <a href="#como-funciona">Cómo funciona</a>
+                <Link href="#como-funciona">Cómo funciona</Link>
               </Button>
             </div>
           </div>
@@ -154,6 +157,30 @@ export default function HomePage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="mx-auto max-w-5xl px-4 pb-14">
+        <div className="grid gap-6 rounded-sheet border bg-secondary p-6 md:grid-cols-[1fr_auto] md:items-center md:p-10">
+          <div>
+            <p className="text-sm font-semibold text-primary">Demo en vivo</p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight">
+              Probalo como si fueras tu cliente
+            </h2>
+            <p className="mt-2 max-w-xl text-muted-foreground">
+              Reservá un turno en la página de Nico, un barbero de demostración,
+              y después entrá a su panel para verlo en la agenda. Sin
+              registrarte y sin datos reales.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row md:flex-col">
+            <Button asChild size="lg">
+              <Link href="/demo">Ver la demo</Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link href="/probar">Probar el panel</Link>
+            </Button>
+          </div>
+        </div>
       </section>
 
       <section className="mx-auto max-w-5xl px-4 pb-14">

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   callerAs,
@@ -33,6 +33,7 @@ vi.mock("../service.service", () => ({
 const as = callerAs("service", createServiceRouter());
 
 describe("service router", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     vi.clearAllMocks();
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
@@ -84,5 +85,22 @@ describe("service router", () => {
     await expect(as("user_1").list()).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
     });
+  });
+
+  it("rejects every service mutation for the demo account", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    const caller = as("user_demo");
+    await expect(
+      caller.create({ name: "Corte", durationMin: 30, price: 8000 }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.update({ id: uuid, data: { price: 9000 } }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.setActive({ id: uuid, isActive: false }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mockService.create).not.toHaveBeenCalled();
+    expect(mockService.update).not.toHaveBeenCalled();
+    expect(mockService.setActive).not.toHaveBeenCalled();
   });
 });

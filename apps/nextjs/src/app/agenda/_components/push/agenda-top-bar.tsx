@@ -12,6 +12,7 @@ import {
   SheetTitle,
 } from "@acme/ui/sheet";
 
+import { DemoStrip } from "~/app/_components/demo-strip";
 import { usePushNotifications } from "~/lib/use-push-notifications";
 import { useTRPC } from "~/trpc/react";
 import { NotificationBell } from "../notifications/notification-bell";
@@ -39,7 +40,14 @@ export function AgendaTopBar() {
           </span>
           Turnos
         </span>
-        {me.data ? (
+        {me.data?.isDemo ? (
+          // Push is refused for the shared demo session: offer the way out.
+          <SignOutButton redirectUrl="/">
+            <Button variant="ghost" size="sm">
+              Salir
+            </Button>
+          </SignOutButton>
+        ) : me.data ? (
           <PushControl />
         ) : me.isSuccess || me.isError ? (
           // No account (or it failed to load): signing out must stay reachable.
@@ -50,6 +58,7 @@ export function AgendaTopBar() {
           </SignOutButton>
         ) : null}
       </div>
+      {me.data?.isDemo && <DemoStrip where="panel" />}
     </header>
   );
 }

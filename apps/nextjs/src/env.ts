@@ -32,6 +32,8 @@ export const env = createEnv({
       .optional(),
     // Vercel sends it as a bearer token to the cron routes; unset = they refuse every call.
     CRON_SECRET: z.string().min(16).optional(),
+    // Clerk user of the demo barber (/demo, /probar); unset = the demo is off.
+    DEMO_CLERK_USER_ID: z.string().min(1).optional(),
   },
   /**
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).

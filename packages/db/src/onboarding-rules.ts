@@ -27,6 +27,8 @@ export const RESERVED_SLUGS: readonly string[] = [
   "reserva",
   // Future shop pages: /barberia/{shop}/barbero/{barber} (ADR 0003).
   "barberia",
+  // Entry to the demo panel (the demo barber's own page is /demo, a seeded slug).
+  "probar",
 ];
 
 /** "Manuel Pérez" -> "manuel-perez": accents stripped, spaces to hyphens. */
@@ -59,3 +61,16 @@ export const normalizeArgentineWhatsapp = (input: string): string | null => {
   if (digits.length === 11 && digits.startsWith("9")) digits = digits.slice(1);
   return /^[1-9]\d{9}$/.test(digits) ? `549${digits}` : null;
 };
+
+/**
+ * The demo barber's public link (`/demo`). Unlike a reserved word it IS a
+ * public booking page, so it is not in RESERVED_SLUGS; new barbers just
+ * cannot take it (the nightly reset refuses to overwrite a real owner).
+ */
+export const DEMO_SLUG = "demo";
+
+/** `slugProblem` for a new barber: also refuses the demo's own link. */
+export const signupSlugProblem = (
+  slug: string,
+): "invalid" | "reserved" | null =>
+  slugProblem(slug) ?? (slug === DEMO_SLUG ? "reserved" : null);

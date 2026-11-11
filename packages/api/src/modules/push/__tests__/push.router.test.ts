@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   callerAs,
@@ -36,6 +36,9 @@ const device = {
 };
 
 describe("push router", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
@@ -74,5 +77,17 @@ describe("push router", () => {
     await expect(as(null).publicKey()).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("does not subscribe the demo barber's devices (visitors would get its pushes)", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+
+    await expect(as("user_demo").subscribe(device)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(mockService.subscribe).not.toHaveBeenCalled();
   });
 });

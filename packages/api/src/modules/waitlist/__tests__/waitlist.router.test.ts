@@ -89,7 +89,11 @@ describe("waitlist router", () => {
       professionalId: "evil",
     });
 
-    expect(mockService.pending).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(mockService.pending).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+    );
     expect(mockService.markNotified).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",

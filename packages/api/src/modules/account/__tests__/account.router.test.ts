@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   callerAs,
@@ -149,5 +149,51 @@ describe("account router", () => {
       code: "PRECONDITION_FAILED",
     });
     expect(mockService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  describe("the demo barber", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("cannot upload a photo nor edit the profile or the settings", async () => {
+      vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+      const demo = as("user_demo");
+
+      for (const call of [
+        () => demo.signPhotoUpload(),
+        () => demo.updatePhoto({ photoPublicId: "dev/professionals/x/y" }),
+        () => demo.updateProfile({ name: "Otro" }),
+        () => demo.updateSettings({ slotStepMin: 15 }),
+        () =>
+          demo.editProfile({
+            name: "Otro",
+            whatsapp: "2984 123456",
+            bio: null,
+            locationName: null,
+            locationAddress: "Roca 1",
+          }),
+      ])
+        await expect(call()).rejects.toMatchObject({
+          code: "FORBIDDEN",
+          message: "Esto no se puede cambiar en la demo",
+        });
+      for (const fn of [
+        mockService.signPhotoUpload,
+        mockService.updatePhoto,
+        mockService.updateProfile,
+        mockService.updateSettings,
+        mockService.editProfile,
+      ])
+        expect(fn).not.toHaveBeenCalled();
+    });
+
+    it("blocks nobody while the demo is off", async () => {
+      vi.stubEnv("DEMO_CLERK_USER_ID", "");
+
+      await as("user_demo").updateSettings({ slotStepMin: 15 });
+
+      expect(mockService.updateSettings).toHaveBeenCalled();
+    });
   });
 });

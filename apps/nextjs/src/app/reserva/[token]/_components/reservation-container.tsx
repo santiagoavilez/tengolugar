@@ -9,6 +9,7 @@ import { Skeleton } from "@acme/ui/skeleton";
 
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
+import { DemoStrip } from "~/app/_components/demo-strip";
 import { saveBooking } from "~/lib/my-bookings";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
 import { useTRPC } from "~/trpc/react";
@@ -79,45 +80,57 @@ export function ReservationContainer(props: {
     );
 
   const data = query.data;
+  // The demo's bookings keep the demo banner (the way to the panel).
+  const banner = data.isDemo && (
+    <div className="-mx-4 -mt-10 mb-6">
+      <DemoStrip where="public" />
+    </div>
+  );
   // canCancel is "active and not started yet" (the server has no notice
   // window): if one is added, gate on "upcoming" here instead.
   if (props.fresh && data.canCancel && data.status !== "cancelled") {
     const serviceName = data.service?.name ?? "Turno";
     return (
-      <Confirmation
-        clientName={data.clientName ?? ""}
-        barberName={data.professional.name}
-        barberWhatsapp={data.professional.whatsapp}
-        serviceName={serviceName}
-        when={bookingWhen(data.startsAt, data.endsAt, data.timezone)}
-        place={
-          [data.locationName, data.locationAddress]
-            .filter(Boolean)
-            .join(" · ") || null
-        }
-        message={bookingMessage({
-          barberName: data.professional.name,
-          clientName: data.clientName ?? "",
-          serviceName,
-          startsAt: data.startsAt,
-          timeZone: data.timezone,
-        })}
-        token={props.token}
-        bookAnotherHref={`/${data.professional.slug}`}
-      />
+      <>
+        {banner}
+        <Confirmation
+          clientName={data.clientName ?? ""}
+          barberName={data.professional.name}
+          barberWhatsapp={data.professional.whatsapp}
+          serviceName={serviceName}
+          when={bookingWhen(data.startsAt, data.endsAt, data.timezone)}
+          place={
+            [data.locationName, data.locationAddress]
+              .filter(Boolean)
+              .join(" · ") || null
+          }
+          message={bookingMessage({
+            barberName: data.professional.name,
+            clientName: data.clientName ?? "",
+            serviceName,
+            startsAt: data.startsAt,
+            timeZone: data.timezone,
+          })}
+          token={props.token}
+          bookAnotherHref={`/${data.professional.slug}`}
+        />
+      </>
     );
   }
 
   return (
-    <ReservationView
-      data={query.data}
-      confirmingCancel={confirming}
-      isCancelling={cancel.isPending}
-      error={error}
-      onAskCancel={() => setConfirming(true)}
-      onKeep={() => setConfirming(false)}
-      onConfirmCancel={() => cancel.mutate({ token: props.token })}
-      reminder={<BookingReminder token={props.token} />}
-    />
+    <>
+      {banner}
+      <ReservationView
+        data={query.data}
+        confirmingCancel={confirming}
+        isCancelling={cancel.isPending}
+        error={error}
+        onAskCancel={() => setConfirming(true)}
+        onKeep={() => setConfirming(false)}
+        onConfirmCancel={() => cancel.mutate({ token: props.token })}
+        reminder={<BookingReminder token={props.token} />}
+      />
+    </>
   );
 }

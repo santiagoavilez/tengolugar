@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEMO_SEED_PHONES } from "../../demo/demo-seed";
 import { createBookingService } from "../booking.service";
 
 const NOW = new Date("2026-11-05T12:00:00Z");
@@ -195,6 +196,38 @@ describe("booking service: day", () => {
       expect.objectContaining({ id: "b2", kind: "block", service: null }),
     ]);
     expect(bookings[0]).not.toHaveProperty("accessToken");
+  });
+
+  it("masks a visitor booking phone in the demo day response", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    try {
+      const { service, repository } = setup();
+      repository.listBookings.mockResolvedValue([
+        {
+          booking: {
+            id: "visitor-booking",
+            kind: "appointment",
+            status: "confirmed",
+            startsAt: new Date("2026-11-09T13:00:00Z"),
+            endsAt: new Date("2026-11-09T13:30:00Z"),
+            note: null,
+            clientName: "Visitor",
+            clientPhone: "5492984123456",
+            createdAt: new Date("2026-11-01T13:00:00Z"),
+          },
+          service: null,
+          pushDevice: null,
+        },
+      ]);
+
+      const result = await service.day("a", "p", "2026-11-09", "user_demo");
+      expect(result.bookings[0]).toMatchObject({
+        clientName: "Visitor",
+        clientPhone: "549298412••••",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("tells how the reminder went out, or whether push, the barber or nobody is due to send it", async () => {
@@ -889,6 +922,58 @@ describe("booking service: clients", () => {
       clients: rows,
     });
     expect(repository.listClients).toHaveBeenCalledWith("acc_1", "pro_1");
+  });
+
+  it("masks visitor phones but preserves seeded demo phones", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    try {
+      const { service, repository } = createTestService();
+      repository.findAccount.mockResolvedValue(BA);
+      const seededPhone = [...DEMO_SEED_PHONES][0] ?? "";
+      repository.listClients.mockResolvedValue([
+        {
+          name: "Seed client",
+          phone: seededPhone,
+          bookings: 2,
+          lastStartsAt: NOW,
+        },
+        {
+          name: "Visitor client",
+          phone: "5492984123456",
+          bookings: 1,
+          lastStartsAt: NOW,
+        },
+      ]);
+
+      await expect(
+        service.clients("acc", "pro", "user_demo"),
+      ).resolves.toMatchObject({
+        clients: [
+          { name: "Seed client", phone: seededPhone },
+          { name: "Visitor client", phone: "549298412••••" },
+        ],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("leaves phones unchanged for a non-demo account", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listClients.mockResolvedValue([
+      {
+        name: "Visitor client",
+        phone: "5492984123456",
+        bookings: 1,
+        lastStartsAt: NOW,
+      },
+    ]);
+    await expect(
+      service.clients("acc", "pro", "user_regular"),
+    ).resolves.toMatchObject({
+      clients: [{ phone: "5492984123456" }],
+    });
   });
 
   it("refuses an account that does not exist", async () => {

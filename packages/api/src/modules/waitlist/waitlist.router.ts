@@ -48,7 +48,7 @@ export const createWaitlistRouter = () =>
       .mutation(({ input }) => waitlist.join(input)),
     /** "Avisar a lista de espera": freed slots x waiting clients without push. */
     pending: professionalProcedure.query(({ ctx }) =>
-      waitlist.pending(ctx.accountId, ctx.professionalId),
+      waitlist.pending(ctx.accountId, ctx.professionalId, ctx.auth.userId),
     ),
     markNotified: professionalProcedure
       .input(MarkWaitlistNotifiedSchema)

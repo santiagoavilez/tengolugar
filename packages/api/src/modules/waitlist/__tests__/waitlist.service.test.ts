@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEMO_WAITLIST_PHONES } from "../../demo/demo-seed";
 import { createWaitlistService, withinBudget } from "../waitlist.service";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -214,6 +215,7 @@ describe("waitlist service: onSlotFreed", () => {
 
 describe("waitlist service: pending", () => {
   beforeEach(() => vi.resetAllMocks());
+  afterEach(() => vi.unstubAllEnvs());
 
   it("pairs each still-free slot with the matching clients without push not yet told", async () => {
     const { service, repository } = createTestService();
@@ -270,6 +272,40 @@ describe("waitlist service: pending", () => {
       ],
     });
   });
+
+  it.each([
+    ["seeded", DEMO_WAITLIST_PHONES[0], DEMO_WAITLIST_PHONES[0]],
+    ["visitor", "5492984123456", "549298412••••"],
+    ["non-demo", "5492984123456", "5492984123456"],
+  ])(
+    "%s phone visibility follows demo privacy",
+    async (kind, phone, expected) => {
+      vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+      const { service, repository } = createTestService();
+      repository.findProfessional.mockResolvedValue(PRO);
+      repository.listFreedSlots.mockResolvedValue([
+        { startsAt: new Date("2026-11-10T13:00:00Z") },
+      ]);
+      repository.listOpenWithoutPush.mockResolvedValue([
+        {
+          id: "e1",
+          clientName: "Visitor",
+          clientPhone: phone,
+          preferredDate: null,
+          preferredBand: "any",
+        },
+      ]);
+      repository.listNotices.mockResolvedValue([]);
+
+      const result = await service.pending(
+        "acc_1",
+        "pro_1",
+        kind === "non-demo" ? "another_user" : "user_demo",
+      );
+
+      expect(result.items[0]?.clientPhone).toBe(expected);
+    },
+  );
 });
 
 describe("waitlist service: markNotified, onBooked, expireDue", () => {

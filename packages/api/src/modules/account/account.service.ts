@@ -7,7 +7,7 @@ import type {
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
 } from "@acme/db";
-import { slugProblem } from "@acme/db";
+import { signupSlugProblem } from "@acme/db";
 
 import type { PhotoUploadsPort } from "../../lib/photo-upload";
 import type { AccountRepository } from "./account.repository";
@@ -16,6 +16,8 @@ import { uniqueViolation } from "../../lib/pg-errors";
 export interface AccountServiceDeps {
   repository: AccountRepository;
   photos: PhotoUploadsPort;
+  /** The demo barber's session (`/probar`); the panel says so. */
+  isDemoUser?: (clerkUserId: string) => boolean;
 }
 
 const CONFLICT_BY_CONSTRAINT: Record<string, string> = {
@@ -29,15 +31,18 @@ const notFound = () =>
 export const createAccountService = ({
   repository,
   photos,
+  isDemoUser = () => false,
 }: AccountServiceDeps) => {
-  const me = (clerkUserId: string) =>
-    repository.findContextByClerkUserId(clerkUserId);
+  const me = async (clerkUserId: string) => {
+    const found = await repository.findContextByClerkUserId(clerkUserId);
+    return found ? { ...found, isDemo: isDemoUser(clerkUserId) } : null;
+  };
 
   const onboard = async (
     clerkUserId: string,
     input: z.infer<typeof OnboardSchema>,
   ) => {
-    if (slugProblem(input.slug))
+    if (signupSlugProblem(input.slug))
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Ese link no está disponible",
@@ -68,7 +73,7 @@ export const createAccountService = ({
     available: boolean;
     reason?: "invalid" | "reserved" | "taken";
   }> => {
-    const problem = slugProblem(slug);
+    const problem = signupSlugProblem(slug);
     if (problem) return { available: false, reason: problem };
     if (await repository.isSlugTaken(slug))
       return { available: false, reason: "taken" };
