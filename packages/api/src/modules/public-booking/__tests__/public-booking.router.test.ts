@@ -73,7 +73,7 @@ describe("public booking router", () => {
   });
 
   it("refuses create and cancel over the per-IP limit, each with its own counter", async () => {
-    hit.mockResolvedValue(21);
+    hit.mockResolvedValueOnce(21).mockResolvedValueOnce(21);
 
     await expect(
       visitor.create({
@@ -96,7 +96,6 @@ describe("public booking router", () => {
       "bookingCreate:unknown",
       "bookingCancel:unknown",
     ]);
-    hit.mockResolvedValue(1);
   });
 
   it("rejects malformed input before reaching the service", async () => {

@@ -198,6 +198,26 @@ describe("booking reminder", () => {
     expect(subscription.unsubscribe).not.toHaveBeenCalled();
   });
 
+  it("shows the abuse limit's message when turning off is refused by it", async () => {
+    stubPushBrowser("granted");
+    api.status.mockResolvedValue({ on: true });
+    api.unsubscribe.mockRejectedValue(
+      Object.assign(
+        new Error("Demasiados intentos. Probá de nuevo más tarde."),
+        {
+          data: { code: "TOO_MANY_REQUESTS" },
+        },
+      ),
+    );
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(
+      await screen.findByText("Demasiados intentos. Probá de nuevo más tarde."),
+    ).toBeInTheDocument();
+  });
+
   it("shows nothing when push is off on the server", async () => {
     stubPushBrowser();
     api.publicKey.mockResolvedValue(null);

@@ -133,8 +133,12 @@ function BookingReminderControls(props: { token: string }) {
     unsubscribe.mutate(
       { token: props.token },
       {
-        onError: () =>
-          setError("No pudimos desactivar el aviso. Probá de nuevo."),
+        onError: (e) =>
+          setError(
+            e.data?.code === "TOO_MANY_REQUESTS"
+              ? e.message
+              : "No pudimos desactivar el aviso. Probá de nuevo.",
+          ),
       },
     );
   };

@@ -85,6 +85,7 @@ describe("clientIp", () => {
 
   it("is null without the header or without headers at all", () => {
     expect(clientIp(new Headers())).toBeNull();
+    expect(clientIp(new Headers({ "x-forwarded-for": "" }))).toBeNull();
     expect(clientIp(undefined)).toBeNull();
   });
 });

@@ -34,8 +34,12 @@ export interface RateLimitRepository {
  * client IP, so a visitor cannot forge it there; behind any other proxy this
  * must be revisited.
  */
-export const clientIp = (headers: Headers | undefined): string | null =>
-  headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+export const clientIp = (headers: Headers | undefined): string | null => {
+  const first = headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
+  // An empty header is no address either.
+  if (!first) return null;
+  return first;
+};
 
 export const createRateLimitService = (deps: {
   repository: RateLimitRepository;

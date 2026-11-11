@@ -178,6 +178,27 @@ describe("reservation container", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the abuse limit's message when cancelling is refused by it", async () => {
+    api.get.mockResolvedValue(view());
+    api.cancel.mockRejectedValue(
+      Object.assign(
+        new Error("Demasiados intentos. Probá de nuevo más tarde."),
+        {
+          data: { code: "TOO_MANY_REQUESTS" },
+        },
+      ),
+    );
+    wrap();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancelar turno" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sí, cancelar" }));
+
+    expect(
+      await screen.findByText("Demasiados intentos. Probá de nuevo más tarde."),
+    ).toBeInTheDocument();
+  });
+
   it("an unknown token says so", async () => {
     api.get.mockRejectedValue(
       Object.assign(new Error("No encontramos este turno"), {

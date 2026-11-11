@@ -13,7 +13,7 @@ Objective: a script cannot flood a barber's agenda, the waitlist, the reminder d
 
 | ID  | Specs | Route                        | Status        | Commit  |
 | --- | ----- | ---------------------------- | ------------- | ------- |
-| T1  | S1-S4 | inline (Risk: items 1 and 2) | done, see log | see log |
+| T1  | S1-S4 | inline (Risk: items 1 and 2) | done, see log | 105b466 + L5 fix |
 
 ## Log
 
@@ -21,3 +21,4 @@ Objective: a script cannot flood a barber's agenda, the waitlist, the reminder d
 - L2 (2026-11-11, user): asked "Que diferencia hay entre tabla de postgres con ventana fija a upstash", then "dale con postgres". Upstash stays the alternative if hostile traffic shows up or Redis is needed for something else; the service depends on a two-method port so the store can be swapped.
 - L3: `rate_limit` is the first table without `accountId` (it is written before any barber is resolved and holds no tenant data). `packages/db/CLAUDE.md` said "No exceptions"; the rule now names this single exception and `schema.test.ts` pins the table's columns. Flagged to the user for confirmation.
 - L4: known limits, accepted: a fixed window allows up to twice the limit across a window change; an IPv6 visitor can rotate addresses inside their prefix; local development and e2e all come from one address (e2e truncates the table in its global setup).
+- L5 (2026-11-11): independent verifier (read-only) over 105b466: S2-S4 PASS, S1 PARTIAL. Blocker fixed in the next commit: the booking form, the cancel button on `/reserva/{token}` and the reminder's "Desactivar" replaced the limit's message with a generic one; they now show it (one web test each). Also applied: an empty `x-forwarded-for` counts as no address; router tests queue the over-limit answers instead of resetting the mock. Not applied (advisories): no test pins the numbers in `RATE_LIMITS`; `rate_limit` has no row level security, like every other table; the privacy page does not mention that the visitor's IP is kept for up to a day (owner's call). Suites observed by the verifier: api 326, db 126, integration 32 + 97.

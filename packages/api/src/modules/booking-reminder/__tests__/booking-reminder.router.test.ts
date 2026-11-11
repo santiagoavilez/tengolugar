@@ -61,7 +61,7 @@ describe("booking reminder router", () => {
   });
 
   it("refuses subscribe and unsubscribe over the per-IP limit", async () => {
-    hit.mockResolvedValue(31);
+    hit.mockResolvedValueOnce(31).mockResolvedValueOnce(31);
 
     await expect(caller.subscribe({ token, ...device })).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
@@ -75,7 +75,6 @@ describe("booking reminder router", () => {
       "reminderDevice:unknown",
       expect.any(Date),
     );
-    hit.mockResolvedValue(1);
   });
 
   it("refuses an endpoint outside the browser push services", async () => {

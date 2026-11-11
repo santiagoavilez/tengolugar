@@ -33,7 +33,7 @@ type Profile = RouterOutputs["publicBooking"]["profile"];
 
 const DAYS_SHOWN = 14;
 // Codes whose message the server wrote for the client; anything else is generic.
-const FRIENDLY = ["CONFLICT", "BAD_REQUEST", "NOT_FOUND"];
+const FRIENDLY = ["CONFLICT", "BAD_REQUEST", "NOT_FOUND", "TOO_MANY_REQUESTS"];
 const GENERIC = "No pudimos reservar el turno. Probá de nuevo en un rato.";
 
 const errorMessage = (error: {

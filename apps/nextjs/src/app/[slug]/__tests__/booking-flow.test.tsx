@@ -256,6 +256,32 @@ describe("booking flow", () => {
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
   });
 
+  it("shows the abuse limit's message when booking is refused by it", async () => {
+    api.create.mockRejectedValue(
+      Object.assign(
+        new Error("Demasiados intentos. Probá de nuevo más tarde."),
+        {
+          data: { code: "TOO_MANY_REQUESTS" },
+        },
+      ),
+    );
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+
+    expect(
+      await screen.findByText("Demasiados intentos. Probá de nuevo más tarde."),
+    ).toBeInTheDocument();
+  });
+
   it("keeps what was typed when going back to change the time", async () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
