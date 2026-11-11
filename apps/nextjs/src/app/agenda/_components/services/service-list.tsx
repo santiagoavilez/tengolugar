@@ -24,6 +24,8 @@ export interface ServiceItem {
 const activeFirst = (services: readonly ServiceItem[]) =>
   [...services].sort((a, b) => Number(b.isActive) - Number(a.isActive));
 
+const DEMO_SERVICES_NOTE = "En la demo no se pueden cambiar los servicios.";
+
 export function ServiceList(props: {
   services: readonly ServiceItem[];
   isDemo?: boolean;
@@ -44,7 +46,7 @@ export function ServiceList(props: {
         </span>
         <p className="text-sm text-muted-foreground">
           {props.isDemo
-            ? "En la demo no se pueden cambiar los servicios."
+            ? DEMO_SERVICES_NOTE
             : "Agregá tu primer servicio: corte, barba, corte + barba… Tus clientes van a elegirlo al reservar."}
         </p>
         {!props.isDemo && (
@@ -60,9 +62,7 @@ export function ServiceList(props: {
     <>
       <div className="flex justify-end">
         {props.isDemo ? (
-          <p className="text-sm text-muted-foreground">
-            En la demo no se pueden cambiar los servicios.
-          </p>
+          <p className="text-sm text-muted-foreground">{DEMO_SERVICES_NOTE}</p>
         ) : (
           <Button onClick={props.onAdd}>
             <PlusIcon aria-hidden />

@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
-import { visiblePhone } from "../../lib/demo";
+import { visiblePhone } from "../demo/demo-phone";
 
 export interface WaitlistServiceDeps {
   repository: Pick<

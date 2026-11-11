@@ -6,8 +6,8 @@ import { normalizeArgentineWhatsapp } from "@acme/db";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
-import { visiblePhone } from "../../lib/demo";
 import { exclusionViolation } from "../../lib/pg-errors";
+import { visiblePhone } from "../demo/demo-phone";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 
 export interface BookingServiceDeps {

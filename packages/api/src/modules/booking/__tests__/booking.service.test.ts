@@ -199,8 +199,7 @@ describe("booking service: day", () => {
   });
 
   it("masks a visitor booking phone in the demo day response", async () => {
-    const previousDemoUserId = process.env.DEMO_CLERK_USER_ID;
-    process.env.DEMO_CLERK_USER_ID = "user_demo";
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
     try {
       const { service, repository } = setup();
       repository.listBookings.mockResolvedValue([
@@ -227,9 +226,7 @@ describe("booking service: day", () => {
         clientPhone: "549298412••••",
       });
     } finally {
-      if (previousDemoUserId === undefined)
-        delete process.env.DEMO_CLERK_USER_ID;
-      else process.env.DEMO_CLERK_USER_ID = previousDemoUserId;
+      vi.unstubAllEnvs();
     }
   });
 
@@ -928,8 +925,7 @@ describe("booking service: clients", () => {
   });
 
   it("masks visitor phones but preserves seeded demo phones", async () => {
-    const previousDemoUserId = process.env.DEMO_CLERK_USER_ID;
-    process.env.DEMO_CLERK_USER_ID = "user_demo";
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
     try {
       const { service, repository } = createTestService();
       repository.findAccount.mockResolvedValue(BA);
@@ -958,9 +954,7 @@ describe("booking service: clients", () => {
         ],
       });
     } finally {
-      if (previousDemoUserId === undefined)
-        delete process.env.DEMO_CLERK_USER_ID;
-      else process.env.DEMO_CLERK_USER_ID = previousDemoUserId;
+      vi.unstubAllEnvs();
     }
   });
 

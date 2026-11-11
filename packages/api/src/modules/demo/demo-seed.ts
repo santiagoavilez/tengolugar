@@ -29,6 +29,7 @@ const WEEKLY = [
 ];
 
 // Fake numbers (area code 11, 555 exchange): nobody real gets a message.
+export const DEMO_WAITLIST_PHONES = ["5491155500190", "5491155500191"] as const;
 const CLIENTS = [
   "Lucas Romero",
   "Mati Fernández",
@@ -50,8 +51,7 @@ const CLIENTS = [
 /** Phones used by the reset seed; these synthetic contacts remain visible in the demo. */
 export const DEMO_SEED_PHONES = new Set([
   ...CLIENTS.map((client) => client.phone),
-  "5491155500190",
-  "5491155500191",
+  ...DEMO_WAITLIST_PHONES,
 ]);
 
 /** [start "HH:MM", service index] per weekday shape; none overlap. */
@@ -220,14 +220,14 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
     waitlist: [
       {
         clientName: "Gonza Pérez",
-        clientPhone: "5491155500190",
+        clientPhone: DEMO_WAITLIST_PHONES[0],
         preferredDate: tomorrow,
         preferredBand: "afternoon",
         expiresAt: localMidnight(addDays(tomorrow, 1), DEMO_TIMEZONE),
       },
       {
         clientName: "Rama Torres",
-        clientPhone: "5491155500191",
+        clientPhone: DEMO_WAITLIST_PHONES[1],
         preferredDate: null,
         preferredBand: "any",
         expiresAt: new Date(now.getTime() + 7 * 86_400_000),
