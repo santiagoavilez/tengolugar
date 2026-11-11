@@ -47,6 +47,13 @@ const CLIENTS = [
   phone: `54911555001${String(i).padStart(2, "0")}`,
 }));
 
+/** Phones used by the reset seed; these synthetic contacts remain visible in the demo. */
+export const DEMO_SEED_PHONES = new Set([
+  ...CLIENTS.map((client) => client.phone),
+  "5491155500190",
+  "5491155500191",
+]);
+
 /** [start "HH:MM", service index] per weekday shape; none overlap. */
 const WEEKDAY_SLOTS: [string, number][] = [
   ["09:00", 0],

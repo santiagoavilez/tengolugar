@@ -204,6 +204,7 @@ export const whatsappUrl = (
   phone: string | null | undefined,
   text?: string,
 ): string | null => {
+  if (phone?.includes("•") || phone?.includes("*")) return null;
   const digits = phone?.replace(/\D/g, "") ?? "";
   if (!digits) return null;
   return text

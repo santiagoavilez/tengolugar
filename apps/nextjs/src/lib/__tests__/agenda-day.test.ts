@@ -246,6 +246,7 @@ describe("labels", () => {
     );
     expect(whatsappUrl("  ")).toBeNull();
     expect(whatsappUrl(null)).toBeNull();
+    expect(whatsappUrl("549298412••••")).toBeNull();
   });
 
   it("adds an encoded text to the wa.me link", () => {

@@ -26,7 +26,12 @@ export const createBookingRouter = () =>
     day: professionalProcedure
       .input(BookingDaySchema)
       .query(({ ctx, input }) =>
-        booking.day(ctx.accountId, ctx.professionalId, input.date),
+        booking.day(
+          ctx.accountId,
+          ctx.professionalId,
+          input.date,
+          ctx.auth.userId,
+        ),
       ),
     createBlock: professionalProcedure
       .input(CreateBlockSchema)
@@ -65,11 +70,11 @@ export const createBookingRouter = () =>
       ),
     /** Tomorrow's clients to remind by WhatsApp (no push, booked 48 h ahead). */
     reminderList: professionalProcedure.query(({ ctx }) =>
-      booking.reminderList(ctx.accountId, ctx.professionalId),
+      booking.reminderList(ctx.accountId, ctx.professionalId, ctx.auth.userId),
     ),
     /** Everyone who booked with the barber: name, number, count, last one. */
     clients: professionalProcedure.query(({ ctx }) =>
-      booking.clients(ctx.accountId, ctx.professionalId),
+      booking.clients(ctx.accountId, ctx.professionalId, ctx.auth.userId),
     ),
     markReminderSent: professionalProcedure
       .input(MarkReminderSentSchema)

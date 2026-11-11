@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
+import { visiblePhone } from "../../lib/demo";
 
 export interface WaitlistServiceDeps {
   repository: Pick<
@@ -237,7 +238,11 @@ export const createWaitlistService = ({
    * "Avisar a lista de espera": each still-free cancelled slot (more than 2 h
    * ahead) paired with each matching client without push not yet told.
    */
-  const pending = async (accountId: string, professionalId: string) => {
+  const pending = async (
+    accountId: string,
+    professionalId: string,
+    clerkUserId?: string,
+  ) => {
     const pro = await repository.findProfessional(accountId, professionalId);
     if (!pro)
       throw new TRPCError({
@@ -282,7 +287,14 @@ export const createWaitlistService = ({
             bookingUrl: bookingLink(pro.slug, slot.startsAt, pro.timezone),
           }));
       });
-    return { timezone: pro.timezone, professionalName: pro.name, items };
+    return {
+      timezone: pro.timezone,
+      professionalName: pro.name,
+      items: items.map((item) => ({
+        ...item,
+        clientPhone: visiblePhone(item.clientPhone, clerkUserId),
+      })),
+    };
   };
 
   /** The barber wrote to the client: drop that pair from the list. */
