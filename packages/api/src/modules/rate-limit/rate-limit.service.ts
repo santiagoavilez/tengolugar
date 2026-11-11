@@ -12,12 +12,12 @@ const WINDOW_MS = 60 * 60 * 1000;
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Per-IP limits of the public mutations. Generous on purpose: mobile carriers
- * put many clients behind one address, and the per-phone cap already stops one
- * client from hoarding slots. These only stop a script.
+ * Per-IP limits of the public mutations. Booking creation is tighter: a real
+ * client rarely books more than once or twice an hour. Other rules stay
+ * generous because mobile carriers put many clients behind one address.
  */
 export const RATE_LIMITS = {
-  bookingCreate: { name: "bookingCreate", limit: 20 },
+  bookingCreate: { name: "bookingCreate", limit: 5 },
   bookingCancel: { name: "bookingCancel", limit: 20 },
   waitlistJoin: { name: "waitlistJoin", limit: 20 },
   reminderDevice: { name: "reminderDevice", limit: 30 },

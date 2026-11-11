@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clientIp, createRateLimitService } from "../rate-limit.service";
+import {
+  clientIp,
+  createRateLimitService,
+  RATE_LIMITS,
+} from "../rate-limit.service";
 
 const rule = { name: "bookingCreate", limit: 3 };
 const repository = { hit: vi.fn(), deleteBefore: vi.fn() };
@@ -11,6 +15,11 @@ describe("rate limit service", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     now = new Date("2030-01-01T10:20:00Z");
+  });
+
+  it("limits booking creation to five attempts per IP per hour", () => {
+    // Product decision of 2026-11-11.
+    expect(RATE_LIMITS.bookingCreate.limit).toBe(5);
   });
 
   it("counts one hit per rule and IP in the hour that contains now", async () => {

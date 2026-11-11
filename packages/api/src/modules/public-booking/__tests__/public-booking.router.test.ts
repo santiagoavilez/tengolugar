@@ -73,7 +73,7 @@ describe("public booking router", () => {
   });
 
   it("refuses create and cancel over the per-IP limit, each with its own counter", async () => {
-    hit.mockResolvedValueOnce(21).mockResolvedValueOnce(21);
+    hit.mockResolvedValueOnce(6).mockResolvedValueOnce(21);
 
     await expect(
       visitor.create({
