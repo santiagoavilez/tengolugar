@@ -81,6 +81,8 @@ A Vercel cron (`apps/nextjs/vercel.json`, `0 23 * * *` = 20:00 in Argentina) cal
 
 `/demo` is the public page of a demo barber and `/probar` opens that barber's real panel without signing up. Its data is reseeded every night at 04:00 (Argentina) by `/api/cron/reset-demo`.
 
+Visitors share the demo panel, so service creation/editing/activation is disabled and visitor-entered phone numbers are masked; seeded demo contacts remain visible. The landing hero also links to "Cómo funciona" and the footer year is build-time generated.
+
 1. In Clerk (dev instance locally, prod instance on Vercel) create a user for the demo (Dashboard -> Users -> Create user) and copy its id (`user_...`).
 2. Set `DEMO_CLERK_USER_ID` to that id in `.env` (and on Vercel for production).
 3. Seed it now instead of waiting for the night: `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/reset-demo`.
