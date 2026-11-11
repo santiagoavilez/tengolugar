@@ -135,6 +135,9 @@ export default function HomePage() {
               <Button asChild size="lg" variant="outline">
                 <Link href="/demo">Ver la demo</Link>
               </Button>
+              <Button asChild size="lg" variant="ghost">
+                <Link href="#como-funciona">Cómo funciona</Link>
+              </Button>
             </div>
           </div>
           <AgendaPreview />
