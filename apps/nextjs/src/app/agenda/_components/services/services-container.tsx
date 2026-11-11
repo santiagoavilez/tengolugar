@@ -93,6 +93,7 @@ export function ServicesContainer() {
       ) : (
         <ServiceList
           services={services.data}
+          isDemo={me.data?.isDemo ?? false}
           onAdd={() => setEditing("new")}
           onEdit={setEditing}
           isToggling={setActive.isPending}

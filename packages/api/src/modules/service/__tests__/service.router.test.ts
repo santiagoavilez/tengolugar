@@ -85,4 +85,28 @@ describe("service router", () => {
       code: "PRECONDITION_FAILED",
     });
   });
+
+  it("rejects every service mutation for the demo account", async () => {
+    const previousDemoUserId = process.env.DEMO_CLERK_USER_ID;
+    process.env.DEMO_CLERK_USER_ID = "user_demo";
+    try {
+      const caller = as("user_demo");
+      await expect(
+        caller.create({ name: "Corte", durationMin: 30, price: 8000 }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.update({ id: uuid, data: { price: 9000 } }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.setActive({ id: uuid, isActive: false }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(mockService.create).not.toHaveBeenCalled();
+      expect(mockService.update).not.toHaveBeenCalled();
+      expect(mockService.setActive).not.toHaveBeenCalled();
+    } finally {
+      if (previousDemoUserId === undefined)
+        delete process.env.DEMO_CLERK_USER_ID;
+      else process.env.DEMO_CLERK_USER_ID = previousDemoUserId;
+    }
+  });
 });

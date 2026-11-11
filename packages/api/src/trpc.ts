@@ -86,7 +86,7 @@ export const protectedProcedure = t.procedure.use(authMiddleware);
 /**
  * Refuses the demo barber (`/probar`): every visitor shares that session, so
  * whatever shows on the public page or reaches a device stays out of reach.
- * Services, hours and bookings stay open: they are what the demo shows.
+ * Hours and bookings stay open: they are what the demo shows.
  */
 const refuseDemo = (clerkUserId: string) => {
   if (isDemoUser(clerkUserId))

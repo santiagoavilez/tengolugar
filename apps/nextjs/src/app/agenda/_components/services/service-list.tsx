@@ -26,6 +26,7 @@ const activeFirst = (services: readonly ServiceItem[]) =>
 
 export function ServiceList(props: {
   services: readonly ServiceItem[];
+  isDemo?: boolean;
   onAdd: () => void;
   onEdit: (service: ServiceItem) => void;
   onToggleActive: (service: ServiceItem, isActive: boolean) => void;
@@ -42,23 +43,32 @@ export function ServiceList(props: {
           <ScissorsIcon className="size-5" />
         </span>
         <p className="text-sm text-muted-foreground">
-          Agregá tu primer servicio: corte, barba, corte + barba… Tus clientes
-          van a elegirlo al reservar.
+          {props.isDemo
+            ? "En la demo no se pueden cambiar los servicios."
+            : "Agregá tu primer servicio: corte, barba, corte + barba… Tus clientes van a elegirlo al reservar."}
         </p>
-        <Button onClick={props.onAdd}>
-          <PlusIcon aria-hidden />
-          Agregar servicio
-        </Button>
+        {!props.isDemo && (
+          <Button onClick={props.onAdd}>
+            <PlusIcon aria-hidden />
+            Agregar servicio
+          </Button>
+        )}
       </div>
     );
 
   return (
     <>
       <div className="flex justify-end">
-        <Button onClick={props.onAdd}>
-          <PlusIcon aria-hidden />
-          Agregar servicio
-        </Button>
+        {props.isDemo ? (
+          <p className="text-sm text-muted-foreground">
+            En la demo no se pueden cambiar los servicios.
+          </p>
+        ) : (
+          <Button onClick={props.onAdd}>
+            <PlusIcon aria-hidden />
+            Agregar servicio
+          </Button>
+        )}
       </div>
       <ul aria-label="Tus servicios" className="space-y-3">
         {activeFirst(props.services).map((service) => (
@@ -90,31 +100,35 @@ export function ServiceList(props: {
                 Tus clientes no lo ven al reservar.
               </p>
             )}
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Editar ${service.name}`}
-                onClick={() => props.onEdit(service)}
-              >
-                <Pencil1Icon aria-hidden />
-                Editar
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={props.isToggling}
-                aria-label={`${service.isActive ? "Desactivar" : "Reactivar"} ${service.name}`}
-                onClick={() => props.onToggleActive(service, !service.isActive)}
-              >
-                {service.isActive ? (
-                  <EyeNoneIcon aria-hidden />
-                ) : (
-                  <EyeOpenIcon aria-hidden />
-                )}
-                {service.isActive ? "Desactivar" : "Reactivar"}
-              </Button>
-            </div>
+            {!props.isDemo && (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Editar ${service.name}`}
+                  onClick={() => props.onEdit(service)}
+                >
+                  <Pencil1Icon aria-hidden />
+                  Editar
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={props.isToggling}
+                  aria-label={`${service.isActive ? "Desactivar" : "Reactivar"} ${service.name}`}
+                  onClick={() =>
+                    props.onToggleActive(service, !service.isActive)
+                  }
+                >
+                  {service.isActive ? (
+                    <EyeNoneIcon aria-hidden />
+                  ) : (
+                    <EyeOpenIcon aria-hidden />
+                  )}
+                  {service.isActive ? "Desactivar" : "Reactivar"}
+                </Button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
