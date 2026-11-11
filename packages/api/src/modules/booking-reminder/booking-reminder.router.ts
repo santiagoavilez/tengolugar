@@ -9,6 +9,8 @@ import { db } from "@acme/db/client";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
 import { publicProcedure } from "../../trpc";
+import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
+import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createBookingReminderRepository } from "./booking-reminder.repository";
 import { createBookingReminderService } from "./booking-reminder.service";
 
@@ -36,13 +38,13 @@ export const createBookingReminderRouter = () =>
     status: publicProcedure
       .input(PublicBookingTokenSchema)
       .query(({ input }) => reminders.status(input.token)),
-    subscribe: publicProcedure
+    subscribe: rateLimitedProcedure(RATE_LIMITS.reminderDevice)
       .input(BookingReminderSubscribeSchema)
       .mutation(({ input }) => {
         const { token, ...device } = input;
         return reminders.subscribe(token, device);
       }),
-    unsubscribe: publicProcedure
+    unsubscribe: rateLimitedProcedure(RATE_LIMITS.reminderDevice)
       .input(PublicBookingTokenSchema)
       .mutation(({ input }) => reminders.unsubscribe(input.token)),
   }) satisfies TRPCRouterRecord;

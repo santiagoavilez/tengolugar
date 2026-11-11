@@ -4,6 +4,10 @@ import { callerAs } from "../../../testing/professional-caller";
 
 const createSignInToken = vi.hoisted(() => vi.fn());
 
+const hit = vi.hoisted(() => vi.fn((_key: string) => Promise.resolve(1)));
+vi.mock("../../rate-limit/rate-limit.repository", () => ({
+  createRateLimitRepository: vi.fn(() => ({ hit })),
+}));
 vi.mock("@acme/db/client", () => ({ db: {} }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("@clerk/backend", () => ({
@@ -48,6 +52,17 @@ describe("demo router", () => {
     expect(createSignInToken).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "user_demo" }),
     );
+  });
+
+  it("startSession mints no ticket over the per-IP limit", async () => {
+    vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
+    hit.mockResolvedValueOnce(21);
+
+    await expect(as(null).startSession()).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(createSignInToken).not.toHaveBeenCalled();
+    expect(hit).toHaveBeenCalledWith("demoSession:unknown", expect.any(Date));
   });
 
   it("startSession says the demo is not available while it is off", async () => {

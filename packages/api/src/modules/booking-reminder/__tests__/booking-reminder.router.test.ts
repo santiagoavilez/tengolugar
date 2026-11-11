@@ -14,6 +14,10 @@ const mockService = vi.hoisted(() => ({
   sendDue: vi.fn(),
 }));
 
+const hit = vi.hoisted(() => vi.fn((_key: string) => Promise.resolve(1)));
+vi.mock("../../rate-limit/rate-limit.repository", () => ({
+  createRateLimitRepository: vi.fn(() => ({ hit })),
+}));
 vi.mock("@acme/db/client", () => ({ db: {} }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("../booking-reminder.repository", () => ({
@@ -54,6 +58,24 @@ describe("booking reminder router", () => {
     expect(mockService.status).toHaveBeenCalledWith(token);
     expect(mockService.subscribe).toHaveBeenCalledWith(token, device);
     expect(mockService.unsubscribe).toHaveBeenCalledWith(token);
+  });
+
+  it("refuses subscribe and unsubscribe over the per-IP limit", async () => {
+    hit.mockResolvedValue(31);
+
+    await expect(caller.subscribe({ token, ...device })).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    await expect(caller.unsubscribe({ token })).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(mockService.subscribe).not.toHaveBeenCalled();
+    expect(mockService.unsubscribe).not.toHaveBeenCalled();
+    expect(hit).toHaveBeenCalledWith(
+      "reminderDevice:unknown",
+      expect.any(Date),
+    );
+    hit.mockResolvedValue(1);
   });
 
   it("refuses an endpoint outside the browser push services", async () => {

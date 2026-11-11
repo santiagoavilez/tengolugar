@@ -1,0 +1,23 @@
+# Abuse limits on the public endpoints
+
+Objective: a script cannot flood a barber's agenda, the waitlist, the reminder devices or the demo entry from one address (ADR 0006 launch item 2). Branch `feat/abuse-limits` (from `main`). Delivery: `single-pr`. Test runner: Vitest (unit + integration on Postgres 5433), Playwright e2e.
+
+## Specs
+
+- S1. Every public mutation is limited per IP: `publicBooking.create`, `publicBooking.cancel`, `waitlist.join`, `bookingReminder.subscribe`, `bookingReminder.unsubscribe` and `demo.startSession`. Over the limit: `TOO_MANY_REQUESTS` "Demasiados intentos. Probá de nuevo más tarde.", shown as-is by the pages; the service is not reached.
+- S2. Counters live in a Postgres table with a fixed window (user decision, L2): no new service or dependency.
+- S3. Assumption (not asked by the user): limits are per hour and generous (20, reminders 30) because carrier NAT puts many clients behind one address. Public queries are not limited.
+- S4. Assumption: a counter that cannot be written lets the request through and is logged; counters older than a day are purged by the daily cron.
+
+## Tasks
+
+| ID  | Specs | Route                        | Status        | Commit  |
+| --- | ----- | ---------------------------- | ------------- | ------- |
+| T1  | S1-S4 | inline (Risk: items 1 and 2) | done, see log | see log |
+
+## Log
+
+- L1 (2026-11-11, user): "continuemos con la demo de la landing, con los follow ups pendientes". Open demo follow-ups at that point: rate limit on public endpoints incl. `demo.startSession`; the demo user in Clerk production (blocked on the domain, owner's task); `landing.spec.ts` never ran (ran and passed today).
+- L2 (2026-11-11, user): asked "Que diferencia hay entre tabla de postgres con ventana fija a upstash", then "dale con postgres". Upstash stays the alternative if hostile traffic shows up or Redis is needed for something else; the service depends on a two-method port so the store can be swapped.
+- L3: `rate_limit` is the first table without `accountId` (it is written before any barber is resolved and holds no tenant data). `packages/db/CLAUDE.md` said "No exceptions"; the rule now names this single exception and `schema.test.ts` pins the table's columns. Flagged to the user for confirmation.
+- L4: known limits, accepted: a fixed window allows up to twice the limit across a window change; an IPv6 visitor can rotate addresses inside their prefix; local development and e2e all come from one address (e2e truncates the table in its global setup).

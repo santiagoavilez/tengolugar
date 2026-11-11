@@ -18,6 +18,10 @@ const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
 }));
 
+const hit = vi.hoisted(() => vi.fn((_key: string) => Promise.resolve(1)));
+vi.mock("../../rate-limit/rate-limit.repository", () => ({
+  createRateLimitRepository: vi.fn(() => ({ hit })),
+}));
 vi.mock("@acme/db/client", () => ({ db: {} }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("../../account/account.repository", () => ({
@@ -58,6 +62,22 @@ describe("waitlist router", () => {
       preferredDate: null,
       preferredBand: "morning",
     });
+  });
+
+  it("refuses joining over the per-IP limit", async () => {
+    hit.mockResolvedValueOnce(21);
+
+    await expect(
+      as(null).join({
+        slug: "santi",
+        clientName: "Ana",
+        clientPhone: "2984123456",
+        preferredDate: null,
+        preferredBand: "any",
+      }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mockService.join).not.toHaveBeenCalled();
+    expect(hit).toHaveBeenCalledWith("waitlistJoin:unknown", expect.any(Date));
   });
 
   it("rejects a phone that is not a WhatsApp and an unknown band", async () => {

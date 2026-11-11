@@ -14,6 +14,10 @@ const mockService = vi.hoisted(() => ({
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 const token = "a".repeat(43);
 
+const hit = vi.hoisted(() => vi.fn((_key: string) => Promise.resolve(1)));
+vi.mock("../../rate-limit/rate-limit.repository", () => ({
+  createRateLimitRepository: vi.fn(() => ({ hit })),
+}));
 vi.mock("@acme/db/client", () => ({ db: {} }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("../public-booking.repository", () => ({
@@ -66,6 +70,33 @@ describe("public booking router", () => {
     });
     expect(mockService.get).toHaveBeenCalledWith(token);
     expect(mockService.cancel).toHaveBeenCalledWith(token);
+  });
+
+  it("refuses create and cancel over the per-IP limit, each with its own counter", async () => {
+    hit.mockResolvedValue(21);
+
+    await expect(
+      visitor.create({
+        slug: "manuel",
+        serviceId: uuid,
+        startsAt: new Date(),
+        clientName: "Juan",
+        clientPhone: "2984 111222",
+      }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    await expect(visitor.cancel({ token })).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    // Reads are not limited.
+    await visitor.get({ token });
+
+    expect(mockService.create).not.toHaveBeenCalled();
+    expect(mockService.cancel).not.toHaveBeenCalled();
+    expect(hit.mock.calls.map(([key]) => key)).toEqual([
+      "bookingCreate:unknown",
+      "bookingCancel:unknown",
+    ]);
+    hit.mockResolvedValue(1);
   });
 
   it("rejects malformed input before reaching the service", async () => {

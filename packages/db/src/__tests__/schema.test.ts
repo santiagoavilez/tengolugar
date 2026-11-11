@@ -8,6 +8,7 @@ import {
   Booking,
   Professional,
   PushSubscription,
+  RateLimit,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -41,6 +42,14 @@ describe("table configs", () => {
     expect(getTableConfig(Account).columns.map((c) => c.name)).not.toContain(
       "accountId",
     );
+  });
+
+  it("RateLimit, the one table without accountId, holds only the counter", () => {
+    expect(getTableConfig(RateLimit).columns.map((c) => c.name)).toEqual([
+      "key",
+      "windowStart",
+      "count",
+    ]);
   });
 
   it("every professional child has the composite tenant FK", () => {

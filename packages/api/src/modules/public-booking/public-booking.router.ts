@@ -12,6 +12,8 @@ import { isDemoUser } from "../../lib/demo";
 import { publicProcedure } from "../../trpc";
 import { recordNotice } from "../notification/notification.router";
 import { notifyBarber } from "../push/push.router";
+import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
+import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createPublicBookingRepository } from "./public-booking.repository";
 import { createPublicBookingService } from "./public-booking.service";
@@ -36,13 +38,13 @@ export const createPublicBookingRouter = () =>
       .query(({ input }) =>
         publicBooking.slots(input.slug, input.serviceId, input.date),
       ),
-    create: publicProcedure
+    create: rateLimitedProcedure(RATE_LIMITS.bookingCreate)
       .input(PublicCreateBookingSchema)
       .mutation(({ input }) => publicBooking.create(input)),
     get: publicProcedure
       .input(PublicBookingTokenSchema)
       .query(({ input }) => publicBooking.get(input.token)),
-    cancel: publicProcedure
+    cancel: rateLimitedProcedure(RATE_LIMITS.bookingCancel)
       .input(PublicBookingTokenSchema)
       .mutation(({ input }) => publicBooking.cancel(input.token)),
   }) satisfies TRPCRouterRecord;

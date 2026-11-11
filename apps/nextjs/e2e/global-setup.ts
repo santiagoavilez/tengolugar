@@ -47,6 +47,15 @@ const prepareDatabase = async (): Promise<void> => {
     stdio: "inherit",
     env: { ...process.env, POSTGRES_URL: E2E_DATABASE_URL },
   });
+  // Every spec books from 127.0.0.1: the last run's hits must not push this
+  // run over the per-IP abuse limits.
+  const e2e = new pg.Client({ connectionString: E2E_DATABASE_URL });
+  await e2e.connect();
+  try {
+    await e2e.query("truncate rate_limit");
+  } finally {
+    await e2e.end();
+  }
 };
 
 /** Finds or creates the Clerk test user and returns its id. */
