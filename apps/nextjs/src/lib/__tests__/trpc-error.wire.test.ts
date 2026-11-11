@@ -9,8 +9,19 @@ import { appRouter } from "@acme/api";
 import { errorMessage } from "../trpc-error";
 
 // The real router and error formatter, over the same link the app uses. The
-// input is rejected before any resolver runs, so no database is touched.
-vi.mock("@acme/db/client", () => ({ db: {} }));
+// input is rejected before any resolver runs; the only write is the abuse
+// counter of the public mutation, answered here as a first hit.
+vi.mock("@acme/db/client", () => ({
+  db: {
+    insert: () => ({
+      values: () => ({
+        onConflictDoUpdate: () => ({
+          returning: () => Promise.resolve([{ count: 1 }]),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 
 const client = createTRPCClient<AppRouter>({

@@ -58,13 +58,20 @@ describe("rate limit service", () => {
     );
   });
 
-  it("lets the request through and logs when the counter cannot be written", async () => {
+  it("refuses and logs when the counter cannot be written", async () => {
     const logged = vi.spyOn(console, "error").mockReturnValue();
-    repository.hit.mockRejectedValue(new Error("db down"));
+    const error = new Error("db down");
+    repository.hit.mockRejectedValue(error);
 
-    await expect(service.check(rule, "1.2.3.4")).resolves.toBeUndefined();
-    expect(logged).toHaveBeenCalled();
-    logged.mockRestore();
+    try {
+      await expect(service.check(rule, "1.2.3.4")).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        message: "No pudimos procesar el pedido. Probá de nuevo en un momento.",
+      });
+      expect(logged).toHaveBeenCalledWith("rate limit unavailable", error);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("purges the counters older than one day", async () => {

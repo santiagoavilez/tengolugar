@@ -58,9 +58,12 @@ export const createRateLimitService = (deps: {
         windowStart,
       );
     } catch (error) {
-      // Fail open: a broken counter must not stop real clients from booking.
+      // A broken counter must not become a way around the limits.
       console.error("rate limit unavailable", error);
-      return;
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: "No pudimos procesar el pedido. Probá de nuevo en un momento.",
+      });
     }
     if (count > rule.limit)
       throw new TRPCError({

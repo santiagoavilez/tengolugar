@@ -98,6 +98,26 @@ describe("public booking router", () => {
     ]);
   });
 
+  it("never reaches the service when the counter fails", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue();
+    hit.mockRejectedValueOnce(new Error("db down"));
+
+    try {
+      await expect(
+        visitor.create({
+          slug: "manuel",
+          serviceId: uuid,
+          startsAt: new Date(),
+          clientName: "Juan",
+          clientPhone: "2984 111222",
+        }),
+      ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      expect(mockService.create).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("rejects malformed input before reaching the service", async () => {
     await expect(visitor.get({ token: "short" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
