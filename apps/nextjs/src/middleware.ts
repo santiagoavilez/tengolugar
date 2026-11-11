@@ -9,6 +9,8 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/offline",
+  "/terminos",
+  "/privacidad",
   "/manifest.json",
   "/sw.js",
   // tRPC enforces auth per procedure (publicProcedure / protectedProcedure / orgProcedure).

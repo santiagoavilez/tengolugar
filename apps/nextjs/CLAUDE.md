@@ -13,7 +13,8 @@ src/
   trpc/                  # query-client.ts, react.tsx (client provider), server.tsx (RSC helpers)
   app/
     layout.tsx           # ClerkProvider + tRPC provider + Toaster
-    page.tsx             # public home ("Turnos" placeholder)
+    page.tsx             # public landing for independent barbers (ADR 0006); CTA -> /sign-in, footer -> legal pages
+    terminos/, privacidad/  # PUBLIC terms and privacy (Ley 25.326 notices), shell in _components/legal-page.tsx
     sign-in/[[...sign-in]]/page.tsx
     agenda/              # signed-in barber area (private via middleware)
       page.tsx           # server shell, renders the container
@@ -23,7 +24,7 @@ src/
     reserva/[token]/     # PUBLIC client booking view + cancel (noindex); `?nuevo=1` shows the "¡Listo!" confirmation
     offline/page.tsx     # shown by the service worker when navigation fails
     api/trpc/[trpc]/route.ts
-  lib/                   # cloudinary.ts (delivery URL builder), use-debounced-value.ts, use-multi-step-form.ts (generic step navigation), trpc-error.ts (`errorMessage`: readable Spanish text for a tRPC error; use it instead of `error.message`, which is serialized zod issues for input-validation failures)
+  lib/                   # site.ts (product name, legal owner and contact email: change them only there), cloudinary.ts (delivery URL builder), use-debounced-value.ts, use-multi-step-form.ts (generic step navigation), trpc-error.ts (`errorMessage`: readable Spanish text for a tRPC error; use it instead of `error.message`, which is serialized zod issues for input-validation failures)
   test/setup.ts          # jsdom setup, next/navigation and Clerk mocks
 public/manifest.json     # PWA manifest (start_url /agenda)
 public/sw.js             # service worker: offline fallback ONLY
@@ -41,7 +42,7 @@ pnpm --filter @acme/nextjs typecheck
 
 ## Conventions
 
-- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts` or matched by `isPublicBookingPath` (`src/lib/public-routes.ts`). Public customer-facing pages, on purpose: `/{slug}` (barber booking page; one segment that is a valid, non-reserved slug) and `/reserva/{token}` (a client's own booking; noindex, no-referrer). Every other top-level route MUST be in `RESERVED_SLUGS` (`@acme/db`): `src/__tests__/public-routes.test.ts` scans `src/app` and fails otherwise.
+- Middleware is private by default: a new route is protected unless added to `isPublicRoute` in `src/middleware.ts` or matched by `isPublicBookingPath` (`src/lib/public-routes.ts`). Static public pages (`/`, `/terminos`, `/privacidad`, `/offline`) are listed in `isPublicRoute`. Public customer-facing pages, on purpose: `/{slug}` (barber booking page; one segment that is a valid, non-reserved slug) and `/reserva/{token}` (a client's own booking; noindex, no-referrer). Every other top-level route MUST be in `RESERVED_SLUGS` (`@acme/db`): `src/__tests__/public-routes.test.ts` scans `src/app` and fails otherwise.
 - Public pages (`/{slug}`, `/reserva/{token}`): the server page loads the barber through `createCaller` (404 for unknown), passes plain data to client containers (`BookingFlow`, `ReservationContainer`) that talk to `publicBooking.*` only. Times are always in the account timezone with the `Intl` helpers, never the browser's.
 - A successful booking navigates to `/reserva/{token}?nuevo=1`, where `ReservationContainer` renders `Confirmation` (`app/_components/`) from `publicBooking.get` while the booking is upcoming. Never keep the confirmation in React state only: a reload or "back" lost it, and with it the only link to cancel.
 - "Tus turnos" (no client accounts): `/reserva/{token}` saves `{ token, slug }` of an upcoming booking in localStorage (`lib/my-bookings.ts`, key `turno:my-bookings`, max 20, corrupt data ignored); `MyBookings` on `/{slug}` lists this browser's upcoming bookings with that barber and forgets the ones that are cancelled, past or NOT_FOUND (a failed load stays). Only that browser sees them.
