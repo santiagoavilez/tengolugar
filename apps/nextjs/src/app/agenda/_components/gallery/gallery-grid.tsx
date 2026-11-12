@@ -1,4 +1,4 @@
-import { TrashIcon } from "@radix-ui/react-icons";
+import { Trash2Icon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
@@ -58,7 +58,7 @@ export function GalleryGrid(props: {
               onClick={() => props.onRemove(photo)}
               className="absolute right-1 top-1 size-8 rounded-full"
             >
-              <TrashIcon />
+              <Trash2Icon />
             </Button>
           </li>
         ))}

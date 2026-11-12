@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Cross2Icon } from "@radix-ui/react-icons";
+import { XIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 
@@ -31,7 +31,7 @@ const SheetContent = React.forwardRef<
       />
       {children}
       <DialogPrimitive.Close className="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-secondary transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Cross2Icon aria-hidden className="size-4" />
+        <XIcon aria-hidden className="size-4" />
         <span className="sr-only">Cerrar</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>

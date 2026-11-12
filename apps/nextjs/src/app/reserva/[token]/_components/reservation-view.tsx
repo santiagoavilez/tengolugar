@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
-  ChatBubbleIcon,
-  CheckCircledIcon,
-  CrossCircledIcon,
-  DrawingPinIcon,
-} from "@radix-ui/react-icons";
+  CircleCheckIcon,
+  CircleXIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+} from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 import { Card, CardContent } from "@acme/ui/card";
@@ -71,12 +71,12 @@ export function ReservationView(props: {
     <div className="space-y-5">
       <div className="space-y-2 text-center">
         {cancelled || !data.isUpcoming ? (
-          <CrossCircledIcon
+          <CircleXIcon
             className="mx-auto size-10 text-muted-foreground"
             aria-hidden
           />
         ) : (
-          <CheckCircledIcon
+          <CircleCheckIcon
             className="mx-auto size-10 text-green-600"
             aria-hidden
           />
@@ -101,7 +101,7 @@ export function ReservationView(props: {
           </p>
           {place && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <DrawingPinIcon aria-hidden />
+              <MapPinIcon aria-hidden className="size-4 shrink-0" />
               {map ? (
                 <a
                   href={map}
@@ -189,7 +189,7 @@ export function ReservationView(props: {
         {chat && (
           <Button asChild variant="ghost" className="w-full">
             <a href={chat} target="_blank" rel="noreferrer">
-              <ChatBubbleIcon />
+              <MessageCircleIcon />
               Escribirle a {firstName}
             </a>
           </Button>

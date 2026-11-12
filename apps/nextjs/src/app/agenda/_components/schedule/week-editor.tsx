@@ -1,9 +1,4 @@
-import {
-  CopyIcon,
-  MagicWandIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@radix-ui/react-icons";
+import { CopyIcon, PlusIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 import { Button } from "@acme/ui/button";
@@ -70,7 +65,7 @@ export function WeekEditor(props: {
             variant="secondary"
             onClick={() => props.onChange(suggestedWeek())}
           >
-            <MagicWandIcon aria-hidden />
+            <WandSparklesIcon aria-hidden />
             Usar horario sugerido: lun a sáb 09:00–13:00 y 16:00–20:00
           </Button>
         )}
@@ -166,7 +161,7 @@ export function WeekEditor(props: {
                         )
                       }
                     >
-                      <TrashIcon aria-hidden />
+                      <Trash2Icon aria-hidden />
                     </Button>
                   </div>
                 );

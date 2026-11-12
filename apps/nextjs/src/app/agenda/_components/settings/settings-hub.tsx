@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRightIcon } from "@radix-ui/react-icons";
+import { ChevronRightIcon } from "lucide-react";
 
 import { photoUrl } from "~/lib/cloudinary";
 import { SETTINGS_GROUPS } from "./settings-sections";

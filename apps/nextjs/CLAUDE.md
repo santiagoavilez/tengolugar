@@ -59,7 +59,7 @@ pnpm --filter @acme/nextjs typecheck
 - Read environment variables only through `~/env` (lint enforces it; `process.env` is allowed only in `env.ts`).
 - Server data: prefetch in Server Components with `~/trpc/server`, consume in Client Components with `useTRPC`. Components stay presentational; data and logic belong to `packages/api`.
 - Cache invalidation after a mutation (tRPC v11): invalidate with `trpc.<module>.pathFilter()` (every query of the module) or the exact key of the query you used. `trpc.x.list.queryKey()` is the key of a PLAIN query and does NOT match an infinite query (`infiniteQueryOptions`), whose key carries `type: "infinite"`; use `trpc.x.list.infiniteQueryKey()` or `pathFilter()` for those. Getting it wrong is silent: the mutation succeeds, other queries refresh, and the infinite list keeps stale rows (the notifications page did, caught by e2e).
-- UI primitives come from `@acme/ui`. UI copy is Spanish (Argentina); code and comments are English.
+- UI primitives come from `@acme/ui`. Icons come from `lucide-react` only (`*Icon` names); inside `Button` they get `size-4` from the button, elsewhere give them a size class (`size-4`/`size-5`), since the default is 24px. UI copy is Spanish (Argentina); code and comments are English.
 - The service worker only provides the offline fallback. Do not add data caching or push without an ADR.
 
 ## Push notifications (PWA)

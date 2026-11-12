@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeftIcon } from "@radix-ui/react-icons";
+import { ChevronLeftIcon } from "lucide-react";
 
 /** Title of a sub-screen, with the way back (to Ajustes unless told otherwise). */
 export function SettingsHeader(props: {

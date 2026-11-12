@@ -1,4 +1,4 @@
-import { CheckCircledIcon } from "@radix-ui/react-icons";
+import { CircleCheckIcon } from "lucide-react";
 
 import { photoUrl } from "~/lib/cloudinary";
 import { formatPrice } from "~/lib/service-format";
@@ -70,7 +70,7 @@ export function BarberHeader(props: {
           </p>
         )}
         <p className="mt-4 flex items-start gap-3 border-y py-3">
-          <CheckCircledIcon aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <CircleCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0" />
           <span>
             <span className="block font-semibold">
               Tu turno queda confirmado al instante

@@ -3,11 +3,7 @@
 import type { FormEvent } from "react";
 import { useEffect, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-} from "@radix-ui/react-icons";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import { OnboardSchema } from "@acme/db";

@@ -28,6 +28,7 @@ pnpm --filter @acme/ui lint
 - Components are presentational: no data fetching, no tRPC, no Clerk.
 - Compose class names with `cn` from `@acme/ui`. Keep Tailwind class order to Prettier's plugin.
 - Only add a Radix dependency when its component is actually added.
+- Icons: `lucide-react` only, the `*Icon` names (`XIcon`, `CheckIcon`). One icon set keeps one stroke and grid across the app; never mix in another library or hand-drawn SVG icons.
 
 ## How to test
 

@@ -2,7 +2,7 @@
 
 import type { ChangeEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import { CameraIcon } from "@radix-ui/react-icons";
+import { CameraIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 

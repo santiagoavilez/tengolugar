@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BellIcon, CheckIcon } from "@radix-ui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
+import { BellIcon, CheckIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 

@@ -1,9 +1,5 @@
 import Link from "next/link";
-import {
-  ChatBubbleIcon,
-  CheckIcon,
-  DrawingPinIcon,
-} from "@radix-ui/react-icons";
+import { CheckIcon, MapPinIcon, MessageCircleIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
@@ -46,7 +42,7 @@ export function Confirmation(props: {
         <p className="tabular-nums">{props.when}</p>
         {props.place && (
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <DrawingPinIcon aria-hidden />
+            <MapPinIcon aria-hidden className="size-4 shrink-0" />
             {props.place}
           </p>
         )}
@@ -56,7 +52,7 @@ export function Confirmation(props: {
         {chat && (
           <Button asChild size="lg" className={ACTION}>
             <a href={chat} target="_blank" rel="noreferrer">
-              <ChatBubbleIcon />
+              <MessageCircleIcon />
               Avisale por WhatsApp
             </a>
           </Button>

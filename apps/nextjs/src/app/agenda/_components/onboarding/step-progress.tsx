@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { CheckIcon } from "@radix-ui/react-icons";
+import { CheckIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 

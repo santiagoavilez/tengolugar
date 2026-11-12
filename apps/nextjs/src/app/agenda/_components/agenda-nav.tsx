@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarIcon, GearIcon, PersonIcon } from "@radix-ui/react-icons";
+import { CalendarIcon, SettingsIcon, UserIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 
@@ -9,9 +9,14 @@ const SECTIONS = [
     id: "clientes",
     label: "Clientes",
     href: "/agenda/clientes",
-    Icon: PersonIcon,
+    Icon: UserIcon,
   },
-  { id: "ajustes", label: "Ajustes", href: "/agenda/ajustes", Icon: GearIcon },
+  {
+    id: "ajustes",
+    label: "Ajustes",
+    href: "/agenda/ajustes",
+    Icon: SettingsIcon,
+  },
 ] as const;
 
 export type AgendaSection = (typeof SECTIONS)[number]["id"];

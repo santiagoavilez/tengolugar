@@ -1,4 +1,4 @@
-import { ChatBubbleIcon } from "@radix-ui/react-icons";
+import { MessageCircleIcon } from "lucide-react";
 
 import { barberWhatsappUrl } from "~/lib/public-booking-links";
 
@@ -16,7 +16,7 @@ export function BookingBar(props: { whatsapp: string | null }) {
             aria-label="Escribir por WhatsApp"
             className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#075E54] text-white"
           >
-            <ChatBubbleIcon aria-hidden className="size-5" />
+            <MessageCircleIcon aria-hidden className="size-5" />
           </a>
         )}
         <a
