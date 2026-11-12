@@ -236,4 +236,29 @@ describe("client cancellation window and reschedule", () => {
     expect(repository.replaceBooking).toHaveBeenCalled();
     expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
   });
+
+  it.each([
+    // 10:00-11:00 moved to 09:00-10:00: ends where the old one starts, so it is free.
+    { to: "2026-11-09T12:00:00Z", offered: true },
+    // 10:00-11:00 moved to 09:30-10:30: still covers part of it.
+    { to: "2026-11-09T12:30:00Z", offered: false },
+  ])(
+    "moving earlier to $to offers the old time: $offered",
+    async ({ to, offered }) => {
+      const { service, repository, row, waitlist } = setup();
+      row.booking.endsAt = new Date("2026-11-09T14:00:00Z");
+      repository.findService.mockResolvedValue({
+        id: "s",
+        isActive: true,
+        name: "Corte",
+        durationMin: 60,
+        price: 8000,
+      });
+
+      await service.reschedule({ token, startsAt: new Date(to) });
+
+      expect(repository.replaceBooking).toHaveBeenCalled();
+      expect(waitlist.onSlotFreed).toHaveBeenCalledTimes(offered ? 1 : 0);
+    },
+  );
 });

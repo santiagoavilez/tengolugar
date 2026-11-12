@@ -38,7 +38,7 @@ export function MyBookings(props: { slug: string }) {
     results.forEach((r, i) => {
       const token = tokens[i];
       if (!token) return;
-      if ((r.data && !r.data.isUpcoming) || isNotFound(r.error))
+      if (r.data?.isUpcoming === false || isNotFound(r.error))
         forgetBooking(token);
     });
   }, [results, tokens]);

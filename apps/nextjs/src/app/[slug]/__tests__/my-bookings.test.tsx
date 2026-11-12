@@ -131,6 +131,19 @@ describe("my bookings on the barber page", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("keeps a booking when the server answers without isUpcoming (deploy skew)", async () => {
+    saveBooking({ token: "tok_1", slug: "manuel" });
+    const { isUpcoming: _omit, ...older } = view();
+    api.get.mockResolvedValue(older);
+    wrap();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(savedBookings("manuel")).toEqual([
+      { token: "tok_1", slug: "manuel" },
+    ]);
+  });
+
   it("keeps a booking it could not load (network) for next time", async () => {
     saveBooking({ token: "tok_1", slug: "manuel" });
     saveBooking({ token: "gone", slug: "manuel" });

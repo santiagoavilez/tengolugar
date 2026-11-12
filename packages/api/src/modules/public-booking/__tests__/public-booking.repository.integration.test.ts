@@ -5,6 +5,7 @@ import {
   Account,
   Booking,
   BookingReminder,
+  Notification,
   Professional,
   ScheduleException,
   Service,
@@ -22,6 +23,8 @@ import {
 
 import { createBookingRepository } from "../../booking/booking.repository";
 import { createBookingService } from "../../booking/booking.service";
+import { createNotificationRepository } from "../../notification/notification.repository";
+import { createNotificationService } from "../../notification/notification.service";
 import { createPublicBookingRepository } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -95,6 +98,37 @@ describe("public booking (real Postgres)", () => {
   beforeEach(truncateAll);
 
   describe("reschedule and cancellation window", () => {
+    it("stores exactly one booking_rescheduled notice in the barber's history", async () => {
+      const { svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      const notifications = createNotificationService({
+        repository: createNotificationRepository(
+          testDb() as unknown as Parameters<
+            typeof createNotificationRepository
+          >[0],
+        ),
+      });
+      const withHistory = createPublicBookingService({
+        repository: createPublicBookingRepository(
+          testDb() as unknown as Parameters<
+            typeof createPublicBookingRepository
+          >[0],
+        ),
+        now: () => NOW,
+        recordNotice: (...args) => notifications.record(...args),
+      });
+
+      await withHistory.reschedule({
+        token: first.accessToken,
+        startsAt: at("14:00"),
+      });
+
+      const rows = await testDb().select().from(Notification);
+      expect(rows.map((r) => [r.kind, r.title])).toEqual([
+        ["booking_rescheduled", "Turno reprogramado"],
+      ]);
+    });
+
     it("replaces at the phone cap, preserves the token, frees the old slot and keeps other bookings", async () => {
       const { svc } = await seedBarber("a");
       const first = await book("a", svc.id, at("12:00"));
