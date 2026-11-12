@@ -122,9 +122,27 @@ for (const { name, size } of VIEWPORTS) {
       ).toBeVisible();
       await expect(page).toHaveTitle(/Manuel Pérez/);
       await expect(page.getByText("Cortes clásicos y barba")).toBeVisible();
+      // The clock decides open or closed; either way the chip is there.
       await expect(
-        page.getByRole("link", { name: /Barbería Centro/ }),
+        page.getByText(/^(Abierto ahora · Cierra a las|Cerrado)/),
+      ).toBeVisible();
+      await expect(page.getByText(/^Desde \$/)).toBeVisible();
+      await expect(page.getByTitle("Mapa de Barbería Centro")).toHaveAttribute(
+        "src",
+        /output=embed/,
+      );
+      await expect(
+        page.getByRole("link", { name: "Cómo llegar" }),
       ).toHaveAttribute("href", /google\.com\/maps/);
+      await expect(
+        page.getByRole("heading", { name: "Horarios", level: 2 }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Escribir por WhatsApp" }),
+      ).toHaveAttribute("href", /wa\.me/);
+      await expect(
+        page.getByRole("link", { name: "Elegir día y hora" }),
+      ).toBeVisible();
       await shot(page, testInfo, name, "1-page");
 
       // 1) service, then the sheet: 2) day, 3) time.

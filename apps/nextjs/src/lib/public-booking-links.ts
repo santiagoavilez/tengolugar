@@ -36,13 +36,29 @@ export const barberWhatsappUrl = (
     : `https://wa.me/${digits}`;
 };
 
+const placeQuery = (
+  locationName: string | null,
+  locationAddress: string | null,
+) => [locationName, locationAddress].filter(Boolean).join(", ");
+
 /** Google Maps search for the shop; null when there is no address. */
 export const mapsUrl = (
   locationName: string | null,
   locationAddress: string | null,
 ): string | null => {
-  const query = [locationName, locationAddress].filter(Boolean).join(", ");
+  const query = placeQuery(locationName, locationAddress);
   return query
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+    : null;
+};
+
+/** Google Maps iframe for the shop (no API key); null when there is no address. */
+export const mapsEmbedUrl = (
+  locationName: string | null,
+  locationAddress: string | null,
+): string | null => {
+  const query = placeQuery(locationName, locationAddress);
+  return query
+    ? `https://www.google.com/maps?q=${encodeURIComponent(query)}&output=embed`
     : null;
 };

@@ -6,10 +6,14 @@ import { createCaller, createTRPCClerkContext } from "@acme/api";
 
 import { DemoStrip } from "~/app/_components/demo-strip";
 import { cloudName } from "~/app/agenda/_components/public-config";
+import { startingPrice, statusLabel } from "~/lib/public-page";
 import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
+import { BookingBar } from "./_components/booking-bar";
 import { BookingFlow } from "./_components/booking-flow";
+import { HoursSection } from "./_components/hours-section";
 import { MyBookings } from "./_components/my-bookings";
+import { PlaceSection } from "./_components/place-section";
 import { profileOrNull } from "./profile-or-null";
 
 const getProfile = cache(async (slug: string) =>
@@ -46,27 +50,38 @@ export default async function BarberPage(props: {
     fecha && hora && DATE.test(fecha) && TIME.test(hora)
       ? { date: fecha, time: hora }
       : null;
+  const now = new Date();
 
   return (
-    <main className="mx-auto w-full max-w-md pb-16">
+    <main className="mx-auto w-full max-w-md pb-32">
       {profile.isDemo && <DemoStrip where="public" />}
       <BarberHeader
         name={profile.name}
         bio={profile.bio}
         photoPublicId={profile.photoPublicId}
         cloudName={cloudName}
-        whatsapp={profile.whatsapp}
-        locationName={profile.locationName}
-        locationAddress={profile.locationAddress}
+        status={{
+          open: profile.status.open,
+          label: statusLabel(profile.status, now, profile.timezone),
+        }}
+        fromPrice={startingPrice(profile.services)}
       />
-      <div className="px-5 pt-6">
-        <MyBookings slug={profile.slug} />
-        <BookingFlow
-          profile={profile}
-          today={todayIn(new Date(), profile.timezone)}
-          preselect={preselect}
+      <div className="space-y-8 px-5 pt-6">
+        <div id="reservar" className="scroll-mt-4">
+          <MyBookings slug={profile.slug} />
+          <BookingFlow
+            profile={profile}
+            today={todayIn(now, profile.timezone)}
+            preselect={preselect}
+          />
+        </div>
+        <PlaceSection
+          locationName={profile.locationName}
+          locationAddress={profile.locationAddress}
         />
+        <HoursSection hours={profile.hours} />
       </div>
+      <BookingBar whatsapp={profile.whatsapp} />
     </main>
   );
 }
