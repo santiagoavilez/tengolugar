@@ -21,7 +21,7 @@ import type {
   OnboardValues,
 } from "./onboarding/types";
 import type { SlugCheck } from "./onboarding/use-slug-availability";
-import type { SignedUpload } from "./photo-upload";
+import type { SignedUpload } from "~/lib/uploads/cloudinary-upload";
 import { useMultiStepForm } from "~/lib/use-multi-step-form";
 import { ONBOARDING_STEPS } from "./onboarding/onboarding-steps";
 import { StepProgress } from "./onboarding/step-progress";

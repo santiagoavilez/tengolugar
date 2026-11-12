@@ -3,8 +3,8 @@ import type { z } from "zod";
 
 import type { OnboardSchema } from "@acme/db";
 
-import type { SignedUpload } from "../photo-upload";
 import type { SlugAvailability } from "./use-slug-availability";
+import type { SignedUpload } from "~/lib/uploads/cloudinary-upload";
 
 /** What the fields hold while typing; `OnboardValues` is what the API receives. */
 export type OnboardInput = z.input<typeof OnboardSchema>;
