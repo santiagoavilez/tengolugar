@@ -38,16 +38,19 @@ describe("BarberHeader", () => {
 });
 
 describe("PlaceSection", () => {
-  it("embeds the map and links to directions", () => {
+  it("shows a static map and links to directions", () => {
     render(
       <PlaceSection
         locationName="Barbería Centro"
         locationAddress="Roca 123"
+        mapsApiKey="test-key"
       />,
     );
-    expect(screen.getByTitle("Mapa de Barbería Centro")).toHaveAttribute(
+    expect(
+      screen.getByRole("img", { name: "Mapa de Barbería Centro" }),
+    ).toHaveAttribute(
       "src",
-      expect.stringContaining("output=embed"),
+      expect.stringContaining("maps.googleapis.com/maps/api/staticmap"),
     );
     expect(screen.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute(
       "href",
@@ -55,6 +58,18 @@ describe("PlaceSection", () => {
     );
   });
 
+  it("keeps the location and directions without a map key", () => {
+    const { container } = render(
+      <PlaceSection locationName="Shop" locationAddress="Roca 123" />,
+    );
+    expect(screen.getByText("Shop")).toBeInTheDocument();
+    expect(screen.getByText("Roca 123")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Cómo llegar" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(container.querySelector("iframe")).toBeNull();
+  });
   it("renders nothing without a place", () => {
     const { container } = render(
       <PlaceSection locationName={null} locationAddress={null} />,
