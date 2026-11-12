@@ -16,6 +16,52 @@ import {
   WeeklySchedule,
 } from "./schema";
 
+/** Argentina's 24 jurisdictions; stored by name, shared by validation and forms. */
+export const ARGENTINA_PROVINCES = [
+  "Buenos Aires",
+  "Catamarca",
+  "Chaco",
+  "Chubut",
+  "Ciudad Autónoma de Buenos Aires",
+  "Córdoba",
+  "Corrientes",
+  "Entre Ríos",
+  "Formosa",
+  "Jujuy",
+  "La Pampa",
+  "La Rioja",
+  "Mendoza",
+  "Misiones",
+  "Neuquén",
+  "Río Negro",
+  "Salta",
+  "San Juan",
+  "San Luis",
+  "Santa Cruz",
+  "Santa Fe",
+  "Santiago del Estero",
+  "Tierra del Fuego, Antártida e Islas del Atlántico Sur",
+  "Tucumán",
+] as const;
+const CITY = z
+  .string({
+    required_error: "Ingresá tu ciudad",
+    invalid_type_error: "Ingresá tu ciudad",
+  })
+  .trim()
+  .min(1, "Ingresá tu ciudad")
+  .max(120, "Máximo 120 caracteres");
+const PROVINCE = z
+  .string({
+    required_error: "Elegí tu provincia",
+    invalid_type_error: "Elegí tu provincia",
+  })
+  .pipe(
+    z.enum(ARGENTINA_PROVINCES, {
+      errorMap: () => ({ message: "Elegí tu provincia" }),
+    }),
+  );
+
 // Server-owned fields are never accepted from clients. Ownership (account and
 // barber) is always resolved from the Clerk session, never from input.
 const OMIT = {
@@ -66,6 +112,8 @@ const accountRefine = {
     .optional(),
   locationName: z.string().trim().max(255).nullable().optional(),
   locationAddress: z.string().trim().max(500).nullable().optional(),
+  city: CITY.nullable().optional(),
+  province: PROVINCE.nullable().optional(),
 };
 const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   id: true,
@@ -207,6 +255,8 @@ export const OnboardSchema = z.object({
       "Usá solo minúsculas, números y guiones",
     ),
   whatsapp: WHATSAPP,
+  city: CITY,
+  province: PROVINCE,
   locationAddress: z
     .string()
     .trim()

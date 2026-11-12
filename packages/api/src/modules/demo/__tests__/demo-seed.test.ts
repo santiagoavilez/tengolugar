@@ -16,6 +16,12 @@ describe.each([
   ["a Saturday", SATURDAY],
 ])("demo seed on %s", (_, now) => {
   const seed = buildDemoSeed(now);
+  it("seeds locality for the public map", () => {
+    expect(seed.account).toMatchObject({
+      city: "General Roca",
+      province: "Río Negro",
+    });
+  });
   const active = seed.bookings.filter((b) => b.status === "confirmed");
 
   it("never overlaps two active bookings (the database would reject it)", () => {

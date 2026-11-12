@@ -7,6 +7,8 @@ interface OnboardInput {
   slug: string;
   whatsapp: string;
   locationAddress: string;
+  city: string;
+  province: string;
   locationName?: string;
   bio?: string;
   photoPublicId: string;
@@ -17,6 +19,8 @@ interface EditProfileInput {
   bio: string | null;
   locationName: string | null;
   locationAddress: string;
+  city: string;
+  province: string;
 }
 
 export const createAccountRepository = (db: DbType) => {
@@ -48,6 +52,8 @@ export const createAccountRepository = (db: DbType) => {
           name: input.name,
           locationName: input.locationName,
           locationAddress: input.locationAddress,
+          city: input.city,
+          province: input.province,
         })
         .returning();
       if (!account) throw new Error("Account insert returned no row");
@@ -137,6 +143,8 @@ export const createAccountRepository = (db: DbType) => {
           name: input.name,
           locationName: input.locationName,
           locationAddress: input.locationAddress,
+          city: input.city,
+          province: input.province,
           updatedAt,
         })
         .where(eq(Account.id, accountId))

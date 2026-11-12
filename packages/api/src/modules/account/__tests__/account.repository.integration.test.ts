@@ -24,6 +24,8 @@ const input = {
   slug: "juan",
   whatsapp: "5492984123456",
   locationAddress: "Roca 123",
+  city: "General Roca",
+  province: "Río Negro",
   photoPublicId: "dev/professionals/user_1/abc",
   bio: "Cortes clasicos",
 };
@@ -39,6 +41,11 @@ describe("account repository (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("keeps locality NULL for legacy accounts without backfilling", async () => {
+    const account = await seedAccount("legacy");
+    expect(account).toMatchObject({ city: null, province: null });
+  });
+
   it("onboard creates the individual account and its professional, found by Clerk user", async () => {
     await repo().onboard("user_1", { ...input, locationName: "Centro" });
 
@@ -48,6 +55,8 @@ describe("account repository (real Postgres)", () => {
       ownerClerkUserId: "user_1",
       locationName: "Centro",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
       timezone: "America/Argentina/Buenos_Aires",
     });
     expect(ctx?.professional).toMatchObject({
@@ -125,6 +134,8 @@ describe("account repository (real Postgres)", () => {
       name: "Juan Pérez",
       whatsapp: "5492994000000",
       locationAddress: "Mitre 50",
+      city: "General Roca",
+      province: "Río Negro",
       locationName: null,
       bio: null,
     });
@@ -133,6 +144,8 @@ describe("account repository (real Postgres)", () => {
     expect(ctx?.account).toMatchObject({
       name: "Juan Pérez",
       locationAddress: "Mitre 50",
+      city: "General Roca",
+      province: "Río Negro",
       locationName: null,
     });
     expect(ctx?.professional).toMatchObject({
@@ -150,6 +163,8 @@ describe("account repository (real Postgres)", () => {
       name: "hack",
       whatsapp: "5492994000000",
       locationAddress: "x",
+      city: "General Roca",
+      province: "Río Negro",
       locationName: null,
       bio: null,
     };

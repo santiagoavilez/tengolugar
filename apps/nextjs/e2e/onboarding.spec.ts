@@ -98,9 +98,9 @@ for (const { name, size } of VIEWPORTS) {
         page.getByRole("heading", { name: "Contacto y ubicación" }),
       ).toBeVisible();
       await page.getByLabel("WhatsApp").fill("2984 123456");
-      await page
-        .getByLabel("Dirección donde atendés")
-        .fill("Roca 123, Neuquén");
+      await page.getByLabel("Provincia").selectOption("Neuquén");
+      await page.getByLabel("Ciudad").fill("Neuquén");
+      await page.getByLabel("Dirección donde atendés").fill("Roca 123");
       await shot(page, testInfo, name, "2-contact");
 
       // Atrás keeps step-1 values

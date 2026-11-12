@@ -76,6 +76,8 @@ describe("profile container", () => {
         name: "Juan",
         locationName: null,
         locationAddress: "Roca 123",
+        city: "General Roca",
+        province: "Río Negro",
       },
       professional: {
         name: "Juan",
@@ -110,6 +112,8 @@ describe("profile container", () => {
         name: "Juan",
         locationName: "Barbería Centro",
         locationAddress: "Roca 123",
+        city: "General Roca",
+        province: "Río Negro",
       },
       professional: {
         name: "Juan",
@@ -163,6 +167,8 @@ describe("profile container", () => {
     it("prefills the fields and shows the link as fixed, not editable", async () => {
       await openEditor();
 
+      expect(screen.getByLabelText("Provincia")).toHaveValue("Río Negro");
+      expect(screen.getByLabelText("Ciudad")).toHaveValue("General Roca");
       expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
       expect(screen.getByLabelText("WhatsApp")).toHaveValue("2984123456");
       expect(screen.getByLabelText("Nombre del local (opcional)")).toHaveValue(
@@ -192,6 +198,8 @@ describe("profile container", () => {
         name: "Juan Pérez",
         whatsapp: "5492984123456",
         locationAddress: "Roca 123",
+        city: "General Roca",
+        province: "Río Negro",
         bio: "Cortes clásicos",
       });
       expect(

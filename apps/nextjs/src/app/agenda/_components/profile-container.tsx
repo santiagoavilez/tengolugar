@@ -96,6 +96,8 @@ export function ProfileContainer() {
               // Stored as 549 + 10 digits; the barber types the 10 digits.
               whatsapp: professional.whatsapp?.slice(3) ?? "",
               locationAddress: account.locationAddress ?? "",
+              city: account.city ?? "",
+              province: account.province ?? "",
               locationName: account.locationName ?? "",
               bio: professional.bio ?? "",
             }}
@@ -126,6 +128,8 @@ export function ProfileContainer() {
           bio={professional.bio}
           locationName={account.locationName}
           locationAddress={account.locationAddress}
+          city={account.city}
+          province={account.province}
         />
         <Button
           variant="outline"

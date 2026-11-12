@@ -27,6 +27,8 @@ const PROFILE = {
     slotStepMin: 30,
     locationName: "Barbería Centro",
     locationAddress: "Roca 123",
+    city: "General Roca",
+    province: "Río Negro",
   },
 };
 const SERVICE = {
@@ -115,6 +117,8 @@ describe("public booking service: profile", () => {
       whatsapp: "5492984123456",
       locationName: "Barbería Centro",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
       timezone: "America/Argentina/Buenos_Aires",
       isDemo: false,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],

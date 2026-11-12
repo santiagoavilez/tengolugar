@@ -65,7 +65,9 @@ const fillStep1 = () => {
 };
 const fillStep2 = () => {
   type(/whatsapp/i, "+54 9 2984 123456");
-  type(/dirección/i, "  Roca 123, Neuquén ");
+  type(/dirección/i, "  Roca 123 ");
+  type(/^provincia/i, "Neuquén");
+  type(/^ciudad/i, "  Mi pueblo  ");
 };
 const goToStep2 = async (update: Update) => {
   fillStep1();
@@ -228,6 +230,11 @@ describe("onboarding form", () => {
       screen.getByText("Ingresá la dirección donde atendés"),
     ).toBeInTheDocument();
     expect(screen.getByText("Paso 2 de 3")).toBeInTheDocument();
+    expect(screen.getByLabelText("Provincia")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByText("Ingresá tu ciudad")).toBeInTheDocument();
   });
 
   it("keeps the values when going back and forward", async () => {
@@ -243,9 +250,7 @@ describe("onboarding form", () => {
     next();
     await screen.findByText("Paso 2 de 3");
     expect(screen.getByLabelText(/whatsapp/i)).toHaveValue("+54 9 2984 123456");
-    expect(screen.getByLabelText(/dirección/i)).toHaveValue(
-      "  Roca 123, Neuquén ",
-    );
+    expect(screen.getByLabelText(/dirección/i)).toHaveValue("  Roca 123 ");
   });
 
   it("reviews the values on step 3, counts the bio and offers submit", async () => {
@@ -253,7 +258,9 @@ describe("onboarding form", () => {
     await goToStep3(update);
 
     expect(screen.getByText("turnobarberia.com/manuel-perez")).toBeVisible();
-    expect(screen.getByText("Roca 123, Neuquén")).toBeInTheDocument();
+    expect(
+      screen.getByText("Roca 123, Mi pueblo, Neuquén"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Atiendo en mi domicilio")).toBeInTheDocument();
     type(/sobre vos/i, "Cortes clásicos");
     expect(screen.getByText("15/280")).toBeInTheDocument();
@@ -276,7 +283,9 @@ describe("onboarding form", () => {
       name: "Manuel Pérez",
       slug: "manuel-perez",
       whatsapp: "5492984123456",
-      locationAddress: "Roca 123, Neuquén",
+      locationAddress: "Roca 123",
+      city: "Mi pueblo",
+      province: "Neuquén",
       locationName: undefined,
       bio: undefined,
       photoPublicId: "dev/professionals/user_1/abc",

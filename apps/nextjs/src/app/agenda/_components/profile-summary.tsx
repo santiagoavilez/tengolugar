@@ -15,8 +15,15 @@ export function ProfileSummary(props: {
   bio: string | null;
   locationName: string | null;
   locationAddress: string | null;
+  city?: string | null;
+  province?: string | null;
 }) {
-  const location = [props.locationName, props.locationAddress]
+  const location = [
+    props.locationName,
+    props.locationAddress,
+    props.city,
+    props.province,
+  ]
     .filter(Boolean)
     .join(", ");
 

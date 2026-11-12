@@ -42,6 +42,26 @@ describe("BarberHeader", () => {
 });
 
 describe("PlaceSection", () => {
+  it("shows locality and uses it in directions", () => {
+    render(
+      <PlaceSection
+        locationName="Shop"
+        locationAddress="Roca 123"
+        city="General Roca"
+        province="Río Negro"
+      />,
+    );
+    expect(
+      screen.getByText("Roca 123, General Roca, Río Negro"),
+    ).toBeInTheDocument();
+    expect(
+      decodeURIComponent(
+        screen
+          .getByRole("link", { name: "Cómo llegar" })
+          .getAttribute("href") ?? "",
+      ),
+    ).toContain("Shop, Roca 123, General Roca, Río Negro, Argentina");
+  });
   it("shows an interactive map and links to directions", () => {
     render(
       <PlaceSection

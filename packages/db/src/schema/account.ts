@@ -35,6 +35,8 @@ export const Account = pgTable(
     cancellationWindowHours: smallint().notNull().default(0),
     locationName: text(),
     locationAddress: text(),
+    city: text(),
+    province: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

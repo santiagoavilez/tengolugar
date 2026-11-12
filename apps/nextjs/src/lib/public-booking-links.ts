@@ -36,11 +36,17 @@ export const barberWhatsappUrl = (
     : `https://wa.me/${digits}`;
 };
 
-const placeQuery = (
+export const placeQuery = (
   locationName: string | null,
   locationAddress: string | null,
+  city?: string | null,
+  province?: string | null,
 ) =>
-  [locationName, locationAddress]
+  [
+    locationName,
+    locationAddress,
+    ...(city?.trim() && province?.trim() ? [city, province, "Argentina"] : []),
+  ]
     .map((value) => value?.trim())
     .filter(Boolean)
     .join(", ");
@@ -49,8 +55,10 @@ const placeQuery = (
 export const mapsUrl = (
   locationName: string | null,
   locationAddress: string | null,
+  city?: string | null,
+  province?: string | null,
 ): string | null => {
-  const query = placeQuery(locationName, locationAddress);
+  const query = placeQuery(locationName, locationAddress, city, province);
   return query
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
     : null;

@@ -1,6 +1,7 @@
 import { Input } from "@acme/ui/input";
 
 import type { StepProps } from "./types";
+import { LocalityFields } from "../locality-fields";
 import { Field } from "./field";
 
 export function ContactStep({ form }: StepProps) {
@@ -25,6 +26,13 @@ export function ContactStep({ form }: StepProps) {
         />
       </Field>
 
+      <LocalityFields
+        province={form.watch("province")}
+        provinceInput={form.register("province")}
+        cityInput={form.register("city")}
+        provinceError={errors.province?.message}
+        cityError={errors.city?.message}
+      />
       <Field
         label="Dirección donde atendés"
         id="locationAddress"
@@ -32,7 +40,7 @@ export function ContactStep({ form }: StepProps) {
       >
         <Input
           id="locationAddress"
-          placeholder="Roca 123, Neuquén"
+          placeholder="Roca 123"
           autoComplete="street-address"
           aria-invalid={!!errors.locationAddress}
           {...form.register("locationAddress")}

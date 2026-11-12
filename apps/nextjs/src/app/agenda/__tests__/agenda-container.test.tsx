@@ -102,6 +102,12 @@ describe("agenda container", () => {
     fireEvent.change(screen.getByLabelText(/dirección/i), {
       target: { value: "Roca 123" },
     });
+    fireEvent.change(screen.getByLabelText("Provincia"), {
+      target: { value: "Río Negro" },
+    });
+    fireEvent.change(screen.getByLabelText("Ciudad"), {
+      target: { value: "General Roca" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /siguiente/i }));
     await screen.findByText("Paso 3 de 3");
     fireEvent.click(screen.getByRole("button", { name: /crear mi cuenta/i }));
