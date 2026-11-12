@@ -27,6 +27,9 @@ describe("settings hub", () => {
     expect(
       within(business).getByRole("link", { name: /Horarios y días libres/ }),
     ).toHaveAttribute("href", "/agenda/horarios");
+    expect(
+      within(business).getByRole("link", { name: /Fotos/ }),
+    ).toHaveAttribute("href", "/agenda/fotos");
 
     const account = screen.getByRole("region", { name: "Cuenta" });
     expect(

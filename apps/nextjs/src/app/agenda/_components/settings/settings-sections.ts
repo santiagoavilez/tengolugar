@@ -16,6 +16,11 @@ export const SETTINGS_GROUPS = [
         detail: "Cuándo te pueden reservar y hasta cuándo cancelar",
         href: "/agenda/horarios",
       },
+      {
+        label: "Fotos",
+        detail: "Tus trabajos en tu página pública",
+        href: "/agenda/fotos",
+      },
     ],
   },
 ] as const;

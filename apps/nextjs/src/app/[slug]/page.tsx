@@ -11,6 +11,7 @@ import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
 import { BookingBar } from "./_components/booking-bar";
 import { BookingFlow } from "./_components/booking-flow";
+import { GalleryStrip } from "./_components/gallery-strip";
 import { HoursSection } from "./_components/hours-section";
 import { MyBookings } from "./_components/my-bookings";
 import { PlaceSection } from "./_components/place-section";
@@ -67,6 +68,11 @@ export default async function BarberPage(props: {
         fromPrice={startingPrice(profile.services)}
       />
       <div className="space-y-8 px-5 pt-6">
+        <GalleryStrip
+          name={profile.name}
+          photos={profile.photos}
+          cloudName={cloudName}
+        />
         <div id="reservar" className="scroll-mt-4">
           <MyBookings slug={profile.slug} />
           <BookingFlow
