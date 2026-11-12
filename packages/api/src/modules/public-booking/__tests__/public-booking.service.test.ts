@@ -58,6 +58,7 @@ const createTestService = () => {
     insertWithPhoneLimit: vi.fn(),
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
+    replaceBooking: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
@@ -447,6 +448,7 @@ describe("public booking service: get and cancel", () => {
       whatsapp: "5492984123456",
     },
     professionalClerkUserId: "user_manuel",
+    cancellationWindowHours: 0,
     timezone: "America/Argentina/Buenos_Aires",
   });
 
@@ -473,6 +475,9 @@ describe("public booking service: get and cancel", () => {
         whatsapp: "5492984123456",
       },
       canCancel: true,
+      isUpcoming: true,
+      canReschedule: true,
+      cancellationWindowHours: 0,
       isDemo: false,
     });
   });
@@ -515,7 +520,13 @@ describe("public booking service: get and cancel", () => {
 
     const view = await service.cancel("t");
 
-    expect(repository.markCancelledByClient).toHaveBeenCalledWith("bk_1", NOW);
+    expect(repository.markCancelledByClient).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "bk_1",
+      NOW,
+      NOW,
+    );
     expect(view.status).toBe("cancelled");
     expect(view.canCancel).toBe(false);
   });
@@ -656,6 +667,7 @@ describe("public booking service: waitlist", () => {
       service: { name: "Corte", durationMin: 30, price: 8000 },
       professional: { name: "Manuel", slug: "manuel" },
       timezone: "America/Argentina/Buenos_Aires",
+      cancellationWindowHours: 0,
     };
     repository.findByToken.mockResolvedValue(row);
     repository.markCancelledByClient.mockResolvedValue(true);

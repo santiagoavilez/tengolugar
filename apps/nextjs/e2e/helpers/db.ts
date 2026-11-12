@@ -185,13 +185,15 @@ export const seedAppointment = async (
     createdAt: string;
     clientName: string;
     clientPhone?: string;
+    /** The private link's token, for specs that open `/reserva/{token}`. */
+    accessToken?: string;
   },
 ): Promise<string> =>
   withClient(async (client) => {
     const { accountId, professionalId } = await findOwner(client, clerkUserId);
     const { rows } = await client.query<{ id: string }>(
-      `insert into booking (account_id, professional_id, service_id, kind, status, starts_at, ends_at, client_name, created_at, client_phone)
-       select $1, $2, s.id, 'appointment', 'confirmed', $3, $4, $5, $6, $7
+      `insert into booking (account_id, professional_id, service_id, kind, status, starts_at, ends_at, client_name, created_at, client_phone, access_token)
+       select $1, $2, s.id, 'appointment', 'confirmed', $3, $4, $5, $6, $7, $8
        from service s where s.professional_id = $2 order by s.created_at limit 1
        returning id`,
       [
@@ -202,6 +204,7 @@ export const seedAppointment = async (
         appointment.clientName,
         appointment.createdAt,
         appointment.clientPhone ?? null,
+        appointment.accessToken ?? null,
       ],
     );
     const id = rows[0]?.id;

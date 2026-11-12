@@ -27,10 +27,16 @@ export interface ReservationData {
   timezone: string;
   service: { name: string; durationMin: number; price: number } | null;
   professional: { name: string; slug: string; whatsapp: string | null };
+  /** Active and not started yet: the booking still happens. */
+  isUpcoming: boolean;
+  /** Upcoming and outside the barber's cancellation window. */
   canCancel: boolean;
+  canReschedule: boolean;
+  /** Hours before the start when cancel/reschedule close; 0 = until it starts. */
+  cancellationWindowHours: number;
 }
 
-/** The client's own booking: what, when, where, and cancel with an inline confirmation. */
+/** The client's own booking: what, when, where, and cancel or reschedule. */
 export function ReservationView(props: {
   data: ReservationData;
   confirmingCancel: boolean;
@@ -41,6 +47,9 @@ export function ReservationView(props: {
   onConfirmCancel: () => void;
   /** The day-before reminder control, shown while the booking is upcoming. */
   reminder?: ReactNode;
+  onAskReschedule: () => void;
+  /** The day/time picker, shown instead of the actions while rescheduling. */
+  rescheduler?: ReactNode;
 }) {
   const { data } = props;
   const cancelled = data.status === "cancelled";
@@ -49,17 +58,19 @@ export function ReservationView(props: {
     .join(" · ");
   const map = mapsUrl(data.locationName, data.locationAddress);
   const chat = barberWhatsappUrl(data.professional.whatsapp);
+  const firstName = data.professional.name.split(" ")[0];
+  const windowHours = data.cancellationWindowHours;
 
   const headline = cancelled
     ? "Turno cancelado"
-    : data.canCancel
+    : data.isUpcoming
       ? "Tu turno está confirmado"
       : "Este turno ya pasó";
 
   return (
     <div className="space-y-5">
       <div className="space-y-2 text-center">
-        {cancelled || !data.canCancel ? (
+        {cancelled || !data.isUpcoming ? (
           <CrossCircledIcon
             className="mx-auto size-10 text-muted-foreground"
             aria-hidden
@@ -108,7 +119,17 @@ export function ReservationView(props: {
         </CardContent>
       </Card>
 
-      {data.canCancel && props.reminder}
+      {data.isUpcoming && props.reminder}
+
+      {data.isUpcoming && windowHours > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Podés cancelar o reprogramar hasta {windowHours} h antes del turno.
+          {!data.canCancel &&
+            ` Ya pasó ese plazo: si no podés ir, escribile a ${firstName}.`}
+        </p>
+      )}
+
+      {props.rescheduler}
 
       {props.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -116,7 +137,12 @@ export function ReservationView(props: {
         </p>
       )}
 
-      {data.canCancel && !props.confirmingCancel && (
+      {data.canReschedule && !props.rescheduler && !props.confirmingCancel && (
+        <Button size="lg" className="w-full" onClick={props.onAskReschedule}>
+          Reprogramar
+        </Button>
+      )}
+      {data.canCancel && !props.rescheduler && !props.confirmingCancel && (
         <Button
           variant="outline"
           size="lg"
@@ -155,7 +181,7 @@ export function ReservationView(props: {
       )}
 
       <div className="space-y-2">
-        {(cancelled || !data.canCancel) && (
+        {(cancelled || !data.isUpcoming) && (
           <Button asChild size="lg" className="w-full">
             <Link href={`/${data.professional.slug}`}>Reservar otro turno</Link>
           </Button>
@@ -164,7 +190,7 @@ export function ReservationView(props: {
           <Button asChild variant="ghost" className="w-full">
             <a href={chat} target="_blank" rel="noreferrer">
               <ChatBubbleIcon />
-              Escribirle a {data.professional.name.split(" ")[0]}
+              Escribirle a {firstName}
             </a>
           </Button>
         )}

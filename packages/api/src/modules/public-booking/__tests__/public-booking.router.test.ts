@@ -9,6 +9,8 @@ const mockService = vi.hoisted(() => ({
   create: vi.fn(),
   get: vi.fn(),
   cancel: vi.fn(),
+  reschedule: vi.fn(),
+  rescheduleSlots: vi.fn(),
 }));
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
@@ -32,6 +34,28 @@ const visitor = callerAs("publicBooking", createPublicBookingRouter())(null);
 
 describe("public booking router", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("reschedules by token only, strips owner/service input, and shares the cancellation budget", async () => {
+    const startsAt = new Date();
+    await visitor.rescheduleSlots({ token, date: "2026-11-09" });
+    await visitor.reschedule({
+      token,
+      startsAt,
+      accountId: "evil",
+      serviceId: uuid,
+    });
+    expect(mockService.rescheduleSlots).toHaveBeenCalledWith(
+      token,
+      "2026-11-09",
+    );
+    expect(mockService.reschedule).toHaveBeenCalledWith({ token, startsAt });
+    expect(hit).toHaveBeenCalledWith("bookingCancel:unknown", expect.any(Date));
+    hit.mockResolvedValueOnce(21);
+    await expect(visitor.reschedule({ token, startsAt })).rejects.toMatchObject(
+      { code: "TOO_MANY_REQUESTS" },
+    );
+    expect(mockService.reschedule).toHaveBeenCalledTimes(1);
+  });
 
   it("serves every procedure without a session and delegates", async () => {
     const startsAt = new Date("2026-11-09T13:00:00Z");

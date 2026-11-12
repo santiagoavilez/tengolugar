@@ -7,6 +7,7 @@ import { accountIdColumn, professionalFk } from "./catalog";
 export const notificationKind = pgEnum("notification_kind", [
   "booking_created",
   "booking_cancelled",
+  "booking_rescheduled",
 ]);
 
 /**

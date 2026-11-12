@@ -4,6 +4,8 @@ import {
   PublicBookingTokenSchema,
   PublicCreateBookingSchema,
   PublicProfileSchema,
+  PublicRescheduleBookingSchema,
+  PublicRescheduleSlotsSchema,
   PublicSlotsSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
@@ -47,4 +49,12 @@ export const createPublicBookingRouter = () =>
     cancel: rateLimitedProcedure(RATE_LIMITS.bookingCancel)
       .input(PublicBookingTokenSchema)
       .mutation(({ input }) => publicBooking.cancel(input.token)),
+    rescheduleSlots: publicProcedure
+      .input(PublicRescheduleSlotsSchema)
+      .query(({ input }) =>
+        publicBooking.rescheduleSlots(input.token, input.date),
+      ),
+    reschedule: rateLimitedProcedure(RATE_LIMITS.bookingCancel)
+      .input(PublicRescheduleBookingSchema)
+      .mutation(({ input }) => publicBooking.reschedule(input)),
   }) satisfies TRPCRouterRecord;

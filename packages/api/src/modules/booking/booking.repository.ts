@@ -148,6 +148,9 @@ export const createBookingRepository = (db: DbType) => {
     data: BookingData,
     now: Date,
     guard?: (tx: TxType) => Promise<void>,
+    // Runs after the insert, in the same transaction (a reschedule moves rows
+    // that reference the old booking to the new one).
+    after?: (tx: TxType, row: typeof Booking.$inferSelect) => Promise<void>,
   ) =>
     db.transaction(async (tx) => {
       await guard?.(tx);
@@ -168,6 +171,7 @@ export const createBookingRepository = (db: DbType) => {
         .values({ ...data, accountId, professionalId })
         .returning();
       if (!row) throw new Error("Booking insert returned no row");
+      await after?.(tx, row);
       return row;
     });
 

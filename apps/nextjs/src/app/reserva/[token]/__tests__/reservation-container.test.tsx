@@ -3,11 +3,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { savedBookings } from "~/lib/my-bookings";
+import { timeOf } from "~/lib/schedule-exceptions";
 import { ReservationContainer } from "../_components/reservation-container";
 
 const BA = "America/Argentina/Buenos_Aires";
 
-const api = vi.hoisted(() => ({ get: vi.fn(), cancel: vi.fn() }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  cancel: vi.fn(),
+  rescheduleSlots: vi.fn(),
+  reschedule: vi.fn(),
+}));
 
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
@@ -21,6 +27,16 @@ vi.mock("~/trpc/react", () => ({
       },
       cancel: {
         mutationOptions: (o: object) => ({ mutationFn: api.cancel, ...o }),
+      },
+      rescheduleSlots: {
+        queryOptions: (input: unknown) => ({
+          queryKey: ["rescheduleSlots", input],
+          queryFn: () => api.rescheduleSlots(input),
+        }),
+        pathFilter: () => ({ queryKey: ["rescheduleSlots"] }),
+      },
+      reschedule: {
+        mutationOptions: (o: object) => ({ mutationFn: api.reschedule, ...o }),
       },
     },
   }),
@@ -41,7 +57,10 @@ const view = (over: Record<string, unknown> = {}) => ({
     photoPublicId: null,
     whatsapp: "5492984123456",
   },
+  isUpcoming: true,
   canCancel: true,
+  canReschedule: true,
+  cancellationWindowHours: 0,
   ...over,
 });
 
@@ -73,7 +92,14 @@ describe("reservation container", () => {
   });
 
   it("does not remember a booking that is no longer upcoming", async () => {
-    api.get.mockResolvedValue(view({ status: "cancelled", canCancel: false }));
+    api.get.mockResolvedValue(
+      view({
+        status: "cancelled",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
     wrap();
 
     await screen.findByText("Turno cancelado");
@@ -118,7 +144,14 @@ describe("reservation container", () => {
   });
 
   it("does not celebrate a booking that is no longer upcoming, even with ?nuevo=1", async () => {
-    api.get.mockResolvedValue(view({ status: "cancelled", canCancel: false }));
+    api.get.mockResolvedValue(
+      view({
+        status: "cancelled",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
     wrap({ fresh: true });
 
     expect(await screen.findByText("Turno cancelado")).toBeInTheDocument();
@@ -128,7 +161,12 @@ describe("reservation container", () => {
   it("cancels only after an inline confirmation", async () => {
     api.get.mockResolvedValueOnce(view());
     api.cancel.mockResolvedValue(
-      view({ status: "cancelled", canCancel: false }),
+      view({
+        status: "cancelled",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
     );
     wrap();
 
@@ -141,7 +179,14 @@ describe("reservation container", () => {
       screen.getByRole("button", { name: "Cancelar turno" }),
     ).toBeVisible();
 
-    api.get.mockResolvedValue(view({ status: "cancelled", canCancel: false }));
+    api.get.mockResolvedValue(
+      view({
+        status: "cancelled",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Cancelar turno" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, cancelar" }));
 
@@ -154,7 +199,9 @@ describe("reservation container", () => {
   });
 
   it("a booking that already happened has no cancel button", async () => {
-    api.get.mockResolvedValue(view({ canCancel: false }));
+    api.get.mockResolvedValue(
+      view({ isUpcoming: false, canCancel: false, canReschedule: false }),
+    );
     wrap();
     expect(await screen.findByText("Este turno ya pasó")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancelar turno" })).toBeNull();
@@ -233,5 +280,120 @@ describe("reservation container", () => {
     expect(
       screen.queryByRole("link", { name: "Ver el panel del barbero" }),
     ).toBeNull();
+  });
+
+  it("inside the barber's window keeps the booking confirmed, explains why, and offers no changes", async () => {
+    api.get.mockResolvedValue(
+      view({
+        canCancel: false,
+        canReschedule: false,
+        cancellationWindowHours: 24,
+      }),
+    );
+    wrap();
+
+    expect(await screen.findByText("Tu turno está confirmado")).toBeVisible();
+    expect(
+      screen.getByText(
+        /Podés cancelar o reprogramar hasta 24 h antes del turno/,
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Cancelar turno" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reprogramar" })).toBeNull();
+    expect(savedBookings("manuel")).toEqual([
+      { token: "tok_123", slug: "manuel" },
+    ]);
+  });
+
+  it("tells the window while the booking can still be changed", async () => {
+    api.get.mockResolvedValue(view({ cancellationWindowHours: 12 }));
+    wrap();
+
+    expect(
+      await screen.findByText(
+        "Podés cancelar o reprogramar hasta 12 h antes del turno.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("reschedules to a time picked from the free slots of the same service", async () => {
+    const next = new Date("2026-11-09T14:00:00Z");
+    api.get.mockResolvedValue(view());
+    api.rescheduleSlots.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      slots: [{ startsAt: next, endsAt: new Date("2026-11-09T14:30:00Z") }],
+    });
+    api.reschedule.mockResolvedValue({
+      accessToken: "tok_123",
+      startsAt: next,
+    });
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reprogramar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "11:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar cambio/ }));
+
+    await waitFor(() =>
+      expect(api.reschedule.mock.calls[0]?.[0]).toEqual({
+        token: "tok_123",
+        startsAt: next,
+      }),
+    );
+    expect(api.rescheduleSlots).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_123" }),
+    );
+  });
+
+  it("shows the server's message when the new time was taken meanwhile", async () => {
+    const next = new Date("2026-11-09T14:00:00Z");
+    api.get.mockResolvedValue(view());
+    api.rescheduleSlots.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      slots: [{ startsAt: next, endsAt: new Date("2026-11-09T14:30:00Z") }],
+    });
+    api.reschedule.mockRejectedValue(
+      Object.assign(new Error("Ese horario se acaba de ocupar. Elegí otro."), {
+        data: { code: "CONFLICT" },
+      }),
+    );
+    wrap();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reprogramar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "11:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar cambio/ }));
+
+    expect(
+      await screen.findByText("Ese horario se acaba de ocupar. Elegí otro."),
+    ).toBeVisible();
+  });
+
+  it("warns before moving into the barber's window, where it could not be changed again", async () => {
+    const HOUR = 3_600_000;
+    // Relative to the real clock: the page compares against "now".
+    const soon = new Date(Date.now() + 2 * HOUR);
+    const later = new Date(Date.now() + 73.5 * HOUR);
+    api.get.mockResolvedValue(view({ cancellationWindowHours: 24 }));
+    api.rescheduleSlots.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      slots: [
+        { startsAt: soon, endsAt: new Date(soon.getTime() + HOUR / 2) },
+        { startsAt: later, endsAt: new Date(later.getTime() + HOUR / 2) },
+      ],
+    });
+    wrap();
+    const warning =
+      "Este horario está a menos de 24 h: después no vas a poder cambiarlo ni cancelarlo desde el link.";
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reprogramar" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: timeOf(soon, BA) }),
+    );
+    expect(screen.getByText(warning)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: timeOf(later, BA) }));
+    expect(screen.queryByText(warning)).toBeNull();
   });
 });

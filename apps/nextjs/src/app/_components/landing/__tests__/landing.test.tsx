@@ -7,15 +7,16 @@ import { Pricing } from "../pricing";
 import { WhatsAppButton } from "../whatsapp-button";
 
 describe("landing", () => {
-  it("renders six native FAQ disclosures and the privacy link", () => {
+  it("renders seven native FAQ disclosures and the privacy link", () => {
     const { container } = render(<Faq />);
 
-    expect(container.querySelectorAll("details > summary")).toHaveLength(6);
+    expect(container.querySelectorAll("details > summary")).toHaveLength(7);
     for (const question of [
       "¿Mi cliente necesita una cuenta?",
       "¿Qué pasa si cambio de barbería?",
       "¿Cómo funcionan los recordatorios?",
       "¿Puedo bloquear horarios?",
+      "¿Mis clientes pueden cancelar o cambiar el turno?",
       "¿Cuánto cuesta?",
       "¿Los datos de mis clientes son privados?",
     ]) {
