@@ -1,93 +1,84 @@
-# Configure the public map without billing surprises
+# Configure the interactive public map
 
-The public barber page uses **Maps Static API**, not the JavaScript API or an SDK. Google returns an image with only the shop marker; POIs and transit features are hidden. "Cómo llegar" still opens Google Maps. No coordinates are requested from the barber: the saved address is used first, or the location name when no address exists. Use a complete address including city and country to avoid ambiguous results.
+The public barber page uses **Maps JavaScript API**, a browser geocoder and one advanced shop marker. Visitors can pan and zoom. There is no iframe, Static Maps request, Places/autocomplete integration, or runtime SDK package. `@types/google.maps` supplies development types only.
 
-**Before enabling the map, configure both key restrictions and quotas. A Maps budget sends alerts; it does not stop spending.** Menu names may change; the official links below are the reference.
+**Hiding points of interest is a required Google Cloud style configuration, not a rule enforced by the component.** The code uses your map ID and disables POI clicks; that setting alone does not hide POIs. A missing key or map ID leaves the address and "Cómo llegar" link available without loading Maps. A configured map with a loading/geocoding failure shows a useful message beside the independent directions link.
 
-## 1. Create a dedicated Google Cloud project
+## 1. Enable the two APIs
 
-1. Sign in to [Google Cloud Console](https://console.cloud.google.com/).
-2. Open the project selector, choose **New project**, name it for this product, and select it.
-3. Open **Billing** and link a billing account. Maps Static API needs billing enabled even when usage falls within a free allowance.
-4. Open **APIs & Services → Library**, find **Maps Static API**, and enable it. This implementation needs neither Maps JavaScript API, Places API nor a separate Geocoding API.
+1. Sign in to [Google Cloud Console](https://console.cloud.google.com/), create/select a dedicated project for this product, and link a billing account.
+2. In **APIs & Services → Library**, enable **Maps JavaScript API** and **Geocoding API**. Both must belong to the same project as the browser key.
+3. Do not enable Places API for this feature. Google geocodes the saved address; incomplete or misspelled addresses can still fail. A [P0 follow-up](../odd/tasks/public-page-redesign.md#highest-priority-follow-up-p0) will collect city, province and country separately.
 
-A dedicated project makes usage, quotas and alerts easier to isolate. Review the [official API setup instructions](https://developers.google.com/maps/documentation/maps-static/get-api-key).
+[Maps JavaScript setup](https://developers.google.com/maps/documentation/javascript/get-api-key) · [Browser geocoding requirements](https://developers.google.com/maps/documentation/javascript/geocoding)
 
-## 2. Generate and restrict the browser key
+## 2. Create and publish a style without POIs
 
-1. In **APIs & Services → Credentials**, select **Create credentials → API key**.
-2. Edit the new key immediately. Under **Application restrictions**, select **Websites (HTTP referrers)**.
-3. Add only origins you control. For example:
-   - Development: `http://localhost:3000/*` (add `http://127.0.0.1:3000/*` only if used).
-   - Production: `https://your-domain.example/*` (add the `www` origin only if used).
-4. Under **API restrictions**, choose **Restrict key**, select **Maps Static API only**, and save.
-5. Prefer separate development and production keys. Do not put localhost on the production key. If using Vercel previews, allow only your project's required preview domains, not `https://*.vercel.app/*`.
+1. Open **Google Maps Platform → Map Styles**, then create a new style using the default map as the starting point.
+2. In the style editor's feature tree, turn **Points of interest** visibility off for the whole parent category, not just businesses. Remove any child-feature overrides that would make POIs visible again.
+3. Turn **Transit** visibility off as well. Keep roads and street labels visible so the client can navigate.
+4. Preview several zoom levels. Save the style, give it a clear name, and **publish** it. Saving an unpublished draft does not update the public map.
+5. Open **Map Management / Map IDs**, create a map ID for **JavaScript** with **Vector** rendering, and associate the published style with it. The console also allows associating map IDs from the style's management page. Save the association.
+6. Copy the real **map ID** (not the style ID). Do not use `DEMO_MAP_ID`: it does not carry your hidden-POI style. Style changes can take time to propagate; inspect the live map after publication.
 
-`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is visible in the image URL by design. Environment variables keep it out of Git, not out of the browser. Restrictions reduce abuse; they are not a substitute for quotas. No signing secret belongs in a public variable. See [Google's Static Web API security guidance](https://developers.google.com/maps/api-security-best-practices#protect-static-web-api-usage).
+The app intentionally does not mix inline `styles` with a map ID. The advanced marker needs a map ID; the associated cloud style owns POI/transit visibility. If a real but unstyled ID is supplied, the app cannot verify its style and POIs may appear.
 
-## 3. Limit requests before adding the key to the app
+[Create, publish and associate map styles](https://developers.google.com/maps/documentation/javascript/cloud-customization/map-styles) · [Feature hierarchy and overrides](https://developers.google.com/maps/documentation/javascript/cloud-customization/taxonomy) · [Advanced marker requirements](https://developers.google.com/maps/documentation/javascript/advanced-markers/migration)
 
-1. Open **Google Maps Platform → Quotas**, select the project and **Maps Static API**.
-2. Expand **Unsigned requests** and edit **Unsigned requests per day**. This implementation generates unsigned image URLs, so **do not set this to zero** while the map is enabled.
-3. Start conservatively, for example **100 requests/day** for a small pilot, and save. Confirm the effective limit in the console; a pending adjustment is not an active limit.
-4. If an overall daily request quota is available, cap that too. Review per-minute limits as a secondary burst protection; they are not a monthly spending limit.
-5. Keep unused APIs disabled. Quotas are project-wide, shared by all keys and environments in that project. A separate key does not create a separate quota.
+## 3. Generate and restrict the browser key
 
-Google documents the exact [unsigned daily quota control](https://developers.google.com/maps/documentation/maps-static/digital-signature#limit-unsigned-requests). Lowering it limits successful image loads; once exhausted, images fail until the quota resets (daily quotas reset at midnight Pacific time). The page's address and directions remain independent of Google image availability.
+1. In **APIs & Services → Credentials**, create an API key and edit it immediately.
+2. Choose **Websites (HTTP referrers)** under application restrictions. Allow only origins you control: `http://localhost:3000/*` for development and `https://your-domain.example/*` for production. Add `127.0.0.1` or `www` only if actually used.
+3. Under API restrictions, allow **Maps JavaScript API** and **Geocoding API only**. Save. Prefer separate development and production keys; do not allow localhost on the production key.
+4. For previews, allow only your own required preview domains, never all `*.vercel.app` sites.
 
-### Choose a daily limit from your budget
+The key and map ID are browser-visible by design. Environment variables keep them out of Git; they do not make the key secret. Never put signing secrets in `NEXT_PUBLIC_` variables. Use restrictions plus quotas, not secrecy of the URL, to reduce abuse.
 
-Check the **Static Maps** SKU in the [current pricing table](https://developers.google.com/maps/billing-and-pricing/pricing) and your billing account's applicable plan. Do not assume an old credit or free allowance still applies.
+[Google API security guidance](https://developers.google.com/maps/api-security-best-practices)
 
-For a first-tier estimate, let `F` be your available monthly free loads, `P` the applicable price per 1,000 loads and `B` your monthly budget in the same currency:
+## 4. Configure consumption limits and budget alerts first
 
-```text
-monthly load allowance ≈ F + (B / P) × 1000
-daily quota ≤ floor(monthly load allowance / 31)
-```
+**Maps budgets alert; they do not enforce a monetary spending cap.** Maps JavaScript map loads and geocoding are separate billable operations. Public page traffic, bots, reloads and new mounts can consume them. The shared loader avoids duplicate scripts; the component shares an in-flight geocode during StrictMode replay, not across independent visitors. It does not persist geocoded coordinates.
 
-Use a safety margin below that result. For a free-allowance-only target, start below `floor(F / 31)`. Example: 100/day permits at most roughly 3,100 unsigned requests over 31 days; check that against your actual allowance and rates, not an assumed zero-dollar bill. Tiered pricing, taxes, currency conversion, other APIs and other projects require separate accounting. Requests are not unique visitors: reloads, bots and multiple devices can consume more loads.
+1. Open **Google Maps Platform → Quotas**, select the project and **Maps JavaScript API**. Review the actual adjustable quota dimensions exposed by your account; begin with a low per-minute map-load limit appropriate for your pilot traffic and confirm it is active.
+2. Review **Geocoding API** separately and lower its adjustable request quotas as well. Set a daily limit only where the console actually exposes an adjustable daily quota. These quotas are project-wide, shared by all keys.
+3. Do not reuse the previous **Static Maps → Unsigned requests per day** setting: it does not limit JavaScript maps or geocoding. Do not assume Maps JavaScript offers an adjustable daily cap just because Static Maps did.
+4. Review the [current pricing table](https://developers.google.com/maps/billing-and-pricing/pricing) for Dynamic Maps and Geocoding, your plan and any shared free allowances. Estimate both operations, then leave a safety margin. A per-minute quota alone is not a monthly budget: even 10 requests/minute can allow 446,400 requests in a 31-day month if traffic is sustained.
+5. In **Billing → Budgets & alerts → Create budget**, scope a monthly budget to this dedicated project and monitor all services. Pick an amount you accept, such as the local-currency equivalent of USD 5, and actual-spend alerts at 50%, 80% and 100%, plus a forecast alert if available.
+6. Confirm recipients include an inbox you monitor. Review usage and billing after initial test loads. Reporting and configuration changes can lag; previously incurred charges remain payable.
 
-Quotas control request volume, not an exact currency amount. They do not erase already incurred charges. Billing reporting can lag, so do not wait for an email before acting. See [Maps cost controls](https://developers.google.com/maps/billing-and-pricing/manage-costs) and [Static API usage and billing](https://developers.google.com/maps/documentation/maps-static/usage-and-billing).
+Quotas limit request volume in their configured windows, not an exact currency amount. Low quotas can make maps unavailable; the address/directions remain usable. If the available quota windows do not give you an acceptable cost ceiling, leave the feature unconfigured rather than treating a budget email as protection.
 
-## 4. Create monthly budget alerts
+[Maps JavaScript usage and billing](https://developers.google.com/maps/documentation/javascript/usage-and-billing) · [Geocoding usage and billing](https://developers.google.com/maps/documentation/geocoding/usage-and-billing) · [Maps cost controls](https://developers.google.com/maps/billing-and-pricing/manage-costs) · [Budget alerts](https://docs.cloud.google.com/billing/docs/how-to/budgets)
 
-1. Open **Billing → Budgets & alerts → Create budget** with billing permissions.
-2. Scope it to this project. For a dedicated Maps project, monitor **all services** so unexpected non-Maps usage is visible too.
-3. Select a monthly period and a small fixed amount you accept, for example the equivalent of USD 5 in your billing currency. This is an alert target, not a purchase or spending cap.
-4. Configure actual-spend thresholds at **50%, 80%, and 100%**, plus a forecast alert when available.
-5. Enable notifications to billing administrators and confirm that an inbox you monitor receives them. Save and review the budget.
-
-**Maps budget alerts do not automatically disable the API when the amount is reached.** Keep the request quotas from step 3. See [Google Cloud budget alerts](https://docs.cloud.google.com/billing/docs/how-to/budgets).
-
-## 5. Set the environment variable
-
-There is one variable for this feature:
+## 5. Set both public environment variables
 
 ```dotenv
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_restricted_browser_key
+NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=your_real_cloud_styled_javascript_map_id
 ```
 
-- **Local:** add it to the repository-root `.env` (not `.env.example`). The Next app's `with-env` command loads that file. Restart `pnpm dev:local` or `pnpm dev:next`.
-- **Vercel:** open the app project's **Settings → Environment Variables**, add the variable for the intended environments, then redeploy. Use the production key for Production and a development/preview key for approved previews.
-- **Other hosting:** set the variable in the deployment environment **before building** the Next app, then rebuild/redeploy. `NEXT_PUBLIC_` values are incorporated at build time; changing a runtime variable alone is insufficient.
-- **Disabled:** remove/unset the variable rather than setting it to an empty string. The app then renders just the address and directions and sends no map-image request. Existing already-built deployments retain their old public value until rebuilt.
+- **Local:** add both to the repository-root ignored `.env`; the app's `with-env` command loads it. Restart `pnpm dev:local` or `pnpm dev:next`.
+- **Vercel:** set both in the app project's **Settings → Environment Variables** for the intended environments, then redeploy. Use keys restricted to the corresponding production/preview origins.
+- **Other hosting:** set both before building, then rebuild/redeploy. `NEXT_PUBLIC_` values are incorporated at build time; changing only runtime configuration is insufficient.
+- **Disabled:** unset either variable (an empty map ID also disables rendering), then restart/rebuild. The page keeps the location and directions. Already-built or open pages may still use their previous values.
 
-Never commit `.env`, real keys or Google signing secrets. The committed `.env.example` contains a commented placeholder. No database migration or SDK installation is needed.
+Never commit real keys or `.env`. The committed `.env.example` contains commented placeholders. No database migration or manual latitude/longitude is needed for this change.
 
-## 6. Verify before production
+## 6. Verify the complete setup
 
-- [ ] Open `/{barber-slug}` with a complete saved address: one marker, no POIs/transit icons, and a working "Cómo llegar" link.
-- [ ] In browser Network, confirm the map request goes directly to `maps.googleapis.com/maps/api/staticmap`, not `/_next/image`. The unoptimized image keeps the full image/attribution visible without cropping.
-- [ ] Confirm the request sends your site's origin as `Referer`; the image sets `strict-origin-when-cross-origin`. Website restrictions must match the origin, not a barber URL path. Do not weaken restrictions to debug a missing referrer.
-- [ ] Check the key has both website and Maps Static API-only restrictions, and the low daily quota is active.
-- [ ] Check Google Cloud usage after a small number of test loads and verify the budget's recipients.
-- [ ] Remove the variable and restart/rebuild: the map disappears, but the address and directions remain.
+- [ ] Open `/{barber-slug}` with a complete saved address; pan and zoom work and the shop marker is in the correct place.
+- [ ] POIs and transit icons are hidden at several zoom levels. If not, check the published style, map ID association and child overrides; `clickableIcons: false` is not a visibility setting.
+- [ ] "Cómo llegar" still opens Google Maps independently of map loading.
+- [ ] The key allows exactly Maps JavaScript and Geocoding, with correct website restrictions; the real map ID is associated with the published style.
+- [ ] With either setting absent, no Maps script is requested and the address/link remain.
+- [ ] Check loading/geocoding failure messaging without weakening key restrictions; inspect browser console and Google Cloud metrics for authentication or API-activation problems. The loader stops waiting after 15 seconds and does not retry automatically; reload after correcting configuration.
+- [ ] Confirm both APIs' active quota settings and budget recipients before production traffic.
 
-A 403, warning image or missing map usually means billing/API activation, key restrictions, quota, or an ambiguous address needs attention. Inspect the image response in Network and the Maps console. Opening its URL in a new tab may fail because the allowed referrer is absent; test through the app instead. The app does not retry failed images or fall back to another billable API.
+## Migration from Static Maps and emergency stop
 
-## Emergency stop and current limits
+The prior Static Maps key alone is insufficient: update its API restrictions to the two APIs above and add the cloud-styled map ID. The current code never requests `maps/api/staticmap`; the old static styling URL and unsigned quota no longer apply. No iframe fallback is used because it would reintroduce POIs.
 
-To stop new image usage, disable **Maps Static API** in this project's API dashboard, or revoke the dedicated key (this breaks all deployments using it). Remove the app variable and rebuild as well. Disabling the variable alone is not an immediate API kill switch for already-served pages. Previously incurred charges remain due; configuration propagation and reporting are not instantaneous.
+If no other deployment needs Static Maps, disable that API separately. Do not revoke a shared key until you know which old deployments still use it. This change does not alter Google Cloud configuration or your existing ignored `.env` automatically.
 
-The image has no pan/zoom. This minimal integration does not sign URLs: Google recommends server-side digital signatures for stronger protection, and unsigned requests have separate limits. Keep the unsigned quota low; add server-side signing before needing signed-only or higher-volume usage. Never expose a URL-signing secret in `NEXT_PUBLIC_` configuration. See the [signature guide](https://developers.google.com/maps/documentation/maps-static/digital-signature).
+To stop new usage urgently, disable Maps JavaScript API and Geocoding API in the project or revoke their dedicated key; then remove app settings and rebuild. Removing an environment variable alone does not stop already-served pages immediately. Changes can take time to propagate and do not erase previous charges.

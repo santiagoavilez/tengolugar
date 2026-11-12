@@ -127,10 +127,10 @@ for (const { name, size } of VIEWPORTS) {
         page.getByText(/^(Abierto ahora · Cierra a las|Cerrado)/),
       ).toBeVisible();
       await expect(page.getByText(/^Desde \$/)).toBeVisible();
-      await expect(page.getByTitle("Mapa de Barbería Centro")).toHaveAttribute(
-        "src",
-        /output=embed/,
-      );
+      // e2e runs without a map ID: no Google map, the address stays.
+      await expect(
+        page.getByRole("region", { name: "Mapa de Barbería Centro" }),
+      ).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: "Cómo llegar" }),
       ).toHaveAttribute("href", /google\.com\/maps/);

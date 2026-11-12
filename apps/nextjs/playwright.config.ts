@@ -48,6 +48,9 @@ export default defineConfig({
       NEXT_PUBLIC_APP_URL: BASE_URL,
       // The cron route refuses every call without it.
       CRON_SECRET: E2E_CRON_SECRET,
+      // No real Google Maps in e2e (billing, referer limits): without a map ID
+      // the public page shows only the address and directions link.
+      NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: "",
       // Signing is a local HMAC (no network): dummy values are enough because
       // the browser-side Cloudinary calls are stubbed in the specs.
       CLOUDINARY_CLOUD_NAME: "e2e-cloud",

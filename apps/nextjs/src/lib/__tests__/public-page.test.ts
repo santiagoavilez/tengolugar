@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { mapsStaticUrl } from "../public-booking-links";
 import { startingPrice, statusLabel, weekHours } from "../public-page";
 
 const TZ = "America/Argentina/Buenos_Aires";
@@ -54,44 +53,5 @@ describe("weekHours", () => {
     expect(rows[1]).toEqual({ day: "Martes", hours: "Cerrado" });
     expect(rows[5]).toEqual({ day: "Sábado", hours: "9:00–14:00" });
     expect(rows[6]).toEqual({ day: "Domingo", hours: "Cerrado" });
-  });
-});
-
-describe("mapsStaticUrl", () => {
-  it("builds a static map with only the shop marker and no points of interest", () => {
-    const url = new URL(
-      mapsStaticUrl(
-        "Barbería Centro",
-        "Roca 123, Córdoba, Argentina",
-        "test-key",
-      ) ?? "",
-    );
-    expect(url.origin + url.pathname).toBe(
-      "https://maps.googleapis.com/maps/api/staticmap",
-    );
-    expect(url.searchParams.get("center")).toBe("Roca 123, Córdoba, Argentina");
-    expect(url.searchParams.getAll("markers")).toEqual([
-      "Roca 123, Córdoba, Argentina",
-    ]);
-    expect(url.searchParams.getAll("style")).toEqual([
-      "feature:poi|visibility:off",
-      "feature:transit|visibility:off",
-    ]);
-    expect(url.searchParams.get("key")).toBe("test-key");
-  });
-  it("omits the map without a configured key or a location", () => {
-    expect(mapsStaticUrl("Shop", "Roca 123")).toBeNull();
-    expect(mapsStaticUrl("Shop", "Roca 123", "  ")).toBeNull();
-    expect(mapsStaticUrl(null, null, "test-key")).toBeNull();
-    expect(mapsStaticUrl("  ", "  ", "test-key")).toBeNull();
-  });
-
-  it("uses the place name without an address and encodes query characters", () => {
-    const url = new URL(mapsStaticUrl("Shop & Co #1", null, "test-key") ?? "");
-    expect(url.searchParams.get("center")).toBe("Shop & Co #1");
-    expect(url.searchParams.get("markers")).toBe("Shop & Co #1");
-    expect(url.hash).toBe("");
-    expect(url.searchParams.get("size")).toBe("640x320");
-    expect(url.searchParams.get("scale")).toBe("2");
   });
 });
