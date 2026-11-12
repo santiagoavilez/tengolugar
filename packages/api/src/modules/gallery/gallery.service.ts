@@ -1,6 +1,9 @@
 import { TRPCError } from "@trpc/server";
 
-import type { PhotoUploadsPort } from "../../lib/photo-upload";
+import type {
+  PhotoDeletionsPort,
+  PhotoUploadsPort,
+} from "../../lib/photo-upload";
 import type { GalleryRepository } from "./gallery.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
 
@@ -10,8 +13,9 @@ export const MAX_GALLERY_PHOTOS = 12;
 export const createGalleryService = (deps: {
   repository: GalleryRepository;
   photos: PhotoUploadsPort;
+  deletions: PhotoDeletionsPort;
 }) => {
-  const { repository, photos } = deps;
+  const { repository, photos, deletions } = deps;
   const galleryPrefix = (clerkUserId: string) =>
     `${photos.prefixFor(clerkUserId)}gallery/`;
 
@@ -52,31 +56,29 @@ export const createGalleryService = (deps: {
     }
   };
 
-  /** Deletes the row first, then the file: a failed storage call never brings the photo back. */
+  /**
+   * Deletes the row with its file queued, then the file. A failed storage call
+   * never brings the photo back and never loses the file: the cron retries it.
+   */
   const remove = async (
     clerkUserId: string,
     accountId: string,
     professionalId: string,
     id: string,
   ) => {
-    const row = await repository.remove(accountId, professionalId, id);
+    // Only ever delete inside the caller's folder: a seeded or shared asset is never ours to destroy.
+    const row = await repository.remove(
+      accountId,
+      professionalId,
+      id,
+      photos.prefixFor(clerkUserId),
+    );
     if (!row)
       throw new TRPCError({
         code: "NOT_FOUND",
         message: "No encontramos esa foto",
       });
-    // Only ever delete inside the caller's folder: a seeded or shared asset is never ours to destroy.
-    if (row.publicId.startsWith(photos.prefixFor(clerkUserId))) {
-      try {
-        await photos.destroy(row.publicId);
-      } catch (error) {
-        console.error(
-          "Gallery photo not deleted from storage",
-          row.publicId,
-          error,
-        );
-      }
-    }
+    if (row.queued) await deletions.flush(row.publicId);
     return { id: row.id };
   };
 

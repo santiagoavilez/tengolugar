@@ -109,9 +109,19 @@ The first UNAUTHENTICATED surface: all `publicProcedure`, no session. The slug (
 
 - `gallery.list` (`professionalProcedure`, newest first `{ id, publicId }`), `gallery.signUpload`, `gallery.add({ publicId })`, `gallery.remove({ id })` (all three `nonDemoProfessionalProcedure`). Ids from context only; table `professional_photo` (migration `0015_professional_photo`), composite barber FK.
 - `add` accepts only a public id under the caller's `.../{clerkUserId}/gallery/` folder (`BAD_REQUEST` "La foto no es válida, subila de nuevo") and at most `MAX_GALLERY_PHOTOS` (12; `BAD_REQUEST` "Llegaste al máximo de 12 fotos. Borrá una para subir otra."). A public id is stored once (unique index `professional_photo_public_id_key`); a retried add is `BAD_REQUEST` "Esa foto ya está en tu galería", so removing one row never destroys a file another row still shows. Count-then-insert is not serialized: two parallel uploads can reach 13 (accepted, `shortcut:` comment).
-- `remove` deletes the row first, then the Cloudinary file, only inside the caller's prefix; a failed destroy is logged, never undone. Another barber's id = `NOT_FOUND` "No encontramos esa foto".
+- `remove` deletes the row and, in the same transaction, queues its file in `photo_deletion` (only inside the caller's prefix), then deletes the file; a failed destroy leaves it queued for the cron (see "Photo deletion module"). Another barber's id = `NOT_FOUND` "No encontramos esa foto".
 - `publicBooking.profile` returns `photos` (public ids, newest first) through the public-booking repository's `listPhotos` (the gallery repository's `list`, composed like the booking repository).
 - The demo reset deletes `professional_photo` rows with the other children.
+
+## Photo deletion module (no orphaned files)
+
+Dropping the last reference to a Cloudinary file always leaves a record of the file until it is really gone. `photo_deletion` (migration `0016_photo_deletion`, `publicId` primary key, `accountId` FK) is the queue for every photo kind:
+
+- The repository that drops a reference queues the file in the SAME transaction: `gallery.remove` and `account.replacePhoto` (the replaced avatar, unless it is the new one). Both take `ownPrefix` and queue only files under the caller's folder: a seeded or shared asset is never ours to destroy. They return `queued`.
+- Then the service calls `deletions.flush(publicId)` (`PhotoDeletionsPort` in `lib/photo-upload.ts`, wired once in `photo-deletion.router.ts`): destroy, then clear the row. It never throws; a failure is logged and the file stays queued, so the user's action still succeeds.
+- `retryPhotoDeletions()` (exported by `@acme/api`) runs last in the daily `booking-reminders` cron: up to 20 files, oldest first, stopping at the first failure (storage down). Destroy treats "not found" as done, so a retry is idempotent. Reported as `photosDeleted` (`null` when it throws).
+- A new photo kind reuses this: queue in the transaction that drops the reference, flush after commit. Never call `photos.destroy` directly from a module.
+- Not covered: files uploaded and never attached (an abandoned form); that needs a sweep against the Cloudinary folder.
 
 ## Rate limit module (abuse limits, ADR 0006 launch item 2)
 

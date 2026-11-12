@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { Account, count, Professional } from "@acme/db";
+import { Account, count, PhotoDeletion, Professional } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
@@ -11,6 +11,9 @@ import {
 } from "@acme/db/testing";
 
 import { createAccountRepository } from "../account.repository";
+
+const pending = async () =>
+  (await testDb().select().from(PhotoDeletion)).map((p) => p.publicId);
 
 const repo = () =>
   createAccountRepository(
@@ -155,7 +158,7 @@ describe("account repository (real Postgres)", () => {
       await repo().editProfile(a.account.id, b.professional.id, edit),
     ).toBeNull();
     expect(
-      await repo().replacePhoto(a.account.id, b.professional.id, "x"),
+      await repo().replacePhoto(a.account.id, b.professional.id, "x", ""),
     ).toBeNull();
     // Atomic: the account half of the edit did not stick either.
     expect(
@@ -170,11 +173,36 @@ describe("account repository (real Postgres)", () => {
       a.account.id,
       a.professional.id,
       "dev/professionals/user_1/new",
+      "dev/professionals/user_1/",
     );
 
     expect(result?.previous).toBe("dev/professionals/user_1/abc");
+    expect(result?.queued).toBe(true);
     expect(result?.professional.photoPublicId).toBe(
       "dev/professionals/user_1/new",
     );
+    expect(await pending()).toEqual(["dev/professionals/user_1/abc"]);
+  });
+
+  it("replacePhoto queues nothing outside the prefix or for the same photo", async () => {
+    const a = await repo().onboard("user_a", input);
+
+    expect(
+      await repo().replacePhoto(
+        a.account.id,
+        a.professional.id,
+        "dev/professionals/user_1/abc",
+        "dev/professionals/user_1/",
+      ),
+    ).toMatchObject({ queued: false });
+    expect(
+      await repo().replacePhoto(
+        a.account.id,
+        a.professional.id,
+        "dev/professionals/user_1/new",
+        "other/",
+      ),
+    ).toMatchObject({ queued: false });
+    expect(await pending()).toEqual([]);
   });
 });

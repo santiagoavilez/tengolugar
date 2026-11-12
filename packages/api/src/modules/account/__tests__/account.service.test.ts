@@ -17,8 +17,9 @@ const createTestService = () => {
     sign: vi.fn(),
     destroy: vi.fn(),
   };
-  const service = createAccountService({ repository, photos });
-  return { service, repository, photos };
+  const deletions = { flush: vi.fn() };
+  const service = createAccountService({ repository, photos, deletions });
+  return { service, repository, photos, deletions };
 };
 
 const pgError = (constraint: string) =>
@@ -42,6 +43,7 @@ describe("account service", () => {
     const service = createAccountService({
       repository: repository as any,
       photos: {} as any,
+      deletions: {} as any,
       isDemoUser: (id) => id === "user_demo",
     });
     const ctx = { account: { id: "a" }, professional: { id: "p" } };
@@ -246,86 +248,85 @@ describe("account service", () => {
 
   describe("updatePhoto", () => {
     const next = "dev/professionals/user_1/new";
+    const old = "dev/professionals/user_1/old";
 
-    it("saves the new photo, then deletes the previous one", async () => {
-      const { service, repository, photos } = createTestService();
+    it("saves the new photo with the old one queued, then deletes the old file", async () => {
+      const { service, repository, deletions } = createTestService();
       repository.replacePhoto.mockResolvedValue({
-        previous: "dev/professionals/user_1/old",
+        previous: old,
+        queued: true,
         professional: { photoPublicId: next },
       });
-      photos.destroy.mockResolvedValue(undefined);
+      deletions.flush.mockResolvedValue(true);
 
       const result = await service.updatePhoto("user_1", "a", "p", next);
 
-      expect(repository.replacePhoto).toHaveBeenCalledWith("a", "p", next);
-      expect(photos.destroy).toHaveBeenCalledWith(
-        "dev/professionals/user_1/old",
+      expect(repository.replacePhoto).toHaveBeenCalledWith(
+        "a",
+        "p",
+        next,
+        "dev/professionals/user_1/",
       );
+      expect(deletions.flush).toHaveBeenCalledWith(old);
       expect(result).toEqual({ photoPublicId: next });
     });
 
     it("rejects a photo outside the caller's folder without touching anything", async () => {
-      const { service, repository, photos } = createTestService();
+      const { service, repository, deletions } = createTestService();
 
       await expect(
         service.updatePhoto("user_1", "a", "p", "dev/professionals/user_2/x"),
       ).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(repository.replacePhoto).not.toHaveBeenCalled();
-      expect(photos.destroy).not.toHaveBeenCalled();
+      expect(deletions.flush).not.toHaveBeenCalled();
     });
 
     it("keeps the previous photo when saving fails", async () => {
-      const { service, repository, photos } = createTestService();
+      const { service, repository, deletions } = createTestService();
       repository.replacePhoto.mockRejectedValue(new Error("db down"));
 
       await expect(
         service.updatePhoto("user_1", "a", "p", next),
       ).rejects.toThrow("db down");
-      expect(photos.destroy).not.toHaveBeenCalled();
+      expect(deletions.flush).not.toHaveBeenCalled();
     });
 
     it("throws NOT_FOUND and deletes nothing when the row no longer exists", async () => {
-      const { service, repository, photos } = createTestService();
+      const { service, repository, deletions } = createTestService();
       repository.replacePhoto.mockResolvedValue(null);
 
       await expect(
         service.updatePhoto("user_1", "a", "p", next),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
-      expect(photos.destroy).not.toHaveBeenCalled();
+      expect(deletions.flush).not.toHaveBeenCalled();
     });
 
-    it("still succeeds when deleting the previous photo fails", async () => {
-      const { service, repository, photos } = createTestService();
+    it("still succeeds when deleting the old file fails: it stays queued for the cron", async () => {
+      const { service, repository, deletions } = createTestService();
       repository.replacePhoto.mockResolvedValue({
-        previous: "dev/professionals/user_1/old",
+        previous: old,
+        queued: true,
         professional: { photoPublicId: next },
       });
-      photos.destroy.mockRejectedValue(new Error("cloudinary down"));
-      const log = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+      deletions.flush.mockResolvedValue(false);
 
       await expect(
         service.updatePhoto("user_1", "a", "p", next),
       ).resolves.toEqual({ photoPublicId: next });
-      expect(log).toHaveBeenCalled();
-      log.mockRestore();
     });
 
-    it.each([null, next, "seed/shared/photo"])(
-      "deletes nothing when the previous photo is %j",
-      async (previous) => {
-        const { service, repository, photos } = createTestService();
-        repository.replacePhoto.mockResolvedValue({
-          previous,
-          professional: { photoPublicId: next },
-        });
+    it("deletes nothing the repository did not queue", async () => {
+      const { service, repository, deletions } = createTestService();
+      repository.replacePhoto.mockResolvedValue({
+        previous: "seed/shared/photo",
+        queued: false,
+        professional: { photoPublicId: next },
+      });
 
-        await service.updatePhoto("user_1", "a", "p", next);
+      await service.updatePhoto("user_1", "a", "p", next);
 
-        expect(photos.destroy).not.toHaveBeenCalled();
-      },
-    );
+      expect(deletions.flush).not.toHaveBeenCalled();
+    });
   });
 
   it("signPhotoUpload signs into the Clerk user's avatar folder", () => {

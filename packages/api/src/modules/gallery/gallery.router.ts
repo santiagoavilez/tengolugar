@@ -8,12 +8,14 @@ import {
   nonDemoProfessionalProcedure,
   professionalProcedure,
 } from "../../trpc";
+import { photoDeletions } from "../photo-deletion/photo-deletion.router";
 import { createGalleryRepository } from "./gallery.repository";
 import { createGalleryService } from "./gallery.service";
 
 const service = createGalleryService({
   repository: createGalleryRepository(db),
   photos: cloudinaryPhotos,
+  deletions: photoDeletions,
 });
 
 // No return annotation: it would erase the procedure types the web client infers.

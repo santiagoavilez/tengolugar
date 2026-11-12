@@ -113,6 +113,13 @@
       "when": 1794491955727,
       "tag": "0015_professional_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794504728802,
+      "tag": "0016_photo_deletion",
+      "breakpoints": true
     }
   ]
 }
