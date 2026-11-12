@@ -39,7 +39,11 @@ export const barberWhatsappUrl = (
 const placeQuery = (
   locationName: string | null,
   locationAddress: string | null,
-) => [locationName, locationAddress].filter(Boolean).join(", ");
+) =>
+  [locationName, locationAddress]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(", ");
 
 /** Google Maps search for the shop; null when there is no address. */
 export const mapsUrl = (
@@ -50,27 +54,4 @@ export const mapsUrl = (
   return query
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
     : null;
-};
-
-/** Static map with only the shop marker; the address is geocoded by Google. */
-export const mapsStaticUrl = (
-  locationName: string | null,
-  locationAddress: string | null,
-  apiKey?: string,
-): string | null => {
-  const query = [locationAddress, locationName]
-    .find((value) => value?.trim())
-    ?.trim();
-  if (!query || !apiKey?.trim()) return null;
-  const params = new URLSearchParams({
-    center: query,
-    zoom: "16",
-    size: "640x320",
-    scale: "2",
-    markers: query,
-    key: apiKey.trim(),
-  });
-  params.append("style", "feature:poi|visibility:off");
-  params.append("style", "feature:transit|visibility:off");
-  return `https://maps.googleapis.com/maps/api/staticmap?${params}`;
 };

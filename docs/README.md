@@ -2,7 +2,7 @@
 
 | Document                                                                                   | What it covers                                                                                                          |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| [google-maps-setup.md](google-maps-setup.md)                                               | Static public map: Google Cloud setup, environment variable, key restrictions, quotas and budget alerts                 |
+| [google-maps-setup.md](google-maps-setup.md)                                               | Interactive public map: JavaScript + Geocoding APIs, cloud style/map ID, keys, quotas and budget alerts                 |
 | [architecture.md](architecture.md)                                                         | Monorepo layout, request flow, data model, time model, double-booking guarantee, tenant isolation, testing layers, auth |
 | [evaluation-2026-11.md](evaluation-2026-11.md)                                             | Market and product evaluation that motivated this project                                                               |
 | [adr/0001-base-from-fulbbo-whitelist-copy.md](adr/0001-base-from-fulbbo-whitelist-copy.md) | Why and how the skeleton was copied from Fulbbo                                                                         |

@@ -1,10 +1,14 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { BarberHeader } from "../_components/barber-header";
 import { BookingBar } from "../_components/booking-bar";
 import { HoursSection } from "../_components/hours-section";
 import { PlaceSection } from "../_components/place-section";
+
+vi.mock("~/lib/maps/google-maps", () => ({
+  loadGoogleMaps: vi.fn(() => new Promise(() => undefined)),
+}));
 
 const header = (over: Partial<Parameters<typeof BarberHeader>[0]> = {}) =>
   render(
@@ -38,27 +42,24 @@ describe("BarberHeader", () => {
 });
 
 describe("PlaceSection", () => {
-  it("shows a static map and links to directions", () => {
+  it("shows an interactive map and links to directions", () => {
     render(
       <PlaceSection
         locationName="Barbería Centro"
         locationAddress="Roca 123"
         mapsApiKey="test-key"
+        mapsMapId="styled-map"
       />,
     );
     expect(
-      screen.getByRole("img", { name: "Mapa de Barbería Centro" }),
-    ).toHaveAttribute(
-      "src",
-      expect.stringContaining("maps.googleapis.com/maps/api/staticmap"),
-    );
+      screen.getByRole("region", { name: "Mapa de Barbería Centro" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute(
       "href",
       expect.stringContaining("google.com/maps/search"),
     );
   });
-
-  it("keeps the location and directions without a map key", () => {
+  it("keeps the location and directions without map configuration", () => {
     const { container } = render(
       <PlaceSection locationName="Shop" locationAddress="Roca 123" />,
     );
@@ -67,8 +68,26 @@ describe("PlaceSection", () => {
     expect(
       screen.getByRole("link", { name: "Cómo llegar" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Mapa de Shop" }),
+    ).not.toBeInTheDocument();
     expect(container.querySelector("iframe")).toBeNull();
+  });
+  it("requires a real map ID rather than silently rendering an unstyled map", () => {
+    render(
+      <PlaceSection
+        locationName="Shop"
+        locationAddress="Roca 123"
+        mapsApiKey="test-key"
+        mapsMapId=" "
+      />,
+    );
+    expect(
+      screen.queryByRole("region", { name: "Mapa de Shop" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Cómo llegar" }),
+    ).toBeInTheDocument();
   });
   it("renders nothing without a place", () => {
     const { container } = render(
@@ -77,7 +96,6 @@ describe("PlaceSection", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
-
 describe("HoursSection", () => {
   it("lists every day", () => {
     render(

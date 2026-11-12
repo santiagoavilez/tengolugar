@@ -86,6 +86,7 @@ export default async function BarberPage(props: {
           locationName={profile.locationName}
           locationAddress={profile.locationAddress}
           mapsApiKey={env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}
+          mapsMapId={env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
         />
         <HoursSection hours={profile.hours} />
       </div>
