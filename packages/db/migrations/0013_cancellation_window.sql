@@ -1,0 +1,2 @@
+ALTER TABLE "account" ADD COLUMN "cancellation_window_hours" smallint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "account_cancellation_window_nonnegative" CHECK ("account"."cancellation_window_hours" >= 0);

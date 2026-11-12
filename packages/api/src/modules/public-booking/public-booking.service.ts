@@ -9,7 +9,10 @@ import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { computeProfessionalSlots } from "../availability/domain";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
-import { PhoneLimitError } from "./public-booking.repository";
+import {
+  BookingChangedError,
+  PhoneLimitError,
+} from "./public-booking.repository";
 
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
@@ -150,6 +153,7 @@ export const createPublicBookingService = ({
     profile: Profile,
     durationMin: number,
     date: string,
+    excludeBookingId?: string,
   ) => {
     const { professional, account } = profile;
     const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
@@ -188,7 +192,9 @@ export const createPublicBookingService = ({
       now: current,
       weeklySchedule,
       exceptions,
-      bookings: rows.map((r) => r.booking),
+      bookings: rows
+        .filter((r) => r.booking.id !== excludeBookingId || !excludeBookingId)
+        .map((r) => r.booking),
     });
   };
 
@@ -295,6 +301,18 @@ export const createPublicBookingService = ({
   // Explicit view of ONE booking: never the token, the phone, ids or deposit data.
   const view = (row: Row, status: string) => {
     const { booking: b } = row;
+    const current = now();
+    const cancellationWindowHours = row.cancellationWindowHours;
+    const isUpcoming =
+      ACTIVE.includes(status) &&
+      b.startsAt > current &&
+      (status !== "pending_deposit" ||
+        !b.holdExpiresAt ||
+        b.holdExpiresAt > current);
+    const canCancel =
+      isUpcoming &&
+      b.startsAt.getTime() - current.getTime() >=
+        cancellationWindowHours * 3_600_000;
     return {
       status,
       startsAt: b.startsAt,
@@ -305,8 +323,10 @@ export const createPublicBookingService = ({
       timezone: row.timezone,
       service: row.service,
       professional: row.professional,
-      // Cancel cutoff: until the appointment starts (slice 5 may add a notice window).
-      canCancel: ACTIVE.includes(status) && b.startsAt > now(),
+      isUpcoming,
+      canCancel,
+      canReschedule: canCancel && row.service !== null,
+      cancellationWindowHours,
       isDemo: isDemoUser(row.professionalClerkUserId),
     };
   };
@@ -322,13 +342,132 @@ export const createPublicBookingService = ({
     return view(row, row.booking.status);
   };
 
+  const assertChangeable = (row: Row) => {
+    const current = view(row, row.booking.status);
+    if (current.canCancel) return;
+    if (current.isUpcoming && current.cancellationWindowHours > 0)
+      throw badRequest(
+        `Podés cancelar o reprogramar hasta ${current.cancellationWindowHours} h antes del turno. El plazo ya pasó; escribile al barbero.`,
+      );
+    throw badRequest("Este turno ya no se puede cancelar");
+  };
+
+  const cutoff = (row: Row, current: Date) =>
+    new Date(current.getTime() + row.cancellationWindowHours * 3_600_000);
+
+  const rescheduleContext = async (token: string) => {
+    const row = await requireByToken(token);
+    assertChangeable(row);
+    if (!row.booking.serviceId)
+      throw notFound("Ese servicio no está disponible");
+    const found = await requireProfile(row.professional.slug);
+    const service = await requireService(found, row.booking.serviceId);
+    return { row, found, service };
+  };
+
+  const rescheduleSlots = async (token: string, date: string) => {
+    const { row, found, service } = await rescheduleContext(token);
+    assertBookableDate(date, found);
+    return {
+      timezone: row.timezone,
+      date,
+      slots: await freeSlots(found, service.durationMin, date, row.booking.id),
+    };
+  };
+
+  const reschedule = async (input: { token: string; startsAt: Date }) => {
+    const { row, found, service } = await rescheduleContext(input.token);
+    const { booking } = row;
+    if (input.startsAt.getTime() === booking.startsAt.getTime())
+      return {
+        accessToken: input.token,
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        serviceName: service.name,
+      };
+    const date = localDate(input.startsAt, row.timezone);
+    assertBookableDate(date, found);
+    const free = await freeSlots(found, service.durationMin, date, booking.id);
+    if (
+      !free.some((slot) => slot.startsAt.getTime() === input.startsAt.getTime())
+    )
+      throw conflict("Ese horario ya no está disponible. Elegí otro.");
+    const endsAt = new Date(
+      input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
+    );
+    const current = now();
+    try {
+      await repository.replaceBooking(
+        booking.accountId,
+        booking.professionalId,
+        booking.id,
+        {
+          kind: "appointment",
+          ...initialState(),
+          serviceId: service.id,
+          startsAt: input.startsAt,
+          endsAt,
+          clientName: booking.clientName,
+          clientPhone: booking.clientPhone,
+          locationName: found.account.locationName,
+          locationAddress: found.account.locationAddress,
+          createdBy: null,
+          accessToken: input.token,
+        },
+        current,
+        cutoff(row, current),
+      );
+    } catch (error) {
+      if (exclusionViolation(error))
+        throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
+      if (error instanceof BookingChangedError)
+        throw conflict(
+          "El turno cambió mientras lo reprogramabas. Volvé a cargarlo.",
+        );
+      throw error;
+    }
+    await tellBarber(booking.accountId, booking.professionalId, {
+      kind: "booking_cancelled",
+      title: "Turno cancelado",
+      body: `${booking.clientName ?? "Un cliente"} reprogramó ${service.name} · ${shortWhen(booking.startsAt, row.timezone)}`,
+      startsAt: booking.startsAt,
+      timeZone: row.timezone,
+    });
+    await tellBarber(booking.accountId, booking.professionalId, {
+      kind: "booking_created",
+      title: "Nuevo turno",
+      body: `${booking.clientName ?? "Un cliente"} · ${service.name} · ${shortWhen(input.startsAt, row.timezone)}`,
+      startsAt: input.startsAt,
+      timeZone: row.timezone,
+    });
+    if (booking.clientPhone)
+      await waitlist.onBooked(booking.professionalId, booking.clientPhone);
+    await waitlist.onSlotFreed({
+      accountId: booking.accountId,
+      professionalId: booking.professionalId,
+      startsAt: booking.startsAt,
+    });
+    return {
+      accessToken: input.token,
+      startsAt: input.startsAt,
+      endsAt,
+      serviceName: service.name,
+    };
+  };
+
   /** Cancelling a cancelled booking is a no-op; started or finished ones are refused. */
   const cancel = async (token: string) => {
     const row = await requireByToken(token);
     if (row.booking.status === "cancelled") return view(row, "cancelled");
-    if (!view(row, row.booking.status).canCancel)
-      throw badRequest("Este turno ya no se puede cancelar");
-    const done = await repository.markCancelledByClient(row.booking.id, now());
+    assertChangeable(row);
+    const currentTime = now();
+    const done = await repository.markCancelledByClient(
+      row.booking.accountId,
+      row.booking.professionalId,
+      row.booking.id,
+      currentTime,
+      cutoff(row, currentTime),
+    );
     if (done) {
       const { booking } = row;
       await tellBarber(booking.accountId, booking.professionalId, {
@@ -352,7 +491,7 @@ export const createPublicBookingService = ({
     throw badRequest("Este turno ya no se puede cancelar");
   };
 
-  return { profile, slots, create, get, cancel };
+  return { profile, slots, create, get, cancel, rescheduleSlots, reschedule };
 };
 export type PublicBookingService = ReturnType<
   typeof createPublicBookingService

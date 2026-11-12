@@ -39,7 +39,7 @@ The tenant and billing unit is the **Account** (ADR 0003): `individual` (one sel
 Every table except `Account` carries `accountId`. Schema: `packages/db/src/schema/`. Deletion is soft (`isActive`); money is an integer in whole currency units (ARS has no practical cents).
 
 ```
-Account (kind: individual | shop; timezone, slotStepMin, holdMinutes, location text)
+Account (kind: individual | shop; timezone, slotStepMin, holdMinutes, cancellationWindowHours, location text)
   1--* Professional   (barber; globally unique slug; deposit, alias, minLeadMinutes)
   1--* Service        (per professional: duration, price)
   1--* WeeklySchedule (per professional: dayOfWeek + startMinute/endMinute)

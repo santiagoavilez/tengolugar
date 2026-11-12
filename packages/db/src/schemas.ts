@@ -58,6 +58,12 @@ const accountRefine = {
   timezone: IANA_TIMEZONE.optional(),
   slotStepMin: z.number().int().min(5).max(240).optional(),
   holdMinutes: z.number().int().min(1).max(1440).optional(),
+  cancellationWindowHours: z
+    .number({ invalid_type_error: "Ingresá el plazo en horas" })
+    .int("Ingresá una cantidad entera de horas")
+    .min(0, "El plazo no puede ser negativo")
+    .max(32767, "El plazo no puede superar las 32767 horas")
+    .optional(),
   locationName: z.string().trim().max(255).nullable().optional(),
   locationAddress: z.string().trim().max(500).nullable().optional(),
 };
@@ -341,6 +347,14 @@ export const PublicCreateBookingSchema = PublicProfileSchema.extend({
 /** `accessToken`: 32 random bytes in base64url = 43 chars; the bounds only cut garbage early. */
 export const PublicBookingTokenSchema = z.object({
   token: z.string().min(20).max(200),
+});
+
+/** The service and barber are resolved from the private booking token. */
+export const PublicRescheduleSlotsSchema = PublicBookingTokenSchema.extend({
+  date: CALENDAR_DAY,
+});
+export const PublicRescheduleBookingSchema = PublicBookingTokenSchema.extend({
+  startsAt: z.date(),
 });
 
 /**

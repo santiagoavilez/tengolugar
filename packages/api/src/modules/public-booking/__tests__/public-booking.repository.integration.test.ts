@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  Account,
   Booking,
+  BookingReminder,
   Professional,
   ScheduleException,
   Service,
@@ -18,6 +20,8 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import { createBookingRepository } from "../../booking/booking.repository";
+import { createBookingService } from "../../booking/booking.service";
 import { createPublicBookingRepository } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -89,6 +93,224 @@ describe("public booking (real Postgres)", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(truncateAll);
+
+  describe("reschedule and cancellation window", () => {
+    it("replaces at the phone cap, preserves the token, frees the old slot and keeps other bookings", async () => {
+      const { svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      await book("a", svc.id, at("13:00"));
+      const [before] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!before) throw new Error("missing booking");
+      await testDb().insert(BookingReminder).values({
+        accountId: before.accountId,
+        bookingId: before.id,
+        endpoint: "https://fcm.googleapis.com/fcm/send/x",
+        p256dh: "p",
+        auth: "a",
+      });
+      const result = await service().reschedule({
+        token: first.accessToken,
+        startsAt: at("14:00"),
+      });
+      expect(result.accessToken).toBe(first.accessToken);
+      const [after] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      // The client's reminder follows the booking to its new time.
+      expect(
+        (await testDb().select().from(BookingReminder)).map((r) => r.bookingId),
+      ).toEqual([after?.id]);
+      expect(await service().get(first.accessToken)).toMatchObject({
+        startsAt: at("14:00"),
+        isUpcoming: true,
+      });
+      const rows = await testDb().select().from(Booking);
+      expect(rows.filter((r) => r.status === "confirmed")).toHaveLength(2);
+      expect(
+        rows.find((r) => r.startsAt.getTime() === at("12:00").getTime()),
+      ).toMatchObject({
+        status: "cancelled",
+        cancelledBy: "client",
+        accessToken: null,
+      });
+      expect(await starts("a", svc.id)).toContain("12:00");
+      await expect(book("a", svc.id, at("15:00"))).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    });
+
+    it("rolls back cancellation and token release when replacement hits the exclusion constraint", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      await book("a", svc.id, at("14:00"), "5492984000001");
+      const [old] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!old) throw new Error("missing booking");
+      const repository = createPublicBookingRepository(
+        testDb() as unknown as Parameters<
+          typeof createPublicBookingRepository
+        >[0],
+      );
+      await expect(
+        repository.replaceBooking(
+          account.id,
+          professional.id,
+          old.id,
+          {
+            kind: "appointment",
+            status: "confirmed",
+            serviceId: svc.id,
+            startsAt: at("14:00"),
+            endsAt: at("14:30"),
+            accessToken: first.accessToken,
+            clientPhone: old.clientPhone,
+            clientName: old.clientName,
+          },
+          NOW,
+          NOW,
+        ),
+      ).rejects.toBeDefined();
+      expect(await service().get(first.accessToken)).toMatchObject({
+        startsAt: at("12:00"),
+        status: "confirmed",
+      });
+      expect(await testDb().select().from(Booking)).toHaveLength(2);
+    });
+
+    it("scopes replacement and cancellation by account and barber", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      const first = await book("a", a.svc.id, at("12:00"));
+      const [old] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!old) throw new Error("missing booking");
+      const repository = createPublicBookingRepository(
+        testDb() as unknown as Parameters<
+          typeof createPublicBookingRepository
+        >[0],
+      );
+      const pairs: [string, string][] = [
+        [b.account.id, b.professional.id],
+        [a.account.id, b.professional.id],
+        [b.account.id, a.professional.id],
+      ];
+      for (const [accountId, professionalId] of pairs) {
+        await expect(
+          repository.replaceBooking(
+            accountId,
+            professionalId,
+            old.id,
+            {
+              kind: "appointment",
+              status: "confirmed",
+              startsAt: at("14:00"),
+              endsAt: at("14:30"),
+              accessToken: first.accessToken,
+            },
+            NOW,
+            NOW,
+          ),
+        ).rejects.toMatchObject({ name: "BookingChangedError" });
+        expect(
+          await repository.markCancelledByClient(
+            accountId,
+            professionalId,
+            old.id,
+            NOW,
+            NOW,
+          ),
+        ).toBeNull();
+      }
+      expect(await service().get(first.accessToken)).toMatchObject({
+        status: "confirmed",
+      });
+    });
+
+    it("serializes two replacements of the same row so exactly one wins", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      const [old] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!old) throw new Error("missing booking");
+      const repository = createPublicBookingRepository(
+        testDb() as unknown as Parameters<
+          typeof createPublicBookingRepository
+        >[0],
+      );
+      const results = await Promise.allSettled(
+        ["14:00", "15:00"].map((time) =>
+          repository.replaceBooking(
+            account.id,
+            professional.id,
+            old.id,
+            {
+              kind: "appointment",
+              status: "confirmed",
+              serviceId: svc.id,
+              startsAt: at(time),
+              endsAt: new Date(at(time).getTime() + 1_800_000),
+              accessToken: first.accessToken,
+              clientPhone: old.clientPhone,
+            },
+            NOW,
+            NOW,
+          ),
+        ),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(
+        (await testDb().select().from(Booking)).filter(
+          (r) => r.status === "confirmed",
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("enforces the stored window but leaves the barber's own cancellation unrestricted", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      await testDb()
+        .update(Account)
+        .set({ cancellationWindowHours: 120 })
+        .where(eq(Account.id, account.id));
+      expect(await service().get(first.accessToken)).toMatchObject({
+        isUpcoming: true,
+        canCancel: false,
+      });
+      await expect(service().cancel(first.accessToken)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      await expect(
+        service().reschedule({
+          token: first.accessToken,
+          startsAt: at("14:00"),
+        }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      const [old] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!old) throw new Error("missing booking");
+      const barber = createBookingService({
+        repository: createBookingRepository(
+          testDb() as unknown as Parameters<typeof createBookingRepository>[0],
+        ),
+        now: () => NOW,
+      });
+      await expect(
+        barber.cancel(account.id, professional.id, old.id),
+      ).resolves.toMatchObject({ status: "cancelled" });
+    });
+  });
 
   describe("slots", () => {
     it("offers the whole shift when nothing blocks it", async () => {

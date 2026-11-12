@@ -32,12 +32,17 @@ export const Account = pgTable(
     timezone: text().notNull().default("America/Argentina/Buenos_Aires"),
     slotStepMin: smallint().notNull().default(30),
     holdMinutes: smallint().notNull().default(30),
+    cancellationWindowHours: smallint().notNull().default(0),
     locationName: text(),
     locationAddress: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    check(
+      "account_cancellation_window_nonnegative",
+      sql`${t.cancellationWindowHours} >= 0`,
+    ),
     check(
       "account_shop_has_org",
       sql`${t.kind} <> 'shop' or ${t.clerkOrgId} is not null`,

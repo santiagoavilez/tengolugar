@@ -24,6 +24,11 @@ const QUESTIONS = [
       "Sí. Bloqueás el tiempo que necesitás desde tu agenda para que no se pueda reservar. También definís tus días y horarios de atención.",
   },
   {
+    question: "¿Mis clientes pueden cancelar o cambiar el turno?",
+    answer:
+      "Sí, desde el link de su reserva, sin escribirte. Vos elegís hasta cuántas horas antes pueden hacerlo, y te llega el aviso.",
+  },
+  {
     question: "¿Cuánto cuesta?",
     answer: `ARS ${SITE.monthlyPrice} por mes por barbero. Hay un solo plan, con todo lo que ves en la sección de precios. Precio fundador: ${SITE.founder.discountPercent}% de descuento sobre el precio de lista para los primeros ${SITE.founder.spots} barberos, mientras sigas suscripto.`,
   },

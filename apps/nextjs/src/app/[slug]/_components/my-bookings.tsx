@@ -32,20 +32,20 @@ export function MyBookings(props: { slug: string }) {
   });
 
   // Forget what will never show again; a failed load (network) stays for next time.
-  // canCancel is "active and not started yet" (no notice window on the server):
-  // if one is added, forget on "not upcoming" instead, or bookings vanish early.
+  // Gate on "upcoming", never "canCancel": inside the barber's cancellation
+  // window a booking can no longer be cancelled but still happens.
   useEffect(() => {
     results.forEach((r, i) => {
       const token = tokens[i];
       if (!token) return;
-      if ((r.data && !r.data.canCancel) || isNotFound(r.error))
+      if ((r.data && !r.data.isUpcoming) || isNotFound(r.error))
         forgetBooking(token);
     });
   }, [results, tokens]);
 
   const upcoming = tokens.flatMap((token, i) => {
     const data = results[i]?.data;
-    return data?.canCancel ? [{ token, data }] : [];
+    return data?.isUpcoming ? [{ token, data }] : [];
   });
   if (upcoming.length === 0) return null;
 

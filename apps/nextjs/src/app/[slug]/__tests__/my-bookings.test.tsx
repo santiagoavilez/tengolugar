@@ -32,7 +32,10 @@ const view = (over: Record<string, unknown> = {}) => ({
   timezone: BA,
   service: { name: "Corte", durationMin: 30, price: 8000 },
   professional: { name: "Manuel Pérez", slug: "manuel", whatsapp: null },
+  isUpcoming: true,
   canCancel: true,
+  canReschedule: true,
+  cancellationWindowHours: 0,
   ...over,
 });
 
@@ -75,6 +78,26 @@ describe("my bookings on the barber page", () => {
     ).toHaveAttribute("href", "/reserva/tok_1");
   });
 
+  it("keeps listing a booking that can no longer be cancelled but has not happened yet", async () => {
+    saveBooking({ token: "tok_1", slug: "manuel" });
+    api.get.mockResolvedValue(
+      view({
+        canCancel: false,
+        canReschedule: false,
+        cancellationWindowHours: 24,
+      }),
+    );
+    wrap();
+
+    expect(await screen.findByRole("link", { name: /Corte/ })).toHaveAttribute(
+      "href",
+      "/reserva/tok_1",
+    );
+    expect(savedBookings("manuel")).toEqual([
+      { token: "tok_1", slug: "manuel" },
+    ]);
+  });
+
   it("drops cancelled, past and unknown bookings from the list and from storage", async () => {
     saveBooking({ token: "gone", slug: "manuel" });
     saveBooking({ token: "past", slug: "manuel" });
@@ -88,8 +111,18 @@ describe("my bookings on the barber page", () => {
           )
         : Promise.resolve(
             token === "past"
-              ? view({ status: "completed", canCancel: false })
-              : view({ status: "cancelled", canCancel: false }),
+              ? view({
+                  status: "completed",
+                  isUpcoming: false,
+                  canCancel: false,
+                  canReschedule: false,
+                })
+              : view({
+                  status: "cancelled",
+                  isUpcoming: false,
+                  canCancel: false,
+                  canReschedule: false,
+                }),
           ),
     );
     const { container } = wrap();

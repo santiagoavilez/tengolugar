@@ -15,8 +15,8 @@ Status: accepted (2026-11-10). Narrows the launch scope of [ADR 0003](0003-accou
   1. Public landing page, terms of service and privacy policy.
   2. Abuse limits on the public endpoints (booking, cancel, waitlist) beyond the per-phone cap. Done 2026-11-11: per-IP limits counted in Postgres on every public mutation (`odd/tasks/abuse-limits.md`).
   3. Branding: name, domain, icons, share image (owned by the user).
-  4. Client reschedule from the booking link.
-  5. A cancellation window set by the barber.
+  4. Client reschedule from the booking link. Done 2026-11-12 (`odd/tasks/reschedule-cancel-window.md`).
+  5. A cancellation window set by the barber. Done 2026-11-12, same slice.
   6. Automatic WhatsApp reminders.
      - **WhatsApp confirmation code required for the MVP** (owner decision, 2026-11-11): a public booking is confirmed only after the client proves the phone number with a code sent by WhatsApp. Like automatic reminders, this depends on WhatsApp Business API approval. Per-IP limits only stop scripts: a person can still fill a barber's agenda by hand with invented numbers, and even two or three fake bookings cost the product its credibility. Once numbers are verified, the existing cap of 2 upcoming bookings per phone with the same barber becomes a real defense.
      - **2026-11-11:** revisit the per-IP limits when confirmation codes are introduced, because every attempt will send a paid message.

@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
 import { Skeleton } from "@acme/ui/skeleton";
@@ -11,12 +16,19 @@ import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
 import { DemoStrip } from "~/app/_components/demo-strip";
 import { saveBooking } from "~/lib/my-bookings";
+import { bookingDays, groupSlots } from "~/lib/public-booking-days";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
+import { timeOf, todayIn } from "~/lib/schedule-exceptions";
+import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { ReschedulePanel } from "./reschedule-panel";
 import { ReservationView } from "./reservation-view";
 
+// Same horizon as the booking flow on the barber's page.
+const DAYS_SHOWN = 14;
+
 /**
- * /reserva/{token}: reads and cancels ONE booking, keyed only by its private
+ * /reserva/{token}: reads, cancels and reschedules ONE booking, keyed only by its private
  * token. `fresh` (`?nuevo=1`, set by the booking flow) shows the "¡Listo!"
  * confirmation instead, so a reload right after booking keeps it.
  */
@@ -28,6 +40,9 @@ export function ReservationContainer(props: {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
+  // Rescheduling: the picked day, then the picked start (null = closed).
+  const [rescheduleDate, setRescheduleDate] = useState<string | null>(null);
+  const [newStart, setNewStart] = useState<Date | null>(null);
 
   const query = useQuery({
     ...trpc.publicBooking.get.queryOptions({ token: props.token }),
@@ -56,8 +71,49 @@ export function ReservationContainer(props: {
     }),
   );
 
+  const timezone = query.data?.timezone;
+  const days = useMemo(
+    () =>
+      timezone ? bookingDays(todayIn(new Date(), timezone), DAYS_SHOWN) : [],
+    [timezone],
+  );
+  const slots = useQuery({
+    ...trpc.publicBooking.rescheduleSlots.queryOptions(
+      rescheduleDate ? { token: props.token, date: rescheduleDate } : skipToken,
+    ),
+    // Availability changes under us: never serve a stale grid.
+    staleTime: 0,
+  });
+  const groups = useMemo(
+    () => (timezone ? groupSlots(slots.data?.slots ?? [], timezone) : []),
+    [slots.data, timezone],
+  );
+  const closeReschedule = () => {
+    setRescheduleDate(null);
+    setNewStart(null);
+  };
+  const reschedule = useMutation(
+    trpc.publicBooking.reschedule.mutationOptions({
+      onSuccess: async () => {
+        closeReschedule();
+        setError(undefined);
+        await queryClient.invalidateQueries(
+          trpc.publicBooking.get.pathFilter(),
+        );
+      },
+      onError: (e) => {
+        setError(errorMessage(e));
+        setNewStart(null);
+        void queryClient.invalidateQueries(
+          trpc.publicBooking.rescheduleSlots.pathFilter(),
+        );
+        void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
+      },
+    }),
+  );
+
   // Remember an upcoming booking for "Tus turnos" on the barber's page.
-  const slug = query.data?.canCancel ? query.data.professional.slug : null;
+  const slug = query.data?.isUpcoming ? query.data.professional.slug : null;
   useEffect(() => {
     if (slug) saveBooking({ token: props.token, slug });
   }, [slug, props.token]);
@@ -86,9 +142,7 @@ export function ReservationContainer(props: {
       <DemoStrip where="public" />
     </div>
   );
-  // canCancel is "active and not started yet" (the server has no notice
-  // window): if one is added, gate on "upcoming" here instead.
-  if (props.fresh && data.canCancel && data.status !== "cancelled") {
+  if (props.fresh && data.isUpcoming && data.status !== "cancelled") {
     const serviceName = data.service?.name ?? "Turno";
     return (
       <>
@@ -126,7 +180,47 @@ export function ReservationContainer(props: {
         confirmingCancel={confirming}
         isCancelling={cancel.isPending}
         error={error}
-        onAskCancel={() => setConfirming(true)}
+        onAskCancel={() => {
+          closeReschedule();
+          setConfirming(true);
+        }}
+        onAskReschedule={() => {
+          setError(undefined);
+          setRescheduleDate(days[0]?.date ?? null);
+        }}
+        rescheduler={
+          rescheduleDate && (
+            <ReschedulePanel
+              days={days}
+              date={rescheduleDate}
+              groups={groups}
+              selected={newStart}
+              selectedLabel={
+                newStart ? timeOf(newStart, data.timezone) : undefined
+              }
+              isLoading={slots.isPending}
+              isError={slots.isError}
+              isSaving={reschedule.isPending}
+              onDate={(date) => {
+                setRescheduleDate(date);
+                setNewStart(null);
+                setError(undefined);
+              }}
+              onSlot={(startsAt) => {
+                setError(undefined);
+                setNewStart(startsAt);
+              }}
+              onConfirm={() =>
+                newStart &&
+                reschedule.mutate({ token: props.token, startsAt: newStart })
+              }
+              onBack={() => {
+                closeReschedule();
+                setError(undefined);
+              }}
+            />
+          )
+        }
         onKeep={() => setConfirming(false)}
         onConfirmCancel={() => cancel.mutate({ token: props.token })}
         reminder={<BookingReminder token={props.token} />}

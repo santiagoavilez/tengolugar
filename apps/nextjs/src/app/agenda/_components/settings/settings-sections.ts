@@ -13,7 +13,7 @@ export const SETTINGS_GROUPS = [
       },
       {
         label: "Horarios y días libres",
-        detail: "Cuándo te pueden reservar",
+        detail: "Cuándo te pueden reservar y hasta cuándo cancelar",
         href: "/agenda/horarios",
       },
     ],

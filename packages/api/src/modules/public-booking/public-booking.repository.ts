@@ -4,9 +4,11 @@ import {
   and,
   asc,
   Booking,
+  BookingReminder,
   count,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   or,
@@ -23,6 +25,14 @@ export class PhoneLimitError extends Error {
   override name = "PhoneLimitError";
   constructor() {
     super("This phone already holds the maximum of upcoming bookings");
+  }
+}
+
+/** A concurrent cancellation, completion or replacement won the old row. */
+export class BookingChangedError extends Error {
+  override name = "BookingChangedError";
+  constructor() {
+    super("The booking can no longer be replaced");
   }
 }
 
@@ -161,6 +171,7 @@ export const createPublicBookingRepository = (db: DbType) => {
         // Outside `professional`: it decides `isDemo` and never reaches the client.
         professionalClerkUserId: Professional.clerkUserId,
         timezone: Account.timezone,
+        cancellationWindowHours: Account.cancellationWindowHours,
       })
       .from(Booking)
       .innerJoin(
@@ -171,7 +182,13 @@ export const createPublicBookingRepository = (db: DbType) => {
         ),
       )
       .innerJoin(Account, eq(Account.id, Booking.accountId))
-      .leftJoin(Service, eq(Service.id, Booking.serviceId))
+      .leftJoin(
+        Service,
+        and(
+          eq(Service.id, Booking.serviceId),
+          eq(Service.accountId, Booking.accountId),
+        ),
+      )
       .where(
         and(eq(Booking.accessToken, token), eq(Booking.kind, "appointment")),
       )
@@ -181,7 +198,35 @@ export const createPublicBookingRepository = (db: DbType) => {
 
   // Only a still-active booking can be cancelled: the status guard makes a
   // concurrent cancel/completion lose cleanly (null) instead of overwriting.
-  const markCancelledByClient = async (id: string, now: Date) => {
+  const changeable = (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    now: Date,
+    cutoff: Date,
+  ) =>
+    and(
+      eq(Booking.accountId, accountId),
+      eq(Booking.professionalId, professionalId),
+      eq(Booking.id, id),
+      eq(Booking.kind, "appointment"),
+      inArray(Booking.status, ["confirmed", "pending_deposit"]),
+      gt(Booking.startsAt, now),
+      gte(Booking.startsAt, cutoff),
+      or(
+        eq(Booking.status, "confirmed"),
+        isNull(Booking.holdExpiresAt),
+        gt(Booking.holdExpiresAt, now),
+      ),
+    );
+
+  const markCancelledByClient = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    now: Date,
+    cutoff: Date,
+  ) => {
     const [row] = await db
       .update(Booking)
       .set({
@@ -190,15 +235,65 @@ export const createPublicBookingRepository = (db: DbType) => {
         cancelledAt: now,
         updatedAt: now,
       })
-      .where(
-        and(
-          eq(Booking.id, id),
-          inArray(Booking.status, ["confirmed", "pending_deposit"]),
-        ),
-      )
+      .where(changeable(accountId, professionalId, id, now, cutoff))
       .returning({ id: Booking.id });
     return row ?? null;
   };
+
+  // Reuse insertBooking's transaction and expired-hold cleanup. Releasing the
+  // token and cancelling the old row roll back together if the insert fails.
+  const replaceBooking = (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    data: BookingData,
+    now: Date,
+    cutoff: Date,
+  ) =>
+    bookings.insertBooking(
+      accountId,
+      professionalId,
+      data,
+      now,
+      async (tx) => {
+        // Same lock as create: a replacement never temporarily frees a phone-cap
+        // place for a concurrent create, even though it does not increase the count.
+        if (data.clientPhone) {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
+          );
+        }
+        const [old] = await tx
+          .update(Booking)
+          .set({
+            status: "cancelled",
+            cancelledBy: "client",
+            cancelledAt: now,
+            updatedAt: now,
+            accessToken: null,
+          })
+          .where(
+            and(
+              changeable(accountId, professionalId, id, now, cutoff),
+              eq(Booking.accessToken, data.accessToken ?? ""),
+            ),
+          )
+          .returning({ id: Booking.id });
+        if (!old) throw new BookingChangedError();
+      },
+      async (tx, row) => {
+        // The client's day-before reminder follows the booking to its new time.
+        await tx
+          .update(BookingReminder)
+          .set({ bookingId: row.id, updatedAt: now })
+          .where(
+            and(
+              eq(BookingReminder.accountId, accountId),
+              eq(BookingReminder.bookingId, id),
+            ),
+          );
+      },
+    );
 
   return {
     findProfile,
@@ -206,6 +301,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     insertWithPhoneLimit,
     findByToken,
     markCancelledByClient,
+    replaceBooking,
     findService: bookings.findService,
     listWeekly: bookings.listWeekly,
     listExceptions: bookings.listExceptions,
