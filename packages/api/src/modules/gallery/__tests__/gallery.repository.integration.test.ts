@@ -9,12 +9,22 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import { createPhotoDeletionRepository } from "../../photo-deletion/photo-deletion.repository";
 import { createGalleryRepository } from "../gallery.repository";
 
 const repo = () =>
   createGalleryRepository(
     testDb() as unknown as Parameters<typeof createGalleryRepository>[0],
   );
+
+const pending = async () =>
+  (
+    await createPhotoDeletionRepository(
+      testDb() as unknown as Parameters<
+        typeof createPhotoDeletionRepository
+      >[0],
+    ).listPending(50)
+  ).map((p) => p.publicId);
 
 const seedBarber = async (key: string) => {
   const account = await seedAccount(key);
@@ -60,11 +70,24 @@ describe("gallery repository (real Postgres)", () => {
     );
 
     expect(
-      await repo().remove(a.accountId, a.professionalId, photo.id),
-    ).toEqual(photo);
-    expect(await repo().remove(a.accountId, a.professionalId, photo.id)).toBe(
-      null,
-    );
+      await repo().remove(a.accountId, a.professionalId, photo.id, "x/"),
+    ).toEqual({ ...photo, queued: true });
+    expect(
+      await repo().remove(a.accountId, a.professionalId, photo.id, "x/"),
+    ).toBe(null);
+  });
+
+  it("queues the removed file in the same transaction, only inside the prefix", async () => {
+    const a = await seedBarber("a");
+    const mine = await repo().insert(a.accountId, a.professionalId, "x/g/1");
+    const seeded = await repo().insert(a.accountId, a.professionalId, "s/g/1");
+
+    await repo().remove(a.accountId, a.professionalId, mine.id, "x/");
+    expect(
+      await repo().remove(a.accountId, a.professionalId, seeded.id, "x/"),
+    ).toMatchObject({ queued: false });
+
+    expect(await pending()).toEqual(["x/g/1"]);
   });
 
   it("scopes every query by account and barber", async () => {
@@ -86,10 +109,11 @@ describe("gallery repository (real Postgres)", () => {
     ] as const) {
       const listed = await repo().list(accountId, professionalId);
       expect(listed.map((p) => p.id)).not.toContain(photo.id);
-      expect(await repo().remove(accountId, professionalId, photo.id)).toBe(
+      expect(await repo().remove(accountId, professionalId, photo.id, "")).toBe(
         null,
       );
     }
     expect(await repo().count(a.accountId, a.professionalId)).toBe(1);
+    expect(await pending()).toEqual([]);
   });
 });

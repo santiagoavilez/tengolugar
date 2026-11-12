@@ -18,6 +18,11 @@ export interface PhotoUploadsPort {
   destroy: (publicId: string) => Promise<void>;
 }
 
+/** Deletes a file already queued for deletion; false leaves it queued for the cron. */
+export interface PhotoDeletionsPort {
+  flush: (publicId: string) => Promise<boolean>;
+}
+
 export interface SignedPhotoUpload {
   cloudName: string;
   apiKey: string;

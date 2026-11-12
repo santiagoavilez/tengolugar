@@ -1,5 +1,5 @@
 import type { db as DbClient } from "@acme/db";
-import { Account, and, eq, Professional } from "@acme/db";
+import { Account, and, eq, PhotoDeletion, Professional } from "@acme/db";
 
 type DbType = typeof DbClient;
 interface OnboardInput {
@@ -146,10 +146,16 @@ export const createAccountRepository = (db: DbType) => {
     });
 
   /** Swaps the photo and returns the one it replaced; the row lock orders concurrent swaps. */
+  /**
+   * Swaps the photo and, in the same transaction, queues the replaced file
+   * for deletion when it lives under `ownPrefix` (the caller's folder) and is
+   * not the new one. `queued` says whether it was.
+   */
   const replacePhoto = (
     accountId: string,
     professionalId: string,
     photoPublicId: string,
+    ownPrefix: string,
   ) =>
     db.transaction(async (tx) => {
       const scope = and(
@@ -168,7 +174,17 @@ export const createAccountRepository = (db: DbType) => {
         .where(scope)
         .returning();
       if (!professional) throw new Error("Photo update returned no row");
-      return { previous: current.photoPublicId, professional };
+      const previous = current.photoPublicId;
+      const queued =
+        !!previous &&
+        previous !== photoPublicId &&
+        previous.startsWith(ownPrefix);
+      if (queued)
+        await tx
+          .insert(PhotoDeletion)
+          .values({ publicId: previous, accountId })
+          .onConflictDoNothing();
+      return { previous, queued, professional };
     });
 
   return {

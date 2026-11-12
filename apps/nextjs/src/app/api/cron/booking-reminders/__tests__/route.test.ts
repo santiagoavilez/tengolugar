@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   sendDueReminders: vi.fn(),
   expireWaitlist: vi.fn(),
   purgeRateLimits: vi.fn(),
+  retryPhotoDeletions: vi.fn(),
 }));
 
 vi.mock("@acme/api", () => api);
@@ -24,6 +25,7 @@ describe("booking reminders cron", () => {
     api.sendDueReminders.mockResolvedValue({ sent: 2, dropped: 3, failed: 1 });
     api.expireWaitlist.mockResolvedValue(4);
     api.purgeRateLimits.mockResolvedValue(7);
+    api.retryPhotoDeletions.mockResolvedValue({ deleted: 5, stopped: false });
   });
 
   afterEach(() => {
@@ -78,7 +80,24 @@ describe("booking reminders cron", () => {
     }
   });
 
-  it("returns the reminder, waitlist and purge counts on success", async () => {
+  it("still answers when retrying photo deletions rejects", async () => {
+    const error = new Error("storage down");
+    api.retryPhotoDeletions.mockRejectedValueOnce(error);
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sent: 2,
+      photosDeleted: null,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "cron photo deletion retry failed",
+      error,
+    );
+  });
+
+  it("returns the reminder, waitlist, purge and photo counts on success", async () => {
     const response = await GET(request);
 
     expect(response.status).toBe(200);
@@ -88,6 +107,7 @@ describe("booking reminders cron", () => {
       failed: 1,
       waitlistExpired: 4,
       rateLimitsPurged: 7,
+      photosDeleted: { deleted: 5, stopped: false },
     });
   });
 });

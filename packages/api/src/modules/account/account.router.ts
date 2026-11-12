@@ -17,12 +17,14 @@ import {
   nonDemoProtectedProcedure,
   protectedProcedure,
 } from "../../trpc";
+import { photoDeletions } from "../photo-deletion/photo-deletion.router";
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
 const service = createAccountService({
   repository: createAccountRepository(db),
   photos: cloudinaryPhotos,
+  deletions: photoDeletions,
   isDemoUser,
 });
 

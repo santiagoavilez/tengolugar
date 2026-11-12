@@ -1,5 +1,12 @@
 import type { db as DbClient } from "@acme/db";
-import { and, count, desc, eq, ProfessionalPhoto } from "@acme/db";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  PhotoDeletion,
+  ProfessionalPhoto,
+} from "@acme/db";
 
 type DbType = typeof DbClient;
 
@@ -45,22 +52,36 @@ export const createGalleryRepository = (db: DbType) => {
     return row;
   };
 
-  const remove = async (
+  /**
+   * Deletes the row and, in the same transaction, queues its file for
+   * deletion when it lives under `ownPrefix` (the caller's folder), so the
+   * file reference is never lost. `queued` says whether it was.
+   */
+  const remove = (
     accountId: string,
     professionalId: string,
     id: string,
-  ) => {
-    const [row] = await db
-      .delete(ProfessionalPhoto)
-      .where(
-        and(owned(accountId, professionalId), eq(ProfessionalPhoto.id, id)),
-      )
-      .returning({
-        id: ProfessionalPhoto.id,
-        publicId: ProfessionalPhoto.publicId,
-      });
-    return row ?? null;
-  };
+    ownPrefix: string,
+  ) =>
+    db.transaction(async (tx) => {
+      const [row] = await tx
+        .delete(ProfessionalPhoto)
+        .where(
+          and(owned(accountId, professionalId), eq(ProfessionalPhoto.id, id)),
+        )
+        .returning({
+          id: ProfessionalPhoto.id,
+          publicId: ProfessionalPhoto.publicId,
+        });
+      if (!row) return null;
+      const queued = row.publicId.startsWith(ownPrefix);
+      if (queued)
+        await tx
+          .insert(PhotoDeletion)
+          .values({ publicId: row.publicId, accountId })
+          .onConflictDoNothing();
+      return { ...row, queued };
+    });
 
   return { list, count: countPhotos, insert, remove };
 };
