@@ -13,7 +13,7 @@ src/
   trpc/                  # query-client.ts, react.tsx (client provider), server.tsx (RSC helpers)
   app/
     layout.tsx           # ClerkProvider + tRPC provider + Toaster
-    page.tsx             # public landing for independent barbers (ADR 0006); CTA -> /sign-in, footer -> legal pages
+    page.tsx             # public landing composition + data (ADR 0006); sections in _components/landing/, CTA -> /sign-in
     probar/              # PUBLIC demo panel entry: DemoEntry signs in as the demo barber with a Clerk ticket (`demo.startSession`), never replacing an open session
     terminos/, privacidad/  # PUBLIC terms and privacy (Ley 25.326 notices), shell in _components/legal-page.tsx
     sign-in/[[...sign-in]]/page.tsx
@@ -84,6 +84,13 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - Read `process.env` outside `src/env.ts`.
 - Put business logic or Drizzle queries in the app.
 - Add `as any` in production code.
+
+## Landing
+
+- `/` keeps the hero, how-it-works steps, live demo, features and portable-agenda message, plus CSS-only phone previews, pricing, native FAQ disclosures, the maker/contact section and legal footer. New sections live in `_components/landing/`, one component per file.
+- Pricing reuses the landing's `FEATURES`: one plan whose price is `SITE.monthlyPrice` (the pricing section and the FAQ both read it), without billing-flow promises. The launch offer `SITE.founder` (percentage off the list price for the first N barbers, kept while subscribed; a percentage so it follows price updates) shows in both too; it is not counted by the app, so remove it by hand once the spots are taken.
+- A feature that changes what the product does updates, in the same PR, `FEATURES` (`page.tsx`, also the pricing list), `QUESTIONS` (`_components/landing/faq.tsx`) and the landing `metadata.description` when it mentions it. Example: automatic WhatsApp reminders make the FAQ answer "no se manda automáticamente por WhatsApp" false. Mockups use illustrative static data and are hidden from assistive technology.
+- `SITE.whatsapp` in `src/lib/site.ts` is the single source for the contact number (digits only, international format for `wa.me`, with the 9 of Argentine mobiles). Both the inline contact and floating WhatsApp button appear only on the landing; the FAQ uses native `<details>/<summary>` without JavaScript.
 
 ## Live demo
 
