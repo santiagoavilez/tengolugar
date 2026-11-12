@@ -29,6 +29,8 @@ Open http://localhost:3000, click "Ingresar", sign in with Google and you land o
 
 `dev:local` forces `POSTGRES_URL=postgres://postgres@localhost:5434/turno_barberia_dev`, which wins over whatever `.env` says. Data persists between runs (`pnpm db:dev:down` stops the container and keeps the volume). Reset the dev DB with `docker compose -f docker-compose.dev.yml down -v`.
 
+Try reschedule and the cancellation window: book a slot on your own page (`/{your-link}`) from a private window, open "Ver o cancelar mi turno" and use "Reprogramar". In the panel, Ajustes -> Horarios -> "Plazo para cancelar o reprogramar" sets the window; a booking closer than that shows the window message and no cancel or reschedule buttons.
+
 Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 
 ## E2E
