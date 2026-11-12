@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BellIcon, CheckIcon } from "@radix-ui/react-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
+import { BellIcon, CheckIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import { JoinWaitlistSchema } from "@acme/db";

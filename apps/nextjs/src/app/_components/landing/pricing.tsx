@@ -1,4 +1,4 @@
-import { CheckCircledIcon } from "@radix-ui/react-icons";
+import { CircleCheckIcon } from "lucide-react";
 
 import { SITE } from "~/lib/site";
 import { CreateAgenda } from "./create-agenda";
@@ -42,7 +42,7 @@ export function Pricing({ features }: PricingProps) {
           <ul className="mt-4 flex flex-col gap-4">
             {features.map(({ title, body }) => (
               <li key={title} className="flex gap-3">
-                <CheckCircledIcon
+                <CircleCheckIcon
                   aria-hidden
                   className="mt-0.5 size-5 shrink-0 text-primary"
                 />

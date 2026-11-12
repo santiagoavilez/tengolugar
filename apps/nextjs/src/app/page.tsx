@@ -3,11 +3,11 @@ import Link from "next/link";
 import {
   BellIcon,
   CalendarIcon,
-  CheckCircledIcon,
+  CircleCheckIcon,
   ClockIcon,
-  Link2Icon,
-  PersonIcon,
-} from "@radix-ui/react-icons";
+  LinkIcon,
+  UserIcon,
+} from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
@@ -45,7 +45,7 @@ const STEPS = [
 
 const FEATURES = [
   {
-    icon: Link2Icon,
+    icon: LinkIcon,
     title: "Tu link de reservas",
     body: "Una página con tu foto, tus servicios y tus horarios libres. Tus clientes no necesitan crear una cuenta.",
   },
@@ -60,12 +60,12 @@ const FEATURES = [
     body: "Por aviso en el celular del cliente o con un toque desde tu WhatsApp.",
   },
   {
-    icon: PersonIcon,
+    icon: UserIcon,
     title: "Lista de espera",
     body: "Si no encuentra horario, el cliente se anota. Si alguien cancela, le ofrecemos el lugar.",
   },
   {
-    icon: CheckCircledIcon,
+    icon: CircleCheckIcon,
     title: "Ausencias a la vista",
     body: "Marcás quién vino y quién no, y ves cuántos faltaron en el mes.",
   },

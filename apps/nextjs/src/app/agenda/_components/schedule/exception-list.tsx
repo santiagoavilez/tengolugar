@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon, TrashIcon } from "@radix-ui/react-icons";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
@@ -93,7 +93,7 @@ export function ExceptionList(props: {
                   aria-label={`Eliminar ${formatException(exception, props.timeZone, props.now)}`}
                   onClick={() => setConfirming(exception.id)}
                 >
-                  <TrashIcon aria-hidden />
+                  <Trash2Icon aria-hidden />
                 </Button>
               )}
             </li>

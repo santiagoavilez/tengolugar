@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BellIcon } from "@radix-ui/react-icons";
 import { useQuery } from "@tanstack/react-query";
+import { BellIcon } from "lucide-react";
 
 import { useTRPC } from "~/trpc/react";
 

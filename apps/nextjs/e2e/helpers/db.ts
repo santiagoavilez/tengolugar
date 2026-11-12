@@ -25,6 +25,7 @@ export const resetUserData = async (clerkUserId: string): Promise<void> => {
         "schedule_exception",
         "weekly_schedule",
         "service",
+        "professional_photo",
         "professional",
       ]) {
         await client.query(`delete from ${table} where account_id = $1`, [id]);
@@ -238,6 +239,33 @@ export const seedPhoto = async (
       "update professional set photo_public_id = $1 where id = $2",
       [photoPublicId, professionalId],
     );
+  });
+
+/** Gallery photos of the e2e barber, oldest first (after seedOnboardedBarber). */
+export const seedGallery = async (
+  clerkUserId: string,
+  publicIds: string[],
+): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    for (const [i, publicId] of publicIds.entries()) {
+      await client.query(
+        `insert into professional_photo (account_id, professional_id, public_id, created_at)
+         values ($1, $2, $3, now() - make_interval(mins => $4))`,
+        [accountId, professionalId, publicId, publicIds.length - i],
+      );
+    }
+  });
+
+/** Public ids of the e2e barber's gallery, straight from the DB. */
+export const readGallery = async (clerkUserId: string) =>
+  withClient(async (client) => {
+    const { professionalId } = await findOwner(client, clerkUserId);
+    const { rows } = await client.query<{ public_id: string }>(
+      "select public_id from professional_photo where professional_id = $1",
+      [professionalId],
+    );
+    return rows.map((r) => r.public_id).sort();
   });
 
 /** What the profile edit persisted for the e2e barber, straight from the DB. */

@@ -34,15 +34,21 @@ describe("createPhotoUploads", () => {
     expect(uploads.prefixFor("user_1")).toBe("dev/professionals/user_1/");
   });
 
-  it("signs an image-only upload under the caller's prefix", () => {
-    expect(uploads.sign("user_1")).toEqual({
+  it("signs an image-only upload into a kind folder under the caller's prefix", () => {
+    const signed = uploads.sign("user_1", "avatar");
+    expect(signed).toEqual({
       cloudName: "demo",
       apiKey: "key_1",
       timestamp: 1700000000,
       allowedFormats: "jpg,jpeg,png,webp,heic",
-      assetFolder: "dev/professionals/user_1",
-      publicId: "dev/professionals/user_1/0123abcd",
-      signature: "a9e168ebc418748fc1367cd0d871b43fb2acd497",
+      assetFolder: "dev/professionals/user_1/avatar",
+      publicId: "dev/professionals/user_1/avatar/0123abcd",
+      signature: "ef344adeb2e359d5515255ed3cd393061018c089",
+    });
+    expect(uploads.sign("user_1", "gallery")).toMatchObject({
+      assetFolder: "dev/professionals/user_1/gallery",
+      publicId: "dev/professionals/user_1/gallery/0123abcd",
+      signature: "717eebb96d775ad02f58dc5ce1272128b0339aeb",
     });
   });
 
@@ -55,7 +61,9 @@ describe("createPhotoUploads", () => {
   });
 
   it("never leaks the secret", () => {
-    expect(JSON.stringify(uploads.sign("user_1"))).not.toContain("s3cret");
+    expect(JSON.stringify(uploads.sign("user_1", "avatar"))).not.toContain(
+      "s3cret",
+    );
   });
 });
 

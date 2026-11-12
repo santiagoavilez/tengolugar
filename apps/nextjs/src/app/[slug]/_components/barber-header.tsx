@@ -1,13 +1,8 @@
-import {
-  ChatBubbleIcon,
-  CheckCircledIcon,
-  DrawingPinIcon,
-} from "@radix-ui/react-icons";
-
-import { Button } from "@acme/ui/button";
+import { CircleCheckIcon } from "lucide-react";
 
 import { photoUrl } from "~/lib/cloudinary";
-import { barberWhatsappUrl, mapsUrl } from "~/lib/public-booking-links";
+import { formatPrice } from "~/lib/service-format";
+import { StatusChip } from "./status-chip";
 
 const initials = (name: string) =>
   name
@@ -18,22 +13,18 @@ const initials = (name: string) =>
     .join("");
 
 /**
- * Who the client is booking with, as a listing: the photo up top, then a
- * sheet with the name, bio, where, and what booking here means.
+ * Who the client is booking with: the photo up top, then a sheet with
+ * whether they are open, the name, bio, starting price and what booking means.
  */
 export function BarberHeader(props: {
   name: string;
   bio: string | null;
   photoPublicId: string | null;
   cloudName?: string;
-  whatsapp: string | null;
-  locationName: string | null;
-  locationAddress: string | null;
+  status: { open: boolean; label: string };
+  /** Cheapest active service, or null without services. */
+  fromPrice: number | null;
 }) {
-  const chat = barberWhatsappUrl(props.whatsapp);
-  const map = mapsUrl(props.locationName, props.locationAddress);
-  // Empty strings count as missing, like the confirmation summary does.
-  const place = [props.locationName, props.locationAddress].find(Boolean);
   const photo =
     props.photoPublicId && props.cloudName
       ? photoUrl({
@@ -64,7 +55,8 @@ export function BarberHeader(props: {
       )}
 
       <div className="relative -mt-7 rounded-t-sheet bg-background px-5 pt-6">
-        <h1 className="text-[1.625rem] font-extrabold leading-tight tracking-tight">
+        <StatusChip open={props.status.open} label={props.status.label} />
+        <h1 className="mt-3 text-[1.625rem] font-extrabold leading-tight tracking-tight">
           {props.name}
         </h1>
         {props.bio && (
@@ -72,57 +64,22 @@ export function BarberHeader(props: {
             {props.bio}
           </p>
         )}
-
-        <ul className="mt-4 divide-y border-y">
-          {place && (
-            <li className="flex items-center gap-3 py-3">
-              <DrawingPinIcon aria-hidden className="size-5 shrink-0" />
-              <span className="min-w-0 flex-1">
-                {map ? (
-                  <a
-                    href={map}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block font-semibold underline-offset-4 hover:underline"
-                  >
-                    {place}
-                  </a>
-                ) : (
-                  <span className="block font-semibold">{place}</span>
-                )}
-                {props.locationName && props.locationAddress && (
-                  <span className="block truncate text-sm text-muted-foreground">
-                    {props.locationAddress}
-                  </span>
-                )}
-              </span>
-            </li>
-          )}
-          <li className="flex items-center gap-3 py-3">
-            <CheckCircledIcon aria-hidden className="size-5 shrink-0" />
-            <span className="flex-1">
-              <span className="block font-semibold">
-                Tu turno queda confirmado al instante
-              </span>
-              <span className="block text-sm text-muted-foreground">
-                Lo ves o lo cancelás desde tu link privado
-              </span>
-            </span>
-          </li>
-        </ul>
-
-        {chat && (
-          <Button
-            asChild
-            variant="outline"
-            className="mt-4 h-11 w-full rounded-xl border-border font-semibold"
-          >
-            <a href={chat} target="_blank" rel="noreferrer">
-              <ChatBubbleIcon />
-              Escribile por WhatsApp
-            </a>
-          </Button>
+        {props.fromPrice !== null && (
+          <p className="mt-2 font-semibold">
+            Desde {formatPrice(props.fromPrice)}
+          </p>
         )}
+        <p className="mt-4 flex items-start gap-3 border-y py-3">
+          <CircleCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <span>
+            <span className="block font-semibold">
+              Tu turno queda confirmado al instante
+            </span>
+            <span className="block text-sm text-muted-foreground">
+              Lo ves o lo cancelás desde tu link privado
+            </span>
+          </span>
+        </p>
       </div>
     </header>
   );

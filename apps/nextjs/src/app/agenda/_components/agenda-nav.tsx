@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarIcon, GearIcon, PersonIcon } from "@radix-ui/react-icons";
+import { CalendarIcon, GlobeIcon, SettingsIcon, UsersIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 
@@ -9,17 +9,27 @@ const SECTIONS = [
     id: "clientes",
     label: "Clientes",
     href: "/agenda/clientes",
-    Icon: PersonIcon,
+    Icon: UsersIcon,
   },
-  { id: "ajustes", label: "Ajustes", href: "/agenda/ajustes", Icon: GearIcon },
+  {
+    id: "pagina",
+    label: "Mi página",
+    href: "/agenda/pagina",
+    Icon: GlobeIcon,
+  },
+  {
+    id: "ajustes",
+    label: "Ajustes",
+    href: "/agenda/ajustes",
+    Icon: SettingsIcon,
+  },
 ] as const;
 
 export type AgendaSection = (typeof SECTIONS)[number]["id"];
 
 /**
- * Bottom tab bar of the barber's app: the day, the clients (no-shows,
- * reminders, who booked), and everything else under Ajustes (which grows with
- * new settings instead of adding tabs).
+ * Bottom tabs group the day, clients, what clients see (Mi página),
+ * and how the barber operates (Ajustes).
  */
 export function AgendaNav(props: { current: AgendaSection }) {
   return (
@@ -27,7 +37,7 @@ export function AgendaNav(props: { current: AgendaSection }) {
       aria-label="Secciones de tu agenda"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-3">
+      <ul className="mx-auto grid max-w-md grid-cols-4">
         {SECTIONS.map(({ id, label, href, Icon }) => {
           const active = id === props.current;
           return (

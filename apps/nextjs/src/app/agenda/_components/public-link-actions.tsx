@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 

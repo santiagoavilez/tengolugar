@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRightIcon } from "@radix-ui/react-icons";
 import { useQueries } from "@tanstack/react-query";
+import { ChevronRightIcon } from "lucide-react";
 
 import { forgetBooking, savedBookings } from "~/lib/my-bookings";
 import { bookingWhen } from "~/lib/public-booking-links";

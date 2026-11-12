@@ -1,4 +1,4 @@
-import { BellIcon } from "@radix-ui/react-icons";
+import { BellIcon } from "lucide-react";
 
 export function BookingNoticePreview() {
   return (

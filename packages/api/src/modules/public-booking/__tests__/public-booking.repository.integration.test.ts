@@ -468,6 +468,39 @@ describe("public booking (real Postgres)", () => {
       expect(JSON.stringify(profile)).not.toContain(account.id);
       expect(JSON.stringify(profile)).not.toContain(professional.id);
     });
+
+    it("returns the week's hours and the open status", async () => {
+      await seedBarber("a");
+      const profile = await service().profile("a");
+      expect(profile.hours).toEqual([
+        { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
+      ]);
+      expect(profile.status).toEqual({ open: false, opensAt: at("12:00") });
+      expect(profile.photos).toEqual([]);
+    });
+
+    it("listWeek scopes by account and barber", async () => {
+      const a = await seedBarber("a");
+      const b = await seedBarber("b");
+      const sameShop = await seedProfessional(a.account.id, "a2");
+      await testDb().insert(WeeklySchedule).values({
+        accountId: a.account.id,
+        professionalId: sameShop.id,
+        dayOfWeek: 2,
+        startMinute: 600,
+        endMinute: 700,
+      });
+      const repo = createPublicBookingRepository(
+        testDb() as unknown as Parameters<
+          typeof createPublicBookingRepository
+        >[0],
+      );
+      expect(await repo.listWeek(a.account.id, a.professional.id)).toEqual([
+        { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
+      ]);
+      expect(await repo.listWeek(a.account.id, b.professional.id)).toEqual([]);
+      expect(await repo.listWeek(b.account.id, a.professional.id)).toEqual([]);
+    });
   });
 
   describe("create", () => {

@@ -7,7 +7,11 @@ import type { BarberNotifier } from "../push/push.service";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { PublicBookingRepository } from "./public-booking.repository";
 import { exclusionViolation } from "../../lib/pg-errors";
-import { computeProfessionalSlots } from "../availability/domain";
+import {
+  computeProfessionalSlots,
+  OPEN_STATUS_DAYS,
+  openStatus,
+} from "../availability/domain";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -201,6 +205,23 @@ export const createPublicBookingService = ({
   /** Everything a client sees about a barber. Explicit shape: no ids, no settings. */
   const profile = async (slug: string) => {
     const { professional, account } = await requireProfile(slug);
+    const { accountId, id } = professional;
+    const current = now();
+    // One day past the look-ahead: an exception may cover the last opening.
+    const until = new Date(
+      current.getTime() + (OPEN_STATUS_DAYS + 1) * 24 * 60 * MS_PER_MIN,
+    );
+    const [services, week, photos, exceptions] = await Promise.all([
+      repository.listActiveServices(accountId, id),
+      repository.listWeek(accountId, id),
+      repository.listPhotos(accountId, id),
+      repository.listExceptions(accountId, id, current, until),
+    ]);
+    const hours = week.map(({ dayOfWeek, startMinute, endMinute }) => ({
+      dayOfWeek,
+      startMinute,
+      endMinute,
+    }));
     return {
       name: professional.name,
       slug: professional.slug,
@@ -211,10 +232,15 @@ export const createPublicBookingService = ({
       locationAddress: account.locationAddress,
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
-      services: await repository.listActiveServices(
-        professional.accountId,
-        professional.id,
-      ),
+      services,
+      hours,
+      photos: photos.map((p) => p.publicId),
+      status: openStatus({
+        now: current,
+        timezone: account.timezone,
+        weeklySchedule: hours,
+        exceptions,
+      }),
     };
   };
 

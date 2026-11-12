@@ -328,13 +328,13 @@ describe("account service", () => {
     );
   });
 
-  it("signPhotoUpload signs for the Clerk user's own folder", () => {
+  it("signPhotoUpload signs into the Clerk user's avatar folder", () => {
     const { service, photos } = createTestService();
     photos.sign.mockReturnValue({ publicId: "dev/professionals/user_1/x" });
 
     expect(service.signPhotoUpload("user_1")).toEqual({
       publicId: "dev/professionals/user_1/x",
     });
-    expect(photos.sign).toHaveBeenCalledWith("user_1");
+    expect(photos.sign).toHaveBeenCalledWith("user_1", "avatar");
   });
 });

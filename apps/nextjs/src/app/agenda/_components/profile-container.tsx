@@ -141,8 +141,11 @@ export function ProfileContainer() {
 
   return (
     <>
-      <SettingsHeader title="Perfil" />
-      <AgendaNav current="ajustes" />
+      <SettingsHeader
+        title="Perfil"
+        back={{ href: "/agenda/pagina", label: "Mi página" }}
+      />
+      <AgendaNav current="pagina" />
       {content()}
     </>
   );

@@ -1,10 +1,10 @@
 import {
-  EyeNoneIcon,
-  EyeOpenIcon,
-  Pencil1Icon,
+  EyeIcon,
+  EyeOffIcon,
+  PencilIcon,
   PlusIcon,
   ScissorsIcon,
-} from "@radix-ui/react-icons";
+} from "lucide-react";
 
 import { cn } from "@acme/ui";
 import { Badge } from "@acme/ui/badge";
@@ -108,7 +108,7 @@ export function ServiceList(props: {
                   aria-label={`Editar ${service.name}`}
                   onClick={() => props.onEdit(service)}
                 >
-                  <Pencil1Icon aria-hidden />
+                  <PencilIcon aria-hidden />
                   Editar
                 </Button>
                 <Button
@@ -121,9 +121,9 @@ export function ServiceList(props: {
                   }
                 >
                   {service.isActive ? (
-                    <EyeNoneIcon aria-hidden />
+                    <EyeOffIcon aria-hidden />
                   ) : (
-                    <EyeOpenIcon aria-hidden />
+                    <EyeIcon aria-hidden />
                   )}
                   {service.isActive ? "Desactivar" : "Reactivar"}
                 </Button>

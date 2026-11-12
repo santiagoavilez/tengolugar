@@ -59,6 +59,9 @@ const profile = {
     { id: "s1", name: "Corte", durationMin: 30, price: 8000 },
     { id: "s2", name: "Corte y barba", durationMin: 60, price: 12000 },
   ],
+  hours: [],
+  photos: [],
+  status: { open: false as const, opensAt: null },
 };
 
 const wrap = (

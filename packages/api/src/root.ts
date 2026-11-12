@@ -2,6 +2,7 @@ import { createAccountRouter } from "./modules/account/account.router";
 import { createBookingReminderRouter } from "./modules/booking-reminder/booking-reminder.router";
 import { createBookingRouter } from "./modules/booking/booking.router";
 import { createDemoRouter } from "./modules/demo/demo.router";
+import { createGalleryRouter } from "./modules/gallery/gallery.router";
 import { createHealthRouter } from "./modules/health/health.router";
 import { createNotificationRouter } from "./modules/notification/notification.router";
 import { createPublicBookingRouter } from "./modules/public-booking/public-booking.router";
@@ -23,6 +24,7 @@ export const appRouter = createTRPCRouter({
   notification: createNotificationRouter(),
   waitlist: createWaitlistRouter(),
   demo: createDemoRouter(),
+  gallery: createGalleryRouter(),
 });
 
 // export type definition of API

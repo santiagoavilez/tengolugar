@@ -225,6 +225,12 @@ export const EditProfileSchema = OnboardSchema.omit({
 
 export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
 
+/** A gallery photo the barber just uploaded (its Cloudinary public id). */
+export const AddGalleryPhotoSchema = z.object({
+  publicId: z.string().trim().min(1).max(255),
+});
+export const RemoveGalleryPhotoSchema = z.object({ id: z.string().uuid() });
+
 /** Loose on purpose: a malformed slug is answered with `reason: "invalid"`, not an error. */
 export const CheckSlugSchema = z.object({ slug: z.string().max(100) });
 

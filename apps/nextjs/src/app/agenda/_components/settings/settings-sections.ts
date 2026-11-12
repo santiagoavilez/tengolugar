@@ -1,6 +1,5 @@
 /**
- * The Ajustes list. New settings (seña, Mercado Pago, recordatorios...) are a
- * new item here, never a new tab.
+ * Operating settings belong here; public-page content belongs in Mi página.
  */
 export const SETTINGS_GROUPS = [
   {

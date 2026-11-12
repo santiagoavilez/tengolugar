@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ExclamationTriangleIcon } from "@radix-ui/react-icons";
+import { TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@acme/ui";
 import { Button } from "@acme/ui/button";
@@ -300,7 +300,7 @@ function CreateForm(props: CreateDialogProps & { start: Date }) {
 
       {outside && (
         <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
-          <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0" />
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
           Este horario está fuera de tu horario de atención. Podés cargarlo
           igual.
         </p>

@@ -6,11 +6,14 @@ export interface CloudinaryCredentials {
   apiSecret: string;
 }
 
+/** One folder per kind under the user's prefix, so the Media Library stays ordered. */
+export type PhotoKind = "avatar" | "gallery";
+
 /** What the service needs from photo storage (port; Cloudinary is the adapter). */
 export interface PhotoUploadsPort {
   /** Every public id the user may attach starts with this. */
   prefixFor: (clerkUserId: string) => string;
-  sign: (clerkUserId: string) => SignedPhotoUpload;
+  sign: (clerkUserId: string, kind: PhotoKind) => SignedPhotoUpload;
   /** Deletes a stored photo; resolves when it is gone (or was already gone). */
   destroy: (publicId: string) => Promise<void>;
 }
@@ -62,11 +65,11 @@ export const createPhotoUploads = (deps: {
   const prefixFor = (clerkUserId: string) =>
     `${folder}/professionals/${clerkUserId}/`;
 
-  const sign = (clerkUserId: string): SignedPhotoUpload => {
+  const sign = (clerkUserId: string, kind: PhotoKind): SignedPhotoUpload => {
     const { cloudName, apiKey, apiSecret } = deps.credentials();
     const timestamp = now();
-    const assetFolder = prefixFor(clerkUserId).slice(0, -1);
-    const publicId = `${prefixFor(clerkUserId)}${randomId()}`;
+    const assetFolder = `${prefixFor(clerkUserId)}${kind}`;
+    const publicId = `${assetFolder}/${randomId()}`;
     const signature = signCloudinaryParams(
       {
         allowed_formats: ALLOWED_FORMATS,

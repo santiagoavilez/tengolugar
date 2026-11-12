@@ -49,6 +49,8 @@ const setup = (hours = 0, startsAt = start) => {
     insertWithPhoneLimit: vi.fn(),
     markCancelledByClient: vi.fn().mockResolvedValue({ id: "old" }),
     replaceBooking: vi.fn().mockResolvedValue({ id: "new" }),
+    listWeek: vi.fn().mockResolvedValue([]),
+    listPhotos: vi.fn().mockResolvedValue([]),
   };
   const recordNotice = vi.fn().mockResolvedValue(undefined);
   const notifyBarber = vi.fn().mockResolvedValue(undefined);

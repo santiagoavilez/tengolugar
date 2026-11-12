@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { ChatBubbleIcon, Pencil1Icon, PersonIcon } from "@radix-ui/react-icons";
+import { MessageCircleIcon, PencilIcon, UserIcon } from "lucide-react";
 
 import type { OnboardField, StepProps } from "./types";
 import { AboutStep } from "./about-step";
@@ -27,7 +27,7 @@ export const ONBOARDING_STEPS = [
   {
     id: "profile",
     label: "Perfil",
-    icon: PersonIcon,
+    icon: UserIcon,
     title: "Tu perfil",
     description: "Así te van a ver tus clientes.",
     fields: ["photoPublicId", "name", "slug"],
@@ -36,7 +36,7 @@ export const ONBOARDING_STEPS = [
   {
     id: "contact",
     label: "Contacto",
-    icon: ChatBubbleIcon,
+    icon: MessageCircleIcon,
     title: "Contacto y ubicación",
     description: "Para que tus clientes te escriban y sepan dónde encontrarte.",
     fields: ["whatsapp", "locationAddress", "locationName"],
@@ -45,7 +45,7 @@ export const ONBOARDING_STEPS = [
   {
     id: "about",
     label: "Sobre vos",
-    icon: Pencil1Icon,
+    icon: PencilIcon,
     title: "Sobre vos",
     description:
       "Contá algo de vos y revisá los datos antes de crear tu cuenta.",
