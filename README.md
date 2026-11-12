@@ -37,6 +37,10 @@ Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm b
 
 Playwright signs in as a real Clerk dev test user against a separate database on the test Postgres. Run `pnpm test:e2e`; see [apps/nextjs/e2e/README.md](apps/nextjs/e2e/README.md).
 
+## Public map setup
+
+The public barber page uses a static Google map with only the shop marker, no POIs or transit icons, and keeps the "Cómo llegar" link. No SDK is installed. Set the optional `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` after following [Google Maps setup and cost controls](docs/google-maps-setup.md). Without it, the address and directions still work, with no map request.
+
 ## Cloudinary setup
 
 Profile photos are uploaded from the browser straight to Cloudinary with parameters signed by the server (`account.signPhotoUpload`).
