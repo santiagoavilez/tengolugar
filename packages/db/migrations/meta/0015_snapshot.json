@@ -1,5 +1,5 @@
 {
-  "id": "5903ff18-5164-49c3-a7e8-3494aa7183f1",
+  "id": "d8310f3f-6319-4861-95e8-eeb610b7de65",
   "prevId": "8f62b377-d7a1-4a72-93ef-85d1bb5249a7",
   "version": "7",
   "dialect": "postgresql",
@@ -1535,6 +1535,21 @@
         }
       },
       "indexes": {
+        "professional_photo_public_id_key": {
+          "name": "professional_photo_public_id_key",
+          "columns": [
+            {
+              "expression": "public_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "professional_photo_owner_idx": {
           "name": "professional_photo_owner_idx",
           "columns": [

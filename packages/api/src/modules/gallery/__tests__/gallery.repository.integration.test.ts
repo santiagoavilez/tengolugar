@@ -40,6 +40,17 @@ describe("gallery repository (real Postgres)", () => {
     ]);
   });
 
+  it("stores a public id once", async () => {
+    const a = await seedBarber("a");
+    await repo().insert(a.accountId, a.professionalId, "x/gallery/1");
+    await expect(
+      repo().insert(a.accountId, a.professionalId, "x/gallery/1"),
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "professional_photo_public_id_key",
+    });
+  });
+
   it("removes only the barber's own photo", async () => {
     const a = await seedBarber("a");
     const photo = await repo().insert(

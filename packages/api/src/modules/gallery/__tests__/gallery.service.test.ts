@@ -66,6 +66,22 @@ describe("gallery service", () => {
     expect(repository.insert).not.toHaveBeenCalled();
   });
 
+  it("refuses the same photo twice (a retried add)", async () => {
+    const { service, repository } = createTestService();
+    repository.insert.mockRejectedValue(
+      Object.assign(new Error("duplicate"), {
+        code: "23505",
+        constraint: "professional_photo_public_id_key",
+      }),
+    );
+    await expect(
+      service.add("user_1", "acc_1", "pro_1", MINE),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Esa foto ya está en tu galería",
+    });
+  });
+
   it(`refuses a photo past ${MAX_GALLERY_PHOTOS}`, async () => {
     const { service, repository } = createTestService();
     repository.count.mockResolvedValue(MAX_GALLERY_PHOTOS);

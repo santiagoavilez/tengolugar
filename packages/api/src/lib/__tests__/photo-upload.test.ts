@@ -36,18 +36,19 @@ describe("createPhotoUploads", () => {
 
   it("signs an image-only upload into a kind folder under the caller's prefix", () => {
     const signed = uploads.sign("user_1", "avatar");
-    expect(signed).toMatchObject({
+    expect(signed).toEqual({
       cloudName: "demo",
       apiKey: "key_1",
       timestamp: 1700000000,
       allowedFormats: "jpg,jpeg,png,webp,heic",
       assetFolder: "dev/professionals/user_1/avatar",
       publicId: "dev/professionals/user_1/avatar/0123abcd",
+      signature: "ef344adeb2e359d5515255ed3cd393061018c089",
     });
-    expect(signed.signature).toMatch(/^[0-9a-f]{40}$/);
     expect(uploads.sign("user_1", "gallery")).toMatchObject({
       assetFolder: "dev/professionals/user_1/gallery",
       publicId: "dev/professionals/user_1/gallery/0123abcd",
+      signature: "717eebb96d775ad02f58dc5ce1272128b0339aeb",
     });
   });
 

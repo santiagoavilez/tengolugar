@@ -9,4 +9,5 @@ CREATE TABLE "professional_photo" (
 --> statement-breakpoint
 ALTER TABLE "professional_photo" ADD CONSTRAINT "professional_photo_account_id_account_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."account"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "professional_photo" ADD CONSTRAINT "professional_photo_professional_fk" FOREIGN KEY ("account_id","professional_id") REFERENCES "public"."professional"("account_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "professional_photo_public_id_key" ON "professional_photo" USING btree ("public_id");--> statement-breakpoint
 CREATE INDEX "professional_photo_owner_idx" ON "professional_photo" USING btree ("account_id","professional_id","created_at");

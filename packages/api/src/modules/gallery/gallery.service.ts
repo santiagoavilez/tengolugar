@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 
 import type { PhotoUploadsPort } from "../../lib/photo-upload";
 import type { GalleryRepository } from "./gallery.repository";
+import { uniqueViolation } from "../../lib/pg-errors";
 
 /** Most photos a barber keeps on the public page. */
 export const MAX_GALLERY_PHOTOS = 12;
@@ -40,7 +41,15 @@ export const createGalleryService = (deps: {
         code: "BAD_REQUEST",
         message: `Llegaste al máximo de ${MAX_GALLERY_PHOTOS} fotos. Borrá una para subir otra.`,
       });
-    return repository.insert(accountId, professionalId, publicId);
+    try {
+      return await repository.insert(accountId, professionalId, publicId);
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Esa foto ya está en tu galería",
+      });
+    }
   };
 
   /** Deletes the row first, then the file: a failed storage call never brings the photo back. */

@@ -23,7 +23,7 @@ Mockups: https://claude.ai/artifact/5cdz6T59p4Ro4kEYZEjThT (artboard "A · Ficha
 | T4  | S3                 | inline | [ ]    |         |
 
 T1: API, `publicBooking.profile` returns `hours` and `status` (pure `openStatus` in the availability domain). T2: web, header redesign, chip, price, map, hours, bottom bar. T3: gallery table (migration 0015) + API. T4: gallery web (`/agenda/fotos` + public strip), e2e and docs.
-Route evidence: no Writer trigger (each task depends on the previous one's shape), so the parent writes inline.
+Route evidence: T1-T3 inline (each depends on the previous one's shape). T4 delegated to one bounded writer: long-session context backstop; parent fixes the T3 review advisories in packages/api + packages/db meanwhile (disjoint surfaces).
 Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 
 ## Log
@@ -34,3 +34,4 @@ Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 - L4 (2026-11-12, the user): "tambien no deberia haber una forma mas ordenada de como se guardan las cosas en cloudinary? algo como que este separado en carpetas? como lo hacen los proyectos serios y como lo haria un senior. Actualmente veo que todo esta en la media library sin carpetas". Evidence: `photo-upload.ts` already signs `asset_folder = {folder}/professionals/{clerkUserId}` (dynamic folders); root assets are likely older uploads or the flat "Assets" view. Gallery goes into a `gallery` subfolder (S3).
 - L5 (2026-11-12, the user): delivery "Cadena sobre feature" (feature-branch-chain).
 - L6: slice 1 (T1+T2) committed; checks: unit tests db/api/web at TEST_SHIFT_DAYS 0/1/365 (126/341/443 passed), public-booking integration 20 passed (listWeek mutation-checked), e2e public-booking.spec 7 passed, typecheck/format/build ok. Next: T3 gallery table + API.
+- L7: T3 dda3ac6 native review (risk + reliability) approved and acknowledged (lineage review-245be033bedf8a23). Advisories fixed as follow-up: duplicate publicId (unique index + BAD_REQUEST), exact signature assertions restored. Others (prefix-only check, tiebreak test, router input validation test) left as informational. Migration number collides with PR #44 (0013/0014 there): regenerate after rebasing on main once #44 merges.
