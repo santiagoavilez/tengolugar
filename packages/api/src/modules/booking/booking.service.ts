@@ -7,6 +7,7 @@ import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
+import { subtractRanges } from "../availability/domain";
 import { visiblePhone } from "../demo/demo-phone";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 
@@ -39,25 +40,6 @@ const notFound = (message: string) =>
 
 const slotTaken = () =>
   new TRPCError({ code: "CONFLICT", message: "Ese horario ya está ocupado" });
-
-// Half-open ranges: whatever the blockers leave of `range`, in order.
-const subtract = (range: TimeRange, blockers: TimeRange[]): TimeRange[] =>
-  blockers
-    .filter((b) => b.startsAt < range.endsAt && b.endsAt > range.startsAt)
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-    .reduce<TimeRange[]>(
-      (free, b) =>
-        free.flatMap((r) => {
-          if (b.startsAt >= r.endsAt || b.endsAt <= r.startsAt) return [r];
-          const parts: TimeRange[] = [];
-          if (b.startsAt > r.startsAt)
-            parts.push({ startsAt: r.startsAt, endsAt: b.startsAt });
-          if (b.endsAt < r.endsAt)
-            parts.push({ startsAt: b.endsAt, endsAt: r.endsAt });
-          return parts;
-        }),
-      [range],
-    );
 
 type BookingRow = Awaited<ReturnType<BookingRepository["insertBooking"]>>;
 
@@ -146,7 +128,7 @@ export const createBookingService = ({
     ]);
 
     const openRanges = weekly.flatMap((shift) =>
-      subtract(
+      subtractRanges(
         { startsAt: at(shift.startMinute), endsAt: at(shift.endMinute) },
         exceptions,
       ),

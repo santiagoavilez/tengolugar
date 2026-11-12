@@ -15,6 +15,7 @@ import {
   Professional,
   Service,
   sql,
+  WeeklySchedule,
 } from "@acme/db";
 
 import type { BookingData, TxType } from "../booking/booking.repository";
@@ -90,6 +91,23 @@ export const createPublicBookingRepository = (db: DbType) => {
         ),
       )
       .orderBy(asc(Service.createdAt), asc(Service.name));
+
+  // The whole week, for the page's hours and open status.
+  const listWeek = (accountId: string, professionalId: string) =>
+    db
+      .select({
+        dayOfWeek: WeeklySchedule.dayOfWeek,
+        startMinute: WeeklySchedule.startMinute,
+        endMinute: WeeklySchedule.endMinute,
+      })
+      .from(WeeklySchedule)
+      .where(
+        and(
+          eq(WeeklySchedule.accountId, accountId),
+          eq(WeeklySchedule.professionalId, professionalId),
+        ),
+      )
+      .orderBy(asc(WeeklySchedule.dayOfWeek), asc(WeeklySchedule.startMinute));
 
   // Future appointments of one phone with one barber that still hold the
   // calendar (anti-abuse limit). Only atomic with the insert when called from
@@ -303,6 +321,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     markCancelledByClient,
     replaceBooking,
     findService: bookings.findService,
+    listWeek,
     listWeekly: bookings.listWeekly,
     listExceptions: bookings.listExceptions,
     listBookings: bookings.listBookings,

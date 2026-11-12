@@ -53,6 +53,7 @@ const createTestService = () => {
     listActiveServices: vi.fn(),
     findService: vi.fn(),
     listWeekly: vi.fn(),
+    listWeek: vi.fn(),
     listExceptions: vi.fn(),
     listBookings: vi.fn(),
     insertWithPhoneLimit: vi.fn(),
@@ -77,6 +78,7 @@ const createTestService = () => {
   repository.findProfile.mockResolvedValue(PROFILE);
   repository.findService.mockResolvedValue(SERVICE);
   repository.listWeekly.mockResolvedValue([SHIFT]);
+  repository.listWeek.mockResolvedValue([SHIFT]);
   repository.listExceptions.mockResolvedValue([]);
   repository.listBookings.mockResolvedValue([]);
   repository.insertWithPhoneLimit.mockImplementation(
@@ -112,13 +114,41 @@ describe("public booking service: profile", () => {
       timezone: "America/Argentina/Buenos_Aires",
       isDemo: false,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
+      hours: [SHIFT],
+      // Thursday 09:00 and only Monday hours: opens Monday 09:00 local.
+      status: { open: false, opensAt: z("12:00") },
     });
+  });
+
+  it("computes the status from the week and the next eight days of exceptions", async () => {
+    const { service, repository } = createTestService();
+    repository.listActiveServices.mockResolvedValue([]);
+    repository.listWeek.mockResolvedValue([
+      { dayOfWeek: 4, startMinute: 480, endMinute: 1200 },
+    ]);
+    repository.listExceptions.mockResolvedValue([
+      { startsAt: z("11:00", "05"), endsAt: z("13:00", "05") },
+    ]);
+
+    const profile = await service.profile("manuel");
+
+    expect(repository.listWeek).toHaveBeenCalledWith("acc_1", "pro_1");
+    expect(repository.listExceptions).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      NOW,
+      new Date("2026-11-13T12:00:00Z"),
+    );
+    // 09:00 local is inside a break (08:00-10:00 local): reopens at 10:00.
+    expect(profile.status).toEqual({ open: false, opensAt: z("13:00", "05") });
   });
 
   it("marks the demo barber's page, and only it", async () => {
     const repository = {
       findProfile: vi.fn().mockResolvedValue(PROFILE),
       listActiveServices: vi.fn().mockResolvedValue([]),
+      listWeek: vi.fn().mockResolvedValue([]),
+      listExceptions: vi.fn().mockResolvedValue([]),
     };
     const service = createPublicBookingService({
       repository: repository as any,
