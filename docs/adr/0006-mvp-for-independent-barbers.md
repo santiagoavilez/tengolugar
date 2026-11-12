@@ -26,6 +26,8 @@ Status: accepted (2026-11-10). Narrows the launch scope of [ADR 0003](0003-accou
 ## Pricing
 
 - ARS 20,000 per month per barber. Billing is not built yet; until it is, it is collected outside the app.
+- One plan for the MVP (decided 2026-11-11). Tiers (e.g. with and without automatic reminders) wait until there are paying barbers and the reminders exist.
+- Founder price (decided 2026-11-11): 50% off the list price for the first 10 barbers, kept while they stay subscribed. It is a percentage, not a fixed amount, so it follows list price updates. In exchange, ask for a short monthly feedback call and permission to quote them.
 
 ## Roadmap additions (2026-11-10, from a competitor review)
 

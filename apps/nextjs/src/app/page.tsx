@@ -12,6 +12,15 @@ import {
 import { Button } from "@acme/ui/button";
 
 import { SITE } from "~/lib/site";
+import { About } from "./_components/landing/about";
+import { AgendaPreview } from "./_components/landing/agenda-preview";
+import { BookingNoticePreview } from "./_components/landing/booking-notice-preview";
+import { BookingPreview } from "./_components/landing/booking-preview";
+import { CreateAgenda } from "./_components/landing/create-agenda";
+import { Faq } from "./_components/landing/faq";
+import { PhoneFrame } from "./_components/landing/phone-frame";
+import { Pricing } from "./_components/landing/pricing";
+import { WhatsAppButton } from "./_components/landing/whatsapp-button";
 
 export const metadata: Metadata = {
   title: `${SITE.name}: la agenda de turnos para barberos independientes`,
@@ -67,56 +76,23 @@ const FEATURES = [
   },
 ];
 
-const PREVIEW = [
-  { time: "10:00", name: "Lucas", service: "Corte y barba" },
-  { time: "10:45", name: "Mati", service: "Corte" },
-  { time: "11:30", name: null, service: null },
-  { time: "12:00", name: "Joaco", service: "Corte y perfilado" },
-];
-
-const CreateAgenda = () => (
-  <Button asChild size="lg" className="w-full sm:w-auto">
-    <Link href="/sign-in">Crear mi agenda</Link>
-  </Button>
-);
-
-/** Static preview of a barber's day, as the agenda shows it. */
-function AgendaPreview() {
-  return (
-    <div
-      aria-hidden
-      className="mx-auto w-full max-w-sm rounded-sheet border bg-background p-5 shadow-xl shadow-primary/10"
-    >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Hoy
-      </p>
-      <p className="text-lg font-bold">Jueves 14</p>
-      <ul className="mt-4 space-y-2">
-        {PREVIEW.map((slot) => (
-          <li key={slot.time} className="flex items-center gap-3">
-            <span className="w-12 text-sm tabular-nums text-muted-foreground">
-              {slot.time}
-            </span>
-            {slot.name ? (
-              <span className="flex-1 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">
-                <span className="font-semibold">{slot.name}</span> ·{" "}
-                {slot.service}
-              </span>
-            ) : (
-              <span className="flex-1 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                Libre
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export default function HomePage() {
   return (
     <main>
+      <nav
+        aria-label="Secciones"
+        className="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-3 px-4 py-4 text-sm font-semibold"
+      >
+        <Link href="#como-funciona" className="hover:text-primary">
+          Cómo funciona
+        </Link>
+        <Link href="#precios" className="hover:text-primary">
+          Precios
+        </Link>
+        <Link href="#preguntas" className="hover:text-primary">
+          Preguntas
+        </Link>
+      </nav>
       <section className="bg-secondary">
         <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
           <div className="space-y-5">
@@ -130,17 +106,16 @@ export default function HomePage() {
               Compartí tu link y tus clientes reservan solos, a cualquier hora.
               Sin ida y vuelta por WhatsApp para encontrar un horario.
             </p>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col flex-wrap gap-3 sm:flex-row">
               <CreateAgenda />
               <Button asChild size="lg" variant="outline">
                 <Link href="/demo">Ver la demo</Link>
               </Button>
-              <Button asChild size="lg" variant="ghost">
-                <Link href="#como-funciona">Cómo funciona</Link>
-              </Button>
             </div>
           </div>
-          <AgendaPreview />
+          <PhoneFrame>
+            <AgendaPreview />
+          </PhoneFrame>
         </div>
       </section>
 
@@ -215,8 +190,38 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="mx-auto max-w-5xl px-4 pb-14">
+        <h2 className="text-2xl font-bold tracking-tight">Así se ve</h2>
+        <p className="mt-3 max-w-2xl text-muted-foreground">
+          Tu cliente elige un horario y vos seguís con tu día. Estas pantallas
+          de ejemplo muestran el recorrido, con datos ilustrativos.
+        </p>
+        <div className="mt-8 grid gap-10 sm:grid-cols-2">
+          <figure className="min-w-0">
+            <PhoneFrame>
+              <BookingPreview />
+            </PhoneFrame>
+            <figcaption className="mt-4 text-center text-sm text-muted-foreground">
+              Tu página: servicios, precios y horarios libres.
+            </figcaption>
+          </figure>
+          <figure className="min-w-0">
+            <PhoneFrame>
+              <BookingNoticePreview />
+            </PhoneFrame>
+            <figcaption className="mt-4 text-center text-sm text-muted-foreground">
+              Tu celular: un aviso cuando entra una reserva.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <Pricing features={FEATURES} />
+      <Faq />
+      <About />
+
       <footer className="border-t">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pb-24 pt-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {new Date().getFullYear()} {SITE.name}
           </p>
@@ -230,6 +235,7 @@ export default function HomePage() {
           </nav>
         </div>
       </footer>
+      <WhatsAppButton floating />
     </main>
   );
 }
