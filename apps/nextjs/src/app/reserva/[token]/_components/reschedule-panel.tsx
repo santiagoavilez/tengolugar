@@ -13,6 +13,8 @@ export function ReschedulePanel(props: {
   isLoading: boolean;
   isError: boolean;
   isSaving: boolean;
+  /** Shown under the grid, e.g. when the picked time falls inside the barber's window. */
+  warning?: string;
   onDate: (date: string) => void;
   onSlot: (startsAt: Date) => void;
   onConfirm: () => void;
@@ -36,6 +38,11 @@ export function ReschedulePanel(props: {
         isError={props.isError}
         onSelect={props.onSlot}
       />
+      {props.warning && (
+        <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+          {props.warning}
+        </p>
+      )}
       <div className="flex gap-2">
         <Button
           className="flex-1"

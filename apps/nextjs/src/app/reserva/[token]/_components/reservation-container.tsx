@@ -27,6 +27,11 @@ import { ReservationView } from "./reservation-view";
 // Same horizon as the booking flow on the barber's page.
 const DAYS_SHOWN = 14;
 
+// The server decides; this only warns before the client picks a time they
+// could not change again.
+const insideWindow = (startsAt: Date, hours: number) =>
+  hours > 0 && startsAt.getTime() - Date.now() < hours * 3_600_000;
+
 /**
  * /reserva/{token}: reads, cancels and reschedules ONE booking, keyed only by its private
  * token. `fresh` (`?nuevo=1`, set by the booking flow) shows the "¡Listo!"
@@ -201,6 +206,11 @@ export function ReservationContainer(props: {
               isLoading={slots.isPending}
               isError={slots.isError}
               isSaving={reschedule.isPending}
+              warning={
+                newStart && insideWindow(newStart, data.cancellationWindowHours)
+                  ? `Este horario está a menos de ${data.cancellationWindowHours} h: después no vas a poder cambiarlo ni cancelarlo desde el link.`
+                  : undefined
+              }
               onDate={(date) => {
                 setRescheduleDate(date);
                 setNewStart(null);

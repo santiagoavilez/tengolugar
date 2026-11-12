@@ -427,26 +427,22 @@ export const createPublicBookingService = ({
       throw error;
     }
     await tellBarber(booking.accountId, booking.professionalId, {
-      kind: "booking_cancelled",
-      title: "Turno cancelado",
-      body: `${booking.clientName ?? "Un cliente"} reprogramó ${service.name} · ${shortWhen(booking.startsAt, row.timezone)}`,
-      startsAt: booking.startsAt,
-      timeZone: row.timezone,
-    });
-    await tellBarber(booking.accountId, booking.professionalId, {
-      kind: "booking_created",
-      title: "Nuevo turno",
-      body: `${booking.clientName ?? "Un cliente"} · ${service.name} · ${shortWhen(input.startsAt, row.timezone)}`,
+      kind: "booking_rescheduled",
+      title: "Turno reprogramado",
+      body: `${booking.clientName ?? "Un cliente"} · ${service.name} · ${shortWhen(booking.startsAt, row.timezone)} → ${shortWhen(input.startsAt, row.timezone)}`,
       startsAt: input.startsAt,
       timeZone: row.timezone,
     });
     if (booking.clientPhone)
       await waitlist.onBooked(booking.professionalId, booking.clientPhone);
-    await waitlist.onSlotFreed({
-      accountId: booking.accountId,
-      professionalId: booking.professionalId,
-      startsAt: booking.startsAt,
-    });
+    // Other bookings can never overlap the old range (the exclusion
+    // constraint), so only the new one can still cover it: then nothing freed.
+    if (input.startsAt >= booking.endsAt || endsAt <= booking.startsAt)
+      await waitlist.onSlotFreed({
+        accountId: booking.accountId,
+        professionalId: booking.professionalId,
+        startsAt: booking.startsAt,
+      });
     return {
       accessToken: input.token,
       startsAt: input.startsAt,

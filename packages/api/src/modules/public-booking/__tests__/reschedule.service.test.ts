@@ -138,8 +138,15 @@ describe("client cancellation window and reschedule", () => {
       NOW,
     );
     expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
-    expect(recordNotice).toHaveBeenCalledTimes(2);
-    expect(notifyBarber).toHaveBeenCalledTimes(2);
+    // One notice for one client action, saying both times.
+    expect(recordNotice).toHaveBeenCalledTimes(1);
+    expect(recordNotice).toHaveBeenCalledWith("a", "p", {
+      kind: "booking_rescheduled",
+      title: "Turno reprogramado",
+      body: "Juan · Corte · lun 9/11 10:00 → lun 9/11 11:00",
+      url: "/agenda?fecha=2026-11-09",
+    });
+    expect(notifyBarber).toHaveBeenCalledTimes(1);
     expect(waitlist.onSlotFreed).toHaveBeenCalledWith({
       accountId: "a",
       professionalId: "p",
@@ -208,4 +215,25 @@ describe("client cancellation window and reschedule", () => {
       expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
     },
   );
+
+  it("does not offer the old time to the waitlist when the new booking still covers part of it", async () => {
+    const { service, repository, row, waitlist } = setup();
+    // A 60-minute service on a 30-minute grid: 10:00-11:00 moved to 10:30-11:30.
+    row.booking.endsAt = new Date("2026-11-09T14:00:00Z");
+    repository.findService.mockResolvedValue({
+      id: "s",
+      isActive: true,
+      name: "Corte",
+      durationMin: 60,
+      price: 8000,
+    });
+
+    await service.reschedule({
+      token,
+      startsAt: new Date("2026-11-09T13:30:00Z"),
+    });
+
+    expect(repository.replaceBooking).toHaveBeenCalled();
+    expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
+  });
 });

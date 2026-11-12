@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { savedBookings } from "~/lib/my-bookings";
+import { timeOf } from "~/lib/schedule-exceptions";
 import { ReservationContainer } from "../_components/reservation-container";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -366,5 +367,33 @@ describe("reservation container", () => {
     expect(
       await screen.findByText("Ese horario se acaba de ocupar. Elegí otro."),
     ).toBeVisible();
+  });
+
+  it("warns before moving into the barber's window, where it could not be changed again", async () => {
+    const HOUR = 3_600_000;
+    // Relative to the real clock: the page compares against "now".
+    const soon = new Date(Date.now() + 2 * HOUR);
+    const later = new Date(Date.now() + 73.5 * HOUR);
+    api.get.mockResolvedValue(view({ cancellationWindowHours: 24 }));
+    api.rescheduleSlots.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      slots: [
+        { startsAt: soon, endsAt: new Date(soon.getTime() + HOUR / 2) },
+        { startsAt: later, endsAt: new Date(later.getTime() + HOUR / 2) },
+      ],
+    });
+    wrap();
+    const warning =
+      "Este horario está a menos de 24 h: después no vas a poder cambiarlo ni cancelarlo desde el link.";
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reprogramar" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: timeOf(soon, BA) }),
+    );
+    expect(screen.getByText(warning)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: timeOf(later, BA) }));
+    expect(screen.queryByText(warning)).toBeNull();
   });
 });
