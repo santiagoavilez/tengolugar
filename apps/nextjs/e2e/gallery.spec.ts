@@ -51,11 +51,12 @@ test.describe("gallery", () => {
     ).toBeVisible();
   });
 
-  test("the barber uploads and deletes photos from Ajustes > Fotos", async ({
+  test("the barber uploads and deletes photos from Mi página > Fotos", async ({
     page,
   }) => {
     await signInAsE2EUser(page);
-    await page.goto("/agenda/ajustes", { waitUntil: "commit" });
+    await page.goto("/agenda", { waitUntil: "commit" });
+    await page.getByRole("link", { name: "Mi página", exact: true }).click();
     await page.getByRole("link", { name: /Fotos/ }).click();
     await expect(page).toHaveURL(/\/agenda\/fotos$/);
     await expect(page.getByText("2 de 12")).toBeVisible();

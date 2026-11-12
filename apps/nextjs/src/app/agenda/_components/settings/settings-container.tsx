@@ -9,7 +9,6 @@ import { Skeleton } from "@acme/ui/skeleton";
 
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
-import { cloudName, linkHost } from "../public-config";
 import { SettingsHub } from "./settings-hub";
 
 export function SettingsContainer() {
@@ -35,10 +34,6 @@ export function SettingsContainer() {
         <Skeleton className="h-64 w-full" />
       ) : (
         <SettingsHub
-          name={me.data.professional.name}
-          publicLink={`${linkHost}/${me.data.professional.slug}`}
-          photoPublicId={me.data.professional.photoPublicId}
-          cloudName={cloudName}
           account={
             <SignOutButton redirectUrl="/">
               <button

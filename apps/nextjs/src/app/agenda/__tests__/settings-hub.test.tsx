@@ -4,21 +4,18 @@ import { describe, expect, it } from "vitest";
 import { SettingsHub } from "../_components/settings/settings-hub";
 
 const base = {
-  name: "Juan Pérez",
-  publicLink: "turnobarberia.com/juan",
-  photoPublicId: null,
-  cloudName: "demo",
   account: <button type="button">Cerrar sesión</button>,
 };
 
 describe("settings hub", () => {
-  it("opens the profile from the top row and lists the settings by group", () => {
+  it("lists only operating settings and account actions", () => {
     render(<SettingsHub {...base} />);
 
     expect(
-      screen.getByRole("link", { name: "Perfil y link público: Juan Pérez" }),
-    ).toHaveAttribute("href", "/agenda/perfil");
-    expect(screen.getByText("JP")).toBeInTheDocument();
+      screen.queryByRole("link", { name: /Perfil y link público/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /Fotos/ })).toBeNull();
+    expect(screen.getAllByRole("link")).toHaveLength(2);
 
     const business = screen.getByRole("region", { name: "Tu negocio" });
     expect(
@@ -27,22 +24,10 @@ describe("settings hub", () => {
     expect(
       within(business).getByRole("link", { name: /Horarios y días libres/ }),
     ).toHaveAttribute("href", "/agenda/horarios");
-    expect(
-      within(business).getByRole("link", { name: /Fotos/ }),
-    ).toHaveAttribute("href", "/agenda/fotos");
 
     const account = screen.getByRole("region", { name: "Cuenta" });
     expect(
       within(account).getByRole("button", { name: "Cerrar sesión" }),
     ).toBeVisible();
-  });
-
-  it("shows the photo instead of the initials when there is one", () => {
-    render(<SettingsHub {...base} photoPublicId="barbers/juan" />);
-
-    expect(screen.queryByText("JP")).toBeNull();
-    expect(document.querySelector("img")?.getAttribute("src")).toContain(
-      "barbers/juan",
-    );
   });
 });

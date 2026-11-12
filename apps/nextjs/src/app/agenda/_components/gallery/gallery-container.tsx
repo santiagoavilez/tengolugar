@@ -58,8 +58,11 @@ export function GalleryContainer() {
 
   return (
     <>
-      <SettingsHeader title="Fotos" />
-      <AgendaNav current="ajustes" />
+      <SettingsHeader
+        title="Fotos"
+        back={{ href: "/agenda/pagina", label: "Mi página" }}
+      />
+      <AgendaNav current="pagina" />
       {me.isError || photos.isError ? (
         <p role="alert" className="text-destructive">
           No pudimos cargar tus fotos. Probá de nuevo en un rato.

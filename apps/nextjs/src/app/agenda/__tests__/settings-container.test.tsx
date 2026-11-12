@@ -40,16 +40,25 @@ const wrap = () =>
 describe("settings container", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("lists the settings with the barber's link and a sign out", async () => {
+  it("lists only the operating settings and a sign out", async () => {
     api.me.mockResolvedValue({
       account: {},
       professional: { name: "Juan", slug: "juan", photoPublicId: null },
     });
     wrap();
     expect(
-      await screen.findByRole("link", { name: /Perfil y link público: Juan/ }),
-    ).toBeVisible();
-    expect(screen.getByText("turnobarberia.com/juan")).toBeVisible();
+      await screen.findByRole("link", { name: /Servicios/ }),
+    ).toHaveAttribute("href", "/agenda/servicios");
+    expect(
+      screen.getByRole("link", { name: /Horarios y días libres/ }),
+    ).toHaveAttribute("href", "/agenda/horarios");
+    // The profile and the photos live under Mi página now.
+    expect(
+      screen.queryByRole("link", { name: /Perfil y link público/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Fotos/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
   });
 

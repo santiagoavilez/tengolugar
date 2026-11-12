@@ -93,15 +93,15 @@ describe("profile container", () => {
     expect(screen.getByRole("heading", { name: "Perfil" })).toBeInTheDocument();
     expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
     expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
-    // Perfil lives under Ajustes: that tab is current, with a way back.
+    // The profile keeps its URL but belongs to Mi página.
     expect(
-      screen.getByRole("link", { name: "Ajustes", current: "page" }),
-    ).toHaveAttribute("href", "/agenda/ajustes");
+      screen.getByRole("link", { name: "Mi página", current: "page" }),
+    ).toHaveAttribute("href", "/agenda/pagina");
     expect(
       screen
-        .getAllByRole("link", { name: /Ajustes/ })
+        .getAllByRole("link", { name: "Mi página" })
         .map((l) => l.getAttribute("href")),
-    ).toEqual(["/agenda/ajustes", "/agenda/ajustes"]);
+    ).toEqual(["/agenda/pagina", "/agenda/pagina"]);
   });
 
   describe("editing", () => {

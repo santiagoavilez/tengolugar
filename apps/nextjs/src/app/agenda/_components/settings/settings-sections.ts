@@ -1,6 +1,5 @@
 /**
- * The Ajustes list. New settings (seña, Mercado Pago, recordatorios...) are a
- * new item here, never a new tab.
+ * Operating settings belong here; public-page content belongs in Mi página.
  */
 export const SETTINGS_GROUPS = [
   {
@@ -15,11 +14,6 @@ export const SETTINGS_GROUPS = [
         label: "Horarios y días libres",
         detail: "Cuándo te pueden reservar y hasta cuándo cancelar",
         href: "/agenda/horarios",
-      },
-      {
-        label: "Fotos",
-        detail: "Tus trabajos en tu página pública",
-        href: "/agenda/fotos",
       },
     ],
   },

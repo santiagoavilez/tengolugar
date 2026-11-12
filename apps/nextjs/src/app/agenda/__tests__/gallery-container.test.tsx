@@ -100,6 +100,14 @@ describe("gallery container", () => {
     wrap();
 
     expect(await screen.findByText("2 de 12")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Mi página", current: "page" }),
+    ).toHaveAttribute("href", "/agenda/pagina");
+    expect(
+      screen
+        .getAllByRole("link", { name: "Mi página" })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/agenda/pagina", "/agenda/pagina"]);
     expect(screen.getAllByRole("button", { name: "Borrar foto" })).toHaveLength(
       2,
     );
