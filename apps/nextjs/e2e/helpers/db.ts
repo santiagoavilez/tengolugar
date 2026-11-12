@@ -26,6 +26,7 @@ export const resetUserData = async (clerkUserId: string): Promise<void> => {
         "weekly_schedule",
         "service",
         "professional_photo",
+        "photo_deletion",
         "professional",
       ]) {
         await client.query(`delete from ${table} where account_id = $1`, [id]);
@@ -146,6 +147,8 @@ export const seedProfileDetails = async (
     bio: string;
     locationName: string;
     locationAddress: string;
+    city?: string;
+    province?: string;
   },
 ): Promise<void> =>
   withClient(async (client) => {
@@ -155,8 +158,14 @@ export const seedProfileDetails = async (
       [details.whatsapp, details.bio, professionalId],
     );
     await client.query(
-      "update account set location_name = $1, location_address = $2 where id = $3",
-      [details.locationName, details.locationAddress, accountId],
+      "update account set location_name = $1, location_address = $2, city = $3, province = $4 where id = $5",
+      [
+        details.locationName,
+        details.locationAddress,
+        details.city ?? null,
+        details.province ?? null,
+        accountId,
+      ],
     );
   });
 
@@ -275,13 +284,15 @@ export const readProfile = async (clerkUserId: string) =>
       account_name: string;
       location_name: string | null;
       location_address: string | null;
+      city: string | null;
+      province: string | null;
       name: string;
       slug: string;
       whatsapp: string | null;
       bio: string | null;
       photo_public_id: string | null;
     }>(
-      `select a.name as account_name, a.location_name, a.location_address,
+      `select a.name as account_name, a.location_name, a.location_address, a.city, a.province,
               p.name, p.slug, p.whatsapp, p.bio, p.photo_public_id
        from professional p join account a on a.id = p.account_id
        where a.owner_clerk_user_id = $1`,
