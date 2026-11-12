@@ -58,7 +58,16 @@ export function AboutStep({ form, linkHost, cloudName }: StepProps) {
         </div>
         <dl className="space-y-2 text-sm">
           <ReviewRow term="WhatsApp" value={values.whatsapp.trim()} />
-          <ReviewRow term="Dirección" value={values.locationAddress.trim()} />
+          <ReviewRow
+            term="Dirección"
+            value={[
+              values.locationAddress.trim(),
+              values.city.trim(),
+              values.province,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          />
           <ReviewRow
             term="Local"
             value={shopName?.length ? shopName : "Atiendo en mi domicilio"}

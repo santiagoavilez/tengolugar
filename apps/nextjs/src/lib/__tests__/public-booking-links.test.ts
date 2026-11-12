@@ -67,3 +67,21 @@ describe("mapsUrl", () => {
     expect(mapsUrl(null, null)).toBeNull();
   });
 });
+
+describe("locality directions", () => {
+  it("includes the street, city, province and fixed country after the place name", () => {
+    expect(
+      decodeURIComponent(
+        mapsUrl("Centro", "Roca 123", "General Roca", "Río Negro") ?? "",
+      ),
+    ).toContain("query=Centro, Roca 123, General Roca, Río Negro, Argentina");
+  });
+  it("keeps the legacy query until both locality fields are filled", () => {
+    expect(mapsUrl("Centro", "Roca 123", "", "Río Negro")).toBe(
+      mapsUrl("Centro", "Roca 123"),
+    );
+    expect(mapsUrl("Centro", "Roca 123", "General Roca", null)).toBe(
+      mapsUrl("Centro", "Roca 123"),
+    );
+  });
+});

@@ -44,6 +44,8 @@ export function OnboardingForm(props: {
       slug: "",
       whatsapp: "",
       locationAddress: "",
+      city: "",
+      province: "",
       locationName: "",
       bio: "",
       photoPublicId: "",

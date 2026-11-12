@@ -16,6 +16,14 @@ const base = {
 };
 
 describe("profile summary", () => {
+  it("shows city and province with the street", () => {
+    render(
+      <ProfileSummary {...base} city="General Roca" province="Río Negro" />,
+    );
+    expect(
+      screen.getByText("Mitre 123, General Roca, Río Negro"),
+    ).toBeInTheDocument();
+  });
   it("renders photo, name, link, WhatsApp, shop and bio", () => {
     render(<ProfileSummary {...base} locationName="Barbería Juan" />);
 

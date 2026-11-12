@@ -53,6 +53,8 @@ const profile = {
   bio: null,
   whatsapp: "5492984123456",
   locationName: "Barbería Centro",
+  city: null,
+  province: null,
   locationAddress: "Roca 123",
   timezone: BA,
   services: [

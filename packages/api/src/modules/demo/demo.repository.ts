@@ -105,6 +105,8 @@ export const createDemoRepository = (db: DbType) => {
           serviceIndex === null ? null : (services[serviceIndex]?.id ?? null),
         locationName: seed.account.locationName,
         locationAddress: seed.account.locationAddress,
+        city: seed.account.city,
+        province: seed.account.province,
         accessToken:
           b.kind === "appointment"
             ? randomBytes(32).toString("base64url")

@@ -80,6 +80,8 @@ export interface DemoSeed {
     timezone: string;
     locationName: string;
     locationAddress: string;
+    city: string;
+    province: string;
   };
   professional: {
     slug: string;
@@ -199,6 +201,8 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
       timezone: DEMO_TIMEZONE,
       locationName: LOCATION.name,
       locationAddress: LOCATION.address,
+      city: "General Roca",
+      province: "Río Negro",
     },
     professional: {
       slug: DEMO_SLUG,

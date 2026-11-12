@@ -30,6 +30,8 @@ const input = {
   slug: "juan",
   whatsapp: "5492984123456",
   locationAddress: "Roca 123",
+  city: "General Roca",
+  province: "Río Negro" as const,
   photoPublicId: "dev/professionals/user_1/abc",
 };
 
@@ -218,6 +220,8 @@ describe("account service", () => {
       name: "Juan",
       whatsapp: "5492984123456",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro" as const,
     };
 
     it("saves the fields and clears the optional ones left blank", async () => {

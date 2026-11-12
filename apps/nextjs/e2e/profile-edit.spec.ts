@@ -52,7 +52,7 @@ test.describe("profile edit", () => {
       whatsapp: "5492984123456",
       bio: "Cortes clásicos",
       locationName: "Barbería Centro",
-      locationAddress: "Roca 123, General Roca",
+      locationAddress: "Roca 123",
     });
     await seedPhoto(userId, oldPhoto);
     await stubCloudinary(page);
@@ -75,6 +75,9 @@ test.describe("profile edit", () => {
     await expect(page.getByText("Ingresá tu nombre")).toBeVisible();
     await expect(page.getByText(/Escribí tu número sin el 0/)).toBeVisible();
 
+    await expect(page.getByText("Ingresá tu ciudad")).toBeVisible();
+    await page.getByLabel("Provincia").selectOption("Río Negro");
+    await page.getByLabel("Ciudad").fill("General Roca");
     await page.getByLabel("Tu nombre").fill("Manu Pérez");
     await page.getByLabel("WhatsApp").fill("299 4000000");
     await page.getByLabel("Nombre del local (opcional)").fill("");
@@ -89,10 +92,12 @@ test.describe("profile edit", () => {
 
     expect(await readProfile(userId)).toMatchObject({
       account_name: "Manu Pérez",
+      city: "General Roca",
+      province: "Río Negro",
       name: "Manu Pérez",
       whatsapp: "5492994000000",
       location_name: null,
-      location_address: "Roca 123, General Roca",
+      location_address: "Roca 123",
       bio: null,
       slug: "e2e-manuel",
       photo_public_id: oldPhoto,
@@ -107,6 +112,9 @@ test.describe("profile edit", () => {
     await page.goto("/e2e-manuel", { waitUntil: "commit" });
     await expect(page.getByText("Manu Pérez").first()).toBeVisible();
 
+    await expect(
+      page.getByText("Roca 123, General Roca, Río Negro"),
+    ).toBeVisible();
     expect(problems).toEqual([]);
   });
 

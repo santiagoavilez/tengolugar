@@ -320,6 +320,8 @@ describe("OnboardSchema", () => {
     slug: "juan-barber",
     whatsapp: "2984 123456",
     locationAddress: "Roca 123, Neuquen",
+    city: "Neuquén",
+    province: "Neuquén",
     photoPublicId: "dev/professionals/user_1/abc",
   };
   const messageFor = (input: object, path: string) =>

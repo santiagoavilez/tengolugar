@@ -230,6 +230,8 @@ export const createPublicBookingService = ({
       whatsapp: professional.whatsapp,
       locationName: account.locationName,
       locationAddress: account.locationAddress,
+      city: account.city,
+      province: account.province,
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
       services,

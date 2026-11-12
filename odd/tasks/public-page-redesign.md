@@ -28,11 +28,11 @@ Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 
 ## Highest-priority follow-up (P0)
 
-- [ ] **P0 — Collect city, province and country in onboarding and profile editing.** As a barber, I need structured locality fields alongside street and number so clients can locate my shop without having to remember every detail in a free-text address. An incomplete address already caused the public map to fail geocoding.
-  - Retain street and number; require city, province and country when a shop location is supplied. Default country to Argentina, editable by the barber. Do not ask for manual latitude/longitude.
-  - Build map and directions queries from the structured address and verify the intended locality. Keep the readable location visible even when the map is unavailable.
-  - Decide migration/backfill and how existing incomplete profiles will be prompted before implementation; never silently infer missing localities. No schema or form changes are included in this map iteration.
-  - Locality filters for a future barber directory can reuse these fields; proximity search and coordinate collection remain separate scope.
+- [x] **P0 — Collect city and province in onboarding and profile editing; country is always Argentina.** As a barber, I need structured locality fields alongside street and number so clients can locate my shop without having to remember every detail in a free-text address. An incomplete address already caused the public map to fail geocoding.
+  - Retain street and number; require city (free text with municipal suggestions) and province (closed list of 24 jurisdiction names). Country is fixed to Argentina, not stored or editable. No manual latitude/longitude.
+  - Map and directions use street, city, province and Argentina, plus the location name. The readable location remains visible without the map.
+  - Nullable columns leave existing rows untouched. Legacy profiles keep the original map query until both fields are provided and must complete them on the next profile save.
+  - Booking snapshots and reservation pages remain out of scope; directory and proximity search are separate work.
 
 ## Log
 
@@ -46,3 +46,5 @@ Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 - L8 (2026-11-12, the user): "Asegura que la subida de cloudinary sea manejada en un servicio aparte reutilizable para cualquier componente que luego quiera subir archivos, no lo acoples". Server side was already a port (`PhotoUploadsPort` + one shared adapter). Client side was coupled to `PhotoUpload`: extracted to `lib/uploads` (service + `useSignedUpload` hook), commit 6f04ce8; T4 writer told to build the gallery picker on the hook.
 - L9 (2026-11-12, the user): "ya esta mergeado 44, regenerala ahora". Rebased on origin/main (c340efa); the gallery migration is now `0015_professional_photo` (journal from main, regenerated); #44 reschedule test mock completed with listWeek/listPhotos. Gate after rebase: build/format/lint/typecheck ok, unit tests db 133 / api 370 / web 468 at TEST_SHIFT_DAYS 0 and 365, integration 32 + 109 on a fresh test DB.
 - L10 (2026-11-12): bottom nav redesign: Agenda | Clientes | Mi página (perfil, fotos, link) | Ajustes (servicios, horarios); lucide icons (UsersIcon for Clientes, GlobeIcon for Mi página).
+
+- L11 (2026-11-12): implemented required city/province in onboarding and profile editing, province-specific free-text suggestions, fixed Argentina, nullable migration and legacy map fallback. The municipalities dataset is imported only by agenda forms. Booking snapshots remain unchanged.

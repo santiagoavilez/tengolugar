@@ -44,6 +44,8 @@ describe("account router", () => {
       slug: "juan",
       whatsapp: "2984 123456",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
       photoPublicId: "dev/professionals/user_1/abc",
     });
 
@@ -78,6 +80,8 @@ describe("account router", () => {
       name: "Juan",
       whatsapp: "2984 123456",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
       slug: "evil",
       accountId: "evil",
     } as any);
@@ -91,6 +95,8 @@ describe("account router", () => {
       name: "Juan",
       whatsapp: "5492984123456",
       locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
     });
     expect(mockService.updatePhoto).toHaveBeenCalledWith(
       "user_1",
@@ -172,6 +178,8 @@ describe("account router", () => {
             bio: null,
             locationName: null,
             locationAddress: "Roca 1",
+            city: "General Roca",
+            province: "Río Negro",
           }),
       ])
         await expect(call()).rejects.toMatchObject({

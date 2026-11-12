@@ -9,6 +9,7 @@ import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 import { Textarea } from "@acme/ui/textarea";
 
+import { LocalityFields } from "./locality-fields";
 import { Field } from "./onboarding/field";
 
 type EditProfileInput = z.input<typeof EditProfileSchema>;
@@ -62,6 +63,13 @@ export function ProfileEditForm(props: {
         />
       </Field>
 
+      <LocalityFields
+        province={form.watch("province")}
+        provinceInput={form.register("province")}
+        cityInput={form.register("city")}
+        provinceError={errors.province?.message}
+        cityError={errors.city?.message}
+      />
       <Field
         label="Dirección donde atendés"
         id="locationAddress"

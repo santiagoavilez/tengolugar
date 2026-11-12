@@ -99,6 +99,8 @@ const seedBarber = async () => {
     bio: "Cortes clásicos y barba",
     locationName: "Barbería Centro",
     locationAddress: "Roca 123",
+    city: "General Roca",
+    province: "Río Negro",
   });
   return userId;
 };
@@ -133,7 +135,13 @@ for (const { name, size } of VIEWPORTS) {
       ).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: "Cómo llegar" }),
-      ).toHaveAttribute("href", /google\.com\/maps/);
+      ).toHaveAttribute(
+        "href",
+        /query=Barber%C3%ADa%20Centro%2C%20Roca%20123%2C%20General%20Roca%2C%20R%C3%ADo%20Negro%2C%20Argentina/,
+      );
+      await expect(
+        page.getByText("Roca 123, General Roca, Río Negro"),
+      ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Horarios", level: 2 }),
       ).toBeVisible();
@@ -366,6 +374,10 @@ test.describe("public routes (anonymous)", () => {
       failed: expect.any(Number),
       waitlistExpired: expect.any(Number),
       rateLimitsPurged: expect.any(Number),
+      photosDeleted: {
+        deleted: expect.any(Number),
+        stopped: expect.any(Boolean),
+      },
     });
 
     // Reserved words are not barber pages: the middleware still sends them to sign-in.
