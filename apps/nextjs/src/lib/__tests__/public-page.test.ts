@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { mapsEmbedUrl } from "../public-booking-links";
 import { startingPrice, statusLabel, weekHours } from "../public-page";
 
 const TZ = "America/Argentina/Buenos_Aires";
@@ -54,17 +53,5 @@ describe("weekHours", () => {
     expect(rows[1]).toEqual({ day: "Martes", hours: "Cerrado" });
     expect(rows[5]).toEqual({ day: "Sábado", hours: "9:00–14:00" });
     expect(rows[6]).toEqual({ day: "Domingo", hours: "Cerrado" });
-  });
-});
-
-describe("mapsEmbedUrl", () => {
-  it("embeds the shop and address without an API key", () => {
-    expect(mapsEmbedUrl("Barbería Centro", "Roca 123")).toBe(
-      "https://www.google.com/maps?q=Barber%C3%ADa%20Centro%2C%20Roca%20123&output=embed",
-    );
-  });
-
-  it("is null without a place", () => {
-    expect(mapsEmbedUrl(null, null)).toBeNull();
   });
 });

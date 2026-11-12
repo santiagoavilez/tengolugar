@@ -26,6 +26,14 @@ T1: API, `publicBooking.profile` returns `hours` and `status` (pure `openStatus`
 Route evidence: T1-T3 inline (each depends on the previous one's shape). T4 delegated to one bounded writer: long-session context backstop; parent fixes the T3 review advisories in packages/api + packages/db meanwhile (disjoint surfaces).
 Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 
+## Highest-priority follow-up (P0)
+
+- [ ] **P0 — Collect city, province and country in onboarding and profile editing.** As a barber, I need structured locality fields alongside street and number so clients can locate my shop without having to remember every detail in a free-text address. An incomplete address already caused the public map to fail geocoding.
+  - Retain street and number; require city, province and country when a shop location is supplied. Default country to Argentina, editable by the barber. Do not ask for manual latitude/longitude.
+  - Build map and directions queries from the structured address and verify the intended locality. Keep the readable location visible even when the map is unavailable.
+  - Decide migration/backfill and how existing incomplete profiles will be prompted before implementation; never silently infer missing localities. No schema or form changes are included in this map iteration.
+  - Locality filters for a future barber directory can reuse these fields; proximity search and coordinate collection remain separate scope.
+
 ## Log
 
 - L1 (2026-11-12, the user): "sigamos con lo siguiente de turno barberias, ahora quiero que puedan agregar galeria a su pagina publica, ademas que salga el mapa y las demas mejoras de la pagina publica." Then via /design: "hace un rediseño de la pagina publica del profesional, que incluya las mejoras listadas [...] dame 3 opciones como mockups".

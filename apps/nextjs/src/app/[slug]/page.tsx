@@ -6,6 +6,7 @@ import { createCaller, createTRPCClerkContext } from "@acme/api";
 
 import { DemoStrip } from "~/app/_components/demo-strip";
 import { cloudName } from "~/app/agenda/_components/public-config";
+import { env } from "~/env";
 import { startingPrice, statusLabel } from "~/lib/public-page";
 import { todayIn } from "~/lib/schedule-exceptions";
 import { BarberHeader } from "./_components/barber-header";
@@ -84,6 +85,8 @@ export default async function BarberPage(props: {
         <PlaceSection
           locationName={profile.locationName}
           locationAddress={profile.locationAddress}
+          mapsApiKey={env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}
+          mapsMapId={env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
         />
         <HoursSection hours={profile.hours} />
       </div>
