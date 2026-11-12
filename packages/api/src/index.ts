@@ -3,6 +3,7 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "./root";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
+import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
 import { purgeRateLimits } from "./modules/rate-limit/rate-limit.procedure";
 import { expireWaitlist } from "./modules/waitlist/waitlist.router";
 import { appRouter } from "./root";
@@ -33,6 +34,7 @@ export {
   expireWaitlist,
   purgeRateLimits,
   resetDemo,
+  retryPhotoDeletions,
   sendDueReminders,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };

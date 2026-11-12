@@ -9,13 +9,17 @@ import type {
 } from "@acme/db";
 import { signupSlugProblem } from "@acme/db";
 
-import type { PhotoUploadsPort } from "../../lib/photo-upload";
+import type {
+  PhotoDeletionsPort,
+  PhotoUploadsPort,
+} from "../../lib/photo-upload";
 import type { AccountRepository } from "./account.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
 
 export interface AccountServiceDeps {
   repository: AccountRepository;
   photos: PhotoUploadsPort;
+  deletions: PhotoDeletionsPort;
   /** The demo barber's session (`/probar`); the panel says so. */
   isDemoUser?: (clerkUserId: string) => boolean;
 }
@@ -31,6 +35,7 @@ const notFound = () =>
 export const createAccountService = ({
   repository,
   photos,
+  deletions,
   isDemoUser = () => false,
 }: AccountServiceDeps) => {
   const me = async (clerkUserId: string) => {
@@ -122,7 +127,10 @@ export const createAccountService = ({
       });
   };
 
-  /** Saves the new photo first, then deletes the old one: a failed save never loses the photo. */
+  /**
+   * Saves the new photo with the old file queued, then deletes the old file:
+   * a failed save never loses the photo, a failed delete is retried by the cron.
+   */
   const updatePhoto = async (
     clerkUserId: string,
     accountId: string,
@@ -130,26 +138,15 @@ export const createAccountService = ({
     photoPublicId: string,
   ) => {
     assertOwnPhoto(clerkUserId, photoPublicId);
+    // Only ever delete inside the caller's folder: a seeded or shared asset is never ours to destroy.
     const row = await repository.replacePhoto(
       accountId,
       professionalId,
       photoPublicId,
+      photos.prefixFor(clerkUserId),
     );
     if (!row) throw notFound();
-    // Only ever delete inside the caller's folder: a seeded or shared asset is never ours to destroy.
-    const previous = row.previous;
-    if (
-      previous &&
-      previous !== photoPublicId &&
-      previous.startsWith(photos.prefixFor(clerkUserId))
-    ) {
-      try {
-        await photos.destroy(previous);
-      } catch (error) {
-        // The new photo is saved; an undeleted old one is cleanup, not a failure.
-        console.error("Old profile photo not deleted", previous, error);
-      }
-    }
+    if (row.queued && row.previous) await deletions.flush(row.previous);
     return row.professional;
   };
 

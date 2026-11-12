@@ -1,4 +1,9 @@
-import { expireWaitlist, purgeRateLimits, sendDueReminders } from "@acme/api";
+import {
+  expireWaitlist,
+  purgeRateLimits,
+  retryPhotoDeletions,
+  sendDueReminders,
+} from "@acme/api";
 
 import { env } from "~/env";
 import { isCronAuthorized } from "~/lib/cron-auth";
@@ -28,8 +33,8 @@ async function purgeWithinBudget() {
 /**
  * Daily at 10:00 Argentina (vercel.json): push the client's reminder of every
  * booking tomorrow (clients without push are left to the barber's WhatsApp
- * list), close the waitlist entries whose day has passed, and drop the abuse
- * counters older than a day.
+ * list), close the waitlist entries whose day has passed, drop the abuse
+ * counters older than a day, and retry the photo files whose delete failed.
  */
 export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), env.CRON_SECRET))
@@ -44,7 +49,17 @@ export async function GET(req: Request) {
     console.error("cron waitlist expiry failed", error);
     return null;
   });
-  const summary = { ...reminders, waitlistExpired, rateLimitsPurged };
+  // Last: a slow storage call must not delay the reminders.
+  const photosDeleted = await retryPhotoDeletions().catch((error: unknown) => {
+    console.error("cron photo deletion retry failed", error);
+    return null;
+  });
+  const summary = {
+    ...reminders,
+    waitlistExpired,
+    rateLimitsPurged,
+    photosDeleted,
+  };
   console.info("cron booking-reminders", JSON.stringify(summary));
   return Response.json(summary);
 }

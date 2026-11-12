@@ -17,11 +17,12 @@ const createTestService = () => {
     sign: vi.fn(),
     destroy: vi.fn(),
   };
-  const service = createGalleryService({ repository, photos });
+  const deletions = { flush: vi.fn() };
+  const service = createGalleryService({ repository, photos, deletions });
   repository.count.mockResolvedValue(0);
   repository.insert.mockResolvedValue({ id: "ph_1", publicId: MINE });
-  photos.destroy.mockResolvedValue(undefined);
-  return { service, repository, photos };
+  deletions.flush.mockResolvedValue(true);
+  return { service, repository, photos, deletions };
 };
 
 describe("gallery service", () => {
@@ -94,33 +95,51 @@ describe("gallery service", () => {
     expect(repository.insert).not.toHaveBeenCalled();
   });
 
-  it("removes a photo and deletes it from storage", async () => {
-    const { service, repository, photos } = createTestService();
-    repository.remove.mockResolvedValue({ id: "ph_1", publicId: MINE });
+  it("removes the row, queueing its file in the user's folder, then deletes it", async () => {
+    const { service, repository, deletions } = createTestService();
+    repository.remove.mockResolvedValue({
+      id: "ph_1",
+      publicId: MINE,
+      queued: true,
+    });
     expect(await service.remove("user_1", "acc_1", "pro_1", "ph_1")).toEqual({
       id: "ph_1",
     });
-    expect(repository.remove).toHaveBeenCalledWith("acc_1", "pro_1", "ph_1");
-    expect(photos.destroy).toHaveBeenCalledWith(MINE);
+    expect(repository.remove).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "ph_1",
+      PREFIX,
+    );
+    expect(deletions.flush).toHaveBeenCalledWith(MINE);
   });
 
-  it("keeps the removal when storage fails, and never destroys outside the user's folder", async () => {
-    const { service, repository, photos } = createTestService();
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    repository.remove.mockResolvedValue({ id: "ph_1", publicId: MINE });
-    photos.destroy.mockRejectedValue(new Error("down"));
+  it("succeeds when storage fails: the file stays queued for the cron", async () => {
+    const { service, repository, deletions } = createTestService();
+    repository.remove.mockResolvedValue({
+      id: "ph_1",
+      publicId: MINE,
+      queued: true,
+    });
+    deletions.flush.mockResolvedValue(false);
     await expect(
       service.remove("user_1", "acc_1", "pro_1", "ph_1"),
     ).resolves.toEqual({ id: "ph_1" });
+  });
 
-    photos.destroy.mockClear();
-    repository.remove.mockResolvedValue({ id: "ph_2", publicId: "seed/x" });
+  it("deletes no file the repository did not queue (outside the user's folder)", async () => {
+    const { service, repository, deletions } = createTestService();
+    repository.remove.mockResolvedValue({
+      id: "ph_2",
+      publicId: "seed/x",
+      queued: false,
+    });
     await service.remove("user_1", "acc_1", "pro_1", "ph_2");
-    expect(photos.destroy).not.toHaveBeenCalled();
+    expect(deletions.flush).not.toHaveBeenCalled();
   });
 
   it("is NOT_FOUND for another barber's or a missing photo", async () => {
-    const { service, repository, photos } = createTestService();
+    const { service, repository, deletions } = createTestService();
     repository.remove.mockResolvedValue(null);
     await expect(
       service.remove("user_1", "acc_1", "pro_1", "ph_9"),
@@ -128,6 +147,6 @@ describe("gallery service", () => {
       code: "NOT_FOUND",
       message: "No encontramos esa foto",
     });
-    expect(photos.destroy).not.toHaveBeenCalled();
+    expect(deletions.flush).not.toHaveBeenCalled();
   });
 });
