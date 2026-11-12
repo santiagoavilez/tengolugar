@@ -52,7 +52,7 @@ Profile photos are uploaded from the browser straight to Cloudinary with paramet
    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=...       # same as CLOUDINARY_CLOUD_NAME (public)
    ```
 
-3. Restart `pnpm dev:local`. Photos land under `{CLOUDINARY_FOLDER}/professionals/{clerkUserId}/`; the folder keeps dev and production assets apart.
+3. Restart `pnpm dev:local`. Photos land under `{CLOUDINARY_FOLDER}/professionals/{clerkUserId}/avatar/` (profile) and `.../gallery/` (public page gallery); the folder keeps dev and production assets apart.
 
 Without these variables the app still builds and runs, but uploading a photo fails with "La subida de fotos no está configurada". Client limit: images up to 5 MB.
 

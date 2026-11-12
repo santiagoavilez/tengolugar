@@ -81,7 +81,8 @@ export const createAccountService = ({
   };
 
   /** Parameters for a direct browser -> Cloudinary upload into the caller's folder. */
-  const signPhotoUpload = (clerkUserId: string) => photos.sign(clerkUserId);
+  const signPhotoUpload = (clerkUserId: string) =>
+    photos.sign(clerkUserId, "avatar");
 
   const updateProfile = async (
     accountId: string,

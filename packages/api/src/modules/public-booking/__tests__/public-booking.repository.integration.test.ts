@@ -476,6 +476,7 @@ describe("public booking (real Postgres)", () => {
         { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
       ]);
       expect(profile.status).toEqual({ open: false, opensAt: at("12:00") });
+      expect(profile.photos).toEqual([]);
     });
 
     it("listWeek scopes by account and barber", async () => {

@@ -15,12 +15,12 @@ Mockups: https://claude.ai/artifact/5cdz6T59p4Ro4kEYZEjThT (artboard "A · Ficha
 
 ## Tasks
 
-| ID  | Specs              | Route  | Status | Commit |
-| --- | ------------------ | ------ | ------ | ------ |
-| T1  | S1, S6             | inline | [ ]    |        |
-| T2  | S1, S2, S4, S5, S6 | inline | [ ]    |        |
-| T3  | S3                 | inline | [ ]    |        |
-| T4  | S3                 | inline | [ ]    |        |
+| ID  | Specs              | Route  | Status | Commit  |
+| --- | ------------------ | ------ | ------ | ------- |
+| T1  | S1, S6             | inline | [x]    | 1236e68 |
+| T2  | S1, S2, S4, S5, S6 | inline | [x]    | 6a969b3 |
+| T3  | S3                 | inline | [ ]    |         |
+| T4  | S3                 | inline | [ ]    |         |
 
 T1: API, `publicBooking.profile` returns `hours` and `status` (pure `openStatus` in the availability domain). T2: web, header redesign, chip, price, map, hours, bottom bar. T3: gallery table (migration 0015) + API. T4: gallery web (`/agenda/fotos` + public strip), e2e and docs.
 Route evidence: no Writer trigger (each task depends on the previous one's shape), so the parent writes inline.
@@ -33,3 +33,4 @@ Risk: T3 item 1 (new migration) and item 2 (upload ownership check), own commit.
 - L3: `publicBooking.profile` returns services with prices but no hours; no "is open" helper existed; `subtract` (booking.service) is reused by moving it into the availability domain.
 - L4 (2026-11-12, the user): "tambien no deberia haber una forma mas ordenada de como se guardan las cosas en cloudinary? algo como que este separado en carpetas? como lo hacen los proyectos serios y como lo haria un senior. Actualmente veo que todo esta en la media library sin carpetas". Evidence: `photo-upload.ts` already signs `asset_folder = {folder}/professionals/{clerkUserId}` (dynamic folders); root assets are likely older uploads or the flat "Assets" view. Gallery goes into a `gallery` subfolder (S3).
 - L5 (2026-11-12, the user): delivery "Cadena sobre feature" (feature-branch-chain).
+- L6: slice 1 (T1+T2) committed; checks: unit tests db/api/web at TEST_SHIFT_DAYS 0/1/365 (126/341/443 passed), public-booking integration 20 passed (listWeek mutation-checked), e2e public-booking.spec 7 passed, typecheck/format/build ok. Next: T3 gallery table + API.

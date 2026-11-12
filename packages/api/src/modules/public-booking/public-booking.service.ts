@@ -211,9 +211,10 @@ export const createPublicBookingService = ({
     const until = new Date(
       current.getTime() + (OPEN_STATUS_DAYS + 1) * 24 * 60 * MS_PER_MIN,
     );
-    const [services, week, exceptions] = await Promise.all([
+    const [services, week, photos, exceptions] = await Promise.all([
       repository.listActiveServices(accountId, id),
       repository.listWeek(accountId, id),
+      repository.listPhotos(accountId, id),
       repository.listExceptions(accountId, id, current, until),
     ]);
     const hours = week.map(({ dayOfWeek, startMinute, endMinute }) => ({
@@ -233,6 +234,7 @@ export const createPublicBookingService = ({
       isDemo: isDemoUser(professional.clerkUserId),
       services,
       hours,
+      photos: photos.map((p) => p.publicId),
       status: openStatus({
         now: current,
         timezone: account.timezone,

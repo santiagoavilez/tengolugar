@@ -60,6 +60,7 @@ const profile = {
     { id: "s2", name: "Corte y barba", durationMin: 60, price: 12000 },
   ],
   hours: [],
+  photos: [],
   status: { open: false as const, opensAt: null },
 };
 

@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createGalleryService, MAX_GALLERY_PHOTOS } from "../gallery.service";
+
+const PREFIX = "dev/professionals/user_1/";
+const MINE = `${PREFIX}gallery/abc`;
+
+const createTestService = () => {
+  const repository = {
+    list: vi.fn(),
+    count: vi.fn(),
+    insert: vi.fn(),
+    remove: vi.fn(),
+  };
+  const photos = {
+    prefixFor: vi.fn(() => PREFIX),
+    sign: vi.fn(),
+    destroy: vi.fn(),
+  };
+  const service = createGalleryService({ repository, photos });
+  repository.count.mockResolvedValue(0);
+  repository.insert.mockResolvedValue({ id: "ph_1", publicId: MINE });
+  photos.destroy.mockResolvedValue(undefined);
+  return { service, repository, photos };
+};
+
+describe("gallery service", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("lists the barber's photos", async () => {
+    const { service, repository } = createTestService();
+    repository.list.mockResolvedValue([{ id: "ph_1", publicId: MINE }]);
+    expect(await service.list("acc_1", "pro_1")).toEqual([
+      { id: "ph_1", publicId: MINE },
+    ]);
+    expect(repository.list).toHaveBeenCalledWith("acc_1", "pro_1");
+  });
+
+  it("signs uploads into the user's gallery folder", () => {
+    const { service, photos } = createTestService();
+    service.signUpload("user_1");
+    expect(photos.sign).toHaveBeenCalledWith("user_1", "gallery");
+  });
+
+  it("adds a photo from the user's own gallery folder", async () => {
+    const { service, repository } = createTestService();
+    expect(await service.add("user_1", "acc_1", "pro_1", MINE)).toEqual({
+      id: "ph_1",
+      publicId: MINE,
+    });
+    expect(repository.insert).toHaveBeenCalledWith("acc_1", "pro_1", MINE);
+  });
+
+  it("refuses a photo outside the user's gallery folder", async () => {
+    const { service, repository } = createTestService();
+    for (const publicId of [
+      "dev/professionals/user_2/gallery/abc",
+      `${PREFIX}avatar/abc`,
+    ])
+      await expect(
+        service.add("user_1", "acc_1", "pro_1", publicId),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "La foto no es válida, subila de nuevo",
+      });
+    expect(repository.insert).not.toHaveBeenCalled();
+  });
+
+  it(`refuses a photo past ${MAX_GALLERY_PHOTOS}`, async () => {
+    const { service, repository } = createTestService();
+    repository.count.mockResolvedValue(MAX_GALLERY_PHOTOS);
+    await expect(
+      service.add("user_1", "acc_1", "pro_1", MINE),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: `Llegaste al máximo de ${MAX_GALLERY_PHOTOS} fotos. Borrá una para subir otra.`,
+    });
+    expect(repository.insert).not.toHaveBeenCalled();
+  });
+
+  it("removes a photo and deletes it from storage", async () => {
+    const { service, repository, photos } = createTestService();
+    repository.remove.mockResolvedValue({ id: "ph_1", publicId: MINE });
+    expect(await service.remove("user_1", "acc_1", "pro_1", "ph_1")).toEqual({
+      id: "ph_1",
+    });
+    expect(repository.remove).toHaveBeenCalledWith("acc_1", "pro_1", "ph_1");
+    expect(photos.destroy).toHaveBeenCalledWith(MINE);
+  });
+
+  it("keeps the removal when storage fails, and never destroys outside the user's folder", async () => {
+    const { service, repository, photos } = createTestService();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    repository.remove.mockResolvedValue({ id: "ph_1", publicId: MINE });
+    photos.destroy.mockRejectedValue(new Error("down"));
+    await expect(
+      service.remove("user_1", "acc_1", "pro_1", "ph_1"),
+    ).resolves.toEqual({ id: "ph_1" });
+
+    photos.destroy.mockClear();
+    repository.remove.mockResolvedValue({ id: "ph_2", publicId: "seed/x" });
+    await service.remove("user_1", "acc_1", "pro_1", "ph_2");
+    expect(photos.destroy).not.toHaveBeenCalled();
+  });
+
+  it("is NOT_FOUND for another barber's or a missing photo", async () => {
+    const { service, repository, photos } = createTestService();
+    repository.remove.mockResolvedValue(null);
+    await expect(
+      service.remove("user_1", "acc_1", "pro_1", "ph_9"),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "No encontramos esa foto",
+    });
+    expect(photos.destroy).not.toHaveBeenCalled();
+  });
+});

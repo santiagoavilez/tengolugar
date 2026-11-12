@@ -54,6 +54,7 @@ const createTestService = () => {
     findService: vi.fn(),
     listWeekly: vi.fn(),
     listWeek: vi.fn(),
+    listPhotos: vi.fn(),
     listExceptions: vi.fn(),
     listBookings: vi.fn(),
     insertWithPhoneLimit: vi.fn(),
@@ -79,6 +80,9 @@ const createTestService = () => {
   repository.findService.mockResolvedValue(SERVICE);
   repository.listWeekly.mockResolvedValue([SHIFT]);
   repository.listWeek.mockResolvedValue([SHIFT]);
+  repository.listPhotos.mockResolvedValue([
+    { id: "ph_1", publicId: "dev/professionals/user_manuel/gallery/a" },
+  ]);
   repository.listExceptions.mockResolvedValue([]);
   repository.listBookings.mockResolvedValue([]);
   repository.insertWithPhoneLimit.mockImplementation(
@@ -115,6 +119,7 @@ describe("public booking service: profile", () => {
       isDemo: false,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
       hours: [SHIFT],
+      photos: ["dev/professionals/user_manuel/gallery/a"],
       // Thursday 09:00 and only Monday hours: opens Monday 09:00 local.
       status: { open: false, opensAt: z("12:00") },
     });
@@ -148,6 +153,7 @@ describe("public booking service: profile", () => {
       findProfile: vi.fn().mockResolvedValue(PROFILE),
       listActiveServices: vi.fn().mockResolvedValue([]),
       listWeek: vi.fn().mockResolvedValue([]),
+      listPhotos: vi.fn().mockResolvedValue([]),
       listExceptions: vi.fn().mockResolvedValue([]),
     };
     const service = createPublicBookingService({

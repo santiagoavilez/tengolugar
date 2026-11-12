@@ -20,6 +20,7 @@ import {
 
 import type { BookingData, TxType } from "../booking/booking.repository";
 import { createBookingRepository } from "../booking/booking.repository";
+import { createGalleryRepository } from "../gallery/gallery.repository";
 
 /** The phone already holds the maximum of upcoming bookings with this barber. */
 export class PhoneLimitError extends Error {
@@ -45,6 +46,7 @@ type DbType = typeof DbClient;
 // (same hold-expiry and overlap rules), reused instead of copied.
 export const createPublicBookingRepository = (db: DbType) => {
   const bookings = createBookingRepository(db);
+  const gallery = createGalleryRepository(db);
 
   const findProfile = async (slug: string) => {
     const [row] = await db
@@ -322,6 +324,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     replaceBooking,
     findService: bookings.findService,
     listWeek,
+    listPhotos: gallery.list,
     listWeekly: bookings.listWeekly,
     listExceptions: bookings.listExceptions,
     listBookings: bookings.listBookings,
