@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +22,8 @@ describe("landing page", () => {
     for (const feature of [
       "Tu link de reservas",
       "Avisos en tu celular",
-      "Recordatorio el día anterior",
+      "Recordatorio automático por WhatsApp",
+      "Código de confirmación por WhatsApp",
       "Lista de espera",
       "Ausencias a la vista",
       "Agenda del día y de la semana",
@@ -53,5 +55,21 @@ describe("landing page", () => {
     expect(
       screen.getByRole("link", { name: "Probar el panel" }),
     ).toHaveAttribute("href", "/probar");
+  });
+
+  it("shows real demo screenshots in the phone mockups, hidden from assistive technology", () => {
+    const { container } = render(<HomePage />);
+
+    const sources = [...container.querySelectorAll("img")].map((img) =>
+      decodeURIComponent(img.getAttribute("src") ?? ""),
+    );
+    for (const shot of ["page", "booking", "agenda", "notifications"]) {
+      expect(
+        sources.some((src) => src.includes(`/landing/${shot}.png`)),
+        shot,
+      ).toBe(true);
+      expect(existsSync(`public/landing/${shot}.png`), shot).toBe(true);
+    }
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
   });
 });

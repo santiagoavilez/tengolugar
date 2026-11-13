@@ -6,26 +6,25 @@ import {
   CircleCheckIcon,
   ClockIcon,
   LinkIcon,
+  ShieldCheckIcon,
   UserIcon,
 } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
+import type { Feature } from "./_components/landing/feature-cards";
 import { SITE } from "~/lib/site";
 import { About } from "./_components/landing/about";
-import { AgendaPreview } from "./_components/landing/agenda-preview";
-import { BookingNoticePreview } from "./_components/landing/booking-notice-preview";
-import { BookingPreview } from "./_components/landing/booking-preview";
-import { CreateAgenda } from "./_components/landing/create-agenda";
 import { Faq } from "./_components/landing/faq";
-import { PhoneFrame } from "./_components/landing/phone-frame";
+import { FeatureCards } from "./_components/landing/feature-cards";
+import { Hero } from "./_components/landing/hero";
 import { Pricing } from "./_components/landing/pricing";
 import { WhatsAppButton } from "./_components/landing/whatsapp-button";
 
 export const metadata: Metadata = {
   title: `${SITE.name}: la agenda de turnos para barberos independientes`,
   description:
-    "Compartí tu link y tus clientes reservan solos. Avisos en tu celular, recordatorio el día anterior y lista de espera.",
+    "Compartí tu link y tus clientes reservan solos. Avisos en tu celular, recordatorio automático por WhatsApp y lista de espera.",
 };
 
 const STEPS = [
@@ -43,21 +42,34 @@ const STEPS = [
   },
 ];
 
-const FEATURES = [
+const FEATURES: readonly Feature[] = [
   {
     icon: LinkIcon,
     title: "Tu link de reservas",
     body: "Una página con tu foto, tus servicios y tus horarios libres. Tus clientes no necesitan crear una cuenta.",
+    shot: "page",
   },
   {
     icon: BellIcon,
     title: "Avisos en tu celular",
     body: "Te enterás al instante cuando alguien reserva o cancela.",
+    shot: "notifications",
+  },
+  {
+    icon: CalendarIcon,
+    title: "Agenda del día y de la semana",
+    body: "Bloqueás un horario con un toque y ves de un vistazo los huecos libres.",
+    shot: "agenda",
   },
   {
     icon: ClockIcon,
-    title: "Recordatorio el día anterior",
-    body: "Por aviso en el celular del cliente o con un toque desde tu WhatsApp.",
+    title: "Recordatorio automático por WhatsApp",
+    body: "El día anterior le llega solo a tu cliente, sin que tengas que escribirle.",
+  },
+  {
+    icon: ShieldCheckIcon,
+    title: "Código de confirmación por WhatsApp",
+    body: "Tu cliente confirma el turno con un código que le llega por WhatsApp.",
   },
   {
     icon: UserIcon,
@@ -69,55 +81,12 @@ const FEATURES = [
     title: "Ausencias a la vista",
     body: "Marcás quién vino y quién no, y ves cuántos faltaron en el mes.",
   },
-  {
-    icon: CalendarIcon,
-    title: "Agenda del día y de la semana",
-    body: "Bloqueás un horario con un toque y ves de un vistazo los huecos libres.",
-  },
 ];
 
 export default function HomePage() {
   return (
     <main>
-      <nav
-        aria-label="Secciones"
-        className="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-3 px-4 py-4 text-sm font-semibold"
-      >
-        <Link href="#como-funciona" className="hover:text-primary">
-          Cómo funciona
-        </Link>
-        <Link href="#precios" className="hover:text-primary">
-          Precios
-        </Link>
-        <Link href="#preguntas" className="hover:text-primary">
-          Preguntas
-        </Link>
-      </nav>
-      <section className="bg-secondary">
-        <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
-          <div className="space-y-5">
-            <p className="text-sm font-semibold text-primary">
-              Para barberos independientes
-            </p>
-            <h1 className="text-4xl font-extrabold leading-tight tracking-tight md:text-5xl">
-              Tu agenda, tu link, tus clientes.
-            </h1>
-            <p className="text-lg text-muted-foreground">
-              Compartí tu link y tus clientes reservan solos, a cualquier hora.
-              Sin ida y vuelta por WhatsApp para encontrar un horario.
-            </p>
-            <div className="flex flex-col flex-wrap gap-3 sm:flex-row">
-              <CreateAgenda />
-              <Button asChild size="lg" variant="outline">
-                <Link href="/demo">Ver la demo</Link>
-              </Button>
-            </div>
-          </div>
-          <PhoneFrame>
-            <AgendaPreview />
-          </PhoneFrame>
-        </div>
-      </section>
+      <Hero />
 
       <section id="como-funciona" className="mx-auto max-w-5xl px-4 py-14">
         <h2 className="text-2xl font-bold tracking-tight">Cómo funciona</h2>
@@ -158,20 +127,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 pb-14">
-        <h2 className="text-2xl font-bold tracking-tight">
-          Todo lo que necesitás para tu silla
-        </h2>
-        <ul className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 md:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, body }) => (
-            <li key={title}>
-              <Icon aria-hidden className="size-5 text-primary" />
-              <h3 className="mt-2 font-semibold">{title}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <FeatureCards features={FEATURES} />
 
       <section className="mx-auto max-w-5xl px-4 pb-14">
         <div className="rounded-sheet bg-primary px-6 py-10 text-primary-foreground md:px-10">
@@ -187,32 +143,6 @@ export default function HomePage() {
               <Link href="/sign-in">Crear mi agenda</Link>
             </Button>
           </div>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-5xl px-4 pb-14">
-        <h2 className="text-2xl font-bold tracking-tight">Así se ve</h2>
-        <p className="mt-3 max-w-2xl text-muted-foreground">
-          Tu cliente elige un horario y vos seguís con tu día. Estas pantallas
-          de ejemplo muestran el recorrido, con datos ilustrativos.
-        </p>
-        <div className="mt-8 grid gap-10 sm:grid-cols-2">
-          <figure className="min-w-0">
-            <PhoneFrame>
-              <BookingPreview />
-            </PhoneFrame>
-            <figcaption className="mt-4 text-center text-sm text-muted-foreground">
-              Tu página: servicios, precios y horarios libres.
-            </figcaption>
-          </figure>
-          <figure className="min-w-0">
-            <PhoneFrame>
-              <BookingNoticePreview />
-            </PhoneFrame>
-            <figcaption className="mt-4 text-center text-sm text-muted-foreground">
-              Tu celular: un aviso cuando entra una reserva.
-            </figcaption>
-          </figure>
         </div>
       </section>
 
