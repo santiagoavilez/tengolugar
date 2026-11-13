@@ -104,9 +104,11 @@ export function ClientRecord(props: {
                       ? "No vino"
                       : visit.status === "cancelled"
                         ? "Cancelado"
-                        : visit.startsAt <= props.now
-                          ? "Sin marcar"
-                          : "Próximo"}
+                        : visit.status === "pending_deposit"
+                          ? "Seña pendiente"
+                          : visit.startsAt <= props.now
+                            ? "Sin marcar"
+                            : "Próximo"}
                 </p>
               </li>
             ))}

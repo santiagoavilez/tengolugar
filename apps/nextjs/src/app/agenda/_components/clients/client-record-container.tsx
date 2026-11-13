@@ -22,9 +22,12 @@ export function ClientRecordContainer(props: {
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const record = useQuery(
-    trpc.clients.record.queryOptions({ clientKey: props.client.key }),
-  );
+  // The editor seeds its draft once: always start from a note fetched after
+  // opening, never from a cached one a save could then overwrite.
+  const record = useQuery({
+    ...trpc.clients.record.queryOptions({ clientKey: props.client.key }),
+    refetchOnMount: "always",
+  });
   const save = useMutation(
     trpc.clients.saveNote.mutationOptions({
       onSuccess: async () => {
@@ -41,7 +44,7 @@ export function ClientRecordContainer(props: {
         <SheetDescription>Notas e historial de visitas</SheetDescription>
         {record.isError ? (
           <p role="alert">{errorMessage(record.error)}</p>
-        ) : !record.data ? (
+        ) : !record.data || !record.isFetchedAfterMount ? (
           <Skeleton className="h-40 w-full" />
         ) : !record.data.client ? (
           <p>No encontramos a este cliente</p>

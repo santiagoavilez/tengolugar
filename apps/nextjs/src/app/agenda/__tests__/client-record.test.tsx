@@ -209,6 +209,49 @@ describe("client search and record", () => {
     );
   });
 
+  it("never edits a cached note on reopen: waits for the fresh one", async () => {
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ver ficha de José" }),
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "Nota del cliente" }),
+    ).toHaveValue("Tijera");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+
+    // The note changed elsewhere; its fetch is still in flight on reopen.
+    let resolve: (value: typeof record) => void = () => undefined;
+    api.record.mockReturnValue(
+      new Promise<typeof record>((r) => {
+        resolve = r;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ver ficha de José" }));
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByRole("textbox", { name: "Nota del cliente" }),
+    ).not.toBeInTheDocument();
+
+    resolve({ ...record, note: "Máquina" });
+    expect(
+      await screen.findByRole("textbox", { name: "Nota del cliente" }),
+    ).toHaveValue("Máquina");
+  });
+
+  it("labels an unpaid deposit hold instead of calling it upcoming", async () => {
+    api.record.mockResolvedValue({
+      ...record,
+      visits: [visit("6", "pending_deposit", new Date(Date.now() + DAY_MS))],
+    });
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ver ficha de José" }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: "José" });
+    expect(await within(sheet).findByText("Seña pendiente")).toBeVisible();
+    expect(within(sheet).queryByText("Próximo")).not.toBeInTheDocument();
+  });
+
   it("does not offer WhatsApp for a masked demo phone and shows save errors without losing the draft", async () => {
     api.record.mockResolvedValue({
       ...record,
