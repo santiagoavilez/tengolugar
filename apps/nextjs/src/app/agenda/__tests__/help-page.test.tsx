@@ -82,6 +82,9 @@ describe("help page", () => {
     const install = screen.getByRole("region", { name: "Instalar la app" });
     expect(within(install).getByText(/Android.*Chrome/)).toBeVisible();
     expect(
+      within(install).getByText(/botón “Instalar app” de abajo a la derecha/),
+    ).toBeVisible();
+    expect(
       within(install).getByText(
         /⋮.*Agregar a pantalla principal.*Instalar app/,
       ),

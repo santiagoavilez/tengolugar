@@ -56,6 +56,10 @@ export function HelpContent(props: { slug: string; publicLink: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 text-sm">
+          <p>
+            En Android o en la computadora, tocá el botón “Instalar app” de
+            abajo a la derecha. Si no se abre, seguí estos pasos.
+          </p>
           <div className="flex flex-col gap-2">
             <h3 className="font-semibold">Android / Chrome</h3>
             <ol className="flex list-decimal flex-col gap-2 pl-5">
