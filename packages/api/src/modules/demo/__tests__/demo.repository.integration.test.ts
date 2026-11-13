@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   Account,
   Booking,
+  ClientNote,
   count,
   eq,
   Notification,
@@ -79,11 +80,20 @@ describe("demo repository (real Postgres)", () => {
         p256dh: "k",
         auth: "a",
       });
+    await testDb()
+      .insert(ClientNote)
+      .values({
+        accountId,
+        professionalId: professional?.id ?? "",
+        clientKey: "name:visitor",
+        note: "Visitor note",
+      });
 
     await repo().replaceDemoAccount("user_demo", buildDemoSeed(NOW));
 
     const [subs] = await testDb().select({ n: count() }).from(PushSubscription);
     expect(subs?.n).toBe(0);
+    expect(await testDb().select().from(ClientNote)).toEqual([]);
   });
 
   it("refuses to take the demo slug from a real barber, and changes nothing", async () => {

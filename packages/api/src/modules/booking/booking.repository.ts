@@ -5,6 +5,7 @@ import {
   asc,
   Booking,
   BookingReminder,
+  desc,
   eq,
   gt,
   gte,
@@ -24,6 +25,8 @@ import {
 } from "@acme/db";
 
 type DbType = typeof DbClient;
+// Shared by the list and history: punctuation never splits a phone identity.
+const clientKey = sql<string>`coalesce(nullif(regexp_replace(coalesce(${Booking.clientPhone}, ''), '[^0-9]', '', 'g'), ''), 'name:' || lower(btrim(${Booking.clientName})))`;
 export type TxType = Parameters<Parameters<DbType["transaction"]>[0]>[0];
 
 export type BookingData = Omit<
@@ -322,11 +325,12 @@ export const createBookingRepository = (db: DbType) => {
    */
   const listClients = (accountId: string, professionalId: string) => {
     const phone = sql`nullif(btrim(${Booking.clientPhone}), '')`;
-    const digits = sql`nullif(regexp_replace(coalesce(${Booking.clientPhone}, ''), '[^0-9]', '', 'g'), '')`;
-    const key = sql`coalesce(${digits}, 'name:' || lower(btrim(${Booking.clientName})))`;
     // shortcut: no paging; one barber's clients fit in a page for years.
     return db
       .select({
+        key: clientKey,
+        // The oldest booking's random id stays stable when this client books again.
+        recordId: sql<string>`(array_agg(${Booking.id} order by ${Booking.createdAt}, ${Booking.id}))[1]`,
         name: sql<string>`(array_agg(${Booking.clientName} order by ${Booking.startsAt} desc))[1]`,
         phone: sql<
           string | null
@@ -345,9 +349,40 @@ export const createBookingRepository = (db: DbType) => {
           ne(sql`btrim(${Booking.clientName})`, ""),
         ),
       )
-      .groupBy(key)
+      .groupBy(clientKey)
       .orderBy(sql`max(${Booking.startsAt}) desc`);
   };
+
+  const listClientVisits = (
+    accountId: string,
+    professionalId: string,
+    key: string,
+  ) =>
+    db
+      .select({
+        id: Booking.id,
+        startsAt: Booking.startsAt,
+        serviceName: Service.name,
+        status: Booking.status,
+        price: sql<number | null>`coalesce(${Booking.price}, ${Service.price})`,
+      })
+      .from(Booking)
+      .leftJoin(
+        Service,
+        and(
+          eq(Service.id, Booking.serviceId),
+          eq(Service.accountId, accountId),
+          eq(Service.professionalId, professionalId),
+        ),
+      )
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.kind, "appointment"),
+          eq(clientKey, key),
+        ),
+      )
+      .orderBy(desc(Booking.startsAt), desc(Booking.id));
 
   /**
    * Claims the reminder for the barber's WhatsApp: null when it was already
@@ -405,6 +440,7 @@ export const createBookingRepository = (db: DbType) => {
     listReminderCandidates,
     markReminderSent,
     listClients,
+    listClientVisits,
   };
 };
 export type BookingRepository = ReturnType<typeof createBookingRepository>;

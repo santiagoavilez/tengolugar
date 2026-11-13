@@ -18,6 +18,7 @@ export const resetUserData = async (clerkUserId: string): Promise<void> => {
     );
     for (const { id } of rows) {
       for (const table of [
+        "client_note",
         "waitlist_notice",
         "waitlist_entry",
         "notification",

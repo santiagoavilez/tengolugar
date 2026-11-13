@@ -10,6 +10,7 @@ import {
 } from "./onboarding-rules";
 import {
   Account,
+  ClientNote,
   Professional,
   ScheduleException,
   Service,
@@ -490,3 +491,17 @@ export const ListNotificationsSchema = z.object({
 });
 
 export const MarkNotificationReadSchema = z.object({ id: z.string().uuid() });
+
+/** Client keys are returned by booking.clients; ownership always comes from context. */
+export const SaveClientNoteSchema = createInsertSchema(ClientNote, {
+  clientKey: z
+    .string()
+    .min(1, "Elegí un cliente")
+    .max(260, "La identificación del cliente no es válida"),
+  note: z
+    .string({ invalid_type_error: "Ingresá una nota" })
+    .max(1000, "Máximo 1000 caracteres"),
+}).pick({ clientKey: true, note: true });
+export const ClientRecordSchema = SaveClientNoteSchema.pick({
+  clientKey: true,
+});

@@ -895,12 +895,16 @@ describe("booking repository (real Postgres)", () => {
       expect(rows).toEqual([
         {
           name: "ana",
+          key: "name:ana",
+          recordId: expect.any(String),
           phone: null,
           bookings: 2,
           lastStartsAt: at("10:00", "06"),
         },
         {
           name: "Juan Pérez",
+          key: "5492984123456",
+          recordId: expect.any(String),
           phone: "5492984123456",
           bookings: 2,
           lastStartsAt: at("10:00", "03"),

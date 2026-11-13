@@ -4,6 +4,7 @@ import type { db as DbClient } from "@acme/db";
 import {
   Account,
   Booking,
+  ClientNote,
   eq,
   inArray,
   Notification,
@@ -57,6 +58,7 @@ export const createDemoRepository = (db: DbType) => {
         Notification,
         PushSubscription,
         ProfessionalPhoto,
+        ClientNote,
         Booking,
         ScheduleException,
         WeeklySchedule,

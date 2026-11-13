@@ -94,6 +94,14 @@ All `professionalProcedure`; every query filtered by `accountId` AND `profession
 - `insertBooking` runs in ONE transaction: it first cancels this barber's EXPIRED `pending_deposit` holds that overlap the new range (they would block in Postgres), then inserts; a 23P01 rolls both back. No cron.
 - The service takes `now` as a dependency (default `new Date()`), so hold expiry is testable.
 
+## Clients module (client record)
+
+- `booking.clients` now includes `key`: phone digits, or `name:` + lower-trimmed name when there are no phone digits. The same SQL expression groups the list and filters history. Search stays client-side on the existing list.
+- `clients.record({ clientKey })` returns `{ timezone, client: { name, phone } | null, note, visits }`; visits are appointments only (cancelled included), newest first, with service name, status and `coalesce(booking.price, service.price)`. Unknown or another barber's key returns `client: null`, an empty note and no visits.
+- `clients.saveNote({ clientKey, note })` explicitly saves at most 1000 characters; an empty note deletes it. Unknown/foreign keys are `NOT_FOUND`. Notes use `client_note`, unique per `(professionalId, clientKey)` with the composite barber FK; updates preserve creation time.
+- Both procedures use `professionalProcedure`; every read, delete and conflict-update filters by `accountId` AND `professionalId` from context. Shared input schemas live in `@acme/db`. The clients service consumes `ClientRecordsPort`; booking owns its identity/history implementation and router wiring.
+- Demo agenda notes remain writable and are deleted by reset. `visiblePhone` masks visitor phones; masked phone identities use an opaque `demo:` transport alias, resolved only within the caller's scope. Only canonical keys are persisted; neither the raw key nor unmasked phone is returned in a demo record.
+
 ## Public booking module (slice 4)
 
 The first UNAUTHENTICATED surface: all `publicProcedure`, no session. The slug (a barber's page) and the booking `accessToken` are the only keys a visitor holds; the service resolves `accountId` / `professionalId` from them and never from input. Slice 5 (deposit) plugs into `initialState()` in the service (the single place that decides the initial status).
