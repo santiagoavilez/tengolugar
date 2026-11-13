@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ClientList } from "../_components/clients/client-list";
 
@@ -9,10 +9,14 @@ describe("client list", () => {
   it("shows each client's name, number as a WhatsApp link, count and last visit", () => {
     render(
       <ClientList
+        search=""
+        onSearch={vi.fn()}
+        onSelect={vi.fn()}
         timeZone={BA}
         clients={[
           {
             name: "Ana",
+            key: "5492995550000",
             phone: "+54 9 299 555-0000",
             bookings: 3,
             // 01:00 UTC on the 10th is still the 9th in Buenos Aires.
@@ -20,6 +24,7 @@ describe("client list", () => {
           },
           {
             name: "Beto",
+            key: "name:beto",
             phone: null,
             bookings: 1,
             lastStartsAt: new Date("2026-11-02T13:00:00Z"),
@@ -46,7 +51,15 @@ describe("client list", () => {
   });
 
   it("says so when nobody booked yet", () => {
-    render(<ClientList timeZone={BA} clients={[]} />);
+    render(
+      <ClientList
+        timeZone={BA}
+        clients={[]}
+        search=""
+        onSearch={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
     expect(screen.getByText(/Todavía no tenés clientes/)).toBeVisible();
   });
 });

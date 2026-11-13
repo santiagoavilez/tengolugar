@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   Account,
   Booking,
+  ClientNote,
   Professional,
   PushSubscription,
   RateLimit,
@@ -15,6 +16,7 @@ import {
 } from "../schema";
 
 const accountOwned = [
+  ClientNote,
   Professional,
   Service,
   WeeklySchedule,
@@ -23,6 +25,7 @@ const accountOwned = [
   PushSubscription,
 ];
 const professionalChildren = [
+  ClientNote,
   Service,
   WeeklySchedule,
   ScheduleException,

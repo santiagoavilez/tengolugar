@@ -40,7 +40,7 @@ export async function setupTestDb() {
 
 export async function truncateAll() {
   await testDb().execute(
-    "TRUNCATE rate_limit, photo_deletion, professional_photo, waitlist_notice, waitlist_entry, booking_reminder, notification, push_subscription, booking, schedule_exception, weekly_schedule, service, professional, account RESTART IDENTITY CASCADE",
+    "TRUNCATE client_note, rate_limit, photo_deletion, professional_photo, waitlist_notice, waitlist_entry, booking_reminder, notification, push_subscription, booking, schedule_exception, weekly_schedule, service, professional, account RESTART IDENTITY CASCADE",
   );
 }
 

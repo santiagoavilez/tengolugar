@@ -1,6 +1,7 @@
 import { createAccountRouter } from "./modules/account/account.router";
 import { createBookingReminderRouter } from "./modules/booking-reminder/booking-reminder.router";
 import { createBookingRouter } from "./modules/booking/booking.router";
+import { createClientsRouter } from "./modules/clients/clients.router";
 import { createDemoRouter } from "./modules/demo/demo.router";
 import { createGalleryRouter } from "./modules/gallery/gallery.router";
 import { createHealthRouter } from "./modules/health/health.router";
@@ -18,6 +19,7 @@ export const appRouter = createTRPCRouter({
   service: createServiceRouter(),
   schedule: createScheduleRouter(),
   booking: createBookingRouter(),
+  clients: createClientsRouter(),
   publicBooking: createPublicBookingRouter(),
   bookingReminder: createBookingReminderRouter(),
   push: createPushRouter(),

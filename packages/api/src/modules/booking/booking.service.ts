@@ -35,6 +35,15 @@ export const ATTENDANCE_LEAD_HOURS = 48;
  */
 export const REMINDER_MIN_LEAD_HOURS = ATTENDANCE_LEAD_HOURS;
 
+// A phone-derived transport key must not undo the demo's phone mask.
+const visibleClientKey = (
+  client: { key: string; recordId: string; phone: string | null },
+  clerkUserId?: string,
+) =>
+  visiblePhone(client.phone, clerkUserId) !== client.phone
+    ? `demo:${client.recordId}`
+    : client.key;
+
 const notFound = (message: string) =>
   new TRPCError({ code: "NOT_FOUND", message });
 
@@ -459,9 +468,36 @@ export const createBookingService = ({
       timezone: account.timezone,
       clients: (await repository.listClients(accountId, professionalId)).map(
         (client) => ({
-          ...client,
+          key: visibleClientKey(client, clerkUserId),
+          name: client.name,
           phone: visiblePhone(client.phone, clerkUserId),
+          bookings: client.bookings,
+          lastStartsAt: client.lastStartsAt,
         }),
+      ),
+    };
+  };
+
+  /** Internal client-record port; the canonical key never leaves the consumer service. */
+  const findClientRecord = async (
+    accountId: string,
+    professionalId: string,
+    key: string,
+    clerkUserId?: string,
+  ) => {
+    const clients = await repository.listClients(accountId, professionalId);
+    const client = clients.find(
+      (c) => visibleClientKey(c, clerkUserId) === key,
+    );
+    if (!client) return null;
+    return {
+      clientKey: client.key,
+      name: client.name,
+      phone: visiblePhone(client.phone, clerkUserId),
+      visits: await repository.listClientVisits(
+        accountId,
+        professionalId,
+        client.key,
       ),
     };
   };
@@ -495,6 +531,7 @@ export const createBookingService = ({
     reminderList,
     markReminderSent,
     clients,
+    findClientRecord,
     createBlock,
     createAppointment,
     cancel,

@@ -26,6 +26,7 @@ const createTestService = () => {
     listReminderCandidates: vi.fn(),
     markReminderSent: vi.fn(),
     listClients: vi.fn(),
+    listClientVisits: vi.fn(),
   };
   const service = createBookingService({ repository, now: () => NOW });
   return { service, repository };
@@ -1019,7 +1020,13 @@ describe("booking service: clients", () => {
     const { service, repository } = createTestService();
     repository.findAccount.mockResolvedValue(BA);
     const rows = [
-      { name: "Ana", phone: "2984 123456", bookings: 3, lastStartsAt: NOW },
+      {
+        key: "2984123456",
+        name: "Ana",
+        phone: "2984 123456",
+        bookings: 3,
+        lastStartsAt: NOW,
+      },
     ];
     repository.listClients.mockResolvedValue(rows);
 
@@ -1039,12 +1046,15 @@ describe("booking service: clients", () => {
       repository.listClients.mockResolvedValue([
         {
           name: "Seed client",
+          key: seededPhone,
           phone: seededPhone,
           bookings: 2,
           lastStartsAt: NOW,
         },
         {
           name: "Visitor client",
+          key: "5492984123456",
+          recordId: "visitor-booking-id",
           phone: "5492984123456",
           bookings: 1,
           lastStartsAt: NOW,
@@ -1070,6 +1080,7 @@ describe("booking service: clients", () => {
     repository.listClients.mockResolvedValue([
       {
         name: "Visitor client",
+        key: "5492984123456",
         phone: "5492984123456",
         bookings: 1,
         lastStartsAt: NOW,

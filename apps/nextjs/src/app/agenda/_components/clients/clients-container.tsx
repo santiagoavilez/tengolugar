@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
 
+import type { ClientItem } from "./client-list";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { AttendanceSummary } from "../attendance-summary";
 import { ReminderSummary } from "../reminder-summary";
 import { ClientList } from "./client-list";
+import { ClientRecordContainer } from "./client-record-container";
 import { WaitlistSummary } from "./waitlist-summary";
 
 /** No-shows of the month, today's WhatsApp reminders and waitlist notices, and every client. */
 export function ClientsContainer() {
   const trpc = useTRPC();
   const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<ClientItem | null>(null);
   const me = useQuery(trpc.account.me.queryOptions());
   const clients = useQuery({
     ...trpc.booking.clients.queryOptions(),
@@ -54,9 +58,18 @@ export function ClientsContainer() {
             <ClientList
               clients={clients.data.clients}
               timeZone={clients.data.timezone}
+              search={search}
+              onSearch={setSearch}
+              onSelect={setSelected}
             />
           )}
         </>
+      )}
+      {selected && (
+        <ClientRecordContainer
+          client={selected}
+          onClose={() => setSelected(null)}
+        />
       )}
     </>
   );

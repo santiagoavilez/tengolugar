@@ -11,6 +11,7 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import type { ClientRecordsPort } from "../clients/clients.service";
 import { professionalProcedure } from "../../trpc";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createBookingRepository } from "./booking.repository";
@@ -20,6 +21,10 @@ const booking = createBookingService({
   repository: createBookingRepository(db),
   waitlist: waitlistHooks,
 });
+
+export const clientRecords: ClientRecordsPort = {
+  findClient: (...args) => booking.findClientRecord(...args),
+};
 
 export const createBookingRouter = () =>
   ({

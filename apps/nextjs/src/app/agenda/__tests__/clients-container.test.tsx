@@ -60,6 +60,7 @@ describe("clients container", () => {
       clients: [
         {
           name: "Ana",
+          key: "2995550000",
           phone: "2995550000",
           bookings: 2,
           lastStartsAt: new Date("2026-11-09T13:00:00Z"),
