@@ -50,6 +50,12 @@ export const Booking = pgTable(
     startsAt: timestamptz().notNull(),
     endsAt: timestamptz().notNull(),
     status: bookingStatus().notNull(),
+    /**
+     * The service's price when booked (whole currency units), so a later
+     * price change never rewrites income. Null on blocks and on bookings
+     * made before it existed: readers fall back to the service's price.
+     */
+    price: integer(),
     /** Free text, used by blocks ("Trámite"). */
     note: text(),
     holdExpiresAt: timestamptz(),

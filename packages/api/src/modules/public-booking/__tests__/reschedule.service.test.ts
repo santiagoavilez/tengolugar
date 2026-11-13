@@ -121,6 +121,27 @@ describe("client cancellation window and reschedule", () => {
     expect(repository.findService).toHaveBeenCalledWith("a", "p", "s");
   });
 
+  it.each([
+    { booked: 7000, kept: 7000 },
+    // A booking from before prices were stored takes the current one.
+    { booked: null, kept: 8000 },
+  ])(
+    "keeps the price the client booked at ($booked -> $kept)",
+    async ({ booked, kept }) => {
+      const { service, repository, row } = setup();
+      Object.assign(row.booking, { price: booked });
+      await service.reschedule({ token, startsAt: next });
+      expect(repository.replaceBooking).toHaveBeenCalledWith(
+        "a",
+        "p",
+        "old",
+        expect.objectContaining({ price: kept }),
+        NOW,
+        NOW,
+      );
+    },
+  );
+
   it("atomically replaces using the same token without the new-booking phone cap, then notifies", async () => {
     const { service, repository, recordNotice, notifyBarber, waitlist } =
       setup();

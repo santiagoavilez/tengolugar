@@ -13,6 +13,7 @@ const mockService = vi.hoisted(() => ({
   cancel: vi.fn(),
   markAttendance: vi.fn(),
   attendanceStats: vi.fn(),
+  incomeSummary: vi.fn(),
   reminderList: vi.fn(),
   markReminderSent: vi.fn(),
   clients: vi.fn(),
@@ -71,6 +72,7 @@ describe("booking router", () => {
       professionalId: "evil",
     });
     await caller.attendanceStats({ from: "2026-11-01", to: "2026-12-01" });
+    await caller.incomeSummary({ from: "2026-11-01", to: "2026-12-01" });
     await caller.reminderList();
     await caller.markReminderSent({ id: uuid, professionalId: "evil" });
     await caller.clients();
@@ -101,6 +103,12 @@ describe("booking router", () => {
       "no_show",
     );
     expect(mockService.attendanceStats).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "2026-11-01",
+      "2026-12-01",
+    );
+    expect(mockService.incomeSummary).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
       "2026-11-01",

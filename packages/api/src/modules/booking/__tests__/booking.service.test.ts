@@ -198,6 +198,64 @@ describe("booking service: day", () => {
     expect(bookings[0]).not.toHaveProperty("accessToken");
   });
 
+  it("summarizes the day: clients, expected income and collected income", async () => {
+    const { service, repository } = setup();
+    const appointment = (
+      id: string,
+      status: string,
+      startsAt: string,
+      price: number | null,
+      bookedPrice: number | null = null,
+    ) => ({
+      booking: {
+        id,
+        price: bookedPrice,
+        kind: "appointment",
+        status,
+        startsAt: new Date(startsAt),
+        endsAt: new Date(new Date(startsAt).getTime() + 30 * 60_000),
+        note: null,
+        clientName: "Juan",
+        clientPhone: null,
+        createdAt: new Date("2026-11-01T12:00:00Z"),
+      },
+      service:
+        price === null
+          ? null
+          : { id: "s1", name: "Corte", durationMin: 30, price },
+      pushDevice: null,
+    });
+    repository.listBookings.mockResolvedValue([
+      // Started the previous local day (23:45 BA): belongs to that day.
+      appointment("prev", "confirmed", "2026-11-09T02:45:00Z", 9000),
+      appointment("b1", "completed", "2026-11-09T13:00:00Z", 8000),
+      // Booked at 4500 before the service went up to 5000.
+      appointment("b2", "confirmed", "2026-11-09T14:00:00Z", 5000, 4500),
+      appointment("b3", "no_show", "2026-11-09T15:00:00Z", 7000),
+      appointment("b4", "confirmed", "2026-11-09T16:00:00Z", null),
+      {
+        booking: {
+          id: "blk",
+          kind: "block",
+          status: "confirmed",
+          startsAt: new Date("2026-11-09T17:00:00Z"),
+          endsAt: new Date("2026-11-09T18:00:00Z"),
+          note: null,
+          clientName: null,
+          clientPhone: null,
+          createdAt: new Date("2026-11-01T12:00:00Z"),
+        },
+        service: null,
+        pushDevice: null,
+      },
+    ]);
+
+    const { summary } = await service.day("a", "p", "2026-11-09");
+
+    // A no-show is not expected; a missing service counts as a client worth 0.
+    expect(summary).toEqual({ clients: 3, expected: 12500, collected: 8000 });
+  });
+
   it("masks a visitor booking phone in the demo day response", async () => {
     vi.stubEnv("DEMO_CLERK_USER_ID", "user_demo");
     try {
@@ -395,13 +453,14 @@ describe("booking service: createAppointment", () => {
     t.repository.findService.mockResolvedValue({
       id: "s1",
       durationMin: 45,
+      price: 6000,
       isActive: true,
     });
     t.repository.insertBooking.mockResolvedValue({ id: "b1" });
     return t;
   };
 
-  it("derives the end from the duration and snapshots the location", async () => {
+  it("derives the end from the duration and snapshots the location and price", async () => {
     const { service, repository } = setup();
 
     await service.createAppointment("a", "p", "user_1", input);
@@ -420,6 +479,7 @@ describe("booking service: createAppointment", () => {
         clientPhone: "5492984123456",
         locationName: "Barbería Centro",
         locationAddress: "Roca 123",
+        price: 6000,
         createdBy: "user_1",
       },
       NOW,
@@ -714,6 +774,52 @@ describe("booking service: markAttendance", () => {
     await expect(
       service.markAttendance("a", "p", "b1", "completed"),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("booking service: incomeSummary", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const row = (status: string, price: number | null) => ({
+    status,
+    startsAt: new Date("2026-11-04T15:00:00Z"),
+    createdAt: new Date("2026-11-01T15:00:00Z"),
+    price,
+  });
+
+  it("sums the range like the day summary, in the account zone", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(BA);
+    repository.listAttendance.mockResolvedValue([
+      row("completed", 8000),
+      row("completed", 5000),
+      row("confirmed", 6000),
+      row("no_show", 7000),
+      row("confirmed", null),
+    ]);
+
+    const summary = await service.incomeSummary(
+      "a",
+      "p",
+      "2026-11-01",
+      "2026-12-01",
+    );
+
+    expect(repository.listAttendance).toHaveBeenCalledWith(
+      "a",
+      "p",
+      new Date("2026-11-01T03:00:00Z"),
+      new Date("2026-12-01T03:00:00Z"),
+    );
+    expect(summary).toEqual({ clients: 4, expected: 19000, collected: 13000 });
+  });
+
+  it("fails with NOT_FOUND when the account is missing", async () => {
+    const { service, repository } = createTestService();
+    repository.findAccount.mockResolvedValue(undefined);
+    await expect(
+      service.incomeSummary("a", "p", "2026-11-01", "2026-12-01"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

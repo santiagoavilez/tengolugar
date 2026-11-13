@@ -297,6 +297,7 @@ describe("public booking service: create", () => {
         clientPhone: "5492984111222",
         locationName: "Barbería Centro",
         locationAddress: "Roca 123",
+        price: 8000,
         createdBy: null,
         accessToken: "token-token-token-token-token-token-1234",
       },

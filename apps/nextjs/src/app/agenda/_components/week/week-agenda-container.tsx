@@ -2,12 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
@@ -32,6 +27,8 @@ import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { BookingSheet } from "../day/booking-sheet";
 import { CreateDialog } from "../day/create-dialog";
+import { IncomeSummary } from "../income-summary";
+import { useRefreshAgenda } from "../use-refresh-agenda";
 import { WeekGrid } from "./week-grid";
 
 // Re-read the clock once a minute.
@@ -50,7 +47,6 @@ export function WeekAgendaContainer(props: {
 }) {
   const { timeZone, slotStepMin } = props;
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -78,8 +74,7 @@ export function WeekAgendaContainer(props: {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: trpc.booking.day.queryKey() });
+  const refresh = useRefreshAgenda();
   const createAppointment = useMutation(
     trpc.booking.createAppointment.mutationOptions({
       onSuccess: async () => {
@@ -204,6 +199,15 @@ export function WeekAgendaContainer(props: {
     endMin: Math.max(...windows.map((w) => w.endMin)),
   };
 
+  const income = loaded.reduce(
+    (sum, d) => ({
+      clients: sum.clients + d.summary.clients,
+      expected: sum.expected + d.summary.expected,
+      collected: sum.collected + d.summary.collected,
+    }),
+    { clients: 0, expected: 0, collected: 0 },
+  );
+
   const creatingDay = creating ? loaded[days.indexOf(creating.day)] : undefined;
   const selected =
     loaded.flatMap((d) => d.bookings).find((b) => b.id === selectedId) ?? null;
@@ -212,6 +216,9 @@ export function WeekAgendaContainer(props: {
   return (
     <div className="space-y-4">
       {header}
+      {income.clients > 0 && (
+        <IncomeSummary label="Resumen de la semana" summary={income} />
+      )}
       <WeekGrid
         days={views}
         today={today}

@@ -5,7 +5,10 @@ import { useSearchParams } from "next/navigation";
 
 import { cn } from "@acme/ui";
 
+import { parseDateParam } from "~/lib/agenda-day";
+import { todayIn } from "~/lib/schedule-exceptions";
 import { DayAgendaContainer } from "./day/day-agenda-container";
+import { MonthSummary } from "./month-summary";
 import { WeekAgendaContainer } from "./week/week-agenda-container";
 
 /** "Día | Semana" switch of the agenda; `?vista=semana` picks the week, `?fecha=` is kept. */
@@ -28,8 +31,12 @@ export function AgendaViews(props: { timeZone: string; slotStepMin: number }) {
     },
   ];
 
+  // The month of the day or week on screen.
+  const date = parseDateParam(fecha, todayIn(new Date(), props.timeZone));
+
   return (
     <div className="space-y-4">
+      <MonthSummary date={date} />
       <nav
         aria-label="Vista de la agenda"
         className="grid grid-cols-2 rounded-xl bg-secondary p-1"

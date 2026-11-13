@@ -100,6 +100,7 @@ export const createBookingRepository = (db: DbType) => {
           id: Service.id,
           name: Service.name,
           durationMin: Service.durationMin,
+          price: Service.price,
         },
         // The client's push device for the day-before reminder; null = none.
         pushDevice: BookingReminder.id,
@@ -250,7 +251,7 @@ export const createBookingRepository = (db: DbType) => {
         startsAt: Booking.startsAt,
         createdAt: Booking.createdAt,
         status: Booking.status,
-        price: Service.price,
+        price: sql<number | null>`coalesce(${Booking.price}, ${Service.price})`,
       })
       .from(Booking)
       .leftJoin(Service, eq(Service.id, Booking.serviceId))

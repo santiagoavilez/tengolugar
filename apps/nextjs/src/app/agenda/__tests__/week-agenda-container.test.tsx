@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { weekDays } from "~/lib/agenda-week";
 import { addDays, longDate, todayIn } from "~/lib/schedule-exceptions";
+import { formatPrice } from "~/lib/service-format";
 import { WeekAgendaContainer } from "../_components/week/week-agenda-container";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -55,6 +56,7 @@ vi.mock("~/trpc/react", () => ({
         }),
         queryKey: () => ["day"],
       },
+      incomeSummary: { queryKey: () => ["incomeSummary"] },
       createAppointment: {
         mutationOptions: (o: object) => ({
           mutationFn: api.createAppointment,
@@ -83,7 +85,8 @@ const dayData = (
   date: string,
   openRanges: { startsAt: Date; endsAt: Date }[],
   bookings: object[] = [],
-) => ({ timezone: BA, date, openRanges, exceptions: [], bookings });
+  summary = { clients: 0, expected: 0, collected: 0 },
+) => ({ timezone: BA, date, openRanges, exceptions: [], bookings, summary });
 
 const booking = (id: string, kind: string, from: string, to: string) => ({
   id,
@@ -107,6 +110,48 @@ const wrap = () =>
       <WeekAgendaContainer timeZone={BA} slotStepMin={30} />
     </QueryClientProvider>,
   );
+
+describe("week agenda container: income", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.search = new URLSearchParams(`vista=semana&fecha=${days[3]}`);
+    api.services.mockResolvedValue([]);
+  });
+
+  it("sums the days of the week into one summary", async () => {
+    api.day.mockImplementation(({ date }: { date: string }) =>
+      Promise.resolve(
+        date === monday || date === days[2]
+          ? dayData(date, [], [], {
+              clients: 2,
+              expected: 10000,
+              collected: 4000,
+            })
+          : dayData(date, []),
+      ),
+    );
+    wrap();
+
+    const region = await screen.findByRole("region", {
+      name: "Resumen de la semana",
+    });
+    expect(region.textContent).toBe(
+      `Clientes4Esperado${formatPrice(20000)}Cobrado${formatPrice(8000)}`,
+    );
+  });
+
+  it("shows no summary for a week without appointments", async () => {
+    api.day.mockImplementation(({ date }: { date: string }) =>
+      Promise.resolve(dayData(date, [])),
+    );
+    wrap();
+
+    await screen.findByTestId(`week-day-${monday}`);
+    expect(
+      screen.queryByRole("region", { name: "Resumen de la semana" }),
+    ).toBeNull();
+  });
+});
 
 describe("week agenda container", () => {
   beforeEach(() => {

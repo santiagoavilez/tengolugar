@@ -9,6 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addDays, todayIn } from "~/lib/schedule-exceptions";
+import { formatPrice } from "~/lib/service-format";
 import { DayAgendaContainer } from "../_components/day/day-agenda-container";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -78,6 +79,7 @@ vi.mock("~/trpc/react", () => ({
         }),
       },
       attendanceStats: { queryKey: () => ["attendanceStats"] },
+      incomeSummary: { queryKey: () => ["incomeSummary"] },
       markReminderSent: {
         mutationOptions: (o: object) => ({
           mutationFn: api.markReminderSent,
@@ -101,6 +103,8 @@ vi.mock("~/trpc/react", () => ({
     },
   }),
 }));
+
+const NO_SUMMARY = { clients: 0, expected: 0, collected: 0 };
 
 const appointment = {
   id: "b1",
@@ -135,6 +139,7 @@ describe("day agenda container", () => {
       date: "2026-11-09",
       openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [],
     });
     api.services.mockResolvedValue([
@@ -169,6 +174,7 @@ describe("day agenda container", () => {
         },
       ],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [],
     });
     const [, month, dayOfMonth] = day.split("-").map(Number);
@@ -359,6 +365,7 @@ describe("day agenda container", () => {
       date: "2026-11-09",
       openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [appointment],
     });
     api.cancel.mockResolvedValue({ id: "b1", status: "cancelled" });
@@ -388,9 +395,11 @@ describe("day agenda container", () => {
       date: "2026-11-09",
       openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [appointment],
     });
     api.markAttendance.mockResolvedValue({ id: "b1", status: "no_show" });
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     wrap();
 
     fireEvent.click(await screen.findByRole("button", { name: /Juan/ }));
@@ -407,6 +416,9 @@ describe("day agenda container", () => {
       expect(api.toast.success).toHaveBeenCalledWith("Asistencia guardada"),
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // The month's income in the agenda header follows the attendance.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["incomeSummary"] });
+    invalidate.mockRestore();
   });
 
   it("records the WhatsApp reminder when the barber opens it, signed with their name", async () => {
@@ -415,6 +427,7 @@ describe("day agenda container", () => {
       date: "2026-11-09",
       openRanges: [],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [
         {
           ...appointment,
@@ -446,6 +459,33 @@ describe("day agenda container", () => {
     );
   });
 
+  it("summarizes the day's clients, expected and collected income", async () => {
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date: "2026-11-09",
+      openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
+      exceptions: [],
+      summary: { clients: 2, expected: 13000, collected: 8000 },
+      bookings: [appointment],
+    });
+    wrap();
+
+    const summary = await screen.findByRole("region", {
+      name: "Resumen del día",
+    });
+    expect(summary.textContent).toBe(
+      `Clientes2Esperado${formatPrice(13000)}Cobrado${formatPrice(8000)}`,
+    );
+  });
+
+  it("hides the summary on a day without appointments", async () => {
+    wrap();
+    await screen.findByRole("button", { name: "Agregar a las 10:00" });
+    expect(
+      screen.queryByRole("region", { name: "Resumen del día" }),
+    ).toBeNull();
+  });
+
   it("points to Horarios when there is no weekly schedule", async () => {
     api.weekly.mockResolvedValue([]);
     wrap();
@@ -464,6 +504,7 @@ describe("day agenda container", () => {
       date: "2026-11-09",
       openRanges: [],
       exceptions: [],
+      summary: NO_SUMMARY,
       bookings: [],
     });
     wrap();

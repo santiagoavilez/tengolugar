@@ -7,6 +7,7 @@ import { toast } from "@acme/ui/toast";
 import type { DayBooking } from "./types";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { useRefreshAgenda } from "../use-refresh-agenda";
 import { BookingDialog } from "./booking-dialog";
 
 /**
@@ -24,8 +25,7 @@ export function BookingSheet(props: {
   // Already loaded by the agenda page: the name the WhatsApp reminder signs.
   const me = useQuery(trpc.account.me.queryOptions());
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: trpc.booking.day.queryKey() });
+  const refresh = useRefreshAgenda();
   const markAttendance = useMutation(
     trpc.booking.markAttendance.mutationOptions({
       onSuccess: async () => {
