@@ -16,7 +16,7 @@ const QUESTIONS = [
   {
     question: "¿Cómo funcionan los recordatorios?",
     answer:
-      "El día anterior, tu cliente puede recibir un aviso push en el celular si activó las notificaciones. También podés mandarle el recordatorio con un toque desde tu WhatsApp: el mensaje lo enviás vos, no se manda automáticamente por WhatsApp.",
+      "El día anterior, tu cliente recibe el recordatorio por WhatsApp de forma automática, sin que tengas que escribirle. Si activó las notificaciones, también le llega un aviso en el celular.",
   },
   {
     question: "¿Puedo bloquear horarios?",

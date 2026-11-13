@@ -1,14 +1,47 @@
-import type { ReactNode } from "react";
+import Image from "next/image";
 
-export function PhoneFrame({ children }: { children: ReactNode }) {
+import { cn } from "@acme/ui";
+
+export type PhoneShot = "page" | "booking" | "agenda" | "notifications";
+
+/**
+ * An iPhone frame around a real screenshot of the demo
+ * (`public/landing/`, re-captured with `scripts/capture-landing-shots.mjs`).
+ * Frame paths adapted from the 21st.dev "iPhone 16 Pro" component.
+ */
+export function PhoneFrame(props: { shot: PhoneShot; className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className="mx-auto w-full min-w-0 max-w-72 rounded-[2.5rem] border-4 border-foreground/80 bg-background p-3 shadow-xl shadow-primary/10"
+      className={cn(
+        "relative aspect-[1/2] w-60 shrink-0 drop-shadow-2xl",
+        props.className,
+      )}
     >
-      <div className="mx-auto mb-5 h-1.5 w-16 rounded-full bg-foreground/80" />
-      {children}
-      <div className="mx-auto mt-6 h-1 w-20 rounded-full bg-muted" />
+      {/* A hair larger than the frame's opening, so no gap shows at its edge. */}
+      <Image
+        src={`/landing/${props.shot}.png`}
+        alt=""
+        width={390}
+        height={844}
+        className="absolute left-[6.5%] top-[2.9%] h-[94.2%] w-[87%] rounded-[14%/6.5%] object-cover object-top"
+      />
+      <svg viewBox="0 0 200 400" fill="none" className="absolute inset-0">
+        <path
+          fill="#3a3d3d"
+          fillRule="evenodd"
+          d="M196.11,128.09c0-.25-.2-.45-.45-.45-.11.04-.37.03-.69,0V36.69c0-17.84-14.46-32.31-32.31-32.31H37.48C19.63,4.39,5.17,18.85,5.17,36.69v48.99c-.3.02-.55.03-.66-.02-.25,0-.45.2-.45.45,0,0,0,17.29,0,17.29-.03.41.5.49,1.11.48v13.63c-.61,0-1.14.08-1.11.48,0,0,0,28.54,0,28.54-.03.42.5.49,1.11.48v7.95c-.61,0-1.14.08-1.11.48,0,0,0,28.54,0,28.54-.03.42.5.49,1.11.48v178.86c0,17.84,14.46,32.31,32.31,32.31h125.2c17.84,0,32.31-14.46,32.31-32.31v-188.87c.32-.02.58-.03.69.04,1.26.1.03-45.94.45-46.38ZM186.07,362.63c0,13.56-10.99,24.56-24.56,24.56H38.64c-13.56,0-24.56-10.99-24.56-24.56V37.37c0-13.56,10.99-24.56,24.56-24.56h122.87c13.56,0,24.56,10.99,24.56,24.56v325.26Z"
+        />
+        <path
+          fill="#000"
+          fillRule="evenodd"
+          d="M161.38,7.29H38.78c-16.54,0-29.95,13.41-29.95,29.95v325.52c0,16.54,13.41,29.95,29.95,29.95h122.6c16.54,0,29.95-13.41,29.95-29.95V37.24c0-16.54-13.41-29.95-29.95-29.95ZM186.07,362.57c0,13.6-11.02,24.62-24.62,24.62H38.7c-13.6,0-24.62-11.02-24.62-24.62V37.43c0-13.6,11.02-24.62,24.62-24.62h122.75c13.6,0,24.62,11.02,24.62,24.62v325.14Z"
+        />
+        <path
+          fill="#000"
+          d="M119.61,33.86h-38.93c-10.48-.18-10.5-15.78,0-15.96,0,0,38.93,0,38.93,0,4.41,0,7.98,3.57,7.98,7.98,0,4.41-3.57,7.98-7.98,7.98Z"
+        />
+      </svg>
     </div>
   );
 }
