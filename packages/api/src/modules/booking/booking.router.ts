@@ -91,4 +91,14 @@ export const createBookingRouter = () =>
           input.to,
         ),
       ),
+    incomeSummary: professionalProcedure
+      .input(AttendanceStatsSchema)
+      .query(({ ctx, input }) =>
+        booking.incomeSummary(
+          ctx.accountId,
+          ctx.professionalId,
+          input.from,
+          input.to,
+        ),
+      ),
   }) satisfies TRPCRouterRecord;

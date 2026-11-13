@@ -127,6 +127,13 @@
       "when": 1794523825655,
       "tag": "0017_account_locality",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794592006653,
+      "tag": "0018_booking_price",
+      "breakpoints": true
     }
   ]
 }

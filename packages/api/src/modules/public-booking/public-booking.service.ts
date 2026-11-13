@@ -288,6 +288,7 @@ export const createPublicBookingService = ({
           kind: "appointment",
           ...initialState(),
           serviceId: service.id,
+          price: service.price,
           startsAt: input.startsAt,
           endsAt,
           clientName: input.clientName,
@@ -433,6 +434,8 @@ export const createPublicBookingService = ({
           kind: "appointment",
           ...initialState(),
           serviceId: service.id,
+          // The client keeps the price they booked at.
+          price: booking.price ?? service.price,
           startsAt: input.startsAt,
           endsAt,
           clientName: booking.clientName,

@@ -77,6 +77,39 @@ const toBookingView = (
   service,
 });
 
+/**
+ * Income of a set of appointments: a no-show is not expected, and what is
+ * collected comes from the attended (`completed`) ones. Each appointment counts
+ * at its booked price (older bookings fall back to the service's current one).
+ */
+const summarize = (rows: { status: string; price: number | null }[]) => {
+  const expectedRows = rows.filter((r) => r.status !== "no_show");
+  const sum = (list: typeof rows) =>
+    list.reduce((total, r) => total + (r.price ?? 0), 0);
+  return {
+    clients: expectedRows.length,
+    expected: sum(expectedRows),
+    collected: sum(expectedRows.filter((r) => r.status === "completed")),
+  };
+};
+
+/** The day's appointments: those that START on it (not one from the night before). */
+const daySummary = (
+  rows: { booking: BookingRow; service: { price: number } | null }[],
+  from: Date,
+) =>
+  summarize(
+    rows
+      .filter(
+        ({ booking }) =>
+          booking.kind === "appointment" && booking.startsAt >= from,
+      )
+      .map(({ booking, service }) => ({
+        status: booking.status,
+        price: booking.price ?? service?.price ?? null,
+      })),
+  );
+
 export const createBookingService = ({
   repository,
   now = () => new Date(),
@@ -151,6 +184,7 @@ export const createBookingService = ({
         // So the barber knows whether to remind the client by WhatsApp.
         reminder: reminderState(booking, pushDevice !== null),
       })),
+      summary: daySummary(rows, from),
     };
   };
 
@@ -206,6 +240,7 @@ export const createBookingService = ({
       kind: "appointment",
       status: "confirmed",
       serviceId: service.id,
+      price: service.price,
       startsAt: input.startsAt,
       endsAt: new Date(
         input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
@@ -363,6 +398,24 @@ export const createBookingService = ({
     };
   };
 
+  /** Income of the local days [from, to) of the account zone (a week, a month). */
+  const incomeSummary = async (
+    accountId: string,
+    professionalId: string,
+    from: string,
+    to: string,
+  ) => {
+    const account = await repository.findAccount(accountId);
+    if (!account) throw notFound("Cuenta no encontrada");
+    const rows = await repository.listAttendance(
+      accountId,
+      professionalId,
+      localMidnight(from, account.timezone),
+      localMidnight(to, account.timezone),
+    );
+    return summarize(rows);
+  };
+
   /**
    * Tomorrow's appointments (account zone) the barber reminds by WhatsApp:
    * no push device, not reminded yet, booked REMINDER_MIN_LEAD_HOURS ahead.
@@ -438,6 +491,7 @@ export const createBookingService = ({
 
   return {
     day,
+    incomeSummary,
     reminderList,
     markReminderSent,
     clients,

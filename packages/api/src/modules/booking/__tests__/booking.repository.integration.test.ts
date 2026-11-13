@@ -225,6 +225,8 @@ describe("booking repository (real Postgres)", () => {
         endsAt: at("13:30"),
         serviceId: svc.id,
         clientName: "Juan",
+        // Booked before the service went up to 8000: the day summary reads this.
+        price: 7000,
       });
 
       const rows = await repo().listBookings(
@@ -236,10 +238,12 @@ describe("booking repository (real Postgres)", () => {
       );
 
       expect(rows.map((r) => r.booking.kind)).toEqual(["appointment", "block"]);
+      expect(rows[0]?.booking.price).toBe(7000);
       expect(rows[0]?.service).toEqual({
         id: svc.id,
         name: "Corte",
         durationMin: 30,
+        price: 8000,
       });
       expect(rows[1]?.service).toBeNull();
     });
@@ -572,6 +576,33 @@ describe("booking repository (real Postgres)", () => {
           price: 9000,
         },
       ]);
+    });
+
+    it("prefers the price stored on the booking over the service's current one", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const service = await seedService(accA.id, proA.id, { price: 9000 });
+      await seedBooking(accA.id, proA.id, {
+        serviceId: service.id,
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "no_show",
+        price: 7000,
+      });
+      await seedBooking(accA.id, proA.id, {
+        serviceId: service.id,
+        startsAt: at("11:00"),
+        endsAt: at("11:30"),
+        status: "no_show",
+      });
+
+      const rows = await repo().listAttendance(
+        accA.id,
+        proA.id,
+        at("00:00"),
+        at("00:00", "10"),
+      );
+
+      expect(rows.map((r) => r.price)).toEqual([7000, 9000]);
     });
   });
 

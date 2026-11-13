@@ -11,6 +11,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("../_components/day/day-agenda-container", () => ({
   DayAgendaContainer: () => <p>day view</p>,
 }));
+vi.mock("../_components/month-summary", () => ({
+  MonthSummary: (props: { date: string }) => <p>{`month of ${props.date}`}</p>,
+}));
 vi.mock("../_components/week/week-agenda-container", () => ({
   WeekAgendaContainer: () => <p>week view</p>,
 }));
@@ -21,6 +24,14 @@ const renderViews = (query: string) => {
     <AgendaViews timeZone="America/Argentina/Buenos_Aires" slotStepMin={30} />,
   );
 };
+
+describe("agenda views: month income", () => {
+  it("shows the month of the date on screen", () => {
+    renderViews("vista=semana&fecha=2026-10-20");
+
+    expect(screen.getByText("month of 2026-10-20")).toBeInTheDocument();
+  });
+});
 
 describe("agenda views switch", () => {
   beforeEach(() => {

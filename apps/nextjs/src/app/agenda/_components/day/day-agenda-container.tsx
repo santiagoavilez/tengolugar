@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
 import { Skeleton } from "@acme/ui/skeleton";
@@ -14,6 +14,8 @@ import { parseDateParam } from "~/lib/agenda-day";
 import { addDays, todayIn } from "~/lib/schedule-exceptions";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { IncomeSummary } from "../income-summary";
+import { useRefreshAgenda } from "../use-refresh-agenda";
 import { BookingSheet } from "./booking-sheet";
 import { CreateDialog } from "./create-dialog";
 import { DayHeader } from "./day-header";
@@ -28,7 +30,6 @@ export function DayAgendaContainer(props: {
 }) {
   const { timeZone } = props;
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -52,8 +53,7 @@ export function DayAgendaContainer(props: {
   const [creatingAt, setCreatingAt] = useState<Date | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: trpc.booking.day.queryKey() });
+  const refresh = useRefreshAgenda();
 
   const createAppointment = useMutation(
     trpc.booking.createAppointment.mutationOptions({
@@ -104,6 +104,10 @@ export function DayAgendaContainer(props: {
         onNext={() => goTo(addDays(date, 1))}
         onToday={() => goTo(today)}
       />
+
+      {day.data && day.data.summary.clients > 0 && (
+        <IncomeSummary label="Resumen del día" summary={day.data.summary} />
+      )}
 
       {hasNoSchedule && (
         <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between">
