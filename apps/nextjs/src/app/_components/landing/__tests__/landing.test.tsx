@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { SITE } from "~/lib/site";
 import { Faq } from "../faq";
+import { Hero } from "../hero";
 import { Pricing } from "../pricing";
 import { WhatsAppButton } from "../whatsapp-button";
 
@@ -74,4 +75,17 @@ describe("landing", () => {
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     },
   );
+});
+
+describe("hero", () => {
+  it("keeps the WhatsApp reminder card to one short line of copy", () => {
+    render(<Hero />);
+
+    expect(
+      screen.getByText(
+        "Hola Lucas, mañana a las 10:00 tenés turno con Nico. ¿Confirmás?",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Respondé SÍ o NO PUEDO/)).toBeNull();
+  });
 });
