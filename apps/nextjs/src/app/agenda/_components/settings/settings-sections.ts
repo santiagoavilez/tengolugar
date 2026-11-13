@@ -15,6 +15,11 @@ export const SETTINGS_GROUPS = [
         detail: "Cuándo te pueden reservar y hasta cuándo cancelar",
         href: "/agenda/horarios",
       },
+      {
+        label: "Ayuda",
+        detail: "Compartir tu link, activar avisos e instalar la app",
+        href: "/agenda/ayuda",
+      },
     ],
   },
 ] as const;

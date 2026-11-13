@@ -8,14 +8,18 @@ const base = {
 };
 
 describe("settings hub", () => {
-  it("lists only operating settings and account actions", () => {
+  it("lists operating settings, help and account actions", () => {
     render(<SettingsHub {...base} />);
 
     expect(
       screen.queryByRole("link", { name: /Perfil y link público/ }),
     ).toBeNull();
     expect(screen.queryByRole("link", { name: /Fotos/ })).toBeNull();
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /Ayuda/ })).toHaveAttribute(
+      "href",
+      "/agenda/ayuda",
+    );
 
     const business = screen.getByRole("region", { name: "Tu negocio" });
     expect(
