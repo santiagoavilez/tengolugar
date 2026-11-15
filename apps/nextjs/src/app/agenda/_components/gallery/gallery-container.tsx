@@ -2,9 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { Skeleton } from "@acme/ui/skeleton";
 import { toast } from "@acme/ui/toast";
 
+import { PageLoader } from "~/app/_components/page-loader";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
@@ -60,7 +60,7 @@ export function GalleryContainer() {
           No pudimos cargar tus fotos. Probá de nuevo en un rato.
         </p>
       ) : photos.isPending || me.isPending || notOnboarded ? (
-        <Skeleton className="h-48 w-full" />
+        <PageLoader />
       ) : (
         <>
           {photos.data.length < MAX_PHOTOS && (

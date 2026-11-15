@@ -3,8 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { Skeleton } from "@acme/ui/skeleton";
-
+import { PageLoader } from "~/app/_components/page-loader";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
@@ -38,7 +37,7 @@ export function AgendaContainer() {
     [onboard.error],
   );
 
-  if (me.isPending) return <Skeleton className="h-64 w-full" />;
+  if (me.isPending) return <PageLoader />;
   if (me.isError)
     return (
       <p role="alert" className="text-destructive">

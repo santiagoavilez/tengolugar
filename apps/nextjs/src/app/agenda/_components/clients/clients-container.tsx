@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@acme/ui/skeleton";
 
 import type { ClientItem } from "./client-list";
+import { PageLoader } from "~/app/_components/page-loader";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { AttendanceSummary } from "../attendance-summary";
@@ -35,7 +36,7 @@ export function ClientsContainer() {
           No pudimos cargar tu cuenta. Probá de nuevo en un rato.
         </p>
       ) : !me.data ? (
-        <Skeleton className="h-64 w-full" />
+        <PageLoader />
       ) : (
         <>
           <AttendanceSummary timeZone={me.data.account.timezone} />
