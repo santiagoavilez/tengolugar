@@ -5,7 +5,7 @@ import { NotificationsContainer } from "../_components/notifications/notificatio
 import { SettingsHeader } from "../_components/settings/settings-header";
 
 export const metadata: Metadata = {
-  title: "Notificaciones | Turnos",
+  title: "Notificaciones | Tengo Lugar",
 };
 
 export default function NotificationsPage() {

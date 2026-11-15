@@ -1,6 +1,6 @@
 // Service worker: offline fallback for navigations, and push notices (to the
 // barber, and the client's day-before reminder). No data caching.
-const CACHE_NAME = "turnos-offline-v1";
+const CACHE_NAME = "tengolugar-offline-v1";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -50,8 +50,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(notice.title, {
       body: notice.body,
-      icon: "/icons/icon-192x192.png",
-      badge: "/icons/icon-192x192.png",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
       data: { url: notice.url || "/agenda" },
     }),
   );

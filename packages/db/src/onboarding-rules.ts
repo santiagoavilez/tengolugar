@@ -15,6 +15,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   "admin",
   "app",
   "manifest.json",
+  "robots.txt",
   "sw.js",
   "_next",
   "ayuda",

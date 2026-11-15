@@ -52,6 +52,7 @@ describe("slugProblem", () => {
         "admin",
         "app",
         "manifest.json",
+        "robots.txt",
         "sw.js",
         "reserva",
         "_next",

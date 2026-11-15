@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
 
 export const metadata: Metadata = {
-  title: "Iniciar sesión | Turnos",
+  title: "Iniciar sesión | Tengo Lugar",
 };
 
 export default function SignInPage() {

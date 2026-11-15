@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ClientsContainer } from "../_components/clients/clients-container";
 
 export const metadata: Metadata = {
-  title: "Clientes | Turnos",
+  title: "Clientes | Tengo Lugar",
 };
 
 export default function ClientsPage() {

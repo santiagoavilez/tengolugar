@@ -89,9 +89,7 @@ describe("profile container", () => {
     });
     wrap();
 
-    expect(
-      await screen.findByText("turnobarberia.com/juan"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("tengolugar.com/juan")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Perfil" })).toBeInTheDocument();
     expect(screen.getByText("Atendés en tu domicilio")).toBeInTheDocument();
     expect(screen.getByAltText("Foto de Juan")).toBeInTheDocument();
@@ -174,7 +172,7 @@ describe("profile container", () => {
       expect(screen.getByLabelText("Nombre del local (opcional)")).toHaveValue(
         "Barbería Centro",
       );
-      expect(screen.getByText("turnobarberia.com/juan")).toBeInTheDocument();
+      expect(screen.getByText("tengolugar.com/juan")).toBeInTheDocument();
       expect(
         screen.getByText(/Tu link no se puede cambiar/),
       ).toBeInTheDocument();

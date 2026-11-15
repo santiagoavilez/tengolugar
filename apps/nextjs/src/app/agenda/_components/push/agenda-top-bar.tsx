@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { SignOutButton } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
 
@@ -31,15 +32,14 @@ export function AgendaTopBar() {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className="mx-auto flex h-14 w-full max-w-md items-center justify-between px-5">
-        <span className="flex items-center gap-2 font-bold">
-          <span
-            aria-hidden
-            className="flex size-7 items-center justify-center rounded-lg bg-primary text-sm text-primary-foreground"
-          >
-            T
-          </span>
-          Turnos
-        </span>
+        <Image
+          src="/brand/tengolugar-horizontal.svg"
+          alt="Tengo Lugar"
+          width={112}
+          height={28}
+          unoptimized
+          priority
+        />
         {me.data?.isDemo ? (
           // Push is refused for the shared demo session: offer the way out.
           <SignOutButton redirectUrl="/">

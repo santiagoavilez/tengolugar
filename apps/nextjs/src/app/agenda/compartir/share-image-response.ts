@@ -23,7 +23,7 @@ export interface ShareBarber {
 const FONT_WEIGHTS = [500, 800] as const;
 // The renderer needs the font files themselves (`next/font` only serves the browser).
 // Next traces `process.cwd()` joins, so the files ship with the deployed function.
-const loadFonts = () =>
+export const loadFonts = () =>
   Promise.all(
     FONT_WEIGHTS.map(async (weight) => ({
       name: "Plus Jakarta Sans",

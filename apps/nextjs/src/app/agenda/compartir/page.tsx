@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ShareContainer } from "../_components/share/share-container";
 
 export const metadata: Metadata = {
-  title: "Compartir | Turnos",
+  title: "Compartir | Tengo Lugar",
 };
 
 export default function SharePage() {
