@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { HelpContainer } from "../_components/help/help-container";
 
 export const metadata: Metadata = {
-  title: "Ayuda | Turnos",
+  title: "Ayuda | Tengo Lugar",
 };
 
 export default function HelpPage() {

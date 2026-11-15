@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { GalleryContainer } from "../_components/gallery/gallery-container";
 
 export const metadata: Metadata = {
-  title: "Fotos | Turnos",
+  title: "Fotos | Tengo Lugar",
 };
 
 export default function PhotosPage() {

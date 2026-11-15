@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ProfileContainer } from "../_components/profile-container";
 
 export const metadata: Metadata = {
-  title: "Perfil | Turnos",
+  title: "Perfil | Tengo Lugar",
 };
 
 export default function ProfilePage() {

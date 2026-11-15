@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SettingsContainer } from "../_components/settings/settings-container";
 
 export const metadata: Metadata = {
-  title: "Ajustes | Turnos",
+  title: "Ajustes | Tengo Lugar",
 };
 
 export default function SettingsPage() {

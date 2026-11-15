@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AgendaContainer } from "./_components/agenda-container";
 
 export const metadata: Metadata = {
-  title: "Agenda | Turnos",
+  title: "Agenda | Tengo Lugar",
 };
 
 export default function AgendaPage() {

@@ -71,7 +71,7 @@ describe("service worker: push", () => {
       "Nuevo turno",
       expect.objectContaining({
         body: "Juan · Corte · lun 9/11 10:00",
-        icon: "/icons/icon-192x192.png",
+        icon: "/icons/icon-192.png",
         data: { url: "/agenda?fecha=2026-11-09" },
       }),
     );

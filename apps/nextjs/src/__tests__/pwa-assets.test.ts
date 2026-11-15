@@ -25,7 +25,7 @@ describe("PWA manifest", () => {
   it("is installable: standalone display and the agenda as start_url", () => {
     expect(manifest.display).toBe("standalone");
     expect(manifest.start_url).toBe("/agenda");
-    expect(manifest.name).toBe("Turnos");
+    expect(manifest.name).toBe("Tengo Lugar");
   });
 
   it("declares 192 and 512 icons plus a maskable one", () => {

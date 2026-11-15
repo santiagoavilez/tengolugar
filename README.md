@@ -1,4 +1,4 @@
-# turno-barberia
+# Tengo Lugar
 
 Appointment scheduling for barbershops and similar small service businesses. Owners manage staff, services and availability, barbers manage their own agenda, customers book slots.
 

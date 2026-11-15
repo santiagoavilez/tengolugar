@@ -21,10 +21,22 @@ import { Hero } from "./_components/landing/hero";
 import { Pricing } from "./_components/landing/pricing";
 import { WhatsAppButton } from "./_components/landing/whatsapp-button";
 
+const TITLE = `${SITE.name}: la agenda de turnos para barberos independientes`;
+const DESCRIPTION =
+  "Compartí tu link y tus clientes reservan solos. Avisos en tu celular, recordatorio automático por WhatsApp y lista de espera.";
+
 export const metadata: Metadata = {
-  title: `${SITE.name}: la agenda de turnos para barberos independientes`,
-  description:
-    "Compartí tu link y tus clientes reservan solos. Avisos en tu celular, recordatorio automático por WhatsApp y lista de espera.",
+  title: TITLE,
+  description: DESCRIPTION,
+  // The layout's openGraph is replaced whole, so the landing words its own.
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    locale: "es_AR",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ url: "/api/og", width: 1200, height: 630, alt: SITE.name }],
+  },
 };
 
 const STEPS = [

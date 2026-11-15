@@ -23,6 +23,6 @@ describe("navbar", () => {
   it.each(["/", "/sign-in"])("shows on %s", (pathname) => {
     nav.pathname = pathname;
     render(<Navbar />);
-    expect(screen.getByRole("link", { name: /Turnos/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Tengo Lugar/ })).toBeVisible();
   });
 });

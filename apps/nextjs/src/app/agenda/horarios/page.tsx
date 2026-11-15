@@ -4,7 +4,7 @@ import { CancellationWindowContainer } from "../_components/schedule/cancellatio
 import { ScheduleContainer } from "../_components/schedule/schedule-container";
 
 export const metadata: Metadata = {
-  title: "Horarios | Turnos",
+  title: "Horarios | Tengo Lugar",
 };
 
 export default function SchedulePage() {

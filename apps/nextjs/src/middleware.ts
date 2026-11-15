@@ -14,6 +14,9 @@ const isPublicRoute = createRouteMatcher([
   // The demo panel entry: it signs in as the demo barber (see `demo.startSession`).
   "/probar",
   "/manifest.json",
+  "/robots.txt",
+  // Link-preview images: social crawlers carry no session.
+  "/api/og(.*)",
   "/sw.js",
   // tRPC enforces auth per procedure (publicProcedure / protectedProcedure / orgProcedure).
   "/api/trpc(.*)",

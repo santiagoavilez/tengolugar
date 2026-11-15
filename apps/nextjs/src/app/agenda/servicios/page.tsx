@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ServicesContainer } from "../_components/services/services-container";
 
 export const metadata: Metadata = {
-  title: "Servicios | Turnos",
+  title: "Servicios | Tengo Lugar",
 };
 
 export default function ServicesPage() {

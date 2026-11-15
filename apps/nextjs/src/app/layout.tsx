@@ -8,6 +8,7 @@ import { Toaster } from "@acme/ui/toast";
 
 import { TRPCReactProvider } from "~/trpc/react";
 import { Navbar } from "./_components/navbar";
+import { appOrigin } from "./agenda/_components/public-config";
 
 import "@acme/ui/theme.css";
 import "~/app/globals.css";
@@ -19,28 +20,37 @@ const sans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Turnos",
+  // Makes every relative URL below (og:image, canonical) absolute.
+  metadataBase: new URL(appOrigin),
+  title: "Tengo Lugar",
   description: "Agenda de turnos para tu negocio.",
+  openGraph: {
+    type: "website",
+    siteName: "Tengo Lugar",
+    locale: "es_AR",
+    title: "Tengo Lugar",
+    description: "Agenda de turnos para tu negocio.",
+    images: [{ url: "/api/og", width: 1200, height: 630, alt: "Tengo Lugar" }],
+  },
+  twitter: { card: "summary_large_image" },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Turnos",
+    title: "Tengo Lugar",
   },
   formatDetection: { telephone: false },
   icons: {
     icon: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
     ],
-    apple: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#075A2D",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
