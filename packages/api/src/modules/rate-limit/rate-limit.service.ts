@@ -18,6 +18,8 @@ const RETENTION_MS = 24 * 60 * 60 * 1000;
  */
 export const RATE_LIMITS = {
   bookingCreate: { name: "bookingCreate", limit: 5 },
+  bookingCodeRequest: { name: "bookingCodeRequest", limit: 10 },
+  bookingCodeVerify: { name: "bookingCodeVerify", limit: 30 },
   bookingCancel: { name: "bookingCancel", limit: 20 },
   waitlistJoin: { name: "waitlistJoin", limit: 20 },
   reminderDevice: { name: "reminderDevice", limit: 30 },

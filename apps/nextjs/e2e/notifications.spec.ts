@@ -5,6 +5,7 @@ import { signInAsE2EUser } from "./helpers/auth";
 import {
   seedOnboardedBarber,
   seedProfileDetails,
+  seedPublicPhoneProof,
   seedService,
   seedWeeklySchedule,
 } from "./helpers/db";
@@ -64,6 +65,7 @@ test("public bookings and cancellations land in the barber's notification histor
   ).toBeVisible();
 
   // A visitor books from the public page.
+  await seedPublicPhoneProof(page, userId, "5492984111222");
   await page.goto(`/${SLUG}`, { waitUntil: "commit" });
   await openService(page);
   await page.getByRole("button", { name: chipName(date) }).click();

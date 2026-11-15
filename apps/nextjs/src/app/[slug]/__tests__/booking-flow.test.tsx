@@ -6,15 +6,19 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { savePhoneProof } from "~/lib/phone-proofs";
 import { BookingFlow } from "../_components/booking-flow";
 
 const BA = "America/Argentina/Buenos_Aires";
+const NOW = new Date("2026-11-09T09:00:00Z");
 // Buenos Aires is UTC-3: 12:00Z is 09:00 on the barber's wall clock.
 const z = (hhmm: string) => new Date(`2026-11-09T${hhmm}:00Z`);
 
 const api = vi.hoisted(() => ({
   slots: vi.fn(),
   create: vi.fn(),
+  requestCode: vi.fn(),
+  verifyCode: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -37,6 +41,12 @@ vi.mock("~/trpc/react", () => ({
       create: {
         mutationOptions: (o: object) => ({ mutationFn: api.create, ...o }),
       },
+      requestCode: {
+        mutationOptions: (o: object) => ({ mutationFn: api.requestCode, ...o }),
+      },
+      verifyCode: {
+        mutationOptions: (o: object) => ({ mutationFn: api.verifyCode, ...o }),
+      },
     },
   }),
 }));
@@ -49,6 +59,7 @@ const profile = {
   name: "Manuel Pérez",
   slug: "manuel",
   isDemo: false,
+  phoneCodeRequired: true,
   photoPublicId: null,
   bio: null,
   whatsapp: "5492984123456",
@@ -80,6 +91,7 @@ const wrap = (
         profile={{ ...profile, ...over }}
         today="2026-11-09"
         preselect={preselect}
+        now={() => NOW}
       />
     </QueryClientProvider>,
   );
@@ -96,6 +108,20 @@ const slotsResult = (starts: string[]) => ({
 describe("booking flow", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    savePhoneProof({
+      slug: "manuel",
+      phone: "5492984111222",
+      token: "p".repeat(43),
+      expiresAt: NOW.getTime() + 86_400_000,
+    });
+    api.requestCode.mockResolvedValue({
+      expiresAt: new Date(NOW.getTime() + 600_000),
+    });
+    api.verifyCode.mockResolvedValue({
+      proofToken: "v".repeat(43),
+      expiresAt: new Date(NOW.getTime() + 90 * 86_400_000),
+    });
     // jsdom has no layout: the flow scrolls the form into view.
     Element.prototype.scrollIntoView = vi.fn();
     api.slots.mockResolvedValue(slotsResult(["12:00", "12:30", "17:00"]));
@@ -200,7 +226,232 @@ describe("booking flow", () => {
       startsAt: z("12:30"),
       clientName: "Juan",
       clientPhone: "5492984111222",
+      proofToken: "p".repeat(43),
     });
+    expect(api.requestCode).not.toHaveBeenCalled();
+  });
+
+  const submitDetails = async () => {
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984 111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+  };
+
+  it("asks for a six-digit WhatsApp code before creating, resends and remembers the proof", async () => {
+    localStorage.clear();
+    api.create.mockResolvedValue({ accessToken: "new-token" });
+    wrap();
+    await submitDetails();
+    expect(
+      await screen.findByText("Te mandamos un código por WhatsApp"),
+    ).toBeVisible();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.requestCode.mock.calls[0]?.[0]).toEqual({
+      slug: "manuel",
+      clientPhone: "5492984111222",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+    await waitFor(() => expect(api.requestCode).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      proofToken: "v".repeat(43),
+      clientPhone: "5492984111222",
+    });
+    expect(localStorage.getItem("turno:phone-proofs")).toContain(
+      "v".repeat(43),
+    );
+  });
+
+  it.each([
+    "El código es incorrecto",
+    "El código venció",
+    "Llegaste al máximo de intentos",
+  ])("shows the code refusal: %s", async (message) => {
+    localStorage.clear();
+    api.verifyCode.mockRejectedValue(
+      Object.assign(new Error(message), { data: { code: "BAD_REQUEST" } }),
+    );
+    wrap();
+    await submitDetails();
+    fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("shows request failures and retries without holding a slot", async () => {
+    localStorage.clear();
+    api.requestCode.mockRejectedValueOnce(
+      Object.assign(new Error("No pudimos enviar el código por WhatsApp."), {
+        data: { code: "SERVICE_UNAVAILABLE" },
+      }),
+    );
+    wrap();
+    await submitDetails();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos enviar el código por WhatsApp.",
+    );
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+    expect(await screen.findByLabelText("Código de WhatsApp")).toBeVisible();
+  });
+
+  it("forgets a server-rejected stored proof and returns to verification", async () => {
+    api.create.mockRejectedValueOnce(
+      Object.assign(new Error("Verificá tu WhatsApp"), {
+        data: { code: "PRECONDITION_FAILED" },
+      }),
+    );
+    wrap();
+    await submitDetails();
+    expect(await screen.findByLabelText("Código de WhatsApp")).toBeVisible();
+    expect(localStorage.getItem("turno:phone-proofs")).not.toContain(
+      "p".repeat(43),
+    );
+  });
+
+  it("skips the code when the server says this page needs none (demo or code off)", async () => {
+    localStorage.clear();
+    api.create.mockResolvedValue({ accessToken: "demo-token" });
+    wrap({ phoneCodeRequired: false });
+    await submitDetails();
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.requestCode).not.toHaveBeenCalled();
+  });
+
+  it("retries create with the just-verified proof without consuming the code again when storage is unavailable", async () => {
+    localStorage.clear();
+    const write = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("storage unavailable");
+      });
+    api.create
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Demasiados intentos"), {
+          data: { code: "TOO_MANY_REQUESTS" },
+        }),
+      )
+      .mockResolvedValueOnce({ accessToken: "retry-token" });
+    wrap();
+    try {
+      await submitDetails();
+      fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+        target: { value: "123456" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Demasiados intentos",
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+      );
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledWith(
+          "/reserva/retry-token?nuevo=1",
+        ),
+      );
+      expect(api.verifyCode).toHaveBeenCalledTimes(1);
+      expect(api.create).toHaveBeenCalledTimes(2);
+      expect(api.create.mock.calls[1]?.[0]).toMatchObject({
+        proofToken: "v".repeat(43),
+      });
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it.each(["12345", "12345a", "1234567"])(
+    "rejects a code that is not six digits client-side: %s",
+    async (code) => {
+      localStorage.clear();
+      wrap();
+      await submitDetails();
+      fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+        target: { value: code },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Ingresá el código de 6 dígitos",
+      );
+      expect(api.verifyCode).not.toHaveBeenCalled();
+      expect(api.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns to the client form when Cambiar WhatsApp is pressed", async () => {
+    localStorage.clear();
+    wrap();
+    await submitDetails();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cambiar WhatsApp" }),
+    );
+    expect(screen.getByLabelText("Tu WhatsApp")).toBeVisible();
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
+    expect(screen.queryByLabelText("Código de WhatsApp")).toBeNull();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("forgets a just-verified in-memory proof on PRECONDITION_FAILED and verifies again", async () => {
+    localStorage.clear();
+    api.create
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Verificá tu WhatsApp"), {
+          data: { code: "PRECONDITION_FAILED" },
+        }),
+      )
+      .mockResolvedValueOnce({ accessToken: "reverified-token" });
+    wrap();
+    await submitDetails();
+    fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    await waitFor(() => expect(api.requestCode).toHaveBeenCalledTimes(2));
+    expect(localStorage.getItem("turno:phone-proofs")).not.toContain(
+      "v".repeat(43),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+      ).not.toBeDisabled(),
+    );
+    fireEvent.change(screen.getByLabelText("Código de WhatsApp"), {
+      target: { value: "654321" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    await waitFor(() => expect(api.verifyCode).toHaveBeenCalledTimes(2));
+    expect(api.verifyCode.mock.calls[1]?.[0]).toMatchObject({ code: "654321" });
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(
+        "/reserva/reverified-token?nuevo=1",
+      ),
+    );
   });
 
   it("when the slot was taken meanwhile: says so, goes back to the times (keeping what was typed) and refreshes them", async () => {

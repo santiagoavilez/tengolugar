@@ -18,8 +18,23 @@ import {
   PhoneLimitError,
 } from "./public-booking.repository";
 
+export interface PhoneVerificationPort {
+  requestCode(accountId: string, phone: string): Promise<{ expiresAt: Date }>;
+  verifyCode(
+    accountId: string,
+    phone: string,
+    code: string,
+  ): Promise<{ proofToken: string; expiresAt: Date }>;
+  isVerified(
+    accountId: string,
+    phone: string,
+    proofToken?: string,
+  ): Promise<boolean>;
+}
+
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
+  phoneVerification: PhoneVerificationPort;
   now?: () => Date;
   /** Injected for tests; the default is 32 random bytes in base64url (43 chars). */
   generateToken?: () => string;
@@ -33,6 +48,8 @@ export interface PublicBookingServiceDeps {
   waitlist?: WaitlistHooks;
   /** The demo barber (`/demo`): the page shows a demo banner. */
   isDemoUser?: (clerkUserId: string | null) => boolean;
+  /** Feature flag: false books without the WhatsApp code (no number yet). */
+  requirePhoneCode?: boolean;
 }
 
 const MS_PER_MIN = 60_000;
@@ -77,6 +94,7 @@ const initialState = () => ({
 
 export const createPublicBookingService = ({
   repository,
+  phoneVerification,
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString("base64url"),
   notifyBarber = () => Promise.resolve(),
@@ -84,7 +102,11 @@ export const createPublicBookingService = ({
   notifyTimeoutMs = 3500,
   waitlist = NO_WAITLIST,
   isDemoUser = () => false,
+  requirePhoneCode = true,
 }: PublicBookingServiceDeps) => {
+  const needsCode = (clerkUserId: string | null) =>
+    requirePhoneCode && !isDemoUser(clerkUserId);
+
   // The booking is already committed: a failed or slow notice must never undo
   // it nor hold the visitor's answer past this budget (device lookup included).
   // Awaited, not fire-and-forget: a serverless runtime may stop work that
@@ -234,6 +256,7 @@ export const createPublicBookingService = ({
       province: account.province,
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
+      phoneCodeRequired: needsCode(professional.clerkUserId),
       services,
       hours,
       photos: photos.map((p) => p.publicId),
@@ -257,14 +280,49 @@ export const createPublicBookingService = ({
     };
   };
 
+  const requestCode = async (input: { slug: string; clientPhone: string }) => {
+    const { professional } = await requireProfile(input.slug);
+    if (isDemoUser(professional.clerkUserId)) return { expiresAt: now() };
+    return phoneVerification.requestCode(
+      professional.accountId,
+      input.clientPhone,
+    );
+  };
+
+  const verifyCode = async (input: {
+    slug: string;
+    clientPhone: string;
+    code: string;
+  }) => {
+    const { professional } = await requireProfile(input.slug);
+    return phoneVerification.verifyCode(
+      professional.accountId,
+      input.clientPhone,
+      input.code,
+    );
+  };
+
   const create = async (input: {
     slug: string;
     serviceId: string;
     startsAt: Date;
     clientName: string;
     clientPhone: string;
+    proofToken?: string;
   }) => {
     const found = await requireProfile(input.slug);
+    if (
+      needsCode(found.professional.clerkUserId) &&
+      !(await phoneVerification.isVerified(
+        found.professional.accountId,
+        input.clientPhone,
+        input.proofToken,
+      ))
+    )
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Verificá tu WhatsApp con un código antes de reservar.",
+      });
     const service = await requireService(found, input.serviceId);
     const { professional, account } = found;
 
@@ -518,7 +576,17 @@ export const createPublicBookingService = ({
     throw badRequest("Este turno ya no se puede cancelar");
   };
 
-  return { profile, slots, create, get, cancel, rescheduleSlots, reschedule };
+  return {
+    profile,
+    slots,
+    requestCode,
+    verifyCode,
+    create,
+    get,
+    cancel,
+    rescheduleSlots,
+    reschedule,
+  };
 };
 export type PublicBookingService = ReturnType<
   typeof createPublicBookingService

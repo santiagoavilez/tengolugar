@@ -21,6 +21,7 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { createBookingRepository } from "../../booking/booking.repository";
 import { createBookingService } from "../../booking/booking.service";
 import { createNotificationRepository } from "../../notification/notification.repository";
@@ -35,6 +36,7 @@ const at = (hhmm: string, day = "09") =>
 
 const service = () =>
   createPublicBookingService({
+    phoneVerification: verifiedPhonePort(),
     repository: createPublicBookingRepository(
       testDb() as unknown as Parameters<
         typeof createPublicBookingRepository
@@ -109,6 +111,7 @@ describe("public booking (real Postgres)", () => {
         ),
       });
       const withHistory = createPublicBookingService({
+        phoneVerification: verifiedPhonePort(),
         repository: createPublicBookingRepository(
           testDb() as unknown as Parameters<
             typeof createPublicBookingRepository

@@ -390,6 +390,7 @@ export const PublicSlotsSchema = PublicProfileSchema.extend({
 });
 
 export const PublicCreateBookingSchema = PublicProfileSchema.extend({
+  proofToken: z.string().min(20).max(200).optional(),
   serviceId: z.string().uuid(),
   startsAt: z.date(),
   clientName: z
@@ -399,6 +400,13 @@ export const PublicCreateBookingSchema = PublicProfileSchema.extend({
     .max(255, "Máximo 255 caracteres"),
   // Normalized to digits (`549...`): the per-phone booking limit compares it as is.
   clientPhone: WHATSAPP,
+});
+
+export const PublicRequestCodeSchema = PublicProfileSchema.extend({
+  clientPhone: WHATSAPP,
+});
+export const PublicVerifyCodeSchema = PublicRequestCodeSchema.extend({
+  code: z.string().regex(/^\d{6}$/, "Ingresá el código de 6 dígitos"),
 });
 
 /** `accessToken`: 32 random bytes in base64url = 43 chars; the bounds only cut garbage early. */

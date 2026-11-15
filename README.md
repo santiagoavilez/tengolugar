@@ -33,6 +33,26 @@ Try reschedule and the cancellation window: book a slot on your own page (`/{you
 
 Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 
+## WhatsApp booking codes
+
+A public booking now verifies the client's phone before creating a booking or holding a slot. The six-digit code expires after ten minutes and is locked after five wrong attempts; a verified browser remembers that phone with that barber for ninety days. Demo accounts skip this step. Clearing browser storage or using another browser requires a new code.
+
+The step is behind a feature flag: it runs only with the server variable `WHATSAPP_BOOKING_CODE=true`. Unset or `false` books without a code, as before; any other value fails the build. Turn it on only once the credentials below are set.
+
+For local development, set `WHATSAPP_BOOKING_CODE=true`, leave the following variables unset and read the code in the `pnpm dev:local` server console. For production set BOTH server-only variables:
+
+```dotenv
+WHATSAPP_PHONE_NUMBER_ID=...
+WHATSAPP_ACCESS_TOKEN=...
+```
+
+Use this product's WhatsApp Cloud API number and an access token authorized for it. Meta must approve the `booking_code` authentication template in Spanish (Argentina), language `es_AR`, with a body code and copy-code button. Missing credentials in production, a non-2xx response or timeout refuses the request; verification is never silently bypassed. Never put the access token in a `NEXT_PUBLIC_` variable or commit it.
+
+Try it locally: book on a non-demo `/{slug}`, enter name and WhatsApp, copy the logged code, verify it, then book again with the same phone to exercise the saved proof. Resend replaces the old code. Limits are ten code requests per IP per fixed hour and three delivered codes per account/phone per rolling hour, plus thirty verification attempts per IP per fixed hour.
+
+**This change still needs parent checks and migration generation: parent: run pnpm db:generate.** Commit the generated SQL/metadata before deployment and apply migrations before serving the new API. Existing booking e2e use seeded hashed proofs rather than paid Meta sends; the parent runs unit/integration/e2e checks outside the restricted execution session.
+
+
 ## E2E
 
 Playwright signs in as a real Clerk dev test user against a separate database on the test Postgres. Run `pnpm test:e2e`; see [apps/nextjs/e2e/README.md](apps/nextjs/e2e/README.md).

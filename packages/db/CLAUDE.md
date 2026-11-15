@@ -54,6 +54,14 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 ## Migrations workflow
 
+### WhatsApp verification tables
+
+`schema/phone-verification.ts` adds `phone_verification_code` (salted code hash, five-attempt counter, expiry/consumption and delivery time) and `phone_verification_proof` (opaque proof hash and ninety-day expiry). Both have restrictive account FKs and normalized phone checks. The code account/phone/time index supports the rolling paid-send budget; the proof account/phone/hash key supports scoped verification. Request and attempt serialization is owned by the API service/repository, not a client input.
+
+For T1, migration generation is deliberately delegated to the parent: **parent: run pnpm db:generate**. Do not deploy the schema change without the generated SQL and metadata. Integration setup applies real migrations; `TRUNCATE account ... CASCADE` also clears these account-owned tables.
+
+### Workflow
+
 0. Pre-release only: the migrations were regenerated from scratch while nothing had been applied anywhere. After the first `main` deploy they are append-only (see `migrations/README.md`).
 1. Edit `src/schema/`, run `db:generate`, commit the SQL and `meta/`.
 2. SQL Drizzle cannot express (EXCLUDE, triggers, REVOKE, seed data): `drizzle-kit generate --custom --name <name>`.

@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { Page } from "@playwright/test";
 import pg from "pg";
 
 import { E2E_DATABASE_URL } from "../test-config";
@@ -18,6 +20,8 @@ export const resetUserData = async (clerkUserId: string): Promise<void> => {
     );
     for (const { id } of rows) {
       for (const table of [
+        "phone_verification_code",
+        "phone_verification_proof",
         "client_note",
         "waitlist_notice",
         "waitlist_entry",
@@ -96,6 +100,40 @@ const findOwner = async (client: pg.Client, clerkUserId: string) => {
   const row = rows[0];
   if (!row) throw new Error("seedOnboardedBarber must run first");
   return { accountId: row.account_id, professionalId: row.id };
+};
+
+/** A real, tenant-scoped proof; booking e2e never depends on a paid Meta message. */
+export const seedPublicPhoneProof = async (
+  page: Page,
+  clerkUserId: string,
+  phone: string,
+) => {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = Date.now() + 90 * 86_400_000;
+  await withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    const { rows } = await client.query<{ slug: string }>(
+      "select slug from professional where account_id = $1 and id = $2",
+      [accountId, professionalId],
+    );
+    const slug = rows[0]?.slug;
+    if (!slug) throw new Error("seedPublicPhoneProof: missing barber");
+    await client.query(
+      "insert into phone_verification_proof (account_id, phone, token_hash, expires_at) values ($1, $2, $3, $4)",
+      [
+        accountId,
+        phone,
+        createHash("sha256").update(token).digest("hex"),
+        new Date(expiresAt),
+      ],
+    );
+    await page.addInitScript(
+      (proof) => {
+        localStorage.setItem("turno:phone-proofs", JSON.stringify([proof]));
+      },
+      { slug, phone, token, expiresAt },
+    );
+  });
 };
 
 /** An active service for the e2e user's barber (after seedOnboardedBarber). */
