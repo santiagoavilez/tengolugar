@@ -54,6 +54,13 @@ describe("share page", () => {
     expect(download).toHaveAttribute("href", "/agenda/compartir/poster");
     expect(download).toHaveAttribute("download", "poster-juan-perez.png");
     expect(screen.getByRole("heading", { name: "Compartir" })).toBeVisible();
+
+    expect(
+      screen.getByRole("img", { name: "Imagen para estados con tu link" }),
+    ).toHaveAttribute("src", "/agenda/compartir/estado");
+    const status = screen.getByRole("link", { name: "Descargar imagen" });
+    expect(status).toHaveAttribute("href", "/agenda/compartir/estado");
+    expect(status).toHaveAttribute("download", "estado-juan-perez.png");
   });
 
   it("sends a user who has not onboarded back to the agenda", async () => {

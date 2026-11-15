@@ -1,32 +1,29 @@
-import { DownloadIcon } from "lucide-react";
+import { ShareItem } from "./share-item";
 
-import { Button } from "@acme/ui/button";
-
-const POSTER = "/agenda/compartir/poster";
-
-/** The poster preview and its download. */
+/** The barber's ready-made material to promote the booking link. */
 export function ShareKit(props: { slug: string }) {
   return (
-    <section aria-labelledby="share-poster" className="space-y-3">
-      <h2 id="share-poster" className="text-lg font-bold">
-        Póster para tu local
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        Imprimilo y pegalo en el espejo o en la vidriera: tus clientes escanean
-        el código y sacan turno desde el celular.
-      </p>
-      {/* eslint-disable-next-line @next/next/no-img-element -- generated per barber by a route handler */}
-      <img
-        src={POSTER}
-        alt="Póster con el código QR de tu link"
-        className="aspect-[1240/1754] w-full rounded-2xl border bg-secondary"
+    <div className="space-y-10">
+      <ShareItem
+        id="share-status"
+        title="Imagen para tus estados"
+        description="Subila a tu estado de WhatsApp o a tu historia de Instagram para que tus clientes sepan dónde sacar turno."
+        src="/agenda/compartir/estado"
+        alt="Imagen para estados con tu link"
+        aspect="aspect-[9/16]"
+        downloadLabel="Descargar imagen"
+        downloadName={`estado-${props.slug}.png`}
       />
-      <Button asChild className="w-full">
-        <a href={POSTER} download={`poster-${props.slug}.png`}>
-          <DownloadIcon />
-          Descargar póster
-        </a>
-      </Button>
-    </section>
+      <ShareItem
+        id="share-poster"
+        title="Póster para tu local"
+        description="Imprimilo y pegalo en el espejo o en la vidriera: tus clientes escanean el código y sacan turno desde el celular."
+        src="/agenda/compartir/poster"
+        alt="Póster con el código QR de tu link"
+        aspect="aspect-[1240/1754]"
+        downloadLabel="Descargar póster"
+        downloadName={`poster-${props.slug}.png`}
+      />
+    </div>
   );
 }
