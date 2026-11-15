@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -11,27 +10,21 @@ import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { AttendanceSummary } from "../attendance-summary";
 import { ReminderSummary } from "../reminder-summary";
+/** No-shows of the month, today's WhatsApp reminders and waitlist notices, and every client. */
+import { useOnboardedAccount } from "../use-onboarded-account";
 import { ClientList } from "./client-list";
 import { ClientRecordContainer } from "./client-record-container";
 import { WaitlistSummary } from "./waitlist-summary";
 
-/** No-shows of the month, today's WhatsApp reminders and waitlist notices, and every client. */
 export function ClientsContainer() {
   const trpc = useTRPC();
-  const router = useRouter();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<ClientItem | null>(null);
-  const me = useQuery(trpc.account.me.queryOptions());
+  const { me } = useOnboardedAccount();
   const clients = useQuery({
     ...trpc.booking.clients.queryOptions(),
     enabled: !!me.data,
   });
-
-  // Clients belong to an onboarded barber; everyone else starts at /agenda.
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
 
   return (
     <>

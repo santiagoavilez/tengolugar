@@ -1,26 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-
 import { Skeleton } from "@acme/ui/skeleton";
 
-import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { cloudName, linkHost } from "../public-config";
+import { useOnboardedAccount } from "../use-onboarded-account";
 import { PageHub } from "./page-hub";
 
 export function PageContainer() {
-  const trpc = useTRPC();
-  const router = useRouter();
-  const me = useQuery(trpc.account.me.queryOptions());
-
-  // Public-page settings belong to an onboarded barber.
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
+  const { me } = useOnboardedAccount();
 
   return (
     <>

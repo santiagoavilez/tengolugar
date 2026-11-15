@@ -1,14 +1,8 @@
+import { initials } from "~/lib/initials";
+
 const GREEN = "#1F5640";
 const CREAM = "#F4F1EA";
 const INK = "#1B1B1B";
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
 
 /**
  * The printable A4 poster, drawn by `next/og`: inline styles only, and every

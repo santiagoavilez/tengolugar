@@ -42,13 +42,14 @@ export async function GET() {
     width: 720,
     margin: 0,
   });
-  // The renderer cannot decode WebP or AVIF, which `f_auto` may serve.
   const photo =
     photoPublicId && cloudName
-      ? photoUrl({ cloudName, publicId: photoPublicId, size: 480 }).replace(
-          "f_auto",
-          "f_jpg",
-        )
+      ? photoUrl({
+          cloudName,
+          publicId: photoPublicId,
+          size: 480,
+          format: "jpg",
+        })
       : null;
 
   return new ImageResponse(

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "lucide-react";
 
 import { photoUrl } from "~/lib/cloudinary";
+import { initials } from "~/lib/initials";
 import { PublicLinkActions } from "../public-link-actions";
 import { PAGE_SECTIONS } from "./page-sections";
 
@@ -16,13 +17,6 @@ export function PageHub(props: {
   photoPublicId: string | null;
   cloudName?: string;
 }) {
-  const initials = props.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-
   return (
     <div className="space-y-7">
       <h1 className="text-[1.75rem] font-extrabold">Mi página</h1>
@@ -47,7 +41,7 @@ export function PageHub(props: {
             aria-hidden
             className="flex size-14 shrink-0 items-center justify-center rounded-full bg-secondary text-lg font-bold"
           >
-            {initials}
+            {initials(props.name)}
           </span>
         )}
         <span className="min-w-0 flex-1">
