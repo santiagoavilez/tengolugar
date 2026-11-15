@@ -35,7 +35,10 @@ const lastImage = () =>
   ];
 
 describe("og image routes", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("draws the brand card at 1200x630, public and cacheable", async () => {
     await brand();
@@ -54,34 +57,71 @@ describe("og image routes", () => {
     );
   });
 
-  it("draws the barber's photo and name, the photo as JPG", async () => {
-    api.profile.mockResolvedValue({
-      name: "Juan Pérez",
-      photoPublicId: "barbers/juan",
+  describe("barber image", () => {
+    const profile = { name: "Juan Pérez", photoPublicId: "barbers/juan" };
+    const draw = async () => {
+      api.profile.mockResolvedValue(profile);
+      await barber(new Request("http://x"), params("juan-perez"));
+      render(lastImage()[0]);
+    };
+
+    it("draws the barber's name and photo, asked to Cloudinary as JPG", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { "content-type": "image/jpeg" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      await draw();
+
+      expect(api.profile).toHaveBeenCalledWith({ slug: "juan-perez" });
+      expect(lastImage()[1]).toMatchObject({ width: 1200, height: 630 });
+      const url = (fetchMock.mock.calls[0] as [string])[0];
+      expect(url).toContain("res.cloudinary.com/demo/");
+      expect(url).toContain("f_jpg");
+      expect(url).toContain("barbers/juan");
+      expect(screen.getByText("Juan Pérez")).toBeInTheDocument();
+      expect(screen.getByAltText("Foto de Juan Pérez")).toHaveAttribute(
+        "src",
+        "data:image/jpeg;base64,AQID",
+      );
     });
 
-    await barber(new Request("http://x"), params("juan-perez"));
+    it("falls back to the initials when Cloudinary answers an error", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(null, { status: 404 })),
+      );
 
-    expect(api.profile).toHaveBeenCalledWith({ slug: "juan-perez" });
-    const [element, options] = lastImage();
-    expect(options).toMatchObject({ width: 1200, height: 630 });
-    render(element);
-    expect(screen.getByText("Juan Pérez")).toBeInTheDocument();
-    const photo = screen.getByAltText("Foto de Juan Pérez");
-    expect(photo.getAttribute("src")).toContain("res.cloudinary.com/demo/");
-    expect(photo.getAttribute("src")).toContain("f_jpg");
-    expect(photo.getAttribute("src")).toContain("barbers/juan");
+      await draw();
+
+      expect(screen.queryByAltText("Foto de Juan Pérez")).toBeNull();
+      expect(screen.getByText("JP")).toBeInTheDocument();
+    });
+
+    it("falls back to the initials when the photo cannot be fetched", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("timeout")));
+
+      await draw();
+
+      expect(screen.queryByAltText("Foto de Juan Pérez")).toBeNull();
+      expect(screen.getByText("JP")).toBeInTheDocument();
+    });
   });
 
-  it("answers 404 without drawing for an unknown or malformed slug", async () => {
-    const { TRPCError } = await import("@trpc/server");
-    api.profile.mockRejectedValue(new TRPCError({ code: "NOT_FOUND" }));
+  it.each(["NOT_FOUND", "BAD_REQUEST"] as const)(
+    "answers 404 without drawing when the profile lookup says %s (unknown or malformed slug)",
+    async (code) => {
+      const { TRPCError } = await import("@trpc/server");
+      api.profile.mockRejectedValue(new TRPCError({ code }));
 
-    const response = await barber(new Request("http://x"), params("nadie"));
+      const response = await barber(new Request("http://x"), params("nadie"));
 
-    expect(response.status).toBe(404);
-    expect(api.image).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(404);
+      expect(api.image).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("og card", () => {
