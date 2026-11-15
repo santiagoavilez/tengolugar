@@ -13,4 +13,5 @@ export * from "./rate-limit";
 export * from "./gallery";
 export * from "./photo-deletion";
 export * from "./client-note";
+export * from "./phone-verification";
 export * from "./relations";
