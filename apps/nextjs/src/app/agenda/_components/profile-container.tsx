@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
-import { Skeleton } from "@acme/ui/skeleton";
 import { toast } from "@acme/ui/toast";
 
+import { PageLoader } from "~/app/_components/page-loader";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { PhotoUpload } from "./photo-upload";
@@ -67,7 +67,7 @@ export function ProfileContainer() {
           No pudimos cargar tu perfil. Probá de nuevo en un rato.
         </p>
       );
-    if (!me.data) return <Skeleton className="h-64 w-full" />;
+    if (!me.data) return <PageLoader />;
     const { account, professional } = me.data;
 
     if (editing)

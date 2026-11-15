@@ -10,11 +10,11 @@ import {
 } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
-import { Skeleton } from "@acme/ui/skeleton";
 
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
 import { DemoStrip } from "~/app/_components/demo-strip";
+import { PageLoader } from "~/app/_components/page-loader";
 import { saveBooking } from "~/lib/my-bookings";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
 import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
@@ -123,7 +123,7 @@ export function ReservationContainer(props: {
     if (slug) saveBooking({ token: props.token, slug });
   }, [slug, props.token]);
 
-  if (query.isPending) return <Skeleton className="h-64 w-full" />;
+  if (query.isPending) return <PageLoader />;
 
   if (query.isError)
     return (

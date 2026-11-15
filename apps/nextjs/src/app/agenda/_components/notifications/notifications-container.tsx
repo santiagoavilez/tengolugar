@@ -10,8 +10,8 @@ import {
 
 import { cn } from "@acme/ui";
 import { Button } from "@acme/ui/button";
-import { Skeleton } from "@acme/ui/skeleton";
 
+import { PageLoader } from "~/app/_components/page-loader";
 import { usePushNotifications } from "~/lib/use-push-notifications";
 import { useTRPC } from "~/trpc/react";
 import { PushSettings } from "../push-settings";
@@ -72,7 +72,7 @@ export function NotificationsContainer() {
           No pudimos cargar tus notificaciones. Probá de nuevo en un rato.
         </p>
       ) : list.isPending ? (
-        <Skeleton className="h-48 w-full" />
+        <PageLoader />
       ) : items.length === 0 ? (
         <div className="space-y-1 py-8 text-center">
           <p className="font-semibold">Todavía no tenés notificaciones.</p>

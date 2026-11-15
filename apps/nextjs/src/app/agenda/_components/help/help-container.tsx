@@ -1,7 +1,6 @@
 "use client";
 
-import { Skeleton } from "@acme/ui/skeleton";
-
+import { PageLoader } from "~/app/_components/page-loader";
 import { AgendaNav } from "../agenda-nav";
 import { linkHost } from "../public-config";
 import { SettingsHeader } from "../settings/settings-header";
@@ -20,7 +19,7 @@ export function HelpContainer() {
           No pudimos cargar tu cuenta. Probá de nuevo en un rato.
         </p>
       ) : !me.data ? (
-        <Skeleton className="h-64 w-full" />
+        <PageLoader />
       ) : (
         <HelpContent
           slug={me.data.professional.slug}

@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { Skeleton } from "@acme/ui/skeleton";
 import { toast } from "@acme/ui/toast";
 
 import type { ServiceFormValues } from "./service-form-dialog";
 import type { ServiceItem } from "./service-list";
+import { PageLoader } from "~/app/_components/page-loader";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
@@ -82,7 +82,7 @@ export function ServicesContainer() {
           No pudimos cargar tus servicios. Probá de nuevo en un rato.
         </p>
       ) : services.isPending || me.isPending || notOnboarded ? (
-        <Skeleton className="h-48 w-full" />
+        <PageLoader />
       ) : (
         <ServiceList
           services={services.data}

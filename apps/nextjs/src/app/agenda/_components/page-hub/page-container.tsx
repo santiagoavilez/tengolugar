@@ -1,7 +1,6 @@
 "use client";
 
-import { Skeleton } from "@acme/ui/skeleton";
-
+import { PageLoader } from "~/app/_components/page-loader";
 import { AgendaNav } from "../agenda-nav";
 import { cloudName, linkHost } from "../public-config";
 import { useOnboardedAccount } from "../use-onboarded-account";
@@ -18,7 +17,7 @@ export function PageContainer() {
           No pudimos cargar tu cuenta. Probá de nuevo en un rato.
         </p>
       ) : !me.data ? (
-        <Skeleton className="h-64 w-full" />
+        <PageLoader />
       ) : (
         <PageHub
           name={me.data.professional.name}

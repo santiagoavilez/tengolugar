@@ -1,7 +1,6 @@
 "use client";
 
-import { Skeleton } from "@acme/ui/skeleton";
-
+import { PageLoader } from "~/app/_components/page-loader";
 import { AgendaNav } from "../agenda-nav";
 import { SettingsHeader } from "../settings/settings-header";
 import { useOnboardedAccount } from "../use-onboarded-account";
@@ -22,7 +21,7 @@ export function ShareContainer() {
           No pudimos cargar tu cuenta. Probá de nuevo en un rato.
         </p>
       ) : !me.data ? (
-        <Skeleton className="h-64 w-full" />
+        <PageLoader />
       ) : (
         <ShareKit slug={me.data.professional.slug} />
       )}

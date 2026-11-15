@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { Skeleton } from "@acme/ui/skeleton";
 import { toast } from "@acme/ui/toast";
 
 import type { ExceptionValue } from "~/lib/schedule-exceptions";
 import type { Week } from "~/lib/schedule-week";
+import { PageLoader } from "~/app/_components/page-loader";
 import { addDays, todayIn, zonedInstant } from "~/lib/schedule-exceptions";
 import {
   isSameWeek,
@@ -132,7 +132,7 @@ export function ScheduleContainer() {
       <SettingsHeader title="Horarios" />
       <AgendaNav current="ajustes" />
       {loading ? (
-        <Skeleton className="h-72 w-full" />
+        <PageLoader />
       ) : failed || !week ? (
         <p role="alert" className="text-destructive">
           No pudimos cargar tus horarios. Probá de nuevo en un rato.
