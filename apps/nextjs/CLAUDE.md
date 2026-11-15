@@ -16,7 +16,7 @@ src/
     page.tsx             # public landing composition + data (ADR 0006); sections in _components/landing/, CTA -> /sign-in
     probar/              # PUBLIC demo panel entry: DemoEntry signs in as the demo barber with a Clerk ticket (`demo.startSession`), never replacing an open session
     terminos/, privacidad/  # PUBLIC terms and privacy (Ley 25.326 notices), shell in _components/legal-page.tsx
-    sign-in/[[...sign-in]]/page.tsx
+    sign-in/[[...sign-in]]/page.tsx  # <SignIn withSignUp>: the only auth page; a new user (Google or email) signs up here, no /sign-up route
     agenda/              # signed-in barber area (private via middleware)
       page.tsx           # server shell, renders the container
       _components/       # agenda-container (data), onboarding-form (stepper shell), photo-upload, profile-summary (presentational)
