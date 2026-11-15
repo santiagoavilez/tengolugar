@@ -14,7 +14,11 @@ export default function SignInPage() {
           <SignIn
             path="/sign-in"
             routing="path"
+            // There is no /sign-up page: a new Google user signs up right here
+            // instead of failing with "The External Account was not found."
+            withSignUp
             fallbackRedirectUrl="/agenda"
+            signUpFallbackRedirectUrl="/agenda"
           />
         </div>
       </section>
