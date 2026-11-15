@@ -18,8 +18,23 @@ import {
   PhoneLimitError,
 } from "./public-booking.repository";
 
+export interface PhoneVerificationPort {
+  requestCode(accountId: string, phone: string): Promise<{ expiresAt: Date }>;
+  verifyCode(
+    accountId: string,
+    phone: string,
+    code: string,
+  ): Promise<{ proofToken: string; expiresAt: Date }>;
+  isVerified(
+    accountId: string,
+    phone: string,
+    proofToken?: string,
+  ): Promise<boolean>;
+}
+
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
+  phoneVerification: PhoneVerificationPort;
   now?: () => Date;
   /** Injected for tests; the default is 32 random bytes in base64url (43 chars). */
   generateToken?: () => string;
@@ -77,6 +92,7 @@ const initialState = () => ({
 
 export const createPublicBookingService = ({
   repository,
+  phoneVerification,
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString("base64url"),
   notifyBarber = () => Promise.resolve(),
@@ -257,14 +273,49 @@ export const createPublicBookingService = ({
     };
   };
 
+  const requestCode = async (input: { slug: string; clientPhone: string }) => {
+    const { professional } = await requireProfile(input.slug);
+    if (isDemoUser(professional.clerkUserId)) return { expiresAt: now() };
+    return phoneVerification.requestCode(
+      professional.accountId,
+      input.clientPhone,
+    );
+  };
+
+  const verifyCode = async (input: {
+    slug: string;
+    clientPhone: string;
+    code: string;
+  }) => {
+    const { professional } = await requireProfile(input.slug);
+    return phoneVerification.verifyCode(
+      professional.accountId,
+      input.clientPhone,
+      input.code,
+    );
+  };
+
   const create = async (input: {
     slug: string;
     serviceId: string;
     startsAt: Date;
     clientName: string;
     clientPhone: string;
+    proofToken?: string;
   }) => {
     const found = await requireProfile(input.slug);
+    if (
+      !isDemoUser(found.professional.clerkUserId) &&
+      !(await phoneVerification.isVerified(
+        found.professional.accountId,
+        input.clientPhone,
+        input.proofToken,
+      ))
+    )
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Verificá tu WhatsApp con un código antes de reservar.",
+      });
     const service = await requireService(found, input.serviceId);
     const { professional, account } = found;
 
@@ -518,7 +569,17 @@ export const createPublicBookingService = ({
     throw badRequest("Este turno ya no se puede cancelar");
   };
 
-  return { profile, slots, create, get, cancel, rescheduleSlots, reschedule };
+  return {
+    profile,
+    slots,
+    requestCode,
+    verifyCode,
+    create,
+    get,
+    cancel,
+    rescheduleSlots,
+    reschedule,
+  };
 };
 export type PublicBookingService = ReturnType<
   typeof createPublicBookingService

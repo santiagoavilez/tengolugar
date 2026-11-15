@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { PhoneLimitError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -50,6 +51,7 @@ const rejects = async (promise: Promise<unknown>) => {
 };
 
 const createTestService = () => {
+  const phoneVerification = verifiedPhonePort();
   const repository = {
     findProfile: vi.fn(),
     listActiveServices: vi.fn(),
@@ -71,6 +73,7 @@ const createTestService = () => {
     onBooked: vi.fn().mockResolvedValue(undefined),
   };
   const service = createPublicBookingService({
+    phoneVerification,
     repository,
     now: () => NOW,
     generateToken: () => "token-token-token-token-token-token-1234",
@@ -91,7 +94,14 @@ const createTestService = () => {
     (_a: string, _p: string, data: object) =>
       Promise.resolve({ id: "bk_1", ...data }),
   );
-  return { service, repository, notifyBarber, recordNotice, waitlist };
+  return {
+    service,
+    repository,
+    notifyBarber,
+    recordNotice,
+    waitlist,
+    phoneVerification,
+  };
 };
 
 describe("public booking service: profile", () => {
@@ -161,6 +171,7 @@ describe("public booking service: profile", () => {
       listExceptions: vi.fn().mockResolvedValue([]),
     };
     const service = createPublicBookingService({
+      phoneVerification: verifiedPhonePort(),
       repository: repository as any,
       isDemoUser: (id) => id === "user_manuel",
     });
@@ -278,6 +289,94 @@ describe("public booking service: create", () => {
     clientPhone: "5492984111222",
   };
 
+  it("refuses missing, expired and other-account proofs before creating or holding a slot", async () => {
+    const { service, repository, phoneVerification } = createTestService();
+    phoneVerification.isVerified.mockResolvedValue(false);
+    for (const proofToken of [undefined, "expired", "other-account"]) {
+      await expect(
+        service.create({ ...input, proofToken }),
+      ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    }
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+    expect(repository.listBookings).not.toHaveBeenCalled();
+    expect(phoneVerification.isVerified).toHaveBeenLastCalledWith(
+      "acc_1",
+      input.clientPhone,
+      "other-account",
+    );
+  });
+
+  it("resolves the account from the slug for code requests and verification", async () => {
+    const { service, phoneVerification } = createTestService();
+    await service.requestCode({
+      slug: "manuel",
+      clientPhone: input.clientPhone,
+    });
+    await service.verifyCode({
+      slug: "manuel",
+      clientPhone: input.clientPhone,
+      code: "123456",
+    });
+    expect(phoneVerification.requestCode).toHaveBeenCalledWith(
+      "acc_1",
+      input.clientPhone,
+    );
+    expect(phoneVerification.verifyCode).toHaveBeenCalledWith(
+      "acc_1",
+      input.clientPhone,
+      "123456",
+    );
+  });
+
+  it("skips proof and paid messages only for the server-resolved demo user", async () => {
+    const { repository, phoneVerification } = createTestService();
+    phoneVerification.isVerified.mockResolvedValue(false);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      isDemoUser: (id) => id === "user_manuel",
+    });
+    await service.requestCode({
+      slug: "manuel",
+      clientPhone: input.clientPhone,
+    });
+    await service.create(input);
+    expect(phoneVerification.requestCode).not.toHaveBeenCalled();
+    expect(phoneVerification.isVerified).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalled();
+  });
+
+  it("retains the two-booking phone cap and slot conflicts after verification", async () => {
+    const { service, repository, phoneVerification } = createTestService();
+    await service.create({ ...input, proofToken: "valid" });
+    expect(phoneVerification.isVerified).toHaveBeenCalledWith(
+      "acc_1",
+      input.clientPhone,
+      "valid",
+    );
+    expect(repository.insertWithPhoneLimit.mock.calls[0]?.[4]).toBe(2);
+    repository.insertWithPhoneLimit.mockRejectedValueOnce(
+      new PhoneLimitError(),
+    );
+    await expect(
+      service.create({ ...input, proofToken: "valid" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    repository.listBookings.mockResolvedValue([
+      {
+        booking: {
+          status: "confirmed",
+          holdExpiresAt: null,
+          startsAt: input.startsAt,
+          endsAt: z("13:30"),
+        },
+      },
+    ]);
+    await expect(
+      service.create({ ...input, proofToken: "valid" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
   it("books a free slot as confirmed, anonymous, with an unguessable token", async () => {
     const { service, repository } = createTestService();
 
@@ -365,6 +464,7 @@ describe("public booking service: create", () => {
   it("answers the visitor in bounded time even when the notice hangs", async () => {
     const { repository } = createTestService();
     const service = createPublicBookingService({
+      phoneVerification: verifiedPhonePort(),
       repository,
       now: () => NOW,
       notifyBarber: () => new Promise(() => undefined),
@@ -389,6 +489,7 @@ describe("public booking service: create", () => {
   it("generates a 32-byte base64url token by default", async () => {
     const { repository } = createTestService();
     const service = createPublicBookingService({
+      phoneVerification: verifiedPhonePort(),
       repository,
       now: () => NOW,
     });
@@ -528,6 +629,7 @@ describe("public booking service: get and cancel", () => {
       findByToken: vi.fn().mockResolvedValue(row()),
     };
     const service = createPublicBookingService({
+      phoneVerification: verifiedPhonePort(),
       repository: repository as any,
       now: () => NOW,
       isDemoUser: (id) => id === "user_manuel",

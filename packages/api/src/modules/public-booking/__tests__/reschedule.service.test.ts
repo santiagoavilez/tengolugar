@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { BookingChangedError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -59,6 +60,7 @@ const setup = (hours = 0, startsAt = start) => {
     onBooked: vi.fn().mockResolvedValue(undefined),
   };
   const service = createPublicBookingService({
+    phoneVerification: verifiedPhonePort(),
     repository,
     now: () => NOW,
     recordNotice,

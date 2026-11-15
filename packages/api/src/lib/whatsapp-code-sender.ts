@@ -1,0 +1,53 @@
+import type { WhatsAppCodeSender } from "../modules/phone-verification/phone-verification.service";
+
+export const createWhatsAppCodeSender = (deps: {
+  phoneNumberId?: string;
+  accessToken?: string;
+  production: boolean;
+  fetch?: typeof fetch;
+}): WhatsAppCodeSender => ({
+  sendCode: async (phone, code) => {
+    if (!deps.phoneNumberId || !deps.accessToken) {
+      if (deps.production) throw new Error("WhatsApp credentials are missing");
+      console.info("WhatsApp booking code (development only)", phone, code);
+      return;
+    }
+    const response = await (deps.fetch ?? fetch)(
+      `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${deps.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: phone,
+          type: "template",
+          template: {
+            name: "booking_code",
+            language: { code: "es_AR" },
+            components: [
+              { type: "body", parameters: [{ type: "text", text: code }] },
+              {
+                type: "button",
+                sub_type: "url",
+                index: "0",
+                parameters: [{ type: "text", text: code }],
+              },
+            ],
+          },
+        }),
+      },
+    );
+    if (!response.ok) throw new Error("WhatsApp code delivery failed");
+  },
+});
+
+export const whatsAppCodeSender = () =>
+  createWhatsAppCodeSender({
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+    production: process.env.NODE_ENV === "production",
+  });

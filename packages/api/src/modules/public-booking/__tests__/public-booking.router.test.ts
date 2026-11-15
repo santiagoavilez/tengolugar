@@ -7,6 +7,8 @@ const mockService = vi.hoisted(() => ({
   profile: vi.fn(),
   slots: vi.fn(),
   create: vi.fn(),
+  requestCode: vi.fn(),
+  verifyCode: vi.fn(),
   get: vi.fn(),
   cancel: vi.fn(),
   reschedule: vi.fn(),
@@ -34,6 +36,63 @@ const visitor = callerAs("publicBooking", createPublicBookingRouter())(null);
 
 describe("public booking router", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("normalizes code inputs, strips tenant ids and rate limits request and verify separately", async () => {
+    await visitor.requestCode({
+      slug: "manuel",
+      clientPhone: "2984 111222",
+      accountId: "evil",
+    });
+    await visitor.verifyCode({
+      slug: "manuel",
+      clientPhone: "2984 111222",
+      code: "123456",
+      accountId: "evil",
+    });
+    expect(mockService.requestCode).toHaveBeenCalledWith({
+      slug: "manuel",
+      clientPhone: "5492984111222",
+    });
+    expect(mockService.verifyCode).toHaveBeenCalledWith({
+      slug: "manuel",
+      clientPhone: "5492984111222",
+      code: "123456",
+    });
+    expect(hit.mock.calls.map(([key]) => key)).toEqual([
+      "bookingCodeRequest:unknown",
+      "bookingCodeVerify:unknown",
+    ]);
+    hit.mockResolvedValueOnce(11);
+    await expect(
+      visitor.requestCode({ slug: "manuel", clientPhone: "2984 111222" }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mockService.requestCode).toHaveBeenCalledTimes(1);
+    await expect(
+      visitor.verifyCode({
+        slug: "manuel",
+        clientPhone: "2984 111222",
+        code: "12345",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.verifyCode).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards the proof token only as booking input", async () => {
+    await visitor.create({
+      slug: "manuel",
+      serviceId: uuid,
+      startsAt: new Date(),
+      clientName: "Juan",
+      clientPhone: "2984 111222",
+      proofToken: token,
+    });
+    expect(mockService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        proofToken: token,
+        clientPhone: "5492984111222",
+      }),
+    );
+  });
 
   it("reschedules by token only, strips owner/service input, and shares the cancellation budget", async () => {
     const startsAt = new Date();

@@ -7,6 +7,8 @@ import {
   count,
   eq,
   Notification,
+  PhoneVerificationCode,
+  PhoneVerificationProof,
   Professional,
   PushSubscription,
   WaitlistEntry,
@@ -43,6 +45,35 @@ describe("demo repository (real Postgres)", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(truncateAll);
+
+  it("deletes verification rows only for the replaced demo account", async () => {
+    const seed = buildDemoSeed(NOW);
+    const { accountId } = await repo().replaceDemoAccount("user_demo", seed);
+    const other = await seedAccount("verification-other");
+    for (const id of [accountId, other.id]) {
+      await testDb()
+        .insert(PhoneVerificationCode)
+        .values({
+          accountId: id,
+          phone: "5492984111222",
+          codeHash: "hash",
+          expiresAt: NOW,
+        });
+      await testDb()
+        .insert(PhoneVerificationProof)
+        .values({
+          accountId: id,
+          phone: "5492984111222",
+          tokenHash: "hash",
+          expiresAt: NOW,
+        });
+    }
+    await repo().replaceDemoAccount("user_demo", seed);
+    expect(await testDb().select().from(PhoneVerificationCode)).toHaveLength(1);
+    expect(await testDb().select().from(PhoneVerificationProof)).toEqual([
+      expect.objectContaining({ accountId: other.id }),
+    ]);
+  });
 
   it("seeds the demo account, and a second reset replaces it instead of adding", async () => {
     const seed = buildDemoSeed(NOW);

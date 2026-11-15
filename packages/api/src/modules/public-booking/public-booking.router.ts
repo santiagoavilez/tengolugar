@@ -4,15 +4,20 @@ import {
   PublicBookingTokenSchema,
   PublicCreateBookingSchema,
   PublicProfileSchema,
+  PublicRequestCodeSchema,
   PublicRescheduleBookingSchema,
   PublicRescheduleSlotsSchema,
   PublicSlotsSchema,
+  PublicVerifyCodeSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
 import { isDemoUser } from "../../lib/demo";
+import { whatsAppCodeSender } from "../../lib/whatsapp-code-sender";
 import { publicProcedure } from "../../trpc";
 import { recordNotice } from "../notification/notification.router";
+import { createPhoneVerificationRepository } from "../phone-verification/phone-verification.repository";
+import { createPhoneVerificationService } from "../phone-verification/phone-verification.service";
 import { notifyBarber } from "../push/push.router";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
@@ -22,6 +27,10 @@ import { createPublicBookingService } from "./public-booking.service";
 
 const publicBooking = createPublicBookingService({
   repository: createPublicBookingRepository(db),
+  phoneVerification: createPhoneVerificationService({
+    repository: createPhoneVerificationRepository(db),
+    sender: whatsAppCodeSender(),
+  }),
   notifyBarber,
   isDemoUser,
   recordNotice,
@@ -32,6 +41,12 @@ const publicBooking = createPublicBookingService({
 // select data, and the service resolves every owner id from them.
 export const createPublicBookingRouter = () =>
   ({
+    requestCode: rateLimitedProcedure(RATE_LIMITS.bookingCodeRequest)
+      .input(PublicRequestCodeSchema)
+      .mutation(({ input }) => publicBooking.requestCode(input)),
+    verifyCode: rateLimitedProcedure(RATE_LIMITS.bookingCodeVerify)
+      .input(PublicVerifyCodeSchema)
+      .mutation(({ input }) => publicBooking.verifyCode(input)),
     profile: publicProcedure
       .input(PublicProfileSchema)
       .query(({ input }) => publicBooking.profile(input.slug)),

@@ -8,6 +8,8 @@ import {
   eq,
   inArray,
   Notification,
+  PhoneVerificationCode,
+  PhoneVerificationProof,
   Professional,
   ProfessionalPhoto,
   PushSubscription,
@@ -53,6 +55,8 @@ export const createDemoRepository = (db: DbType) => {
     const ids = old.map((a) => a.id);
     if (ids.length > 0)
       for (const table of [
+        PhoneVerificationCode,
+        PhoneVerificationProof,
         WaitlistNotice,
         WaitlistEntry,
         Notification,
