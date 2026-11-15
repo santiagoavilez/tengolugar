@@ -36,7 +36,7 @@ Gaps found by comparing the barber panel and the public page with a competitor's
 MVP (before showing it to barbers):
 
 - **Live demo**: a seeded demo barber whose public page and panel anyone can try without signing up, with the data reset regularly. It is the landing's strongest asset.
-- **Share kit** on the panel: a ready-made image for WhatsApp status and Instagram, a printable poster with a QR code to the booking link, and an optional logo upload.
+- **Share kit** on the panel: a ready-made image for WhatsApp status and Instagram, a printable poster with a QR code to the booking link, and an optional logo upload. Poster done 2026-11-15 (`/agenda/compartir`); the status image is next and the logo upload is deferred (`odd/tasks/share-kit.md`).
 - **Day summary** on the agenda: clients today, expected income and collected income. Done 2026-11-13, with week and month totals in the agenda (`booking.day` `summary`, `booking.incomeSummary`; collected = appointments marked attended; each booking stores its price when created, so a price change never rewrites past days).
 - **Client record** in Clientes: search by name or WhatsApp, notes (how they like the cut) and visit history.
 - **Public page**: "open now / until HH:MM", today's next free times in the header, the price list and weekly hours visible before booking, a map with Google Maps and Waze buttons, and "Agregar al calendario" (.ics) on the confirmation.

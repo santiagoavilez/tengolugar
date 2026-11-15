@@ -8,6 +8,11 @@ export const PAGE_SECTIONS = [
         detail: "Tus trabajos en tu página pública",
         href: "/agenda/fotos",
       },
+      {
+        label: "Compartir",
+        detail: "Póster con código QR para tu local",
+        href: "/agenda/compartir",
+      },
     ],
   },
 ] as const;

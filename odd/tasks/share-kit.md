@@ -1,0 +1,23 @@
+# Share kit
+
+Objective: give the barber ready-made material to promote the booking link (ADR 0006, MVP "Share kit").
+Branch: `feat/share-kit-poster` (slice 1). Delivery: one PR per slice into `main`. Test runner: `pnpm --filter @acme/nextjs test`.
+
+## Specs
+
+- S1. Printable poster with a QR code to the booking link. "Póster imprimible con QR al link de reservas": a screen in the panel (`/agenda/compartir`, Mi página > "Compartir") previews an A4 PNG with the barber's name, profile photo (initials without one), the QR and the readable link, and downloads it.
+- S2. Image for WhatsApp status and Instagram (1080x1920), on the same screen and from the same generator.
+- S3. The kit uses the profile photo. "Usemos la foto de perfil y dejamos el logo para más adelante": no logo upload, no new column, no migration.
+
+## Tasks
+
+- [x] T1 (S1, S3) inline. Poster route `agenda/compartir/poster` (`next/og` + `qrcode`), `share/` components, hub entry. RED: the three test files failed on the missing modules; GREEN: 7 tests. Rendered the real PNG (photo and initials) and looked at it.
+- [ ] T2 (S2) inline. Status image, same screen.
+
+## Log
+
+- L1 (2026-11-15) User: "Continuemos con el kit del barbero mandemosle guíame en el proceso".
+- L2 (2026-11-15) User: "Usemos la foto de perfíl y dejamos el logo para más adelante." Then: "arranca con el slice del poster con QR".
+- L3 (2026-11-15) Decisions: the poster is a private route handler under `/agenda` (Clerk middleware protects it; it calls `account.me`, so the tenant comes from the session), not a public `/{slug}/...` image, to avoid an unauthenticated image-rendering endpoint. A4 at 150 dpi (1240x1754). The QR encodes `appOrigin/{slug}`. The photo is requested as `f_jpg` because the renderer cannot decode WebP or AVIF.
+- L4 (2026-11-15) Deferred: logo upload (S3); 300 dpi output; extracting the repeated "load `account.me` or go back to `/agenda`" container shell (help, page hub and share now repeat it).
+- L5 (2026-11-15) User, after seeing screenshots: "Suma plus Jakarta sans Al poster antes de comitear". The poster loads Plus Jakarta Sans 500 and 800 (Latin subset, OFL) from `apps/nextjs/assets/fonts/`; `next/font` cannot feed the image renderer. Tried in the browser with the demo session: the hub row, the screen and the route work.
