@@ -1,4 +1,5 @@
 import type { WhatsAppCodeSender } from "../modules/phone-verification/phone-verification.service";
+import { DeliveryUnconfirmedError } from "../modules/phone-verification/phone-verification.service";
 
 export const createWhatsAppCodeSender = (deps: {
   phoneNumberId?: string;
@@ -55,6 +56,17 @@ export const createWhatsAppCodeSender = (deps: {
         failure = "abort";
       if (error instanceof Error && error.name === "TimeoutError")
         failure = "timeout";
+      // Only a provider answer proves a rejection; a thrown fetch does not.
+      if (
+        failure === "abort" ||
+        failure === "timeout" ||
+        failure === "network error"
+      ) {
+        console.error(
+          `WhatsApp code delivery unconfirmed: ${failure}; phone=***${phone.slice(-3)}`,
+        );
+        throw new DeliveryUnconfirmedError(failure);
+      }
       console.error(
         `WhatsApp code delivery failed: ${failure}; phone=***${phone.slice(-3)}`,
       );

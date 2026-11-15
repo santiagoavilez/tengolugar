@@ -7,6 +7,14 @@ import {
 } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 
+/**
+ * The provider may have delivered the message (timeout, abort, lost
+ * connection): aborting a request does not unsend it.
+ */
+export class DeliveryUnconfirmedError extends Error {
+  override name = "DeliveryUnconfirmedError";
+}
+
 export interface WhatsAppCodeSender {
   sendCode(phone: string, code: string): Promise<void>;
 }
@@ -102,7 +110,11 @@ export const createPhoneVerificationService = (deps: {
     );
     try {
       await deps.sender.sendCode(phone, code);
-    } catch {
+    } catch (error) {
+      // Keep the code and its budget slot; older codes stay valid too, since
+      // either message may be the one that arrived.
+      if (error instanceof DeliveryUnconfirmedError)
+        return { expiresAt: reservation.expiresAt };
       await deps.repository.withPhoneLock(accountId, phone, (store) =>
         store.deleteCode(reservation.id),
       );

@@ -70,18 +70,32 @@ it("logs one masked failure with HTTP status and never logs the code or credenti
   );
 });
 
-it.each(["AbortError", "TimeoutError"])(
-  "passes an AbortSignal and surfaces %s as Spanish SERVICE_UNAVAILABLE",
-  async (name) => {
+it.each([
+  ["AbortError", "abort"],
+  ["TimeoutError", "timeout"],
+  ["TypeError", "network error"],
+])(
+  "keeps the code and its budget when %s leaves the delivery unconfirmed",
+  async (name, failure) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const repository = createPhoneVerificationFake();
-    const fetcher = vi.fn<typeof fetch>().mockImplementation((_url, init) => {
-      expect(init?.signal).toBeInstanceOf(AbortSignal);
-      throw new DOMException("secret provider details", name);
-    });
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockImplementationOnce((_url, init) => {
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        // Meta may have accepted the message; aborting does not unsend it.
+        throw name === "TypeError"
+          ? new TypeError("fetch failed")
+          : new DOMException("secret provider details", name);
+      });
     const service = createPhoneVerificationService({
       repository,
       now: () => new Date("2026-11-15T12:00:00Z"),
+      generateCode: vi
+        .fn<() => string>()
+        .mockReturnValueOnce("111111")
+        .mockReturnValueOnce("222222"),
       sender: createWhatsAppCodeSender({
         phoneNumberId: "12345",
         accessToken: "secret",
@@ -89,18 +103,22 @@ it.each(["AbortError", "TimeoutError"])(
         fetch: fetcher,
       }),
     });
+
+    await service.requestCode("account", "5492984123456");
     await expect(
       service.requestCode("account", "5492984123456"),
-    ).rejects.toMatchObject({
-      code: "SERVICE_UNAVAILABLE",
-      message:
-        "No pudimos enviar el código por WhatsApp. Probá de nuevo en un momento.",
-    });
-    expect(repository.codes).toHaveLength(0);
-    expect(log).toHaveBeenCalledTimes(1);
+    ).resolves.toEqual({ expiresAt: new Date("2026-11-15T12:10:00Z") });
+
+    // Both rows stay: they count toward the hourly budget.
+    expect(repository.codes).toHaveLength(2);
+    expect(repository.codes.every((c) => c.usedAt === null)).toBe(true);
     expect(log).toHaveBeenCalledWith(
-      `WhatsApp code delivery failed: ${name === "AbortError" ? "abort" : "timeout"}; phone=***456`,
+      `WhatsApp code delivery unconfirmed: ${failure}; phone=***456`,
     );
+    // The possibly delivered code works.
+    await expect(
+      service.verifyCode("account", "5492984123456", "222222"),
+    ).resolves.toMatchObject({ proofToken: expect.any(String) });
   },
 );
 
