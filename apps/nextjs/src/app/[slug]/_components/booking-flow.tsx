@@ -74,6 +74,7 @@ function Step(props: { title: string; children: ReactNode }) {
 export function BookingFlow(props: {
   profile: Profile;
   today: string;
+  now?: () => Date;
   /** A freed slot from a waitlist notice (`?fecha=&hora=`): opened on that day and time. */
   preselect?: { date: string; time: string } | null;
 }) {
@@ -105,6 +106,18 @@ export function BookingFlow(props: {
   const [details, setDetails] = useState(false);
   const [client, setClient] = useState<ClientValues | null>(null);
   const [codeStep, setCodeStep] = useState(false);
+  const [verifiedProof, setVerifiedProof] = useState<{
+    phone: string;
+    token: string;
+    expiresAt: number;
+  } | null>(null);
+  const proofFor = (phone: string) => {
+    const now = props.now?.() ?? new Date();
+    return verifiedProof?.phone === phone &&
+      verifiedProof.expiresAt > now.getTime()
+      ? verifiedProof.token
+      : savedPhoneProof(profile.slug, phone, now);
+  };
 
   const service = profile.services.find((s) => s.id === serviceId);
 
@@ -149,6 +162,7 @@ export function BookingFlow(props: {
       onError: (e, input) => {
         setError(errorMessage(e));
         if (e.data?.code === "PRECONDITION_FAILED") {
+          setVerifiedProof(null);
           forgetPhoneProof(profile.slug, input.clientPhone);
           requestCode.mutate({
             slug: profile.slug,
@@ -181,6 +195,11 @@ export function BookingFlow(props: {
   const verifyCode = useMutation(
     trpc.publicBooking.verifyCode.mutationOptions({
       onSuccess: (proof, input) => {
+        setVerifiedProof({
+          phone: input.clientPhone,
+          token: proof.proofToken,
+          expiresAt: proof.expiresAt.getTime(),
+        });
         savePhoneProof({
           slug: profile.slug,
           phone: input.clientPhone,
@@ -210,7 +229,7 @@ export function BookingFlow(props: {
     if (!service || !slot) return;
     setError(undefined);
     setClient(values);
-    const proof = savedPhoneProof(profile.slug, values.clientPhone);
+    const proof = proofFor(values.clientPhone);
     if (profile.isDemo || proof) {
       createBooking(values, proof);
       return;
@@ -290,6 +309,11 @@ export function BookingFlow(props: {
                   error={error}
                   onVerify={(code) => {
                     setError(undefined);
+                    const proof = proofFor(client.clientPhone);
+                    if (proof) {
+                      createBooking(client, proof);
+                      return;
+                    }
                     verifyCode.mutate({
                       slug: profile.slug,
                       clientPhone: client.clientPhone,

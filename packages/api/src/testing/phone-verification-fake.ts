@@ -20,24 +20,43 @@ interface Proof {
 export const createPhoneVerificationFake = () => {
   const codes: Code[] = [];
   const proofs: Proof[] = [];
+  let nextId = 0;
   const repository: PhoneVerificationRepository = {
     withPhoneLock: async (accountId, phone, work) => {
       const owned = () =>
         codes.filter((c) => c.accountId === accountId && c.phone === phone);
       const store: PhoneVerificationStore = {
         countRequests: (since) =>
-          Promise.resolve(owned().filter((c) => c.createdAt > since).length),
-        replaceCode: (data) => {
-          for (const code of owned())
-            code.usedAt ??= data.createdAt;
+          Promise.resolve(
+            codes.filter((c) => c.phone === phone && c.createdAt > since)
+              .length,
+          ),
+        reserveCode: (data) => {
+          const previousIds = owned()
+            .filter((c) => c.usedAt === null)
+            .map((c) => c.id);
+          const id = String(nextId++);
           codes.push({
             ...data,
-            id: String(codes.length),
+            id,
             accountId,
             phone,
             attempts: 0,
             usedAt: null,
           });
+          return Promise.resolve({ id, previousIds });
+        },
+        retireCodes: (ids, at) => {
+          for (const code of owned())
+            if (ids.includes(code.id)) code.usedAt ??= at;
+          return Promise.resolve();
+        },
+        deleteCode: (id) => {
+          const index = codes.findIndex(
+            (c) =>
+              c.accountId === accountId && c.phone === phone && c.id === id,
+          );
+          if (index !== -1) codes.splice(index, 1);
           return Promise.resolve();
         },
         latestCode: () =>

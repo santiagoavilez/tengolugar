@@ -56,17 +56,104 @@ it("generates exactly six random decimal digits by default", async () => {
   );
 });
 
-it("allows only three sent codes per account and phone in a rolling hour", async () => {
+it("allows only three sent codes per phone across accounts in a rolling hour", async () => {
   const { service, sender, advance } = setup();
   for (let i = 0; i < 3; i++) await service.requestCode(ACCOUNT, PHONE);
   await expect(service.requestCode(ACCOUNT, PHONE)).rejects.toMatchObject({
     code: "TOO_MANY_REQUESTS",
   });
   expect(sender.sendCode).toHaveBeenCalledTimes(3);
-  await service.requestCode("account-b", PHONE);
+  await expect(service.requestCode("account-b", PHONE)).rejects.toMatchObject({
+    code: "TOO_MANY_REQUESTS",
+  });
+  await service.requestCode("account-b", "5492984000000");
   advance(3_600_000);
   await service.requestCode(ACCOUNT, PHONE);
   expect(sender.sendCode).toHaveBeenCalledTimes(5);
+});
+
+it("commits the reservation before sending and releases the phone lock during delivery", async () => {
+  const repository = createPhoneVerificationFake();
+  let inTransaction = false;
+  const withPhoneLock = repository.withPhoneLock.bind(repository);
+  repository.withPhoneLock = async (account, phone, work) => {
+    inTransaction = true;
+    try {
+      return await withPhoneLock(account, phone, work);
+    } finally {
+      inTransaction = false;
+    }
+  };
+  const service = createPhoneVerificationService({
+    repository,
+    now: () => START,
+    sender: {
+      sendCode: () => {
+        expect(inTransaction).toBe(false);
+        expect(repository.codes).toHaveLength(1);
+        return Promise.resolve();
+      },
+    },
+  });
+  await service.requestCode(ACCOUNT, PHONE);
+});
+
+it("keeps a delivered reservation counted when finalization storage fails", async () => {
+  const repository = createPhoneVerificationFake();
+  const withPhoneLock = repository.withPhoneLock.bind(repository);
+  let transactions = 0;
+  repository.withPhoneLock = (account, phone, work) => {
+    if (++transactions === 2) return Promise.reject(new Error("storage down"));
+    return withPhoneLock(account, phone, work);
+  };
+  const sender = { sendCode: vi.fn().mockResolvedValue(undefined) };
+  const service = createPhoneVerificationService({
+    repository,
+    sender,
+    now: () => START,
+    generateCode: () => "123456",
+  });
+  await expect(service.requestCode(ACCOUNT, PHONE)).rejects.toThrow(
+    "storage down",
+  );
+  expect(sender.sendCode).toHaveBeenCalledTimes(1);
+  expect(repository.codes).toHaveLength(1);
+  await expect(
+    service.verifyCode(ACCOUNT, PHONE, "123456"),
+  ).resolves.toMatchObject({
+    proofToken: expect.any(String),
+  });
+});
+
+it("does not invalidate a newer delivery when an older send finishes last", async () => {
+  const { service, sender, generateCode } = setup();
+  let finishFirst: () => void = () => {
+    throw new Error("send not started");
+  };
+  let started: () => void = () => {
+    throw new Error("start not awaited");
+  };
+  const sending = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  sender.sendCode.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finishFirst = resolve;
+        started();
+      }),
+  );
+  const first = service.requestCode(ACCOUNT, PHONE);
+  await sending;
+  generateCode.mockReturnValue("654321");
+  await service.requestCode(ACCOUNT, PHONE);
+  finishFirst();
+  await first;
+  await expect(
+    service.verifyCode(ACCOUNT, PHONE, "654321"),
+  ).resolves.toMatchObject({
+    proofToken: expect.any(String),
+  });
 });
 
 it("does not persist a sent code when the sender fails", async () => {

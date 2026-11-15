@@ -21,11 +21,13 @@ export interface VerificationCode {
 
 export interface PhoneVerificationStore {
   countRequests(since: Date): Promise<number>;
-  replaceCode(data: {
+  reserveCode(data: {
     codeHash: string;
     expiresAt: Date;
     createdAt: Date;
-  }): Promise<void>;
+  }): Promise<{ id: string; previousIds: string[] }>;
+  retireCodes(ids: string[], at: Date): Promise<void>;
+  deleteCode(id: string): Promise<void>;
   latestCode(): Promise<VerificationCode | null>;
   incrementAttempts(id: string): Promise<void>;
   consumeCode(id: string, at: Date): Promise<void>;
@@ -74,32 +76,48 @@ export const createPhoneVerificationService = (deps: {
   const generateToken =
     deps.generateToken ?? (() => randomBytes(32).toString("base64url"));
 
-  const requestCode = (accountId: string, phone: string) =>
-    deps.repository.withPhoneLock(accountId, phone, async (store) => {
-      const current = now();
-      if ((await store.countRequests(new Date(current.getTime() - HOUR))) >= 3)
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: "Ya pediste tres códigos. Esperá una hora para pedir otro.",
+  const requestCode = async (accountId: string, phone: string) => {
+    const code = generateCode();
+    const reservation = await deps.repository.withPhoneLock(
+      accountId,
+      phone,
+      async (store) => {
+        const current = now();
+        if (
+          (await store.countRequests(new Date(current.getTime() - HOUR))) >= 3
+        )
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message:
+              "Ya pediste tres códigos. Esperá una hora para pedir otro.",
+          });
+        const expiresAt = new Date(current.getTime() + 600_000);
+        const reserved = await store.reserveCode({
+          codeHash: hashCode(code),
+          expiresAt,
+          createdAt: current,
         });
-      const code = generateCode();
-      try {
-        await deps.sender.sendCode(phone, code);
-      } catch {
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message:
-            "No pudimos enviar el código por WhatsApp. Probá de nuevo en un momento.",
-        });
-      }
-      const sentAt = now();
-      await store.replaceCode({
-        codeHash: hashCode(code),
-        expiresAt: new Date(sentAt.getTime() + 600_000),
-        createdAt: sentAt,
+        return { ...reserved, expiresAt };
+      },
+    );
+    try {
+      await deps.sender.sendCode(phone, code);
+    } catch {
+      await deps.repository.withPhoneLock(accountId, phone, (store) =>
+        store.deleteCode(reservation.id),
+      );
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message:
+          "No pudimos enviar el código por WhatsApp. Probá de nuevo en un momento.",
       });
-      return { expiresAt: new Date(sentAt.getTime() + 600_000) };
-    });
+    }
+    // Retire only rows seen before this reservation, never a concurrent newer send.
+    await deps.repository.withPhoneLock(accountId, phone, (store) =>
+      store.retireCodes(reservation.previousIds, now()),
+    );
+    return { expiresAt: reservation.expiresAt };
+  };
 
   const verifyCode = async (accountId: string, phone: string, code: string) => {
     // Return refusals before throwing: an incorrect attempt must COMMIT, not roll back.

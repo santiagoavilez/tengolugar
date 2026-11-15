@@ -6,6 +6,7 @@ import {
   PhoneVerificationCode,
   PhoneVerificationProof,
   Service,
+  sql,
   WeeklySchedule,
 } from "@acme/db";
 import {
@@ -29,7 +30,7 @@ beforeEach(truncateAll);
 it("serializes paid requests and wrong attempts while isolating verification rows by account", async () => {
   const a = await seedAccount("phone-a");
   const b = await seedAccount("phone-b");
-  const now = new Date("2026-11-15T12:00:00Z");
+  let now = new Date("2026-11-15T12:00:00Z");
   const phone = "5492984123456";
   const repository = createPhoneVerificationRepository(
     testDb() as unknown as Parameters<
@@ -53,7 +54,6 @@ it("serializes paid requests and wrong attempts while isolating verification row
   );
   expect(requests.filter((r) => r.status === "fulfilled")).toHaveLength(3);
   expect(sent).toBe(3);
-  await service.requestCode(b.id, phone);
   await Promise.allSettled(
     Array.from({ length: 8 }, () => service.verifyCode(a.id, phone, "000000")),
   );
@@ -65,6 +65,8 @@ it("serializes paid requests and wrong attempts while isolating verification row
   await expect(service.verifyCode(a.id, phone, "123456")).rejects.toMatchObject(
     { code: "BAD_REQUEST" },
   );
+  now = new Date(now.getTime() + 3_600_000);
+  await service.requestCode(b.id, phone);
   const verified = await Promise.allSettled(
     Array.from({ length: 2 }, () => service.verifyCode(b.id, phone, "123456")),
   );
@@ -87,6 +89,42 @@ it("serializes paid requests and wrong attempts while isolating verification row
   expect(proofs[0]?.tokenHash).not.toEqual(proof.proofToken);
 });
 
+it("serializes the global phone budget across concurrent barber accounts", async () => {
+  const a = await seedAccount("global-phone-a");
+  const b = await seedAccount("global-phone-b");
+  let sent = 0;
+  const service = createPhoneVerificationService({
+    repository: createPhoneVerificationRepository(
+      testDb() as unknown as Parameters<
+        typeof createPhoneVerificationRepository
+      >[0],
+    ),
+    now: () => new Date("2026-11-15T12:00:00Z"),
+    sender: {
+      sendCode: () => {
+        sent++;
+        return Promise.resolve();
+      },
+    },
+  });
+  const results = await Promise.allSettled(
+    Array.from({ length: 8 }, (_, i) =>
+      service.requestCode(i % 2 === 0 ? a.id : b.id, "5492984123456"),
+    ),
+  );
+  expect(
+    results.filter((result) => result.status === "fulfilled"),
+  ).toHaveLength(3);
+  expect(sent).toBe(3);
+  expect(results.filter((result) => result.status === "rejected")).toEqual(
+    Array.from({ length: 5 }, () =>
+      expect.objectContaining({
+        reason: expect.objectContaining({ code: "TOO_MANY_REQUESTS" }),
+      }),
+    ),
+  );
+});
+
 it("rolls back failed sends without invalidating the last delivered code", async () => {
   const account = await seedAccount("phone-send-failure");
   const repository = createPhoneVerificationRepository(
@@ -98,7 +136,7 @@ it("rolls back failed sends without invalidating the last delivered code", async
   const service = createPhoneVerificationService({
     repository,
     now: () => new Date("2026-11-15T12:00:00Z"),
-    generateCode: () => "123456",
+    generateCode: () => (fail ? "654321" : "123456"),
     sender: {
       sendCode: () =>
         fail ? Promise.reject(new Error("down")) : Promise.resolve(),
@@ -109,9 +147,44 @@ it("rolls back failed sends without invalidating the last delivered code", async
   await expect(
     service.requestCode(account.id, "5492984123456"),
   ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  const rows = await testDb()
+    .select()
+    .from(PhoneVerificationCode)
+    .where(eq(PhoneVerificationCode.accountId, account.id));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.usedAt).toBeNull();
   await expect(
     service.verifyCode(account.id, "5492984123456", "123456"),
   ).resolves.toMatchObject({ proofToken: expect.any(String) });
+});
+
+it("commits a reservation and releases the database phone lock before sending", async () => {
+  const account = await seedAccount("phone-outside-transaction");
+  const repository = createPhoneVerificationRepository(
+    testDb() as unknown as Parameters<
+      typeof createPhoneVerificationRepository
+    >[0],
+  );
+  const at = new Date("2026-11-15T12:00:00Z");
+  const phone = "5492984123456";
+  const service = createPhoneVerificationService({
+    repository,
+    now: () => at,
+    sender: {
+      sendCode: async () => {
+        const reserved = await testDb()
+          .select()
+          .from(PhoneVerificationCode)
+          .where(eq(PhoneVerificationCode.accountId, account.id));
+        expect(reserved).toHaveLength(1);
+        const lock = await testDb().execute(
+          sql`select pg_try_advisory_xact_lock(hashtext(${`phone-verification:${phone}`})) as acquired`,
+        );
+        expect(lock.rows[0]).toMatchObject({ acquired: true });
+      },
+    },
+  });
+  await service.requestCode(account.id, phone);
 });
 
 it("requires a live tenant proof before booking and retains phone caps and slot conflicts", async () => {
@@ -128,15 +201,13 @@ it("requires a live tenant proof before booking and retains phone caps and slot 
     })
     .returning();
   if (!catalog) throw new Error("missing service seed");
-  await testDb()
-    .insert(WeeklySchedule)
-    .values({
-      accountId: account.id,
-      professionalId: professional.id,
-      dayOfWeek: 1,
-      startMinute: 540,
-      endMinute: 780,
-    });
+  await testDb().insert(WeeklySchedule).values({
+    accountId: account.id,
+    professionalId: professional.id,
+    dayOfWeek: 1,
+    startMinute: 540,
+    endMinute: 780,
+  });
   let time = Date.parse("2026-11-15T12:00:00Z");
   const phoneVerification = createPhoneVerificationService({
     repository: createPhoneVerificationRepository(

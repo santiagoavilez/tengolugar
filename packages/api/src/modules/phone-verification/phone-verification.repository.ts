@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   gt,
+  inArray,
   isNull,
   PhoneVerificationCode,
   PhoneVerificationProof,
@@ -23,9 +24,9 @@ export const createPhoneVerificationRepository = (
 ): PhoneVerificationRepository => ({
   withPhoneLock: (accountId, phone, work) =>
     db.transaction(async (tx) => {
-      // Send budgets, replacement, attempts and code consumption share this lock.
+      // The paid-message budget is global per phone; row access remains tenant-scoped.
       await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`phone-verification:${accountId}:${phone}`}))`,
+        sql`select pg_advisory_xact_lock(hashtext(${`phone-verification:${phone}`}))`,
       );
       const owned = and(
         eq(PhoneVerificationCode.accountId, accountId),
@@ -36,17 +37,47 @@ export const createPhoneVerificationRepository = (
           const [row] = await tx
             .select({ total: count() })
             .from(PhoneVerificationCode)
-            .where(and(owned, gt(PhoneVerificationCode.createdAt, since)));
+            .where(
+              and(
+                eq(PhoneVerificationCode.phone, phone),
+                gt(PhoneVerificationCode.createdAt, since),
+              ),
+            );
           return row?.total ?? 0;
         },
-        replaceCode: async (data) => {
+        reserveCode: async (data) => {
+          const previous = await tx
+            .select({ id: PhoneVerificationCode.id })
+            .from(PhoneVerificationCode)
+            .where(and(owned, isNull(PhoneVerificationCode.usedAt)));
+          const [inserted] = await tx
+            .insert(PhoneVerificationCode)
+            .values({ ...data, accountId, phone })
+            .returning({ id: PhoneVerificationCode.id });
+          if (!inserted)
+            throw new Error("Verification code reservation failed");
+          return {
+            id: inserted.id,
+            previousIds: previous.map((row) => row.id),
+          };
+        },
+        retireCodes: async (ids, at) => {
+          if (ids.length === 0) return;
           await tx
             .update(PhoneVerificationCode)
-            .set({ usedAt: data.createdAt })
-            .where(and(owned, isNull(PhoneVerificationCode.usedAt)));
+            .set({ usedAt: at })
+            .where(
+              and(
+                owned,
+                inArray(PhoneVerificationCode.id, ids),
+                isNull(PhoneVerificationCode.usedAt),
+              ),
+            );
+        },
+        deleteCode: async (id) => {
           await tx
-            .insert(PhoneVerificationCode)
-            .values({ ...data, accountId, phone });
+            .delete(PhoneVerificationCode)
+            .where(and(owned, eq(PhoneVerificationCode.id, id)));
         },
         latestCode: async () => {
           const [row] = await tx
