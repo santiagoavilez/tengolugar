@@ -65,6 +65,12 @@ describe("help page", () => {
     expect(within(sharing).getByText(/bio de Instagram/)).toBeVisible();
     expect(within(sharing).getByText(/Mandalo a tus clientes/)).toBeVisible();
     expect(
+      within(sharing).getByText(/imagen lista para tus estados y un póster/),
+    ).toBeVisible();
+    expect(
+      within(sharing).getByRole("link", { name: "Ver imagen y póster" }),
+    ).toHaveAttribute("href", "/agenda/compartir");
+    expect(
       within(sharing).getByRole("button", { name: "Copiar link" }),
     ).toBeVisible();
 

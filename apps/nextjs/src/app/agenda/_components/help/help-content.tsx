@@ -22,6 +22,13 @@ export function HelpContent(props: { slug: string; publicLink: string }) {
             <li>Pegalo en tu estado de WhatsApp o en la bio de Instagram.</li>
             <li>Mandalo a tus clientes para que elijan su turno.</li>
           </ol>
+          <p className="text-sm">
+            También tenés una imagen lista para tus estados y un póster con
+            código QR para imprimir y pegar en tu local.
+          </p>
+          <Button asChild variant="outline" className="self-start">
+            <Link href="/agenda/compartir">Ver imagen y póster</Link>
+          </Button>
         </CardContent>
       </Card>
 
