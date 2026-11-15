@@ -51,22 +51,18 @@ describe("demo repository (real Postgres)", () => {
     const { accountId } = await repo().replaceDemoAccount("user_demo", seed);
     const other = await seedAccount("verification-other");
     for (const id of [accountId, other.id]) {
-      await testDb()
-        .insert(PhoneVerificationCode)
-        .values({
-          accountId: id,
-          phone: "5492984111222",
-          codeHash: "hash",
-          expiresAt: NOW,
-        });
-      await testDb()
-        .insert(PhoneVerificationProof)
-        .values({
-          accountId: id,
-          phone: "5492984111222",
-          tokenHash: "hash",
-          expiresAt: NOW,
-        });
+      await testDb().insert(PhoneVerificationCode).values({
+        accountId: id,
+        phone: "5492984111222",
+        codeHash: "hash",
+        expiresAt: NOW,
+      });
+      await testDb().insert(PhoneVerificationProof).values({
+        accountId: id,
+        phone: "5492984111222",
+        tokenHash: "hash",
+        expiresAt: NOW,
+      });
     }
     await repo().replaceDemoAccount("user_demo", seed);
     expect(await testDb().select().from(PhoneVerificationCode)).toHaveLength(1);
