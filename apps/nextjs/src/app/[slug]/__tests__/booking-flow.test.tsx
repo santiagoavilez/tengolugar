@@ -6,6 +6,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { savePhoneProof } from "~/lib/phone-proofs";
 import { BookingFlow } from "../_components/booking-flow";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -15,6 +16,8 @@ const z = (hhmm: string) => new Date(`2026-11-09T${hhmm}:00Z`);
 const api = vi.hoisted(() => ({
   slots: vi.fn(),
   create: vi.fn(),
+  requestCode: vi.fn(),
+  verifyCode: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -36,6 +39,12 @@ vi.mock("~/trpc/react", () => ({
       },
       create: {
         mutationOptions: (o: object) => ({ mutationFn: api.create, ...o }),
+      },
+      requestCode: {
+        mutationOptions: (o: object) => ({ mutationFn: api.requestCode, ...o }),
+      },
+      verifyCode: {
+        mutationOptions: (o: object) => ({ mutationFn: api.verifyCode, ...o }),
       },
     },
   }),
@@ -96,6 +105,20 @@ const slotsResult = (starts: string[]) => ({
 describe("booking flow", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    savePhoneProof({
+      slug: "manuel",
+      phone: "5492984111222",
+      token: "p".repeat(43),
+      expiresAt: Date.now() + 86_400_000,
+    });
+    api.requestCode.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 600_000),
+    });
+    api.verifyCode.mockResolvedValue({
+      proofToken: "v".repeat(43),
+      expiresAt: new Date(Date.now() + 90 * 86_400_000),
+    });
     // jsdom has no layout: the flow scrolls the form into view.
     Element.prototype.scrollIntoView = vi.fn();
     api.slots.mockResolvedValue(slotsResult(["12:00", "12:30", "17:00"]));
@@ -200,7 +223,114 @@ describe("booking flow", () => {
       startsAt: z("12:30"),
       clientName: "Juan",
       clientPhone: "5492984111222",
+      proofToken: "p".repeat(43),
     });
+    expect(api.requestCode).not.toHaveBeenCalled();
+  });
+
+  const submitDetails = async () => {
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "2984 111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+  };
+
+  it("asks for a six-digit WhatsApp code before creating, resends and remembers the proof", async () => {
+    localStorage.clear();
+    api.create.mockResolvedValue({ accessToken: "new-token" });
+    wrap();
+    await submitDetails();
+    expect(
+      await screen.findByText("Te mandamos un código por WhatsApp"),
+    ).toBeVisible();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.requestCode.mock.calls[0]?.[0]).toEqual({
+      slug: "manuel",
+      clientPhone: "5492984111222",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+    await waitFor(() => expect(api.requestCode).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      proofToken: "v".repeat(43),
+      clientPhone: "5492984111222",
+    });
+    expect(localStorage.getItem("turno:phone-proofs")).toContain(
+      "v".repeat(43),
+    );
+  });
+
+  it.each([
+    "El código es incorrecto",
+    "El código venció",
+    "Llegaste al máximo de intentos",
+  ])("shows the code refusal: %s", async (message) => {
+    localStorage.clear();
+    api.verifyCode.mockRejectedValue(
+      Object.assign(new Error(message), { data: { code: "BAD_REQUEST" } }),
+    );
+    wrap();
+    await submitDetails();
+    fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y confirmar turno" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("shows request failures and retries without holding a slot", async () => {
+    localStorage.clear();
+    api.requestCode.mockRejectedValueOnce(
+      Object.assign(new Error("No pudimos enviar el código por WhatsApp."), {
+        data: { code: "SERVICE_UNAVAILABLE" },
+      }),
+    );
+    wrap();
+    await submitDetails();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos enviar el código por WhatsApp.",
+    );
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+    expect(await screen.findByLabelText("Código de WhatsApp")).toBeVisible();
+  });
+
+  it("forgets a server-rejected stored proof and returns to verification", async () => {
+    api.create.mockRejectedValueOnce(
+      Object.assign(new Error("Verificá tu WhatsApp"), {
+        data: { code: "PRECONDITION_FAILED" },
+      }),
+    );
+    wrap();
+    await submitDetails();
+    expect(await screen.findByLabelText("Código de WhatsApp")).toBeVisible();
+    expect(localStorage.getItem("turno:phone-proofs")).not.toContain(
+      "p".repeat(43),
+    );
+  });
+
+  it("skips the code for the server-marked demo profile", async () => {
+    localStorage.clear();
+    api.create.mockResolvedValue({ accessToken: "demo-token" });
+    wrap({ isDemo: true });
+    await submitDetails();
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.requestCode).not.toHaveBeenCalled();
   });
 
   it("when the slot was taken meanwhile: says so, goes back to the times (keeping what was typed) and refreshes them", async () => {

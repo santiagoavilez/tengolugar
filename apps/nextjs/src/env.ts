@@ -14,6 +14,8 @@ export const env = createEnv({
    * misconfigured deployment is caught before it serves traffic.
    */
   server: {
+    WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
+    WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
     POSTGRES_URL: z.string().url(),
     CLERK_SECRET_KEY: z.string().min(1),
     // Photo uploads. Optional so the app still builds without them; signing

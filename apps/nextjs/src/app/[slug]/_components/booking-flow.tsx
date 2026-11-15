@@ -20,12 +20,18 @@ import {
 } from "@acme/ui/sheet";
 
 import type { ClientValues } from "./client-form";
+import {
+  forgetPhoneProof,
+  savedPhoneProof,
+  savePhoneProof,
+} from "~/lib/phone-proofs";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
 import { bookingWhen } from "~/lib/public-booking-links";
 import { timeOf } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
+import { PhoneCodeForm } from "./phone-code-form";
 import { DayPicker, ServicePicker, SlotGrid } from "./pickers";
 import { WaitlistJoin } from "./waitlist-join";
 
@@ -33,7 +39,14 @@ type Profile = RouterOutputs["publicBooking"]["profile"];
 
 const DAYS_SHOWN = 14;
 // Codes whose message the server wrote for the client; anything else is generic.
-const FRIENDLY = ["CONFLICT", "BAD_REQUEST", "NOT_FOUND", "TOO_MANY_REQUESTS"];
+const FRIENDLY = [
+  "CONFLICT",
+  "BAD_REQUEST",
+  "NOT_FOUND",
+  "TOO_MANY_REQUESTS",
+  "PRECONDITION_FAILED",
+  "SERVICE_UNAVAILABLE",
+];
 const GENERIC = "No pudimos reservar el turno. Probá de nuevo en un rato.";
 
 const errorMessage = (error: {
@@ -90,6 +103,8 @@ export function BookingFlow(props: {
   // The sheet holds day + time ("when"), then the client's details.
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
+  const [client, setClient] = useState<ClientValues | null>(null);
+  const [codeStep, setCodeStep] = useState(false);
 
   const service = profile.services.find((s) => s.id === serviceId);
 
@@ -115,24 +130,73 @@ export function BookingFlow(props: {
     [slots.data, profile.timezone],
   );
 
+  const requestCode = useMutation(
+    trpc.publicBooking.requestCode.mutationOptions({
+      onSuccess: () => {
+        setCodeStep(true);
+        setError(undefined);
+      },
+      onError: (e) => setError(errorMessage(e)),
+    }),
+  );
+
   const create = useMutation(
     trpc.publicBooking.create.mutationOptions({
       // The confirmation lives on the booking's own page: a reload or "back"
       // must not lose it (it held the only link to cancel).
       onSuccess: (result) =>
         router.push(`/reserva/${result.accessToken}?nuevo=1`),
-      onError: (e) => {
+      onError: (e, input) => {
         setError(errorMessage(e));
+        if (e.data?.code === "PRECONDITION_FAILED") {
+          forgetPhoneProof(profile.slug, input.clientPhone);
+          requestCode.mutate({
+            slug: profile.slug,
+            clientPhone: input.clientPhone,
+          });
+          return;
+        }
         if (e.data?.code !== "CONFLICT") return;
         // Taken meanwhile: pick again from a fresh grid.
         setSlot(null);
         setDetails(false);
+        setCodeStep(false);
         void queryClient.invalidateQueries(
           trpc.publicBooking.slots.pathFilter(),
         );
       },
     }),
   );
+
+  const createBooking = (values: ClientValues, proofToken?: string) => {
+    if (!service || !slot) return;
+    create.mutate({
+      slug: profile.slug,
+      serviceId: service.id,
+      startsAt: slot.startsAt,
+      ...values,
+      proofToken,
+    });
+  };
+  const verifyCode = useMutation(
+    trpc.publicBooking.verifyCode.mutationOptions({
+      onSuccess: (proof, input) => {
+        savePhoneProof({
+          slug: profile.slug,
+          phone: input.clientPhone,
+          token: proof.proofToken,
+          expiresAt: proof.expiresAt.getTime(),
+        });
+        if (client) createBooking(client, proof.proofToken);
+      },
+      onError: (e) => setError(errorMessage(e)),
+    }),
+  );
+  const busy =
+    create.isPending ||
+    create.isSuccess ||
+    requestCode.isPending ||
+    verifyCode.isPending;
 
   if (profile.services.length === 0)
     return (
@@ -145,13 +209,13 @@ export function BookingFlow(props: {
   const submit = (values: ClientValues) => {
     if (!service || !slot) return;
     setError(undefined);
-    create.mutate({
-      slug: profile.slug,
-      serviceId: service.id,
-      startsAt: slot.startsAt,
-      clientName: values.clientName,
-      clientPhone: values.clientPhone,
-    });
+    setClient(values);
+    const proof = savedPhoneProof(profile.slug, values.clientPhone);
+    if (profile.isDemo || proof) {
+      createBooking(values, proof);
+      return;
+    }
+    requestCode.mutate({ slug: profile.slug, clientPhone: values.clientPhone });
   };
 
   const day = days.find((d) => d.date === date);
@@ -206,22 +270,54 @@ export function BookingFlow(props: {
               hidden={!(details && slot)}
               className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2"
             >
-              <ClientForm
-                summary={
-                  slot
-                    ? `${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`
-                    : ""
-                }
-                onSubmit={submit}
-                // Still busy after success: the sheet stays up until the page changes.
-                isPending={create.isPending || create.isSuccess}
-                // Without a slot the times view shows the error instead.
-                error={slot ? error : undefined}
-              />
+              <div hidden={codeStep}>
+                <ClientForm
+                  summary={
+                    slot
+                      ? `${service.name} · ${bookingWhen(slot.startsAt, slot.endsAt, profile.timezone)}`
+                      : ""
+                  }
+                  onSubmit={submit}
+                  // Still busy after success: the sheet stays up until the page changes.
+                  isPending={busy}
+                  // Without a slot the times view shows the error instead.
+                  error={slot ? error : undefined}
+                />
+              </div>
+              {codeStep && client && (
+                <PhoneCodeForm
+                  isPending={busy}
+                  error={error}
+                  onVerify={(code) => {
+                    setError(undefined);
+                    verifyCode.mutate({
+                      slug: profile.slug,
+                      clientPhone: client.clientPhone,
+                      code,
+                    });
+                  }}
+                  onResend={() => {
+                    setError(undefined);
+                    requestCode.mutate({
+                      slug: profile.slug,
+                      clientPhone: client.clientPhone,
+                    });
+                  }}
+                  onChangePhone={() => {
+                    setCodeStep(false);
+                    setError(undefined);
+                  }}
+                />
+              )}
               <Button
                 variant="ghost"
                 className="mt-2 h-12 w-full rounded-xl font-semibold"
-                onClick={() => setDetails(false)}
+                disabled={busy}
+                onClick={() => {
+                  setDetails(false);
+                  setCodeStep(false);
+                  setError(undefined);
+                }}
               >
                 Cambiar horario
               </Button>

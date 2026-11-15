@@ -8,6 +8,7 @@ import {
   seedBlock,
   seedOnboardedBarber,
   seedProfileDetails,
+  seedPublicPhoneProof,
   seedService,
   seedWeeklySchedule,
 } from "./helpers/db";
@@ -114,7 +115,8 @@ for (const { name, size } of VIEWPORTS) {
       browser,
     }, testInfo) => {
       const problems = guardErrors(page);
-      await seedBarber();
+      const userId = await seedBarber();
+      await seedPublicPhoneProof(page, userId, "5492984111222");
       const date = addDays(todayBA(), 3);
 
       // Anonymous: no Clerk session in this context.
@@ -274,6 +276,7 @@ for (const { name, size } of VIEWPORTS) {
       const problems = guardErrors(page);
       const userId = await seedBarber();
       const date = addDays(todayBA(), 2);
+      await seedPublicPhoneProof(page, userId, "5492984333444");
       await seedBlock(userId, {
         startsAt: baInstant(date, "10:00"),
         endsAt: baInstant(date, "10:30"),
