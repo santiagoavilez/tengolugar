@@ -33,6 +33,7 @@ const publicBooking = createPublicBookingService({
   }),
   notifyBarber,
   isDemoUser,
+  requirePhoneCode: process.env.WHATSAPP_BOOKING_CODE === "true",
   recordNotice,
   waitlist: waitlistHooks,
 });

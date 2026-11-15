@@ -230,7 +230,7 @@ export function BookingFlow(props: {
     setError(undefined);
     setClient(values);
     const proof = proofFor(values.clientPhone);
-    if (profile.isDemo || proof) {
+    if (!profile.phoneCodeRequired || proof) {
       createBooking(values, proof);
       return;
     }

@@ -131,6 +131,7 @@ describe("public booking service: profile", () => {
       province: "Río Negro",
       timezone: "America/Argentina/Buenos_Aires",
       isDemo: false,
+      phoneCodeRequired: true,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
       hours: [SHIFT],
       photos: ["dev/professionals/user_manuel/gallery/a"],
@@ -345,6 +346,32 @@ describe("public booking service: create", () => {
     expect(phoneVerification.requestCode).not.toHaveBeenCalled();
     expect(phoneVerification.isVerified).not.toHaveBeenCalled();
     expect(repository.insertWithPhoneLimit).toHaveBeenCalled();
+  });
+
+  it("books without a proof and tells the page so while the WhatsApp code is off", async () => {
+    const { repository, phoneVerification } = createTestService();
+    phoneVerification.isVerified.mockResolvedValue(false);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      requirePhoneCode: false,
+    });
+    expect((await service.profile("manuel")).phoneCodeRequired).toBe(false);
+    await service.create(input);
+    expect(phoneVerification.isVerified).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalled();
+  });
+
+  it("never asks the demo barber's clients for a code", async () => {
+    const { repository, phoneVerification } = createTestService();
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      isDemoUser: (id) => id === "user_manuel",
+    });
+    expect((await service.profile("manuel")).phoneCodeRequired).toBe(false);
   });
 
   it("retains the two-booking phone cap and slot conflicts after verification", async () => {

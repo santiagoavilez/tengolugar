@@ -37,7 +37,9 @@ Quality gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm b
 
 A public booking now verifies the client's phone before creating a booking or holding a slot. The six-digit code expires after ten minutes and is locked after five wrong attempts; a verified browser remembers that phone with that barber for ninety days. Demo accounts skip this step. Clearing browser storage or using another browser requires a new code.
 
-For local development, leave the following variables unset and read the code in the `pnpm dev:local` server console. For production set BOTH server-only variables:
+The step is behind a feature flag: it runs only with the server variable `WHATSAPP_BOOKING_CODE=true`. Unset or `false` books without a code, as before; any other value fails the build. Turn it on only once the credentials below are set.
+
+For local development, set `WHATSAPP_BOOKING_CODE=true`, leave the following variables unset and read the code in the `pnpm dev:local` server console. For production set BOTH server-only variables:
 
 ```dotenv
 WHATSAPP_PHONE_NUMBER_ID=...

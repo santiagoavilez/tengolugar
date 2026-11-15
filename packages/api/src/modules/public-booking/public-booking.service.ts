@@ -48,6 +48,8 @@ export interface PublicBookingServiceDeps {
   waitlist?: WaitlistHooks;
   /** The demo barber (`/demo`): the page shows a demo banner. */
   isDemoUser?: (clerkUserId: string | null) => boolean;
+  /** Feature flag: false books without the WhatsApp code (no number yet). */
+  requirePhoneCode?: boolean;
 }
 
 const MS_PER_MIN = 60_000;
@@ -100,7 +102,11 @@ export const createPublicBookingService = ({
   notifyTimeoutMs = 3500,
   waitlist = NO_WAITLIST,
   isDemoUser = () => false,
+  requirePhoneCode = true,
 }: PublicBookingServiceDeps) => {
+  const needsCode = (clerkUserId: string | null) =>
+    requirePhoneCode && !isDemoUser(clerkUserId);
+
   // The booking is already committed: a failed or slow notice must never undo
   // it nor hold the visitor's answer past this budget (device lookup included).
   // Awaited, not fire-and-forget: a serverless runtime may stop work that
@@ -250,6 +256,7 @@ export const createPublicBookingService = ({
       province: account.province,
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
+      phoneCodeRequired: needsCode(professional.clerkUserId),
       services,
       hours,
       photos: photos.map((p) => p.publicId),
@@ -305,7 +312,7 @@ export const createPublicBookingService = ({
   }) => {
     const found = await requireProfile(input.slug);
     if (
-      !isDemoUser(found.professional.clerkUserId) &&
+      needsCode(found.professional.clerkUserId) &&
       !(await phoneVerification.isVerified(
         found.professional.accountId,
         input.clientPhone,

@@ -59,6 +59,7 @@ const profile = {
   name: "Manuel Pérez",
   slug: "manuel",
   isDemo: false,
+  phoneCodeRequired: true,
   photoPublicId: null,
   bio: null,
   whatsapp: "5492984123456",
@@ -326,10 +327,10 @@ describe("booking flow", () => {
     );
   });
 
-  it("skips the code for the server-marked demo profile", async () => {
+  it("skips the code when the server says this page needs none (demo or code off)", async () => {
     localStorage.clear();
     api.create.mockResolvedValue({ accessToken: "demo-token" });
-    wrap({ isDemo: true });
+    wrap({ phoneCodeRequired: false });
     await submitDetails();
     await waitFor(() => expect(api.create).toHaveBeenCalled());
     expect(api.requestCode).not.toHaveBeenCalled();
