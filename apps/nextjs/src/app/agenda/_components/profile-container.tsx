@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
 import { Skeleton } from "@acme/ui/skeleton";
@@ -15,6 +14,7 @@ import { ProfileEditForm } from "./profile-edit-form";
 import { ProfileSummary } from "./profile-summary";
 import { cloudName, linkHost } from "./public-config";
 import { SettingsHeader } from "./settings/settings-header";
+import { useOnboardedAccount } from "./use-onboarded-account";
 
 /** Server errors carry a Spanish message; network errors ("Failed to fetch") do not. */
 const userMessage = (
@@ -24,9 +24,8 @@ const userMessage = (
 
 export function ProfileContainer() {
   const trpc = useTRPC();
-  const router = useRouter();
   const queryClient = useQueryClient();
-  const me = useQuery(trpc.account.me.queryOptions());
+  const { me } = useOnboardedAccount();
   const [editing, setEditing] = useState(false);
   // Remounting the picker drops an unsaved preview and shows the stored photo again.
   const [photoKey, setPhotoKey] = useState(0);
@@ -60,12 +59,6 @@ export function ProfileContainer() {
       },
     }),
   );
-
-  // The profile belongs to an onboarded barber; everyone else starts at /agenda.
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
 
   const content = () => {
     if (me.isError)

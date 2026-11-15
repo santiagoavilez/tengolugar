@@ -1,16 +1,9 @@
 import { CircleCheckIcon } from "lucide-react";
 
 import { photoUrl } from "~/lib/cloudinary";
+import { initials } from "~/lib/initials";
 import { formatPrice } from "~/lib/service-format";
 import { StatusChip } from "./status-chip";
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
 
 /**
  * Who the client is booking with: the photo up top, then a sheet with

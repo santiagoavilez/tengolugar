@@ -26,6 +26,10 @@ describe("page hub", () => {
       "/agenda/fotos",
     );
     expect(screen.getByText("Tus trabajos en tu página pública")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Compartir/ })).toHaveAttribute(
+      "href",
+      "/agenda/compartir",
+    );
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Ver mi página" })).toHaveAttribute(
       "href",

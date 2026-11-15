@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -20,6 +19,7 @@ import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { SettingsHeader } from "../settings/settings-header";
+import { useOnboardedAccount } from "../use-onboarded-account";
 import { ExceptionFormDialog } from "./exception-form-dialog";
 import { ExceptionList } from "./exception-list";
 import { WeekEditor } from "./week-editor";
@@ -31,8 +31,7 @@ const TICK_MS = 60_000;
 export function ScheduleContainer() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const router = useRouter();
-  const me = useQuery(trpc.account.me.queryOptions());
+  const { me, notOnboarded } = useOnboardedAccount();
   const enabled = !!me.data;
   const timeZone = me.data?.account.timezone ?? DEFAULT_TIMEZONE;
 
@@ -72,11 +71,6 @@ export function ScheduleContainer() {
   // Draft = unsaved edits; until the barber edits, the server week is shown.
   const [draft, setDraft] = useState<Week | null>(null);
   const [adding, setAdding] = useState(false);
-
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
 
   const onError = (error: Parameters<typeof errorMessage>[0]) =>
     toast.error(errorMessage(error));

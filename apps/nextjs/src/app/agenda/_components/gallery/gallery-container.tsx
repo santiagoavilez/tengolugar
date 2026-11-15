@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -12,24 +10,18 @@ import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { cloudName } from "../public-config";
 import { SettingsHeader } from "../settings/settings-header";
+import { useOnboardedAccount } from "../use-onboarded-account";
 import { GalleryGrid, MAX_PHOTOS } from "./gallery-grid";
 import { GalleryPicker } from "./gallery-picker";
 
 export function GalleryContainer() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const router = useRouter();
-  const me = useQuery(trpc.account.me.queryOptions());
+  const { me, notOnboarded } = useOnboardedAccount();
   // The API rejects accounts that never onboarded, so wait for the check.
   const photos = useQuery(
     trpc.gallery.list.queryOptions(undefined, { enabled: !!me.data }),
   );
-
-  // The gallery belongs to an onboarded barber; everyone else starts at /agenda.
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
 
   const refresh = () =>
     queryClient.invalidateQueries(trpc.gallery.pathFilter());

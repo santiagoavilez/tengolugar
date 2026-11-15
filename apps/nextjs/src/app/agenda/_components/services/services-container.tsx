@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Skeleton } from "@acme/ui/skeleton";
@@ -13,6 +12,7 @@ import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "../agenda-nav";
 import { SettingsHeader } from "../settings/settings-header";
+import { useOnboardedAccount } from "../use-onboarded-account";
 import { ServiceFormDialog } from "./service-form-dialog";
 import { ServiceList } from "./service-list";
 
@@ -22,19 +22,12 @@ type Editing = null | "new" | ServiceItem;
 export function ServicesContainer() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const router = useRouter();
-  const me = useQuery(trpc.account.me.queryOptions());
+  const { me, notOnboarded } = useOnboardedAccount();
   // The API rejects accounts that never onboarded, so wait for the check.
   const services = useQuery(
     trpc.service.list.queryOptions(undefined, { enabled: !!me.data }),
   );
   const [editing, setEditing] = useState<Editing>(null);
-
-  // Services belong to an onboarded barber; everyone else starts at /agenda.
-  const notOnboarded = me.isSuccess && !me.data;
-  useEffect(() => {
-    if (notOnboarded) router.replace("/agenda");
-  }, [notOnboarded, router]);
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: trpc.service.list.queryKey() });
