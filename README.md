@@ -124,6 +124,7 @@ Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
 - Generate the VAPID keys for push (see above) and set them in Vercel.
 - Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
+- Create the GitHub secret `BACKUP_PASSPHRASE` (and keep a copy outside GitHub) for the daily database backup; procedure in [docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md).
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
 - Live demo in production: today there is no Clerk production instance (no domain yet), so the demo only works with the development instance. Once the domain is bought and the production instance exists, create the demo user there (e.g. `santiagoavilezdev+demo@gmail.com`, "Nico Ferreyra"), set its id as `DEMO_CLERK_USER_ID` in Vercel (Production) and redeploy. Until then `/probar` in production answers "La demo no está disponible" and `/demo` is a 404 (see "Live demo").
 - Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
