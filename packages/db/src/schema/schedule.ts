@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
   pgEnum,
   pgTable,
   smallint,
@@ -60,6 +61,10 @@ export const ScheduleException = pgTable(
   },
   (t) => [
     professionalFk("schedule_exception_professional_fk", t),
+    index("schedule_exception_professional_starts_idx").on(
+      t.professionalId,
+      t.startsAt,
+    ),
     check("schedule_exception_range", sql`${t.endsAt} > ${t.startsAt}`),
   ],
 );

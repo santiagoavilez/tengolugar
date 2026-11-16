@@ -1,0 +1,2 @@
+CREATE INDEX "schedule_exception_professional_starts_idx" ON "schedule_exception" USING btree ("professional_id","starts_at");--> statement-breakpoint
+CREATE INDEX "booking_starts_idx" ON "booking" USING btree ("starts_at");

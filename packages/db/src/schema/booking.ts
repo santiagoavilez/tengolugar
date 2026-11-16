@@ -98,5 +98,6 @@ export const Booking = pgTable(
       sql`(${t.reminderSentAt} IS NULL) = (${t.reminderChannel} IS NULL)`,
     ),
     index("booking_professional_starts_idx").on(t.professionalId, t.startsAt),
+    index("booking_starts_idx").on(t.startsAt),
   ],
 );
