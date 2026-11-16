@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UnconfirmedSendError } from "../../modules/booking-reminder/booking-reminder.service";
+import { UnconfirmedSendError } from "../unconfirmed-send-error";
 import { createWebPushSender } from "../web-push-sender";
 
 const webpush = vi.hoisted(() => ({ sendNotification: vi.fn() }));

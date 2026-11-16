@@ -1,6 +1,6 @@
 import webpush from "web-push";
 
-import { UnconfirmedSendError } from "../modules/booking-reminder/booking-reminder.service";
+import { UnconfirmedSendError } from "./unconfirmed-send-error";
 
 export interface PushDevice {
   endpoint: string;

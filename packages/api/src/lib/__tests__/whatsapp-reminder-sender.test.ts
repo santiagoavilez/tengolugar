@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { UnconfirmedSendError } from "../../modules/booking-reminder/booking-reminder.service";
+import { UnconfirmedSendError } from "../unconfirmed-send-error";
 import { createWhatsAppReminderSender } from "../whatsapp-reminder-sender";
 
 afterEach(() => vi.restoreAllMocks());

@@ -4,18 +4,8 @@ import { TRPCError } from "@trpc/server";
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
+import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
 import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
-
-/**
- * A send the provider never answered (timeout, abort): the request was on its
- * way, so the client may have received the message.
- */
-export class UnconfirmedSendError extends Error {
-  constructor(channel: "WhatsApp reminder" | "Push", reason: string) {
-    super(`${channel} delivery unconfirmed: ${reason}`);
-    this.name = "UnconfirmedSendError";
-  }
-}
 
 /**
  * The day-before reminder through the WhatsApp API. Throws when not sent;

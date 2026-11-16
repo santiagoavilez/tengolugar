@@ -50,7 +50,7 @@ export async function GET(req: Request) {
   return Sentry.withMonitor("booking-reminders", runReminders, {
     schedule: { type: "crontab", value: "0 13 * * *" },
     checkinMargin: 30,
-    maxRuntime: 5,
+    maxRuntime: 6, // minutes: one more than maxDuration, so a full run is not reported as timed out
     timezone: "Etc/UTC",
   });
 }

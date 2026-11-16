@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
 import { createWhatsAppReminderSender } from "../../../lib/whatsapp-reminder-sender";
-import {
-  createBookingReminderService,
-  UnconfirmedSendError,
-} from "../booking-reminder.service";
+import { createBookingReminderService } from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
 // 2026-03-10 20:30 in Buenos Aires (UTC-3): a cron run. `now` is injected,

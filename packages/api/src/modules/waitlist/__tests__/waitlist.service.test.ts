@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
 import { DEMO_WAITLIST_PHONES } from "../../demo/demo-seed";
 import { createWaitlistService, withinBudget } from "../waitlist.service";
 
@@ -187,6 +188,24 @@ describe("waitlist service: onSlotFreed", () => {
     });
 
     expect(repository.listOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps the claim of a push that timed out, so the barber's list does not offer it again", async () => {
+    const { service, repository, sender, log } = createTestService();
+    repository.findProfessional.mockResolvedValue(PRO);
+    repository.listOpen.mockResolvedValue([entry("e1")]);
+    repository.claimNotice.mockResolvedValue(true);
+    sender.send.mockRejectedValueOnce(
+      new UnconfirmedSendError("Push", "push exceeded 3000ms"),
+    );
+
+    await expect(service.onSlotFreed(slot)).resolves.toBeUndefined();
+
+    expect(repository.releasePush).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(
+      "waitlist: push unconfirmed, kept as sent",
+      expect.any(UnconfirmedSendError),
+    );
   });
 
   it("hands a failed push to the barber's list and never throws", async () => {

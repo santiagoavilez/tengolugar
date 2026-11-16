@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
 import { createPushService } from "../push.service";
 
 const DEVICE = {
@@ -110,6 +111,48 @@ describe("push service", () => {
     await service.notifyBarber("acc_1", "pro_1", NOTICE);
 
     expect(log).toHaveBeenCalledWith("push: send failed", "403");
+  });
+
+  it("keeps a device whose push timed out and still finishes the others", async () => {
+    const { service, repository, sender, log } = createTestService();
+    const other = { ...DEVICE, endpoint: "https://push.example/2" };
+    repository.listActive.mockResolvedValue([DEVICE, other]);
+    let finishOther: (value: unknown) => void = () => undefined;
+    sender.send
+      .mockRejectedValueOnce(
+        new UnconfirmedSendError("Push", "push exceeded 3000ms"),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOther = resolve;
+        }),
+      );
+
+    const notified = service.notifyBarber("acc_1", "pro_1", NOTICE);
+    let done = false;
+    void notified.then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(done).toBe(false);
+
+    finishOther({ ok: false, gone: true, error: "410" });
+    await notified;
+
+    expect(log).toHaveBeenCalledWith(
+      "push: send unconfirmed",
+      expect.any(UnconfirmedSendError),
+    );
+    expect(log).not.toHaveBeenCalledWith(
+      "push: could not notify the barber",
+      expect.anything(),
+    );
+    expect(repository.deactivate).toHaveBeenCalledTimes(1);
+    expect(repository.deactivate).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      other.endpoint,
+    );
   });
 
   it("turns off only the devices the push service dropped", async () => {

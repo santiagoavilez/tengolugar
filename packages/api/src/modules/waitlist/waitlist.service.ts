@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
+import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
 import { visiblePhone } from "../demo/demo-phone";
 
 export interface WaitlistServiceDeps {
@@ -214,12 +215,19 @@ export const createWaitlistService = ({
                   },
                 ),
               )
-              .catch((error: unknown) => ({
-                ok: false as const,
-                gone: false,
-                error: error instanceof Error ? error.message : String(error),
-              }));
-            if (sent.ok) return;
+              .catch((error: unknown) => {
+                // The push may still arrive: releasing would offer it twice.
+                if (error instanceof UnconfirmedSendError) {
+                  log("waitlist: push unconfirmed, kept as sent", error);
+                  return null;
+                }
+                return {
+                  ok: false as const,
+                  gone: false,
+                  error: error instanceof Error ? error.message : String(error),
+                };
+              });
+            if (!sent || sent.ok) return;
             // The barber's WhatsApp list offers it instead.
             log("waitlist: push failed", sent.error);
             try {
