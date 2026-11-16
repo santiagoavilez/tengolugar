@@ -2,6 +2,16 @@ import { createEnv } from "@t3-oss/env-nextjs";
 import { vercel } from "@t3-oss/env-nextjs/presets-zod";
 import { z } from "zod";
 
+// Vercel production only (not previews or local builds): a missing value there
+// fails the build instead of a feature breaking silently in front of clients.
+const isProductionDeploy = process.env.VERCEL_ENV === "production";
+const inProduction = <T extends z.ZodTypeAny>(schema: T) =>
+  isProductionDeploy ? schema : schema.optional();
+const whatsAppCodeOn = process.env.WHATSAPP_BOOKING_CODE === "true";
+const whatsAppCredential = whatsAppCodeOn
+  ? inProduction(z.string().min(1))
+  : z.string().min(1).optional();
+
 export const env = createEnv({
   extends: [vercel()],
   shared: {
@@ -16,15 +26,15 @@ export const env = createEnv({
   server: {
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
-    WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
+    WHATSAPP_PHONE_NUMBER_ID: whatsAppCredential,
+    WHATSAPP_ACCESS_TOKEN: whatsAppCredential,
     POSTGRES_URL: z.string().url(),
     CLERK_SECRET_KEY: z.string().min(1),
-    // Photo uploads. Optional so the app still builds without them; signing
-    // fails with a clear message until they are set (see README).
-    CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
-    CLOUDINARY_API_KEY: z.string().min(1).optional(),
-    CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+    // Photo uploads (onboarding needs a photo). Required in production; elsewhere
+    // signing fails with a clear message until they are set (see README).
+    CLOUDINARY_CLOUD_NAME: inProduction(z.string().min(1)),
+    CLOUDINARY_API_KEY: inProduction(z.string().min(1)),
+    CLOUDINARY_API_SECRET: inProduction(z.string().min(1)),
     CLOUDINARY_FOLDER: z.string().min(1).default("dev"),
     // Web push to barbers. All three or none: without them push is off and
     // the profile page says so (see README, "Push notifications").
@@ -34,8 +44,9 @@ export const env = createEnv({
       .string()
       .regex(/^(mailto:|https:\/\/)/)
       .optional(),
-    // Vercel sends it as a bearer token to the cron routes; unset = they refuse every call.
-    CRON_SECRET: z.string().min(16).optional(),
+    // Vercel sends it as a bearer token to the cron routes; unset = they refuse
+    // every call, so it is required in production (reminders would stop).
+    CRON_SECRET: inProduction(z.string().min(16)),
     // Clerk user of the demo barber (/demo, /probar); unset = the demo is off.
     DEMO_CLERK_USER_ID: z.string().min(1).optional(),
   },
@@ -44,12 +55,13 @@ export const env = createEnv({
    */
   client: {
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
-    NEXT_PUBLIC_APP_URL: z.string().url().optional(),
+    // Required in production: without it every tRPC POST fails the origin check (403).
+    NEXT_PUBLIC_APP_URL: inProduction(z.string().url()),
     // Browser-visible Maps key and cloud-styled JavaScript map ID.
     NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().trim().min(1).optional(),
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: z.string().trim().optional(),
     // Public (not a secret): used to build photo delivery URLs in the browser.
-    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: inProduction(z.string().min(1)),
   },
   /**
    * Destructure client/shared variables so they are not tree-shaken away.
