@@ -10,8 +10,18 @@ const api = vi.hoisted(() => ({
   retryPhotoDeletions: vi.fn(),
 }));
 
+const sentry = vi.hoisted(() => ({
+  withMonitor: vi.fn(),
+  captureException: vi.fn(),
+}));
+const env = vi.hoisted(() => ({
+  CRON_SECRET: "test-secret",
+  NEXT_PUBLIC_VERCEL_ENV: undefined as string | undefined,
+}));
+
 vi.mock("@acme/api", () => api);
-vi.mock("~/env", () => ({ env: { CRON_SECRET: "test-secret" } }));
+vi.mock("@sentry/nextjs", () => sentry);
+vi.mock("~/env", () => ({ env }));
 
 const request = new Request("http://localhost/api/cron/booking-reminders", {
   headers: { authorization: "Bearer test-secret" },
@@ -26,6 +36,31 @@ describe("booking reminders cron", () => {
     api.expireWaitlist.mockResolvedValue(4);
     api.purgeRateLimits.mockResolvedValue(7);
     api.retryPhotoDeletions.mockResolvedValue({ deleted: 5, stopped: false });
+    sentry.withMonitor.mockImplementation((_slug, run: () => unknown) => run());
+    env.NEXT_PUBLIC_VERCEL_ENV = undefined;
+  });
+
+  it("reports each production run to the Sentry Crons monitor", async () => {
+    env.NEXT_PUBLIC_VERCEL_ENV = "production";
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(sentry.withMonitor).toHaveBeenCalledWith(
+      "booking-reminders",
+      expect.any(Function),
+      expect.objectContaining({
+        schedule: { type: "crontab", value: "0 13 * * *" },
+      }),
+    );
+  });
+
+  it("runs without the monitor outside production (no false missed runs)", async () => {
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(sentry.withMonitor).not.toHaveBeenCalled();
+    expect(api.sendDueReminders).toHaveBeenCalledOnce();
   });
 
   afterEach(() => {

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import * as Sentry from "@sentry/nextjs";
 
 import { Button } from "@acme/ui/button";
 
@@ -13,7 +14,7 @@ interface ErrorPageProps {
 /** Shown when a page fails to render. Never shows the error itself to the user. */
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   useEffect(() => {
-    console.error(error);
+    Sentry.captureException(error);
   }, [error]);
 
   return (

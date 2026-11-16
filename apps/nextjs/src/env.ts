@@ -62,6 +62,10 @@ export const env = createEnv({
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: z.string().trim().optional(),
     // Public (not a secret): used to build photo delivery URLs in the browser.
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: inProduction(z.string().min(1)),
+    // Error tracking (README, "Error tracking"); unset = Sentry is off.
+    NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
+    // Set by Vercel (production, preview); tags Sentry events.
+    NEXT_PUBLIC_VERCEL_ENV: z.string().optional(),
   },
   /**
    * Destructure client/shared variables so they are not tree-shaken away.
@@ -76,6 +80,8 @@ export const env = createEnv({
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID,
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:
       process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
   },
   // CI builds run with placeholder values; `lint` must not need a real env.
   skipValidation:

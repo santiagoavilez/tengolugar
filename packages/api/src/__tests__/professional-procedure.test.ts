@@ -34,6 +34,19 @@ describe("professionalProcedure", () => {
     expect(result).toEqual({ accountId: "acc_1", professionalId: "pro_1" });
   });
 
+  it("records the accountId in the context's error tags", async () => {
+    resolve.mockResolvedValue({ accountId: "acc_1", professionalId: "pro_1" });
+    const errorTags: Record<string, string> = {};
+
+    await createCaller({
+      auth: { userId: "user_1" },
+      db: {},
+      errorTags,
+    } as any).whoami();
+
+    expect(errorTags).toEqual({ accountId: "acc_1" });
+  });
+
   it("fails with PRECONDITION_FAILED before onboarding", async () => {
     resolve.mockResolvedValue(null);
 

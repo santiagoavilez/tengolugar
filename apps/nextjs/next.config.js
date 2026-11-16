@@ -1,4 +1,5 @@
 import { fileURLToPath } from "url";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import createJiti from "jiti";
 
 // Import env files to validate at build time. Use jiti so we can load .ts files in here.
@@ -47,4 +48,12 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+// Uploads source maps when SENTRY_AUTH_TOKEN is set (Vercel build); without it
+// the build only skips the upload.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+});
