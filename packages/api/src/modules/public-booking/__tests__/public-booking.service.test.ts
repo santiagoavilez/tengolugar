@@ -53,6 +53,7 @@ const rejects = async (promise: Promise<unknown>) => {
 const createTestService = () => {
   const phoneVerification = verifiedPhonePort();
   const repository = {
+    listActiveSlugs: vi.fn(),
     findProfile: vi.fn(),
     listActiveServices: vi.fn(),
     findService: vi.fn(),
@@ -166,6 +167,7 @@ describe("public booking service: profile", () => {
 
   it("marks the demo barber's page, and only it", async () => {
     const repository = {
+      listActiveSlugs: vi.fn(),
       findProfile: vi.fn().mockResolvedValue(PROFILE),
       listActiveServices: vi.fn().mockResolvedValue([]),
       listWeek: vi.fn().mockResolvedValue([]),

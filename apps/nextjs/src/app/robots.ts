@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { appOrigin } from "./agenda/_components/public-config";
+
 // The barber pages are the product's shop window; the panel and the clients' own booking links are not.
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -9,5 +11,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: ["/", "/api/og"],
       disallow: ["/agenda", "/api", "/reserva"],
     },
+    sitemap: `${appOrigin}/sitemap.xml`,
   };
 }

@@ -48,6 +48,16 @@ export const createPublicBookingRepository = (db: DbType) => {
   const bookings = createBookingRepository(db);
   const gallery = createGalleryRepository(db);
 
+  /** Public links of every active barber (cross-account on purpose: the sitemap lists public pages only). */
+  const listActiveSlugs = async () => {
+    const rows = await db
+      .select({ slug: Professional.slug })
+      .from(Professional)
+      .where(eq(Professional.isActive, true))
+      .orderBy(Professional.slug);
+    return rows.map((r) => r.slug);
+  };
+
   const findProfile = async (slug: string) => {
     const [row] = await db
       .select({
@@ -347,6 +357,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     );
 
   return {
+    listActiveSlugs,
     findProfile,
     listActiveServices,
     insertWithPhoneLimit,

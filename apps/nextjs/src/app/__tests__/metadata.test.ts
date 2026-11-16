@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { generateMetadata } from "../[slug]/page";
 import { metadata } from "../layout";
 import robots from "../robots";
+import sitemap from "../sitemap";
 
 vi.mock("next/font/google", () => ({
   Plus_Jakarta_Sans: () => ({ variable: "" }),
@@ -17,6 +18,7 @@ vi.mock("@acme/api", () => ({
     publicBooking: {
       profile: ({ slug }: { slug: string }) =>
         Promise.resolve({ slug, name: "Juan Pérez", bio: "Fades y barba" }),
+      activeSlugs: () => Promise.resolve(["juan-perez"]),
     },
   }),
 }));
@@ -52,5 +54,13 @@ describe("link-preview metadata", () => {
       allow: ["/", "/api/og"],
       disallow: ["/agenda", "/api", "/reserva"],
     });
+    expect(robots().sitemap).toBe("https://tengolugar.example/sitemap.xml");
+  });
+
+  it("lists the home page and every active barber page in the sitemap", async () => {
+    expect(await sitemap()).toEqual([
+      { url: "https://tengolugar.example/" },
+      { url: "https://tengolugar.example/juan-perez" },
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import SignInPage from "../[[...sign-in]]/page";
+import SignInPage, { metadata } from "../[[...sign-in]]/page";
 
 const { signInProps } = vi.hoisted(() => ({
   signInProps: vi.fn(),
@@ -15,6 +15,10 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 describe("SignInPage", () => {
+  it("keeps the sign-in page out of search results", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
   it("lets a new Google user sign up from the sign-in page and land in the agenda", () => {
     render(<SignInPage />);
 

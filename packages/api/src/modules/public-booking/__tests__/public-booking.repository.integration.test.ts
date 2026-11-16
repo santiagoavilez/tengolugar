@@ -529,6 +529,18 @@ describe("public booking (real Postgres)", () => {
     });
   });
 
+  describe("activeSlugs", () => {
+    it("lists the links of active barbers only, for the sitemap", async () => {
+      await seedBarber("a");
+      const { professional } = await seedBarber("b");
+      await testDb()
+        .update(Professional)
+        .set({ isActive: false })
+        .where(eq(Professional.id, professional.id));
+      expect(await service().activeSlugs()).toEqual(["a"]);
+    });
+  });
+
   describe("profile", () => {
     it("lists only the active services and no internal ids", async () => {
       const { account, professional, svc } = await seedBarber("a");
