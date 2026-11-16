@@ -9,6 +9,7 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import { uniqueViolation } from "../../../lib/pg-errors";
 import { createPhotoDeletionRepository } from "../../photo-deletion/photo-deletion.repository";
 import { createGalleryRepository } from "../gallery.repository";
 
@@ -55,10 +56,10 @@ describe("gallery repository (real Postgres)", () => {
     await repo().insert(a.accountId, a.professionalId, "x/gallery/1");
     await expect(
       repo().insert(a.accountId, a.professionalId, "x/gallery/1"),
-    ).rejects.toMatchObject({
-      code: "23505",
-      constraint: "professional_photo_public_id_key",
-    });
+    ).rejects.toSatisfy(
+      (e) =>
+        uniqueViolation(e)?.constraint === "professional_photo_public_id_key",
+    );
   });
 
   it("removes only the barber's own photo", async () => {

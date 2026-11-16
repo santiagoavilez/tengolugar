@@ -1,0 +1,82 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The minimum a deploy always needs; each test adds or removes the rest.
+const BASE = {
+  CI: "",
+  npm_lifecycle_event: "",
+  POSTGRES_URL: "postgres://user:pass@localhost:5432/db",
+  CLERK_SECRET_KEY: "sk_test_x",
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_x",
+};
+
+const PRODUCTION = {
+  ...BASE,
+  VERCEL_ENV: "production",
+  NEXT_PUBLIC_APP_URL: "https://tengolugar.com",
+  CRON_SECRET: "a-secret-of-sixteen-chars",
+  CLOUDINARY_CLOUD_NAME: "cloud",
+  CLOUDINARY_API_KEY: "key",
+  CLOUDINARY_API_SECRET: "secret",
+  NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: "cloud",
+};
+
+const loadEnv = async (vars: Record<string, string | undefined>) => {
+  for (const [key, value] of Object.entries(vars)) vi.stubEnv(key, value);
+  return import("../env");
+};
+
+describe("env validation", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("accepts a complete production deploy", async () => {
+    await expect(loadEnv(PRODUCTION)).resolves.toBeDefined();
+  });
+
+  it.each([
+    "NEXT_PUBLIC_APP_URL",
+    "CRON_SECRET",
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET",
+    "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
+  ])("refuses a production deploy without %s", async (name) => {
+    await expect(loadEnv({ ...PRODUCTION, [name]: undefined })).rejects.toThrow(
+      "Invalid environment variables",
+    );
+  });
+
+  it("requires the WhatsApp credentials in production only when the code is on", async () => {
+    await expect(
+      loadEnv({ ...PRODUCTION, WHATSAPP_BOOKING_CODE: "true" }),
+    ).rejects.toThrow("Invalid environment variables");
+  });
+
+  it("accepts the WhatsApp code in production with both credentials", async () => {
+    await expect(
+      loadEnv({
+        ...PRODUCTION,
+        WHATSAPP_BOOKING_CODE: "true",
+        WHATSAPP_PHONE_NUMBER_ID: "123",
+        WHATSAPP_ACCESS_TOKEN: "token",
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it("keeps them optional outside production (local, preview)", async () => {
+    await expect(
+      loadEnv({
+        ...BASE,
+        VERCEL_ENV: "preview",
+        WHATSAPP_BOOKING_CODE: "true",
+      }),
+    ).resolves.toBeDefined();
+  });
+});
