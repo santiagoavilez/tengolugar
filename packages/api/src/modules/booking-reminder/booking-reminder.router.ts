@@ -6,8 +6,10 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { isDemoUser } from "../../lib/demo";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
+import { whatsAppReminderSender } from "../../lib/whatsapp-reminder-sender";
 import { publicProcedure } from "../../trpc";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
@@ -25,6 +27,12 @@ const reminders = createBookingReminderService({
   repository: createBookingReminderRepository(db),
   sender: keys ? createWebPushSender(keys) : null,
   publicKey: keys?.publicKey ?? null,
+  // Same switch as the booking code: both need the dedicated WhatsApp number.
+  whatsapp:
+    process.env.WHATSAPP_BOOKING_CODE === "true"
+      ? whatsAppReminderSender()
+      : null,
+  isDemoUser,
 });
 
 /** For the daily cron route: remind every booking that starts tomorrow. */

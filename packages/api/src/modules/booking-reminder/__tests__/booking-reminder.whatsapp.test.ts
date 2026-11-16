@@ -1,0 +1,413 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createWhatsAppReminderSender } from "../../../lib/whatsapp-reminder-sender";
+import {
+  createBookingReminderService,
+  WhatsAppDeliveryUnconfirmedError,
+} from "../booking-reminder.service";
+
+const TZ = "America/Argentina/Buenos_Aires";
+// 2026-03-10 20:30 in Buenos Aires (UTC-3): a cron run. `now` is injected,
+// so these fixed dates never meet the real clock.
+const NOW = new Date("2026-03-10T23:30:00Z");
+const at = (iso: string) => new Date(iso);
+
+const due = (overrides: Record<string, unknown> = {}) => ({
+  bookingId: "b-wa",
+  startsAt: at("2026-03-11T13:00:00Z"), // tomorrow 10:00 local
+  accessToken: "tok_wa",
+  clientName: "Ana",
+  clientPhone: "5492984123456",
+  timezone: TZ,
+  professionalName: "Juan",
+  professionalClerkUserId: "user_juan",
+  ...overrides,
+});
+
+const createTestService = (
+  opts: { whatsapp?: boolean; push?: boolean } = {},
+) => {
+  const repository = {
+    findBookingByToken: vi.fn(),
+    hasReminder: vi.fn(),
+    upsert: vi.fn(),
+    remove: vi.fn(),
+    listUnsent: vi.fn().mockResolvedValue([]),
+    claim: vi.fn(),
+    release: vi.fn(),
+    drop: vi.fn(),
+    listWhatsAppDue: vi.fn(),
+    claimWhatsApp: vi.fn().mockResolvedValue(true),
+    releaseWhatsApp: vi.fn(),
+  };
+  const whatsapp = { send: vi.fn() };
+  const log = vi.fn();
+  const service = createBookingReminderService({
+    repository,
+    sender: opts.push ? { send: vi.fn() } : null,
+    publicKey: null,
+    whatsapp: opts.whatsapp === false ? null : whatsapp,
+    isDemoUser: (id) => id === "user_demo",
+    now: () => NOW,
+    log,
+  });
+  return { service, repository, whatsapp, log };
+};
+
+describe("booking reminder service: daily send by WhatsApp", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("sends the template to tomorrow's bookings, claimed first", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([
+      // Meta refuses line breaks and tabs inside a parameter.
+      due({ clientName: " Ana\n\tMaría " }),
+    ]);
+
+    const result = await service.sendDue();
+
+    expect(repository.listWhatsAppDue).toHaveBeenCalledWith(
+      NOW,
+      at("2026-03-12T23:30:00Z"),
+      48,
+    );
+    expect(whatsapp.send).toHaveBeenCalledWith("5492984123456", {
+      clientName: "Ana María",
+      time: "10:00",
+      professionalName: "Juan",
+      token: "tok_wa",
+    });
+    expect(repository.claimWhatsApp).toHaveBeenCalledWith("b-wa", NOW);
+    expect(repository.claimWhatsApp.mock.invocationCallOrder[0]).toBeLessThan(
+      whatsapp.send.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(repository.releaseWhatsApp).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 1,
+      whatsappFailed: 0,
+      whatsappUnconfirmed: 0,
+    });
+  });
+
+  it("skips other days, the demo barber, and a booking somebody else claimed", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ bookingId: "today", startsAt: at("2026-03-11T02:00:00Z") }),
+      due({ bookingId: "later", startsAt: at("2026-03-12T03:30:00Z") }),
+      due({ bookingId: "demo", professionalClerkUserId: "user_demo" }),
+      due({ bookingId: "taken" }),
+    ]);
+    repository.claimWhatsApp.mockResolvedValue(false);
+
+    const result = await service.sendDue();
+
+    expect(repository.claimWhatsApp).toHaveBeenCalledTimes(1);
+    expect(repository.claimWhatsApp).toHaveBeenCalledWith("taken", NOW);
+    expect(whatsapp.send).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ whatsappSent: 0, whatsappFailed: 0 });
+  });
+
+  it("releases a failed send so the barber's list gets it, and keeps going", async () => {
+    const { service, repository, whatsapp, log } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ bookingId: "bad" }),
+      due({ bookingId: "good", clientName: " \n " }),
+    ]);
+    repository.claimWhatsApp.mockResolvedValue(true);
+    whatsapp.send
+      .mockRejectedValueOnce(new Error("HTTP 400"))
+      .mockResolvedValueOnce(undefined);
+
+    const result = await service.sendDue();
+
+    expect(repository.releaseWhatsApp).toHaveBeenCalledTimes(1);
+    expect(repository.releaseWhatsApp).toHaveBeenCalledWith("bad");
+    // A template parameter cannot be empty.
+    expect(whatsapp.send).toHaveBeenLastCalledWith(
+      "5492984123456",
+      expect.objectContaining({ clientName: "cliente" }),
+    );
+    expect(log).toHaveBeenCalled();
+    expect(result).toMatchObject({ whatsappSent: 1, whatsappFailed: 1 });
+  });
+
+  it("reports a failed lookup without throwing: the cron's other jobs must run", async () => {
+    const { service, repository, log } = createTestService();
+    repository.listUnsent.mockResolvedValue([]);
+    repository.listWhatsAppDue.mockRejectedValue(new Error("db down"));
+
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 0,
+      whatsappFailed: 0,
+      whatsappUnconfirmed: 0,
+    });
+    expect(log).toHaveBeenCalled();
+  });
+
+  it("still reminds by WhatsApp when the push lookup fails", async () => {
+    const { service, repository, whatsapp, log } = createTestService({
+      push: true,
+    });
+    repository.listUnsent.mockRejectedValue(new Error("db down"));
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    repository.claimWhatsApp.mockResolvedValue(true);
+
+    const result = await service.sendDue();
+
+    expect(whatsapp.send).toHaveBeenCalledTimes(1);
+    expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+      "b-wa",
+      NOW,
+    );
+    expect(repository.releaseWhatsApp).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      "reminder: push run failed",
+      expect.any(Error),
+    );
+    expect(result).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 1,
+      whatsappFailed: 0,
+      whatsappUnconfirmed: 0,
+    });
+  });
+
+  it("retries a failed release once, so a refused send is not left marked as sent", async () => {
+    const { service, repository, whatsapp, log } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    repository.claimWhatsApp.mockResolvedValue(true);
+    whatsapp.send.mockRejectedValue(new Error("HTTP 400"));
+    repository.releaseWhatsApp
+      .mockRejectedValueOnce(new Error("db blip"))
+      .mockResolvedValueOnce(undefined);
+
+    const result = await service.sendDue();
+
+    expect(repository.releaseWhatsApp).toHaveBeenCalledTimes(2);
+    expect(repository.releaseWhatsApp).toHaveBeenNthCalledWith(1, "b-wa");
+    expect(repository.releaseWhatsApp).toHaveBeenNthCalledWith(2, "b-wa");
+    expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+      "b-wa",
+      NOW,
+    );
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "reminder: WhatsApp send failed",
+      expect.any(Error),
+    );
+    expect(result).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 0,
+      whatsappFailed: 1,
+      whatsappUnconfirmed: 0,
+    });
+  });
+
+  it("logs a release only after both attempts fail and continues", async () => {
+    const { service, repository, whatsapp, log } = createTestService();
+    const sendError = new Error("HTTP 400");
+    const releaseError = new Error("second release failed");
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    whatsapp.send.mockRejectedValue(sendError);
+    repository.releaseWhatsApp
+      .mockRejectedValueOnce(new Error("first release failed"))
+      .mockRejectedValueOnce(releaseError);
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 0,
+      whatsappFailed: 1,
+      whatsappUnconfirmed: 0,
+    });
+    expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+      "b-wa",
+      NOW,
+    );
+    expect(repository.releaseWhatsApp.mock.calls).toEqual([["b-wa"], ["b-wa"]]);
+    expect(log.mock.calls).toEqual([
+      ["reminder: WhatsApp send failed", sendError],
+      ["reminder: could not release a WhatsApp reminder", releaseError],
+    ]);
+  });
+
+  it("releases a connection failure rather than keeping an unconfirmed claim", async () => {
+    const { service, repository, whatsapp, log } = createTestService();
+    const error = new TypeError("fetch failed");
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    whatsapp.send.mockRejectedValue(error);
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 0,
+      whatsappFailed: 1,
+      whatsappUnconfirmed: 0,
+    });
+    expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+      "b-wa",
+      NOW,
+    );
+    expect(repository.releaseWhatsApp).toHaveBeenCalledExactlyOnceWith("b-wa");
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "reminder: WhatsApp send failed",
+      error,
+    );
+  });
+
+  it.each([132001, 131026])(
+    "logs only HTTP status and Meta code %i for a refusal",
+    async (code) => {
+      const { service, repository, whatsapp, log } = createTestService();
+      repository.listWhatsAppDue.mockResolvedValue([due()]);
+      const sender = createWhatsAppReminderSender({
+        phoneNumberId: "12345",
+        accessToken: "secret",
+        production: true,
+        fetch: vi.fn<typeof fetch>().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              error: { code, message: "secret 5492984123456 tok_wa" },
+            }),
+            { status: 400 },
+          ),
+        ),
+      });
+      whatsapp.send.mockImplementation(
+        (...args: Parameters<typeof sender.send>) => sender.send(...args),
+      );
+
+      expect(await service.sendDue()).toEqual({
+        sent: 0,
+        dropped: 0,
+        failed: 0,
+        whatsappSent: 0,
+        whatsappFailed: 1,
+        whatsappUnconfirmed: 0,
+      });
+      expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+        "b-wa",
+        NOW,
+      );
+      expect(repository.releaseWhatsApp).toHaveBeenCalledExactlyOnceWith(
+        "b-wa",
+      );
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "reminder: WhatsApp send failed",
+        new Error(`WhatsApp reminder failed: HTTP 400 (Meta code ${code})`),
+      );
+    },
+  );
+
+  it.each(["TimeoutError", "AbortError"])(
+    "keeps the claim after %s: Meta may have delivered it",
+    async (name) => {
+      const { service, repository, whatsapp, log } = createTestService();
+      repository.listWhatsAppDue.mockResolvedValue([due()]);
+      repository.claimWhatsApp.mockResolvedValue(true);
+      const sender = createWhatsAppReminderSender({
+        phoneNumberId: "12345",
+        accessToken: "secret",
+        production: true,
+        fetch: vi
+          .fn<typeof fetch>()
+          .mockRejectedValue(
+            Object.assign(new Error("secret 5492984123456 tok_wa"), { name }),
+          ),
+      });
+      whatsapp.send.mockImplementation(
+        (...args: Parameters<typeof sender.send>) => sender.send(...args),
+      );
+      const error = new WhatsAppDeliveryUnconfirmedError(name);
+
+      const result = await service.sendDue();
+
+      expect(repository.releaseWhatsApp).not.toHaveBeenCalled();
+      expect(repository.claimWhatsApp).toHaveBeenCalledExactlyOnceWith(
+        "b-wa",
+        NOW,
+      );
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "reminder: WhatsApp send unconfirmed, kept as sent",
+        error,
+      );
+      expect(result).toEqual({
+        sent: 0,
+        dropped: 0,
+        failed: 0,
+        whatsappSent: 0,
+        whatsappFailed: 0,
+        whatsappUnconfirmed: 1,
+      });
+    },
+  );
+
+  it("sends in batches of 20, never all at once", async () => {
+    const { service, repository, whatsapp, log } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue(
+      Array.from({ length: 45 }, (_, i) => due({ bookingId: `b-${i}` })),
+    );
+    repository.claimWhatsApp.mockResolvedValue(true);
+    const finish: (() => void)[] = [];
+    whatsapp.send.mockImplementation(
+      () => new Promise<void>((resolve) => finish.push(resolve)),
+    );
+    const run = service.sendDue();
+    await vi.waitFor(() => expect(whatsapp.send).toHaveBeenCalledTimes(20));
+    finish.slice(0, 19).forEach((resolve) => resolve());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(repository.claimWhatsApp).toHaveBeenCalledTimes(20);
+    finish[19]?.();
+    await vi.waitFor(() => expect(whatsapp.send).toHaveBeenCalledTimes(40));
+    finish.slice(20, 40).forEach((resolve) => resolve());
+    await vi.waitFor(() => expect(whatsapp.send).toHaveBeenCalledTimes(45));
+    finish.slice(40).forEach((resolve) => resolve());
+    expect(await run).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      whatsappSent: 45,
+      whatsappFailed: 0,
+      whatsappUnconfirmed: 0,
+    });
+    expect(repository.claimWhatsApp.mock.calls).toEqual(
+      Array.from({ length: 45 }, (_, i) => [`b-${i}`, NOW]),
+    );
+    expect(repository.releaseWhatsApp).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("stays off without the port: no lookup, the push result is unchanged", async () => {
+    const { service, repository } = createTestService({ whatsapp: false });
+
+    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(repository.listWhatsAppDue).not.toHaveBeenCalled();
+  });
+
+  it("propagates a push lookup failure unchanged while WhatsApp is off", async () => {
+    const { service, repository, whatsapp, log } = createTestService({
+      whatsapp: false,
+      push: true,
+    });
+    const error = new Error("db down");
+    repository.listUnsent.mockRejectedValue(error);
+    await expect(service.sendDue()).rejects.toBe(error);
+    expect(repository.listWhatsAppDue).not.toHaveBeenCalled();
+    expect(repository.claimWhatsApp).not.toHaveBeenCalled();
+    expect(repository.releaseWhatsApp).not.toHaveBeenCalled();
+    expect(whatsapp.send).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+});

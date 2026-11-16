@@ -77,3 +77,4 @@ Vercel Deploy Hook for the `main` branch (Project → Settings → Git → Deplo
 Hooks). Without it `deploy.yml` fails: nothing reaches production.
 
 - `0007_booking_reminder.sql`: generated, additive: new `booking_reminder` table (the client's device for the day-before reminder; `booking_id` unique with ON DELETE CASCADE, `sent_at` set once sent).
+- `0021_booking_reminder_whatsapp_api.sql`: generated, additive: `whatsapp_api` joins the `reminder_channel` enum (the cron reminding through the WhatsApp API). `ADD VALUE` cannot be used in the transaction that adds it, so never put a statement that writes this value in the same deploy batch.

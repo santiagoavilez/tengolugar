@@ -41,6 +41,9 @@ const createTestService = (opts: { sender?: boolean } = {}) => {
     claim: vi.fn(),
     release: vi.fn(),
     drop: vi.fn(),
+    listWhatsAppDue: vi.fn(),
+    claimWhatsApp: vi.fn(),
+    releaseWhatsApp: vi.fn(),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
