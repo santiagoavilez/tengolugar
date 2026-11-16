@@ -27,6 +27,7 @@
     "@clerk/localizations": "^3.16.0",
     "@clerk/nextjs": "^6.19.4",
     "@hookform/resolvers": "^5.0.1",
+    "@sentry/nextjs": "11.12.0",
     "@t3-oss/env-nextjs": "^0.13.4",
     "@tanstack/react-query": "catalog:",
     "@trpc/client": "catalog:",

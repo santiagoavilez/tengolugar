@@ -27,17 +27,25 @@ import { clientIp } from "./modules/rate-limit/rate-limit.service";
  * `auth.orgId` identifies a SHOP account only; every query must be scoped by
  * the resolved `accountId`. `ip` is the visitor's address (null when the call
  * does not come from an HTTP request), used only by the abuse limits.
+ * `errorTags` collects opaque ids (never client data) the middlewares resolve,
+ * so the app's error tracking can say whose call failed.
  */
 export interface TRPCContext {
   auth: Awaited<ReturnType<typeof clerkAuth>>;
   db: typeof db;
   ip: string | null;
+  errorTags?: Record<string, string>;
 }
 
 export const createTRPCClerkContext = async (
   headers?: Headers,
 ): Promise<TRPCContext> => {
-  return { auth: await clerkAuth(), db, ip: clientIp(headers) };
+  return {
+    auth: await clerkAuth(),
+    db,
+    ip: clientIp(headers),
+    errorTags: {},
+  };
 };
 
 /**
@@ -165,6 +173,7 @@ export const createProfessionalProcedure = (resolve: ResolveProfessional) =>
         message: "Todavía no creaste tu cuenta",
       });
     }
+    if (ctx.errorTags) ctx.errorTags.accountId = found.accountId;
     return next({ ctx: { ...ctx, ...found } });
   });
 

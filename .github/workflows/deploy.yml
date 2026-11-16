@@ -18,12 +18,17 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Migrations plus a Vercel build (about 3 minutes) with room to spare.
+    timeout-minutes: 25
     env:
       # Supabase SESSION pooler string (port 5432, IPv4): the direct host is
       # IPv6-only and runners cannot reach it.
       POSTGRES_URL: ${{ secrets.SUPABASE_MIGRATIONS_URL }}
       VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+      # Read-only use: list the project's deployments to wait for the result.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: prj_GkNYRyd3yhMDVcpQk3xHnYJ0AoGm
+      VERCEL_TEAM_ID: team_IUJAuT2YugMCow7Zb2pjXbhS
     steps:
       - uses: actions/checkout@v5
 
@@ -49,10 +54,34 @@ jobs:
 
       # Deploys the current head of `main`; runs only if migrations succeeded.
       - name: Trigger Vercel production deploy
+        id: trigger
         shell: bash
         run: |
-          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
-            echo "::error::VERCEL_DEPLOY_HOOK_URL is not set; production was NOT deployed"
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ] || [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK_URL or VERCEL_TOKEN is not set; production was NOT deployed"
             exit 1
           fi
-          curl --fail-with-body -sS -X POST "$VERCEL_DEPLOY_HOOK_URL"
+          job=$(curl --fail-with-body -sS -X POST "$VERCEL_DEPLOY_HOOK_URL")
+          echo "$job"
+          echo "since=$(jq -r '.job.createdAt' <<<"$job")" >> "$GITHUB_OUTPUT"
+
+      # The hook only queues the build: without this a failed build left the
+      # workflow green and the previous version live without anyone noticing.
+      - name: Wait for the Vercel deployment
+        shell: bash
+        env:
+          SINCE: ${{ steps.trigger.outputs.since }}
+        run: |
+          api="https://api.vercel.com/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_TEAM_ID&target=production&since=$SINCE&limit=1"
+          for _ in $(seq 120); do
+            sleep 10
+            deployment=$(curl --fail-with-body -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api" | jq '.deployments[0] // {}') || deployment='{}' # an API blip only means "ask again"
+            state=$(jq -r '.readyState // .state // "QUEUED"' <<<"$deployment")
+            echo "$(date -u +%T) ${state}"
+            case "$state" in
+              READY) echo "Deployed: https://$(jq -r .url <<<"$deployment")"; exit 0 ;;
+              ERROR|CANCELED) echo "::error::Vercel deployment $state: https://$(jq -r .url <<<"$deployment"). Production still serves the previous deployment; see docs/production/OPERATIONS_RUNBOOK.md, Deploy."; exit 1 ;;
+            esac
+          done
+          echo "::error::Vercel deployment did not finish in 20 minutes"
+          exit 1

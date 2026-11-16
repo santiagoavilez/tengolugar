@@ -1,3 +1,5 @@
+import * as Sentry from "@sentry/nextjs";
+
 import {
   expireWaitlist,
   purgeRateLimits,
@@ -39,21 +41,37 @@ async function purgeWithinBudget() {
 export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), env.CRON_SECRET))
     return new Response(null, { status: 401 });
-  const rateLimitsPurged = await purgeWithinBudget().catch((error: unknown) => {
-    console.error("cron rate limit purge failed", error);
-    return null;
+  // A missed or failed run alerts from Sentry (Crons), not only from the logs.
+  // Production only: a manual local run would open a monitor environment that
+  // then reports a missed run every day.
+  if (env.NEXT_PUBLIC_VERCEL_ENV !== "production") return runReminders();
+  return Sentry.withMonitor("booking-reminders", runReminders, {
+    schedule: { type: "crontab", value: "0 13 * * *" },
+    checkinMargin: 30,
+    maxRuntime: 5,
+    timezone: "Etc/UTC",
   });
+}
+
+const reportedAsNull = (label: string) => (error: unknown) => {
+  console.error(label, error);
+  Sentry.captureException(error, { tags: { cronStep: label } });
+  return null;
+};
+
+async function runReminders() {
+  const rateLimitsPurged = await purgeWithinBudget().catch(
+    reportedAsNull("cron rate limit purge failed"),
+  );
   const reminders = await sendDueReminders();
   // A waitlist failure must not hide (or fail) the reminders already sent.
-  const waitlistExpired = await expireWaitlist().catch((error: unknown) => {
-    console.error("cron waitlist expiry failed", error);
-    return null;
-  });
+  const waitlistExpired = await expireWaitlist().catch(
+    reportedAsNull("cron waitlist expiry failed"),
+  );
   // Last: a slow storage call must not delay the reminders.
-  const photosDeleted = await retryPhotoDeletions().catch((error: unknown) => {
-    console.error("cron photo deletion retry failed", error);
-    return null;
-  });
+  const photosDeleted = await retryPhotoDeletions().catch(
+    reportedAsNull("cron photo deletion retry failed"),
+  );
   const summary = {
     ...reminders,
     waitlistExpired,

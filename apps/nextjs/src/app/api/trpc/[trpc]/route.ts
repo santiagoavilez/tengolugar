@@ -1,9 +1,10 @@
+import * as Sentry from "@sentry/nextjs";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
 import { appRouter, createTRPCClerkContext } from "@acme/api";
 
 import { env } from "~/env";
-import { trpcErrorLog } from "~/lib/trpc-error-log";
+import { trpcErrorLog, trpcErrorTags } from "~/lib/trpc-error-log";
 
 // Same-origin requests carry no CORS needs; this only rejects browser requests
 // coming from an unexpected origin.
@@ -32,9 +33,14 @@ const handler = async (req: Request) => {
     req,
     router: appRouter,
     createContext: () => createTRPCClerkContext(req.headers),
-    onError({ error, path }) {
+    onError({ error, path, input, ctx }) {
       const log = trpcErrorLog(error, path);
-      if (log) console.error("trpc error", log);
+      if (!log) return;
+      console.error("trpc error", log);
+      // The event's message and request are scrubbed in lib/sentry-scrub.ts.
+      Sentry.captureException(error, {
+        tags: trpcErrorTags(path, input, ctx?.errorTags),
+      });
     },
   });
 };

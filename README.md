@@ -102,7 +102,17 @@ All three or none: without them the app runs with push off ("Los avisos todavía
 
 On the booking confirmation and on `/reserva/{token}`, the client can tap **Avisame el día anterior**. The browser asks for permission only after that tap; a client who blocks it gets no reminder and the button is replaced by an explanation (the browser does not let the page ask again). It uses the same VAPID keys and is hidden where the browser cannot receive push (iPhone outside the installed app).
 
-A Vercel cron (`apps/nextjs/vercel.json`, `0 23 * * *` = 20:00 in Argentina) calls `/api/cron/booking-reminders`, which pushes every booking that starts tomorrow in the account's zone, once. A push that fails is not retried: the reminder is deleted, so the agenda tells the barber to remind by WhatsApp. The route needs `CRON_SECRET` (at least 16 characters) in Vercel: Vercel sends it as `Authorization: Bearer`, and without it the route refuses every call and logs `cron: CRON_SECRET is not set`. Try it locally with `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/booking-reminders`. The agenda's booking details tell the barber whether the client asked for it, so they know when to remind by WhatsApp instead.
+A Vercel cron (`apps/nextjs/vercel.json`, `0 13 * * *` = 10:00 in Argentina) calls `/api/cron/booking-reminders`, which pushes every booking that starts tomorrow in the account's zone, once. A push that fails is not retried: the reminder is deleted, so the agenda tells the barber to remind by WhatsApp. The route needs `CRON_SECRET` (at least 16 characters) in Vercel: Vercel sends it as `Authorization: Bearer`, and without it the route refuses every call and logs `cron: CRON_SECRET is not set`. Try it locally with `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/booking-reminders`. The agenda's booking details tell the barber whether the client asked for it, so they know when to remind by WhatsApp instead.
+
+## Error tracking (Sentry)
+
+Server, edge and browser errors go to Sentry (`@sentry/nextjs`): `src/instrumentation.ts` and `src/instrumentation-client.ts` init it with `lib/sentry.ts`, `onRequestError` catches server components, route handlers and middleware, `app/error.tsx` reports render failures, and the tRPC route reports 5xx errors. Every event passes `lib/sentry-scrub.ts`, which keeps only the request URL without its query (no body, headers, cookies or IP), cuts the `params:` of failed queries and drops console breadcrumbs, so no client phone or name leaves the app. To find whose call failed, tRPC errors carry opaque tags instead: `trpcPath`, `accountId` (barber procedures) and `bookingId` (`booking.*` procedures); look the booking up in the database. Turn on "Prevent Storing of IP Addresses" in the Sentry project's Security & Privacy settings as a second barrier. In production the reminders cron reports to the Sentry Crons monitor `booking-reminders`, which alerts when a run fails or never arrives; local and preview runs skip the monitor, since an environment that never runs on schedule would report a missed run every day. Each failed cleanup step is reported as an error everywhere.
+
+Without `NEXT_PUBLIC_SENTRY_DSN` Sentry is off (local default). Setup:
+
+1. Create a Sentry account (Developer plan is free) and a Next.js project.
+2. In Vercel (Production and Preview) set `NEXT_PUBLIC_SENTRY_DSN`; for readable browser stack traces also `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` (an organization auth token), so the build uploads source maps.
+3. In Sentry, keep the default "new issue" alert and add an alert on the `booking-reminders` monitor.
 
 ## Live demo
 
@@ -124,6 +134,8 @@ Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar
 - Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
 - Generate the VAPID keys for push (see above) and set them in Vercel.
 - Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
+- Create the Sentry account and set `NEXT_PUBLIC_SENTRY_DSN` (plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` for source maps) in Vercel (see "Error tracking").
+- Create the GitHub secret `VERCEL_TOKEN` so the deploy workflow waits for the Vercel build and fails when it fails ([docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md), "Deploy").
 - Create the GitHub secret `BACKUP_PASSPHRASE` (and keep a copy outside GitHub) for the daily database backup; procedure in [docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md).
 - A production deploy (`VERCEL_ENV=production`) fails its build unless `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` are set, plus `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` when `WHATSAPP_BOOKING_CODE=true` (`apps/nextjs/src/env.ts`). Previews and local builds keep them optional.
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
