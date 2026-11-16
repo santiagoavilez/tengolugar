@@ -46,3 +46,20 @@ Never restore over the live database. The script refuses a target whose `public`
 | 2026-11-16 | Production, first workflow run (manual, 50 s)                                                                     | Dump 80 KB; restore check OK: 22 migrations, 3 accounts, 202 bookings, `booking_no_overlap` present                                   |
 
 Production facts the procedure depends on (checked 2026-11-16): Postgres 17, about 12 MB, `btree_gist` installed in `public`, RLS enabled on all 17 tables without policies (the app connects as the owner).
+
+## Deploy
+
+`main` deploys through `.github/workflows/deploy.yml`, never through Vercel's Git integration: apply migrations, trigger the Vercel deploy hook, then poll the Vercel API (`GET /v6/deployments`, production deployments created after the hook's job) every 10 s until the build is `READY` (green) or `ERROR`/`CANCELED` (red, with the deployment URL in the error). A failed build never replaces the live deployment: production keeps serving the previous one.
+
+Setup (once): create the repository secret `VERCEL_TOKEN` (Vercel → Account Settings → Tokens, scoped to the team that owns `tengolugar`). The project and team ids are in the workflow; they are not secrets. Without the token the deploy step stops before triggering anything.
+
+### When a deploy fails
+
+1. Open the deployment URL from the failed step, read the build log, fix forward with a new PR.
+2. Migrations already ran: they are forward-only (`pnpm db:generate`, never edited after merge), so the previous code must keep working on the new schema. Write migrations that way (add before use, drop only after the code stopped using it).
+
+### Rolling back a bad deploy that went live
+
+1. Vercel → Project → Deployments → the last good production deployment → **Promote** (instant, no rebuild).
+2. Do not roll back the database: fix forward with a new migration if the schema itself is wrong.
+3. The next push to `main` deploys again and replaces the promoted one, so merge the fix before anything else.

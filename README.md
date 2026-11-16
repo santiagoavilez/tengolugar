@@ -135,6 +135,7 @@ Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar
 - Generate the VAPID keys for push (see above) and set them in Vercel.
 - Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
 - Create the Sentry account and set `NEXT_PUBLIC_SENTRY_DSN` (plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` for source maps) in Vercel (see "Error tracking").
+- Create the GitHub secret `VERCEL_TOKEN` so the deploy workflow waits for the Vercel build and fails when it fails ([docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md), "Deploy").
 - Create the GitHub secret `BACKUP_PASSPHRASE` (and keep a copy outside GitHub) for the daily database backup; procedure in [docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md).
 - A production deploy (`VERCEL_ENV=production`) fails its build unless `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` are set, plus `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` when `WHATSAPP_BOOKING_CODE=true` (`apps/nextjs/src/env.ts`). Previews and local builds keep them optional.
 - Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
