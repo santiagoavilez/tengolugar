@@ -63,3 +63,16 @@ Setup (once): create the repository secret `VERCEL_TOKEN` (Vercel → Account Se
 1. Vercel → Project → Deployments → the last good production deployment → **Promote** (instant, no rebuild).
 2. Do not roll back the database: fix forward with a new migration if the schema itself is wrong.
 3. The next push to `main` deploys again and replaces the promoted one, so merge the fix before anything else.
+
+## Security headers
+
+Every route sends the headers from `apps/nextjs/src/lib/security-headers.ts`. HSTS, Permissions-Policy and `frame-ancestors 'none'` are enforced. The full Content-Security-Policy (Clerk, Cloudinary, Google Maps, Sentry) is **report-only**: browsers report violations to Sentry (they show up as CSP issues in the `tengo-lugar` project) and block nothing.
+
+Checked locally on 2026-11-16 (production build): the landing, `/demo` with the map and the signed-in agenda load without violations. Not exercised: a photo upload (`api.cloudinary.com`) and the Cloudflare sign-in challenge.
+
+To enforce it:
+
+1. Let production run about two weeks and read the CSP reports in Sentry. Each real report means a missing origin: add it to the policy (and its test).
+2. When reports are only noise (browser extensions), rename the `Content-Security-Policy-Report-Only` header to `Content-Security-Policy` in `security-headers.ts` (merge it with the enforced `frame-ancestors` one) and deploy.
+3. Check sign-in, a public booking page with its map, a photo upload and the agenda right after the deploy. If something breaks, promote the previous deployment (see Deploy).
+
