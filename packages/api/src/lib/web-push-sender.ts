@@ -1,5 +1,7 @@
 import webpush from "web-push";
 
+import { DeliveryUnconfirmedError } from "../modules/booking-reminder/booking-reminder.service";
+
 export interface PushDevice {
   endpoint: string;
   p256dh: string;
@@ -50,7 +52,8 @@ export const createWebPushSender = (
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error(`push exceeded ${timeoutMs}ms`)),
+        () =>
+          reject(new DeliveryUnconfirmedError(`push exceeded ${timeoutMs}ms`)),
         timeoutMs,
       );
     });
@@ -68,11 +71,13 @@ export const createWebPushSender = (
       ]);
       return { ok: true };
     } catch (error: unknown) {
+      // Reuse the reminder's unconfirmed type: a late push may still arrive.
+      if (error instanceof DeliveryUnconfirmedError) throw error;
       const status = (error as { statusCode?: number } | null)?.statusCode;
       return {
         ok: false,
         gone: status === 404 || status === 410,
-        // Kept so a 401/403 (wrong VAPID key) or a timeout shows in the logs.
+        // Keep the status so a 401/403 (wrong VAPID key) shows in the logs.
         error:
           status !== undefined
             ? `status ${status}`

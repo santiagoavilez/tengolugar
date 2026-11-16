@@ -11,6 +11,8 @@ import { env } from "~/env";
 import { isCronAuthorized } from "~/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
+// Give reminder batches the full Vercel Hobby Fluid compute budget.
+export const maxDuration = 300;
 
 // A stalled cleanup must leave the cron time to send reminders.
 const PURGE_BUDGET_MS = 5000;

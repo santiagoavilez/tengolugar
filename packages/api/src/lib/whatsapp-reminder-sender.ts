@@ -1,5 +1,5 @@
 import type { WhatsAppReminderPort } from "../modules/booking-reminder/booking-reminder.service";
-import { WhatsAppDeliveryUnconfirmedError } from "../modules/booking-reminder/booking-reminder.service";
+import { DeliveryUnconfirmedError } from "../modules/booking-reminder/booking-reminder.service";
 
 /** Meta's numeric error code from a refusal body; null when there is none. */
 const metaErrorCode = async (response: Response): Promise<number | null> => {
@@ -18,7 +18,7 @@ const metaErrorCode = async (response: Response): Promise<number | null> => {
  * any failure; the message carries the HTTP status and Meta's error code
  * (template not approved and a bad number are both HTTP 400), never the phone
  * nor Meta's free-text message. A fetch that throws (timeout, abort, dropped
- * connection) is `WhatsAppDeliveryUnconfirmedError`.
+ * connection) is `DeliveryUnconfirmedError`.
  */
 export const createWhatsAppReminderSender = (deps: {
   phoneNumberId?: string;
@@ -73,7 +73,7 @@ export const createWhatsAppReminderSender = (deps: {
       const named =
         error instanceof Error &&
         (error.name === "TimeoutError" || error.name === "AbortError");
-      throw new WhatsAppDeliveryUnconfirmedError(
+      throw new DeliveryUnconfirmedError(
         named ? error.name : "connection error",
       );
     });

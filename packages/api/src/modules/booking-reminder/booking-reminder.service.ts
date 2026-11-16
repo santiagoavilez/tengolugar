@@ -10,16 +10,16 @@ import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
  * A send the provider never answered (timeout, abort): the request was on its
  * way, so the client may have received the message.
  */
-export class WhatsAppDeliveryUnconfirmedError extends Error {
+export class DeliveryUnconfirmedError extends Error {
   constructor(reason: string) {
     super(`WhatsApp reminder delivery unconfirmed: ${reason}`);
-    this.name = "WhatsAppDeliveryUnconfirmedError";
+    this.name = "DeliveryUnconfirmedError";
   }
 }
 
 /**
  * The day-before reminder through the WhatsApp API. Throws when not sent;
- * `WhatsAppDeliveryUnconfirmedError` when it cannot tell.
+ * `DeliveryUnconfirmedError` when it cannot tell.
  */
 export interface WhatsAppReminderPort {
   send(
@@ -136,8 +136,8 @@ export const createBookingReminderService = ({
   /**
    * Never throws per reminder: one bad device must not stop the rest. Each
    * booking is claimed before its push (at most once even if runs overlap, or
-   * if the barber already sent it by WhatsApp); a failed push releases the
-   * claim and deletes the device instead of being retried.
+   * if the barber already sent it by WhatsApp); a refused push releases the
+   * claim and deletes the device. An unconfirmed send keeps its claim.
    */
   const sendPush = async (current: Date) => {
     const result = { sent: 0, dropped: 0, failed: 0 };
@@ -178,8 +178,7 @@ export const createBookingReminderService = ({
           result.failed++;
           return;
         }
-        // A throw here (sender, a bad zone) is a failed push like any other:
-        // the claimed row must still be dropped and the run must go on.
+        // Definite failures release the claim; an unconfirmed send may arrive.
         const sent = await Promise.resolve()
           .then(() =>
             sender.send(
@@ -191,11 +190,18 @@ export const createBookingReminderService = ({
               },
             ),
           )
-          .catch((error: unknown) => ({
-            ok: false as const,
-            gone: false,
-            error: error instanceof Error ? error.message : String(error),
-          }));
+          .catch((error: unknown) => {
+            if (error instanceof DeliveryUnconfirmedError) {
+              log("reminder: push send unconfirmed, kept as sent", error);
+              return null;
+            }
+            return {
+              ok: false as const,
+              gone: false,
+              error: error instanceof Error ? error.message : String(error),
+            };
+          });
+        if (!sent) return;
         if (sent.ok) {
           result.sent++;
           return;
@@ -256,7 +262,7 @@ export const createBookingReminderService = ({
         });
         result.whatsappSent++;
       } catch (error) {
-        if (error instanceof WhatsAppDeliveryUnconfirmedError) {
+        if (error instanceof DeliveryUnconfirmedError) {
           log("reminder: WhatsApp send unconfirmed, kept as sent", error);
           result.whatsappUnconfirmed++;
           return;

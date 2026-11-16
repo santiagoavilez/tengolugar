@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { WhatsAppDeliveryUnconfirmedError } from "../../modules/booking-reminder/booking-reminder.service";
+import { DeliveryUnconfirmedError } from "../../modules/booking-reminder/booking-reminder.service";
 import { createWhatsAppReminderSender } from "../whatsapp-reminder-sender";
 
 afterEach(() => vi.restoreAllMocks());
@@ -134,7 +134,7 @@ it.each(["TimeoutError", "AbortError"])(
       }).send("5492984123456", reminder);
 
     await expect(send(timeout)).rejects.toBeInstanceOf(
-      WhatsAppDeliveryUnconfirmedError,
+      DeliveryUnconfirmedError,
     );
     await expect(send(timeout)).rejects.toThrow(
       `WhatsApp reminder delivery unconfirmed: ${name}`,
@@ -155,7 +155,7 @@ it("reports a dropped connection as unconfirmed (Meta may have accepted the POST
   });
   const sent = sender.send("5492984123456", reminder);
 
-  await expect(sent).rejects.toBeInstanceOf(WhatsAppDeliveryUnconfirmedError);
+  await expect(sent).rejects.toBeInstanceOf(DeliveryUnconfirmedError);
   await expect(sent).rejects.toThrow(
     /^WhatsApp reminder delivery unconfirmed: connection error$/,
   );
