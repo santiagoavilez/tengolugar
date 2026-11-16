@@ -19,7 +19,11 @@ export interface DayBooking {
  * not due (booked under 48 h ahead without push).
  */
 export type DayReminder =
-  | { state: "sent"; channel: "push" | "whatsapp_manual"; sentAt: Date }
+  | {
+      state: "sent";
+      channel: "push" | "whatsapp_manual" | "whatsapp_api";
+      sentAt: Date;
+    }
   | { state: "push" | "pending" | "short_lead" };
 
 export interface DayException {

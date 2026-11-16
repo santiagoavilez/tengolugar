@@ -4,6 +4,21 @@ import { TRPCError } from "@trpc/server";
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
+import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
+
+/** The day-before reminder through the WhatsApp API; throws when not sent. */
+export interface WhatsAppReminderPort {
+  send(
+    phone: string,
+    reminder: {
+      clientName: string;
+      time: string;
+      professionalName: string;
+      /** The booking's private token: the button opens `/reserva/{token}`. */
+      token: string;
+    },
+  ): Promise<void>;
+}
 
 export interface BookingReminderServiceDeps {
   repository: Pick<
@@ -16,16 +31,27 @@ export interface BookingReminderServiceDeps {
     | "claim"
     | "release"
     | "drop"
+    | "listWhatsAppDue"
+    | "claimWhatsApp"
+    | "releaseWhatsApp"
   >;
   /** null = VAPID keys not configured: the feature is off. */
   sender: PushSenderPort | null;
   publicKey: string | null;
+  /** null/absent = the WhatsApp flag is off: nobody is reminded through Meta. */
+  whatsapp?: WhatsAppReminderPort | null;
+  /** The demo barber's clients are never messaged (fake and visitor phones). */
+  isDemoUser?: (clerkUserId: string | null) => boolean;
   now?: () => Date;
   log?: (message: string, error: unknown) => void;
 }
 
 const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
+
+/** One line, single spaces; "" when nothing is left. */
+const cleanName = (name: string | null) =>
+  (name ?? "").replace(/\s+/g, " ").trim();
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localTime = (instant: Date, timeZone: string) => {
@@ -43,6 +69,8 @@ export const createBookingReminderService = ({
   repository,
   sender,
   publicKey,
+  whatsapp = null,
+  isDemoUser = () => false,
   now = () => new Date(),
   log = (message, error) => console.error(message, error),
 }: BookingReminderServiceDeps) => {
@@ -95,10 +123,9 @@ export const createBookingReminderService = ({
    * if the barber already sent it by WhatsApp); a failed push releases the
    * claim and deletes the device instead of being retried.
    */
-  const sendDue = async () => {
+  const sendPush = async (current: Date) => {
     const result = { sent: 0, dropped: 0, failed: 0 };
     if (!sender) return result;
-    const current = now();
     // Tomorrow in any zone falls inside the next 48 h; the zone check below
     // keeps only the bookings whose LOCAL date is tomorrow.
     const rows = await repository.listUnsent(
@@ -171,6 +198,85 @@ export const createBookingReminderService = ({
       }),
     );
     return result;
+  };
+
+  /**
+   * Through Meta, for the clients push does not reach. Same rules as push:
+   * claimed before the send, never throws per booking, and a failed send
+   * releases the claim so the booking falls into the barber's WhatsApp list.
+   * A timeout is released too although Meta may have delivered it: a second
+   * reminder by hand is cheaper than none.
+   */
+  const sendWhatsApp = async (
+    port: WhatsAppReminderPort,
+    current: Date,
+  ): Promise<{ whatsappSent: number; whatsappFailed: number }> => {
+    const result = { whatsappSent: 0, whatsappFailed: 0 };
+    const rows = await repository.listWhatsAppDue(
+      current,
+      new Date(current.getTime() + 48 * HOUR_MS),
+      REMINDER_MIN_LEAD_HOURS,
+    );
+    // shortcut: every send in parallel; batch them when one run nears Meta's
+    // per-second limit (about 80 messages).
+    await Promise.all(
+      rows.map(async (r) => {
+        if (!r.clientPhone || !r.accessToken) return;
+        if (isDemoUser(r.professionalClerkUserId)) return;
+        try {
+          if (
+            localDate(r.startsAt, r.timezone) !==
+            addDays(localDate(current, r.timezone), 1)
+          )
+            return;
+          if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
+        } catch (error) {
+          log("reminder: could not claim a WhatsApp reminder", error);
+          result.whatsappFailed++;
+          return;
+        }
+        try {
+          await port.send(r.clientPhone, {
+            // Meta refuses an empty parameter and one with line breaks or tabs.
+            clientName: cleanName(r.clientName) || "cliente",
+            time: localTime(r.startsAt, r.timezone),
+            professionalName: r.professionalName,
+            token: r.accessToken,
+          });
+          result.whatsappSent++;
+        } catch (error) {
+          log("reminder: WhatsApp send failed", error);
+          result.whatsappFailed++;
+          try {
+            await repository.releaseWhatsApp(r.bookingId);
+          } catch (releaseError) {
+            log(
+              "reminder: could not release a WhatsApp reminder",
+              releaseError,
+            );
+          }
+        }
+      }),
+    );
+    return result;
+  };
+
+  /**
+   * Push first, so a booking whose push failed (device dropped) is picked up
+   * by WhatsApp in the same run. The WhatsApp counters appear only when it is on.
+   */
+  const sendDue = async () => {
+    const current = now();
+    const push = await sendPush(current);
+    if (!whatsapp) return push;
+    // A broken lookup must not hide the pushes already sent nor stop the cron.
+    const viaWhatsApp = await sendWhatsApp(whatsapp, current).catch(
+      (error: unknown) => {
+        log("reminder: WhatsApp run failed", error);
+        return { whatsappSent: 0, whatsappFailed: 0 };
+      },
+    );
+    return { ...push, ...viaWhatsApp };
   };
 
   return {

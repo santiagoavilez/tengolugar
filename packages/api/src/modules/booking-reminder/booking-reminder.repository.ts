@@ -6,12 +6,17 @@ import {
   BookingReminder,
   eq,
   exists,
+  gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
+  notExists,
+  or,
   Professional,
   Service,
+  sql,
 } from "@acme/db";
 
 import type { PushDevice } from "../../lib/web-push-sender";
@@ -152,6 +157,97 @@ export const createBookingReminderRepository = (db: DbType) => {
         .where(eq(BookingReminder.id, reminderId));
     });
 
+  // A function: the repository must not touch `db` until a query runs.
+  const noPushDevice = () =>
+    notExists(
+      db
+        .select({ id: BookingReminder.id })
+        .from(BookingReminder)
+        .where(eq(BookingReminder.bookingId, Booking.id)),
+    );
+
+  /**
+   * Bookings in [from, to) the WhatsApp API may remind: the same rule as the
+   * barber's manual list (active, not reminded, a phone, no push device,
+   * booked `minLeadHours` ahead) plus the private link the template's button
+   * opens, so only bookings the client made themselves.
+   */
+  const listWhatsAppDue = (from: Date, to: Date, minLeadHours: number) =>
+    db
+      .select({
+        bookingId: Booking.id,
+        startsAt: Booking.startsAt,
+        accessToken: Booking.accessToken,
+        clientName: Booking.clientName,
+        clientPhone: Booking.clientPhone,
+        timezone: Account.timezone,
+        professionalName: Professional.name,
+        professionalClerkUserId: Professional.clerkUserId,
+      })
+      .from(Booking)
+      .innerJoin(Account, eq(Account.id, Booking.accountId))
+      .innerJoin(
+        Professional,
+        and(
+          eq(Professional.id, Booking.professionalId),
+          eq(Professional.accountId, Booking.accountId),
+        ),
+      )
+      .where(
+        and(
+          eq(Booking.kind, "appointment"),
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(
+                isNull(Booking.holdExpiresAt),
+                gt(Booking.holdExpiresAt, from),
+              ),
+            ),
+          ),
+          isNull(Booking.reminderSentAt),
+          isNotNull(Booking.clientPhone),
+          isNotNull(Booking.accessToken),
+          gte(Booking.startsAt, from),
+          lt(Booking.startsAt, to),
+          sql`${Booking.startsAt} - ${Booking.createdAt} >= make_interval(hours => ${minLeadHours}::int)`,
+          noPushDevice(),
+        ),
+      );
+
+  /**
+   * Like `claim`, for the WhatsApp API: true = this run owns the reminder.
+   * Never over a push device (subscribed since the list was read).
+   */
+  const claimWhatsApp = async (bookingId: string, at: Date) => {
+    const claimed = await db
+      .update(Booking)
+      .set({ reminderSentAt: at, reminderChannel: "whatsapp_api" })
+      .where(
+        and(
+          eq(Booking.id, bookingId),
+          isNull(Booking.reminderSentAt),
+          noPushDevice(),
+        ),
+      )
+      .returning({ id: Booking.id });
+    return claimed.length > 0;
+  };
+
+  /** A send Meta refused: back to the barber's manual list. */
+  const releaseWhatsApp = async (bookingId: string) => {
+    await db
+      .update(Booking)
+      .set({ reminderSentAt: null, reminderChannel: null })
+      .where(
+        and(
+          eq(Booking.id, bookingId),
+          eq(Booking.reminderChannel, "whatsapp_api"),
+        ),
+      );
+  };
+
   const drop = async (id: string) => {
     await db.delete(BookingReminder).where(eq(BookingReminder.id, id));
   };
@@ -165,6 +261,9 @@ export const createBookingReminderRepository = (db: DbType) => {
     claim,
     release,
     drop,
+    listWhatsAppDue,
+    claimWhatsApp,
+    releaseWhatsApp,
   };
 };
 export type BookingReminderRepository = ReturnType<

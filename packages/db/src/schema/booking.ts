@@ -21,10 +21,11 @@ export const bookingStatus = pgEnum("booking_status", [
   "completed",
   "no_show",
 ]);
-/** How the day-before reminder went out (`whatsapp_api` may join later). */
+/** How the day-before reminder went out (`whatsapp_api` = the cron, through Meta). */
 export const reminderChannel = pgEnum("reminder_channel", [
   "push",
   "whatsapp_manual",
+  "whatsapp_api",
 ]);
 export const bookingCancelledBy = pgEnum("booking_cancelled_by", [
   "client",

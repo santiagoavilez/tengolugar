@@ -48,10 +48,11 @@ WHATSAPP_ACCESS_TOKEN=...
 
 Use this product's WhatsApp Cloud API number and an access token authorized for it. Meta must approve the `booking_code` authentication template in Spanish (Argentina), language `es_AR`, with a body code and copy-code button. Missing credentials in production, a non-2xx response or timeout refuses the request; verification is never silently bypassed. Never put the access token in a `NEXT_PUBLIC_` variable or commit it.
 
+The same flag turns on the automatic day-before reminder: the daily cron (`/api/cron/booking-reminders`) sends the `booking_reminder` utility template (`es_AR`) to tomorrow's clients who booked from the public page at least 48 h ahead and have no push reminder. Create it in WhatsApp Manager with the body `Hola {{1}}, te recordamos tu turno de mañana a las {{2}} con {{3}}. Si no podés ir, cancelalo desde el botón así se libera el lugar.` and a "Visit website" button with the dynamic URL `https://tengolugar.com/reserva/{{1}}`. While it is not approved (or a send fails) the booking stays in the barber's "Recordatorios para mandar hoy" list. To try it locally: flag on, credentials unset, then `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/booking-reminders` and read the reminder in the server console.
+
 Try it locally: book on a non-demo `/{slug}`, enter name and WhatsApp, copy the logged code, verify it, then book again with the same phone to exercise the saved proof. Resend replaces the old code. Limits are ten code requests per IP per fixed hour and three delivered codes per account/phone per rolling hour, plus thirty verification attempts per IP per fixed hour.
 
 **This change still needs parent checks and migration generation: parent: run pnpm db:generate.** Commit the generated SQL/metadata before deployment and apply migrations before serving the new API. Existing booking e2e use seeded hashed proofs rather than paid Meta sends; the parent runs unit/integration/e2e checks outside the restricted execution session.
-
 
 ## E2E
 
