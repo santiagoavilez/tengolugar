@@ -1,0 +1,31 @@
+# Production readiness backlog — Tengo Lugar
+
+Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.md`](./READINESS_AUDIT.md). Effort: S < 2 h, M ≤ 1 day, L > 1 day.
+
+| # | ID | Pri | Work | Effort | Depends on | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | BACKUP-001 | P0 | Confirm the Supabase plan's daily backups/PITR and retention; restore once into a throwaway project; write `OPERATIONS_RUNBOOK.md` (restore, rollback, incidents) with the observed RPO/RTO | M | Owner: Supabase console access, plan cost decision | BLOCKED |
+| 2 | OBS-001 | P0 | Add error tracking (Sentry free tier is the candidate) for server, client and cron, with PII scrubbing; alert on cron failure and error spikes | M | Owner: pick tool / create account and DSN | BLOCKED |
+| 3 | SEC-004 | P1 | Require `NEXT_PUBLIC_APP_URL`, `CRON_SECRET` and Cloudinary in production; WhatsApp creds when the flag is on (`packages/api` still reads `process.env` directly: follow-up) | S | — | DONE (branch `chore/production-readiness`; `apps/nextjs/src/__tests__/env.test.ts`) |
+| 4 | SEC-018 | P1 | `drizzle-orm` 0.43.1 → 0.45.4. `zod`: not upgraded — the advisory is in the v4 engine (`$ZodArray`); the app uses the v3 API only (no `zod/v4` import) and its one array input is capped (`.max(70)`). Migrating to zod 4 is a separate task | S | — | DONE (drizzle); zod NOT_APPLICABLE |
+| 5 | OBS-002/003 | P1 | `app/error.tsx` + `app/global-error.tsx`; tRPC logs only 5xx as `{ path, code, message, pgCode }` without query params (`lib/trpc-error-log.ts`) | S | — | DONE (branch `chore/production-readiness`) |
+| 6 | CI-001 | P1 | Deploy: wait for the Vercel deployment result and fail the workflow on error; document rollback (Vercel "Promote previous" + forward-fix migrations) | M | Vercel token secret | TODO |
+| 7 | SEC-003 | P1 | Add HSTS, Permissions-Policy and `frame-ancestors 'none'`; CSP in report-only first (Clerk, Cloudinary, Google Maps origins) | M | — | TODO |
+| 8 | SEC-001 | P1 | Turn `WHATSAPP_BOOKING_CODE` on in production, or accept the risk explicitly | S | Owner: Meta template approval + cost | DECISION |
+| 9 | PRIV-001 | P1 | Add Meta/WhatsApp and Google Maps to the privacy page provider list | S | Legal/owner review of text | DECISION |
+| 10 | DB-003 | P1 | Support data-subject requests: delete/export a client's data and an account (at least a documented manual SQL procedure) | M–L | Owner: retention policy | TODO |
+| 11 | BOOK-001 | P1 | On create conflict, if the same proven phone already holds that exact slot, return the existing booking token instead of "slot taken" | M | — | TODO |
+| 12 | CI-002 | P1 | Run Playwright e2e in CI on PRs to `main` (minutes budget: 2000/month) | M | Clerk test instance secrets | TODO |
+| 13 | DB-001 | P2 | Measure, then index `schedule_exception(professional_id, starts_at)`, `booking(starts_at)` for the reminder cron | S | `EXPLAIN` on prod-like data | TODO |
+| 14 | MSG-002 | P2 | Set `maxDuration` on the reminders cron and verify the plan limit | S | Vercel plan | TODO |
+| 15 | MSG-001 | P2 | Treat push timeout as unconfirmed (keep claim), like WhatsApp | S | — | TODO |
+| 16 | BOOK-002 | P2 | Reject past dates / cap length for barber-created bookings (product call: should barbers back-fill past visits?) | S | Product decision | DECISION |
+| 17 | SEC-002 | P2 | Require phone proof (or only fill empty fields) on waitlist join | S | — | TODO |
+| 18 | DB-004 | P2 | `SET lock_timeout` in the migration runner | S | — | TODO |
+| 19 | CI-003/004 | P2 | `permissions: contents: read` in workflows; Dependabot for npm + actions | S | — | TODO |
+| 20 | SEO-001/002 | P2 | `sitemap.ts` of active barber pages; `noindex` on `/sign-in` and `/agenda` | S | — | TODO |
+| 21 | DB-002, BOOK-003, SEC-007/008/009 | P2 | Pagination for clients/waitlist; exceptions in the overlap guard; server upload cap; tighter origin allowlist | M | — | TODO |
+
+## Launch gate
+
+Production is recommended once #1 and #2 are `DONE` (or the owner accepts their risk in writing) and #3–#5 are merged. Everything else can follow launch.
