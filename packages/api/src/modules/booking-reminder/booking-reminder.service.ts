@@ -10,16 +10,16 @@ import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
  * A send the provider never answered (timeout, abort): the request was on its
  * way, so the client may have received the message.
  */
-export class DeliveryUnconfirmedError extends Error {
-  constructor(reason: string) {
-    super(`WhatsApp reminder delivery unconfirmed: ${reason}`);
-    this.name = "DeliveryUnconfirmedError";
+export class UnconfirmedSendError extends Error {
+  constructor(channel: "WhatsApp reminder" | "Push", reason: string) {
+    super(`${channel} delivery unconfirmed: ${reason}`);
+    this.name = "UnconfirmedSendError";
   }
 }
 
 /**
  * The day-before reminder through the WhatsApp API. Throws when not sent;
- * `DeliveryUnconfirmedError` when it cannot tell.
+ * `UnconfirmedSendError` when it cannot tell.
  */
 export interface WhatsAppReminderPort {
   send(
@@ -191,7 +191,7 @@ export const createBookingReminderService = ({
             ),
           )
           .catch((error: unknown) => {
-            if (error instanceof DeliveryUnconfirmedError) {
+            if (error instanceof UnconfirmedSendError) {
               log("reminder: push send unconfirmed, kept as sent", error);
               return null;
             }
@@ -262,7 +262,7 @@ export const createBookingReminderService = ({
         });
         result.whatsappSent++;
       } catch (error) {
-        if (error instanceof DeliveryUnconfirmedError) {
+        if (error instanceof UnconfirmedSendError) {
           log("reminder: WhatsApp send unconfirmed, kept as sent", error);
           result.whatsappUnconfirmed++;
           return;

@@ -68,7 +68,7 @@ Setup (once): create the repository secret `VERCEL_TOKEN` (Vercel → Account Se
 
 `/api/cron/booking-reminders` runs daily at 13:00 UTC (10:00 Argentina), authenticated with `CRON_SECRET`. Its route exports `maxDuration = 300` so reminder batches can use the full Vercel Hobby Fluid compute budget. Vercel documents 300 seconds as both the default and maximum for Hobby with Fluid compute ([function limits](https://vercel.com/docs/functions/limitations), checked 2026-11-16); this is not a live project-settings check. Keep Fluid compute enabled; the non-Fluid Hobby limit is lower.
 
-A push deadline is an unconfirmed delivery: the request may still arrive. Like WhatsApp, it keeps the booking claim and device, so neither the cron's WhatsApp pass nor the barber's manual reminder list sends a duplicate. The adapter reuses the existing `DeliveryUnconfirmedError` type, despite its channel-specific name. It logs the unconfirmed send without counting it as a confirmed send or definite failure; definite push refusals still release the claim and drop the device. Keeping a claim can suppress an undelivered reminder; this is the existing at-most-once tradeoff.
+A push deadline is an unconfirmed delivery: the request may still arrive. Like WhatsApp, it keeps the booking claim and device, so neither the cron's WhatsApp pass nor the barber's manual reminder list sends a duplicate. The adapter throws the shared `UnconfirmedSendError` ("Push delivery unconfirmed: ..."). The service logs the unconfirmed send without counting it (the cron summary has no push "unconfirmed" counter yet); definite push refusals still release the claim and drop the device. Keeping a claim can suppress an undelivered reminder; this is the existing at-most-once tradeoff.
 
 ### Readiness indexes (DB-001)
 
@@ -88,4 +88,3 @@ To enforce it:
 1. Let production run about two weeks and read the CSP reports in Sentry. Each real report means a missing origin: add it to the policy (and its test).
 2. When reports are only noise (browser extensions), rename the `Content-Security-Policy-Report-Only` header to `Content-Security-Policy` in `security-headers.ts` (merge it with the enforced `frame-ancestors` one) and deploy.
 3. Check sign-in, a public booking page with its map, a photo upload and the agenda right after the deploy. If something breaks, promote the previous deployment (see Deploy).
-

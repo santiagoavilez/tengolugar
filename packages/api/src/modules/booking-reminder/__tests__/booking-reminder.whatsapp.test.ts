@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWhatsAppReminderSender } from "../../../lib/whatsapp-reminder-sender";
 import {
   createBookingReminderService,
-  DeliveryUnconfirmedError,
+  UnconfirmedSendError,
 } from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
@@ -85,7 +85,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       claimed ? [] : [due()],
     );
     sender.send.mockRejectedValue(
-      new DeliveryUnconfirmedError("push exceeded 3000ms"),
+      new UnconfirmedSendError("Push", "push exceeded 3000ms"),
     );
 
     await service.sendDue();
@@ -398,7 +398,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       whatsapp.send.mockImplementation(
         (...args: Parameters<typeof sender.send>) => sender.send(...args),
       );
-      const error = new DeliveryUnconfirmedError(name);
+      const error = new UnconfirmedSendError("WhatsApp reminder", name);
 
       const result = await service.sendDue();
 

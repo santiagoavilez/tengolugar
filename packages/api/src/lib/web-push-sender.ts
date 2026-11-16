@@ -1,6 +1,6 @@
 import webpush from "web-push";
 
-import { DeliveryUnconfirmedError } from "../modules/booking-reminder/booking-reminder.service";
+import { UnconfirmedSendError } from "../modules/booking-reminder/booking-reminder.service";
 
 export interface PushDevice {
   endpoint: string;
@@ -53,7 +53,9 @@ export const createWebPushSender = (
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () =>
-          reject(new DeliveryUnconfirmedError(`push exceeded ${timeoutMs}ms`)),
+          reject(
+            new UnconfirmedSendError("Push", `push exceeded ${timeoutMs}ms`),
+          ),
         timeoutMs,
       );
     });
@@ -72,7 +74,7 @@ export const createWebPushSender = (
       return { ok: true };
     } catch (error: unknown) {
       // Reuse the reminder's unconfirmed type: a late push may still arrive.
-      if (error instanceof DeliveryUnconfirmedError) throw error;
+      if (error instanceof UnconfirmedSendError) throw error;
       const status = (error as { statusCode?: number } | null)?.statusCode;
       return {
         ok: false,
