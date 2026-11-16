@@ -175,6 +175,35 @@ export const createPublicBookingRepository = (db: DbType) => {
       },
     );
 
+  const findActiveSlotBooking = async (
+    accountId: string,
+    professionalId: string,
+    startsAt: Date,
+    serviceId: string,
+    clientPhone: string,
+  ) => {
+    const [row] = await db
+      .select({
+        accessToken: Booking.accessToken,
+        startsAt: Booking.startsAt,
+        endsAt: Booking.endsAt,
+      })
+      .from(Booking)
+      .where(
+        and(
+          eq(Booking.accountId, accountId),
+          eq(Booking.professionalId, professionalId),
+          eq(Booking.startsAt, startsAt),
+          eq(Booking.serviceId, serviceId),
+          eq(Booking.clientPhone, clientPhone),
+          eq(Booking.kind, "appointment"),
+          inArray(Booking.status, ["confirmed", "pending_deposit"]),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  };
+
   const findByToken = async (token: string) => {
     const [row] = await db
       .select({
@@ -321,6 +350,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     findProfile,
     listActiveServices,
     insertWithPhoneLimit,
+    findActiveSlotBooking,
     findByToken,
     markCancelledByClient,
     replaceBooking,

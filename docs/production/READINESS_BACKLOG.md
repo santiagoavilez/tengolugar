@@ -4,7 +4,7 @@ Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.m
 
 | # | ID | Pri | Work | Effort | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | BACKUP-001 | P0 | Confirm the Supabase plan's daily backups/PITR and retention; restore once into a throwaway project; write `OPERATIONS_RUNBOOK.md` (restore, rollback, incidents) with the observed RPO/RTO | M | Owner: Supabase console access, plan cost decision | BLOCKED |
+| 1 | BACKUP-001 | P0 | Confirm the Supabase plan's daily backups/PITR and retention; restore once into a throwaway project; write `OPERATIONS_RUNBOOK.md` (restore, rollback, incidents) with the observed RPO/RTO | M | — | DONE (PR #64: daily encrypted `pg_dump` with a restore check, `.github/workflows/db-backup.yml`; first run restored 22 migrations / 3 accounts / 202 bookings; restore steps in `OPERATIONS_RUNBOOK.md`, "Database backups") |
 | 2 | OBS-001 | P0 | Add error tracking (Sentry free tier is the candidate) for server, client and cron, with PII scrubbing; alert on cron failure and error spikes | M | Owner: create the Sentry account, set the DSN in Vercel and the alerts (README, "Error tracking") | CODE DONE (branch `chore/sentry`; `lib/__tests__/sentry-scrub.test.ts`) |
 | 3 | SEC-004 | P1 | Require `NEXT_PUBLIC_APP_URL`, `CRON_SECRET` and Cloudinary in production; WhatsApp creds when the flag is on (`packages/api` still reads `process.env` directly: follow-up) | S | — | DONE (branch `chore/production-readiness`; `apps/nextjs/src/__tests__/env.test.ts`) |
 | 4 | SEC-018 | P1 | `drizzle-orm` 0.43.1 → 0.45.4. `zod`: not upgraded — the advisory is in the v4 engine (`$ZodArray`); the app uses the v3 API only (no `zod/v4` import) and its one array input is capped (`.max(70)`). Migrating to zod 4 is a separate task | S | — | DONE (drizzle); zod NOT_APPLICABLE |
@@ -14,7 +14,7 @@ Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.m
 | 8 | SEC-001 | P1 | Turn `WHATSAPP_BOOKING_CODE` on in production, or accept the risk explicitly | S | Owner: Meta template approval + cost | DECISION |
 | 9 | PRIV-001 | P1 | Add Meta/WhatsApp and Google Maps to the privacy page provider list | S | Legal/owner review of text | DECISION |
 | 10 | DB-003 | P1 | Support data-subject requests: delete/export a client's data and an account (at least a documented manual SQL procedure) | M–L | Owner: retention policy | TODO |
-| 11 | BOOK-001 | P1 | On create conflict, if the same proven phone already holds that exact slot, return the existing booking token instead of "slot taken" | M | — | TODO |
+| 11 | BOOK-001 | P1 | On create conflict, if the same proven phone already holds that exact slot, return the existing booking token instead of "slot taken" | M | — | DONE (branch feat/booking-retry-token; packages/api/src/modules/public-booking/__tests__/public-booking.service.test.ts) |
 | 12 | CI-002 | P1 | Run Playwright e2e in CI on PRs to `main` (minutes budget: 2000/month) | M | Clerk test instance secrets | TODO |
 | 13 | DB-001 | P2 | Measure, then index `schedule_exception(professional_id, starts_at)`, `booking(starts_at)` for the reminder cron | S | `EXPLAIN` on prod-like data | TODO |
 | 14 | MSG-002 | P2 | Set `maxDuration` on the reminders cron and verify the plan limit | S | Vercel plan | TODO |
@@ -25,6 +25,7 @@ Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.m
 | 19 | CI-003/004 | P2 | `permissions: contents: read` in workflows; Dependabot for npm + actions | S | — | TODO |
 | 20 | SEO-001/002 | P2 | `sitemap.ts` of active barber pages; `noindex` on `/sign-in` and `/agenda` | S | — | TODO |
 | 21 | DB-002, BOOK-003, SEC-007/008/009 | P2 | Pagination for clients/waitlist; exceptions in the overlap guard; server upload cap; tighter origin allowlist | M | — | TODO |
+| 22 | OBS-004 | P3 | Product analytics with Microsoft Clarity (heatmaps, session recordings), last step of the production rollout: strict masking (no client phones or names), CSP origins, provider listed on the privacy page | S | PRIV-001 | TODO |
 
 ## Launch gate
 

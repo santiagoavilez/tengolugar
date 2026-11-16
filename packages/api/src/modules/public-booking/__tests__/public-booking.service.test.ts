@@ -62,6 +62,7 @@ const createTestService = () => {
     listExceptions: vi.fn(),
     listBookings: vi.fn(),
     insertWithPhoneLimit: vi.fn(),
+    findActiveSlotBooking: vi.fn().mockResolvedValue(null),
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
     replaceBooking: vi.fn(),
@@ -290,6 +291,35 @@ describe("public booking service: create", () => {
     clientPhone: "5492984111222",
   };
 
+  it("returns the existing token for a proven phone retry without repeating side effects", async () => {
+    const { service, repository, notifyBarber, recordNotice, waitlist } =
+      createTestService();
+    const existing = {
+      accessToken: "existing-private-token",
+      startsAt: input.startsAt,
+      endsAt: z("14:00"),
+    };
+    repository.listBookings.mockResolvedValue([
+      { booking: { ...existing, status: "confirmed", holdExpiresAt: null } },
+    ]);
+    repository.findActiveSlotBooking.mockResolvedValue(existing);
+
+    await expect(
+      service.create({ ...input, proofToken: "valid" }),
+    ).resolves.toEqual({ ...existing, serviceName: SERVICE.name });
+    expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      input.startsAt,
+      input.serviceId,
+      input.clientPhone,
+    );
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+    expect(notifyBarber).not.toHaveBeenCalled();
+    expect(recordNotice).not.toHaveBeenCalled();
+    expect(waitlist.onBooked).not.toHaveBeenCalled();
+  });
+
   it("refuses missing, expired and other-account proofs before creating or holding a slot", async () => {
     const { service, repository, phoneVerification } = createTestService();
     phoneVerification.isVerified.mockResolvedValue(false);
@@ -300,11 +330,110 @@ describe("public booking service: create", () => {
     }
     expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
     expect(repository.listBookings).not.toHaveBeenCalled();
+    expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
     expect(phoneVerification.isVerified).toHaveBeenLastCalledWith(
       "acc_1",
       input.clientPhone,
       "other-account",
     );
+  });
+
+  it.each([false, true])(
+    "never recovers a token when code verification is bypassed (demo: %s)",
+    async (isDemo) => {
+      const { repository, phoneVerification } = createTestService();
+      repository.listBookings.mockResolvedValue([
+        {
+          booking: {
+            startsAt: input.startsAt,
+            endsAt: z("13:30"),
+            status: "confirmed",
+            holdExpiresAt: null,
+          },
+        },
+      ]);
+      repository.findActiveSlotBooking.mockResolvedValue({
+        accessToken: "private-token",
+        startsAt: input.startsAt,
+        endsAt: z("13:30"),
+      });
+      const service = createPublicBookingService({
+        repository,
+        phoneVerification,
+        now: () => NOW,
+        requirePhoneCode: isDemo,
+        isDemoUser: () => isDemo,
+      });
+
+      await expect(service.create(input)).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: "Ese horario ya no está disponible. Elegí otro.",
+      });
+      expect(phoneVerification.isVerified).not.toHaveBeenCalled();
+      expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
+      repository.listBookings.mockResolvedValue([]);
+      repository.insertWithPhoneLimit.mockRejectedValue({ code: "23P01" });
+      await expect(service.create(input)).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: "Ese horario se acaba de ocupar. Elegí otro.",
+      });
+      expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the slot conflict for a different proven phone", async () => {
+    const { service, repository } = createTestService();
+    repository.listBookings.mockResolvedValue([
+      {
+        booking: {
+          startsAt: input.startsAt,
+          endsAt: z("13:30"),
+          status: "confirmed",
+          holdExpiresAt: null,
+          clientPhone: "5492984999999",
+        },
+      },
+    ]);
+
+    await expect(service.create(input)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario ya no está disponible. Elegí otro.",
+    });
+    expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      input.startsAt,
+      input.serviceId,
+      input.clientPhone,
+    );
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+  });
+
+  it("recovers the proven phone's existing token after an exclusion race without repeating side effects", async () => {
+    const { service, repository, notifyBarber, recordNotice, waitlist } =
+      createTestService();
+    const existing = {
+      accessToken: "raced-private-token",
+      startsAt: input.startsAt,
+      endsAt: z("14:00"),
+    };
+    repository.insertWithPhoneLimit.mockRejectedValue({ code: "23P01" });
+    repository.findActiveSlotBooking.mockResolvedValue(existing);
+
+    await expect(service.create(input)).resolves.toEqual({
+      ...existing,
+      serviceName: SERVICE.name,
+    });
+    expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      input.startsAt,
+      input.serviceId,
+      input.clientPhone,
+    );
+    expect(notifyBarber).not.toHaveBeenCalled();
+    expect(recordNotice).not.toHaveBeenCalled();
+    expect(waitlist.onBooked).not.toHaveBeenCalled();
   });
 
   it("resolves the account from the slug for code requests and verification", async () => {
@@ -405,7 +534,8 @@ describe("public booking service: create", () => {
   });
 
   it("books a free slot as confirmed, anonymous, with an unguessable token", async () => {
-    const { service, repository } = createTestService();
+    const { service, repository, notifyBarber, recordNotice, waitlist } =
+      createTestService();
 
     const result = await service.create(input);
 
@@ -436,6 +566,13 @@ describe("public booking service: create", () => {
       endsAt: z("13:30"),
       serviceName: "Corte",
     });
+    expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
+    expect(notifyBarber).toHaveBeenCalledTimes(1);
+    expect(recordNotice).toHaveBeenCalledTimes(1);
+    expect(waitlist.onBooked).toHaveBeenCalledExactlyOnceWith(
+      "pro_1",
+      input.clientPhone,
+    );
   });
 
   it("tells the barber about the new booking, linking to that day", async () => {
