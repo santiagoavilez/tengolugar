@@ -6,7 +6,21 @@ import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
 import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
 
-/** The day-before reminder through the WhatsApp API; throws when not sent. */
+/**
+ * A send the provider never answered (timeout, abort): the request was on its
+ * way, so the client may have received the message.
+ */
+export class WhatsAppDeliveryUnconfirmedError extends Error {
+  constructor(reason: string) {
+    super(`WhatsApp reminder delivery unconfirmed: ${reason}`);
+    this.name = "WhatsAppDeliveryUnconfirmedError";
+  }
+}
+
+/**
+ * The day-before reminder through the WhatsApp API. Throws when not sent;
+ * `WhatsAppDeliveryUnconfirmedError` when it cannot tell.
+ */
 export interface WhatsAppReminderPort {
   send(
     phone: string,
@@ -48,6 +62,8 @@ export interface BookingReminderServiceDeps {
 
 const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
+/** WhatsApp reminders claimed and sent at the same time. */
+const WHATSAPP_BATCH = 20;
 
 /** One line, single spaces; "" when nothing is left. */
 const cleanName = (name: string | null) =>
@@ -202,62 +218,72 @@ export const createBookingReminderService = ({
 
   /**
    * Through Meta, for the clients push does not reach. Same rules as push:
-   * claimed before the send, never throws per booking, and a failed send
+   * claimed before the send, never throws per booking, and a refused send
    * releases the claim so the booking falls into the barber's WhatsApp list.
-   * A timeout is released too although Meta may have delivered it: a second
-   * reminder by hand is cheaper than none.
+   * A send Meta never answered keeps its claim: the message may have arrived,
+   * and a second one by hand would be a duplicate.
    */
-  const sendWhatsApp = async (
-    port: WhatsAppReminderPort,
-    current: Date,
-  ): Promise<{ whatsappSent: number; whatsappFailed: number }> => {
-    const result = { whatsappSent: 0, whatsappFailed: 0 };
+  const sendWhatsApp = async (port: WhatsAppReminderPort, current: Date) => {
+    const result = {
+      whatsappSent: 0,
+      whatsappFailed: 0,
+      whatsappUnconfirmed: 0,
+    };
+    const remind = async (
+      r: Awaited<ReturnType<typeof repository.listWhatsAppDue>>[number],
+    ) => {
+      if (!r.clientPhone || !r.accessToken) return;
+      if (isDemoUser(r.professionalClerkUserId)) return;
+      try {
+        if (
+          localDate(r.startsAt, r.timezone) !==
+          addDays(localDate(current, r.timezone), 1)
+        )
+          return;
+        if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
+      } catch (error) {
+        log("reminder: could not claim a WhatsApp reminder", error);
+        result.whatsappFailed++;
+        return;
+      }
+      try {
+        await port.send(r.clientPhone, {
+          // Meta refuses an empty parameter and one with line breaks or tabs.
+          clientName: cleanName(r.clientName) || "cliente",
+          time: localTime(r.startsAt, r.timezone),
+          professionalName: r.professionalName,
+          token: r.accessToken,
+        });
+        result.whatsappSent++;
+      } catch (error) {
+        if (error instanceof WhatsAppDeliveryUnconfirmedError) {
+          log("reminder: WhatsApp send unconfirmed, kept as sent", error);
+          result.whatsappUnconfirmed++;
+          return;
+        }
+        log("reminder: WhatsApp send failed", error);
+        result.whatsappFailed++;
+        // One retry: a claim left behind shows "sent" to the barber although
+        // the client got nothing.
+        const release = async () => repository.releaseWhatsApp(r.bookingId);
+        await release()
+          .catch(release)
+          .catch((releaseError: unknown) =>
+            log(
+              "reminder: could not release a WhatsApp reminder",
+              releaseError,
+            ),
+          );
+      }
+    };
     const rows = await repository.listWhatsAppDue(
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
       REMINDER_MIN_LEAD_HOURS,
     );
-    // shortcut: every send in parallel; batch them when one run nears Meta's
-    // per-second limit (about 80 messages).
-    await Promise.all(
-      rows.map(async (r) => {
-        if (!r.clientPhone || !r.accessToken) return;
-        if (isDemoUser(r.professionalClerkUserId)) return;
-        try {
-          if (
-            localDate(r.startsAt, r.timezone) !==
-            addDays(localDate(current, r.timezone), 1)
-          )
-            return;
-          if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
-        } catch (error) {
-          log("reminder: could not claim a WhatsApp reminder", error);
-          result.whatsappFailed++;
-          return;
-        }
-        try {
-          await port.send(r.clientPhone, {
-            // Meta refuses an empty parameter and one with line breaks or tabs.
-            clientName: cleanName(r.clientName) || "cliente",
-            time: localTime(r.startsAt, r.timezone),
-            professionalName: r.professionalName,
-            token: r.accessToken,
-          });
-          result.whatsappSent++;
-        } catch (error) {
-          log("reminder: WhatsApp send failed", error);
-          result.whatsappFailed++;
-          try {
-            await repository.releaseWhatsApp(r.bookingId);
-          } catch (releaseError) {
-            log(
-              "reminder: could not release a WhatsApp reminder",
-              releaseError,
-            );
-          }
-        }
-      }),
-    );
+    // Bound simultaneous claims and sends without starting the next batch early.
+    for (let i = 0; i < rows.length; i += WHATSAPP_BATCH)
+      await Promise.all(rows.slice(i, i + WHATSAPP_BATCH).map(remind));
     return result;
   };
 
@@ -267,13 +293,17 @@ export const createBookingReminderService = ({
    */
   const sendDue = async () => {
     const current = now();
-    const push = await sendPush(current);
-    if (!whatsapp) return push;
-    // A broken lookup must not hide the pushes already sent nor stop the cron.
+    if (!whatsapp) return sendPush(current);
+    // With both channels on, a broken run of one must not stop the other nor
+    // the cron's later jobs.
+    const push = await sendPush(current).catch((error: unknown) => {
+      log("reminder: push run failed", error);
+      return { sent: 0, dropped: 0, failed: 0 };
+    });
     const viaWhatsApp = await sendWhatsApp(whatsapp, current).catch(
       (error: unknown) => {
         log("reminder: WhatsApp run failed", error);
-        return { whatsappSent: 0, whatsappFailed: 0 };
+        return { whatsappSent: 0, whatsappFailed: 0, whatsappUnconfirmed: 0 };
       },
     );
     return { ...push, ...viaWhatsApp };

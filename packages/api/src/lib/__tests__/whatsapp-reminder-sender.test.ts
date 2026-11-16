@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { WhatsAppDeliveryUnconfirmedError } from "../../modules/booking-reminder/booking-reminder.service";
 import { createWhatsAppReminderSender } from "../whatsapp-reminder-sender";
 
 afterEach(() => vi.restoreAllMocks());
@@ -93,4 +94,94 @@ it("without credentials: fails closed in production, never calls Meta in develop
   }).send("5492984123456", reminder);
 
   expect(fetcher).not.toHaveBeenCalled();
+  expect(console.info).toHaveBeenCalledExactlyOnceWith(
+    "WhatsApp reminder (development only)",
+  );
 });
+
+it("adds Meta's error code, so a template problem and a bad number differ in the log", async () => {
+  const sender = createWhatsAppReminderSender({
+    phoneNumberId: "12345",
+    accessToken: "secret",
+    production: true,
+    fetch: vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: 132001, message: "Template name does not exist" },
+        }),
+        { status: 400 },
+      ),
+    ),
+  });
+
+  await expect(sender.send("5492984123456", reminder)).rejects.toThrow(
+    "WhatsApp reminder failed: HTTP 400 (Meta code 132001)",
+  );
+});
+
+it.each(["TimeoutError", "AbortError"])(
+  "reports %s as unconfirmed without exposing error text",
+  async (name) => {
+    const timeout = Object.assign(new Error("timed out"), {
+      name,
+    });
+    const send = (failure: Error) =>
+      createWhatsAppReminderSender({
+        phoneNumberId: "12345",
+        accessToken: "secret",
+        production: true,
+        fetch: vi.fn<typeof fetch>().mockRejectedValue(failure),
+      }).send("5492984123456", reminder);
+
+    await expect(send(timeout)).rejects.toBeInstanceOf(
+      WhatsAppDeliveryUnconfirmedError,
+    );
+    await expect(send(timeout)).rejects.toThrow(
+      `WhatsApp reminder delivery unconfirmed: ${name}`,
+    );
+    await expect(
+      send(new TypeError("fetch failed")),
+    ).rejects.not.toBeInstanceOf(WhatsAppDeliveryUnconfirmedError);
+  },
+);
+
+it("does not expose arbitrary fetch error text", async () => {
+  const sender = createWhatsAppReminderSender({
+    phoneNumberId: "12345",
+    accessToken: "secret",
+    production: true,
+    fetch: vi
+      .fn<typeof fetch>()
+      .mockRejectedValue(new TypeError("secret 5492984123456 tok_wa")),
+  });
+  await expect(sender.send("5492984123456", reminder)).rejects.toThrow(
+    /^WhatsApp reminder failed: connection error$/,
+  );
+});
+
+it.each([
+  [
+    JSON.stringify({
+      error: { code: 131026, message: "secret 5492984123456 tok_wa" },
+    }),
+    " (Meta code 131026)",
+  ],
+  [JSON.stringify({ error: { code: "secret" } }), ""],
+  ["null", ""],
+  ["not JSON", ""],
+])(
+  "keeps only the HTTP status and numeric Meta code from %s",
+  async (body, suffix) => {
+    const sender = createWhatsAppReminderSender({
+      phoneNumberId: "12345",
+      accessToken: "secret",
+      production: true,
+      fetch: vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(body, { status: 400 })),
+    });
+    await expect(sender.send("5492984123456", reminder)).rejects.toThrow(
+      new Error(`WhatsApp reminder failed: HTTP 400${suffix}`),
+    );
+  },
+);

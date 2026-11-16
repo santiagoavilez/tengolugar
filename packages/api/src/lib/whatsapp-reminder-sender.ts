@@ -1,10 +1,23 @@
 import type { WhatsAppReminderPort } from "../modules/booking-reminder/booking-reminder.service";
+import { WhatsAppDeliveryUnconfirmedError } from "../modules/booking-reminder/booking-reminder.service";
+
+/** Meta's numeric error code from a refusal body; null when there is none. */
+const metaErrorCode = async (response: Response): Promise<number | null> => {
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown } };
+    return typeof body.error?.code === "number" ? body.error.code : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Meta Graph adapter for the day-before reminder: the `booking_reminder`
  * utility template (`es_AR`), body "Hola {{1}}, te recordamos tu turno de
  * mañana a las {{2}} con {{3}}…" and a URL button `/reserva/{{1}}`. Throws on
- * any failure; the message carries only the HTTP status, never the phone.
+ * any failure; the message carries the HTTP status and Meta's error code
+ * (template not approved and a bad number are both HTTP 400), never the phone
+ * nor Meta's free-text message. A timeout is `WhatsAppDeliveryUnconfirmedError`.
  */
 export const createWhatsAppReminderSender = (deps: {
   phoneNumberId?: string;
@@ -15,7 +28,7 @@ export const createWhatsAppReminderSender = (deps: {
   send: async (phone, reminder) => {
     if (!deps.phoneNumberId || !deps.accessToken) {
       if (deps.production) throw new Error("WhatsApp credentials are missing");
-      console.info("WhatsApp reminder (development only)", phone, reminder);
+      console.info("WhatsApp reminder (development only)");
       return;
     }
     const response = await (deps.fetch ?? fetch)(
@@ -53,9 +66,21 @@ export const createWhatsAppReminderSender = (deps: {
           },
         }),
       },
+    ).catch((error: unknown) => {
+      // Meta may have sent an aborted request; keep its claim to avoid duplicates.
+      if (
+        error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError")
+      )
+        throw new WhatsAppDeliveryUnconfirmedError(error.name);
+      throw new Error("WhatsApp reminder failed: connection error");
+    });
+    if (response.ok) return;
+    const code = await metaErrorCode(response);
+    throw new Error(
+      `WhatsApp reminder failed: HTTP ${response.status}` +
+        (code === null ? "" : ` (Meta code ${code})`),
     );
-    if (!response.ok)
-      throw new Error(`WhatsApp reminder failed: HTTP ${response.status}`);
   },
 });
 
