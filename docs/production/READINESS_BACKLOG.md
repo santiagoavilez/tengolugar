@@ -26,6 +26,7 @@ Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.m
 | 20 | SEO-001/002 | P2 | `sitemap.ts` of active barber pages; `noindex` on `/sign-in` and `/agenda` | S | — | TODO |
 | 21 | DB-002, BOOK-003, SEC-007/008/009 | P2 | Pagination for clients/waitlist; exceptions in the overlap guard; server upload cap; tighter origin allowlist | M | — | TODO |
 | 22 | OBS-004 | P3 | Product analytics with Microsoft Clarity (heatmaps, session recordings), last step of the production rollout: strict masking (no client phones or names), CSP origins, provider listed on the privacy page | S | PRIV-001 | TODO |
+| 23 | BOOK-004 | P2 | `findActiveSlotBooking` (BOOK-001 retry recovery) accepts expired `pending_deposit` holds: in the exclusion-race path a proven phone can get back the token of its own expired hold and see a false success (no cross-phone leak). Require a live hold (`holdExpiresAt` null or after `now`) and add an integration case. Flagged by the Gentle AI review of 94686a3 | S | Deposits (slice 5) going live | TODO |
 
 ## Launch gate
 
