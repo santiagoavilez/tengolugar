@@ -99,6 +99,82 @@ describe("public booking (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("finds an active slot booking only for the exact tenant, barber, start, service and phone", async () => {
+    const a = await seedBarber("a");
+    const b = await seedBarber("b");
+    const colleague = await seedProfessional(a.account.id, "colleague");
+    const phone = "5492984111222";
+    const existing = await seedBooking(a.account.id, a.professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      serviceId: a.svc.id,
+      clientPhone: phone,
+      accessToken: "existing-private-token",
+    });
+    const repository = createPublicBookingRepository(
+      testDb() as unknown as Parameters<
+        typeof createPublicBookingRepository
+      >[0],
+    );
+    const find = (
+      accountId = a.account.id,
+      professionalId = a.professional.id,
+      startsAt = existing.startsAt,
+      serviceId = a.svc.id,
+      clientPhone = phone,
+    ) =>
+      repository.findActiveSlotBooking(
+        accountId,
+        professionalId,
+        startsAt,
+        serviceId,
+        clientPhone,
+      );
+
+    expect(await find()).toEqual({
+      accessToken: existing.accessToken,
+      startsAt: existing.startsAt,
+      endsAt: existing.endsAt,
+    });
+    expect(await find(b.account.id)).toBeNull();
+    expect(await find(a.account.id, b.professional.id)).toBeNull();
+    expect(await find(a.account.id, colleague.id)).toBeNull();
+    expect(await find(a.account.id, a.professional.id, at("14:00"))).toBeNull();
+    expect(
+      await find(a.account.id, a.professional.id, existing.startsAt, b.svc.id),
+    ).toBeNull();
+    expect(
+      await find(
+        a.account.id,
+        a.professional.id,
+        existing.startsAt,
+        a.svc.id,
+        "5492984999999",
+      ),
+    ).toBeNull();
+
+    for (const status of [
+      "pending_deposit",
+      "cancelled",
+      "completed",
+      "no_show",
+    ] as const) {
+      await testDb()
+        .update(Booking)
+        .set({ status })
+        .where(eq(Booking.id, existing.id));
+      expect(await find()).toEqual(
+        status === "pending_deposit"
+          ? {
+              accessToken: existing.accessToken,
+              startsAt: existing.startsAt,
+              endsAt: existing.endsAt,
+            }
+          : null,
+      );
+    }
+  });
+
   describe("reschedule and cancellation window", () => {
     it("stores exactly one booking_rescheduled notice in the barber's history", async () => {
       const { svc } = await seedBarber("a");

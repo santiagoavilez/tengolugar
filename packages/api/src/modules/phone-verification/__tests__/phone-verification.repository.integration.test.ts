@@ -259,9 +259,10 @@ it("requires a live tenant proof before booking and retains phone caps and slot 
       .from(Booking)
       .where(eq(Booking.accountId, account.id)),
   ).toHaveLength(0);
-  await bookings.create({ ...input, proofToken });
-  await expect(bookings.create({ ...input, proofToken })).rejects.toMatchObject(
-    { code: "CONFLICT" },
+  const first = await bookings.create({ ...input, proofToken });
+  // BOOK-001: a proven retry of the same slot gets its own link back, no duplicate.
+  await expect(bookings.create({ ...input, proofToken })).resolves.toEqual(
+    first,
   );
   await bookings.create({
     ...input,

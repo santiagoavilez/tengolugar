@@ -64,6 +64,19 @@ Setup (once): create the repository secret `VERCEL_TOKEN` (Vercel → Account Se
 2. Do not roll back the database: fix forward with a new migration if the schema itself is wrong.
 3. The next push to `main` deploys again and replaces the promoted one, so merge the fix before anything else.
 
+## Booking reminders cron
+
+`/api/cron/booking-reminders` runs daily at 13:00 UTC (10:00 Argentina), authenticated with `CRON_SECRET`. Its route exports `maxDuration = 300` so reminder batches can use the full Vercel Hobby Fluid compute budget. Vercel documents 300 seconds as both the default and maximum for Hobby with Fluid compute ([function limits](https://vercel.com/docs/functions/limitations), checked 2026-11-16); this is not a live project-settings check. Keep Fluid compute enabled; the non-Fluid Hobby limit is lower.
+
+A push deadline is an unconfirmed delivery: the request may still arrive. Like WhatsApp, it keeps the booking claim and device, so neither the cron's WhatsApp pass nor the barber's manual reminder list sends a duplicate. The adapter throws the shared `UnconfirmedSendError` ("Push delivery unconfirmed: ..."), which barber notices and the waitlist freed-slot push also treat as unconfirmed (device and claim kept). The service logs the unconfirmed send without counting it (the cron summary has no push "unconfirmed" counter yet); definite push refusals still release the claim and drop the device. Keeping a claim can suppress an undelivered reminder; this is the existing at-most-once tradeoff.
+
+### Readiness indexes (DB-001)
+
+- `schedule_exception(professional_id, starts_at)`: availability/schedule `listExceptions` filters by account and professional, `starts_at < to`, `ends_at > from`, then orders by start. The B-tree narrows the professional/start scan; account and end remain filters. Existing schedule exceptions have only the primary key and foreign keys, no matching index (foreign keys do not create one). This supports availability, not the reminder cron, which does not read exceptions.
+- `booking(starts_at)`: both reminder scans filter `starts_at >= from AND starts_at < to` across accounts, without a fixed professional. The existing `(professional_id, starts_at)` B-tree has a different leading key. `booking_no_overlap` is a partial GiST on professional and `tstzrange(starts_at, ends_at, '[)')`, not a scalar `starts_at` index, so it does not duplicate this access path.
+
+These are schema-only additions, not measured speedups. No production access or `EXPLAIN` was performed; at roughly 200 bookings a sequential scan may still be best. Parent: run `pnpm db:generate`, inspect the generated SQL/metadata, then verify tests and compare `EXPLAIN (ANALYZE, BUFFERS)` on representative local data before deployment. Do not use `db:push`.
+
 ## Security headers
 
 Every route sends the headers from `apps/nextjs/src/lib/security-headers.ts`. HSTS, Permissions-Policy and `frame-ancestors 'none'` are enforced. The full Content-Security-Policy (Clerk, Cloudinary, Google Maps, Sentry) is **report-only**: browsers report violations to Sentry (they show up as CSP issues in the `tengo-lugar` project) and block nothing.
@@ -75,4 +88,3 @@ To enforce it:
 1. Let production run about two weeks and read the CSP reports in Sentry. Each real report means a missing origin: add it to the policy (and its test).
 2. When reports are only noise (browser extensions), rename the `Content-Security-Policy-Report-Only` header to `Content-Security-Policy` in `security-headers.ts` (merge it with the enforced `frame-ancestors` one) and deploy.
 3. Check sign-in, a public booking page with its map, a photo upload and the agenda right after the deploy. If something breaks, promote the previous deployment (see Deploy).
-

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnconfirmedSendError } from "../unconfirmed-send-error";
 import { createWebPushSender } from "../web-push-sender";
 
 const webpush = vi.hoisted(() => ({ sendNotification: vi.fn() }));
@@ -57,15 +58,14 @@ describe("web push sender", () => {
   it("gives up on a push service that does not answer in time", async () => {
     webpush.sendNotification.mockReturnValue(new Promise(() => undefined));
 
-    const result = await createWebPushSender(KEYS, { timeoutMs: 5 }).send(
+    const sent = createWebPushSender(KEYS, { timeoutMs: 5 }).send(
       DEVICE,
       NOTICE,
     );
 
-    expect(result).toEqual({
-      ok: false,
-      gone: false,
-      error: "push exceeded 5ms",
-    });
+    await expect(sent).rejects.toBeInstanceOf(UnconfirmedSendError);
+    await expect(sent).rejects.toThrow(
+      /^Push delivery unconfirmed: push exceeded 5ms$/,
+    );
   });
 });

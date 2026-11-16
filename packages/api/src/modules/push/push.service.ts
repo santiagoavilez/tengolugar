@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 
 import type { PushNotice, PushSenderPort } from "../../lib/web-push-sender";
 import type { DeviceInput, PushRepository } from "./push.repository";
+import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
 
 export interface PushServiceDeps {
   repository: Pick<PushRepository, "upsert" | "deactivate" | "listActive">;
@@ -78,8 +79,14 @@ export const createPushService = ({
       const devices = await repository.listActive(accountId, professionalId);
       await Promise.all(
         devices.map(async (device) => {
-          const result = await sender.send(device, notice);
-          if (result.ok) return;
+          // Per device, so one timeout cannot cut the others short.
+          const result = await sender.send(device, notice).catch((error) => {
+            if (!(error instanceof UnconfirmedSendError)) throw error;
+            // The push may still arrive: keep the device.
+            log("push: send unconfirmed", error);
+            return null;
+          });
+          if (!result || result.ok) return;
           log("push: send failed", result.error);
           if (result.gone)
             await dropGone(accountId, professionalId, device.endpoint);

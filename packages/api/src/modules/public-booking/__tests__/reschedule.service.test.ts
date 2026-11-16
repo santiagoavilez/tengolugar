@@ -48,6 +48,7 @@ const setup = (hours = 0, startsAt = start) => {
       .mockResolvedValue([{ dayOfWeek: 1, startMinute: 540, endMinute: 780 }]),
     listBookings: vi.fn().mockResolvedValue([{ booking: row.booking }]),
     insertWithPhoneLimit: vi.fn(),
+    findActiveSlotBooking: vi.fn(),
     markCancelledByClient: vi.fn().mockResolvedValue({ id: "old" }),
     replaceBooking: vi.fn().mockResolvedValue({ id: "new" }),
     listWeek: vi.fn().mockResolvedValue([]),

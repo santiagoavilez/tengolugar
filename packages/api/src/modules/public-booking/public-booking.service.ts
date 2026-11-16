@@ -311,14 +311,14 @@ export const createPublicBookingService = ({
     proofToken?: string;
   }) => {
     const found = await requireProfile(input.slug);
-    if (
+    const phoneProven =
       needsCode(found.professional.clerkUserId) &&
-      !(await phoneVerification.isVerified(
+      (await phoneVerification.isVerified(
         found.professional.accountId,
         input.clientPhone,
         input.proofToken,
-      ))
-    )
+      ));
+    if (needsCode(found.professional.clerkUserId) && !phoneProven)
       throw new TRPCError({
         code: "PRECONDITION_FAILED",
         message: "Verificá tu WhatsApp con un código antes de reservar.",
@@ -326,13 +326,35 @@ export const createPublicBookingService = ({
     const service = await requireService(found, input.serviceId);
     const { professional, account } = found;
 
+    const recoverSlotBooking = async () => {
+      // A known phone is not proof: bypassed code checks must never reveal a token.
+      if (!phoneProven) return null;
+      const existing = await repository.findActiveSlotBooking(
+        professional.accountId,
+        professional.id,
+        input.startsAt,
+        input.serviceId,
+        input.clientPhone,
+      );
+      if (!existing?.accessToken) return null;
+      return {
+        accessToken: existing.accessToken,
+        startsAt: existing.startsAt,
+        endsAt: existing.endsAt,
+        serviceName: service.name,
+      };
+    };
+
     // The client's word is not trusted: the start must be one the engine
     // offers right now, from the same data `slots` reads.
     const date = localDate(input.startsAt, account.timezone);
     assertBookableDate(date, found);
     const free = await freeSlots(found, service.durationMin, date);
-    if (!free.some((s) => s.startsAt.getTime() === input.startsAt.getTime()))
+    if (!free.some((s) => s.startsAt.getTime() === input.startsAt.getTime())) {
+      const existing = await recoverSlotBooking();
+      if (existing) return existing;
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
+    }
 
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
@@ -363,8 +385,11 @@ export const createPublicBookingService = ({
     } catch (error) {
       if (error instanceof PhoneLimitError)
         throw badRequest("Ya tenés turnos reservados con este barbero");
-      if (exclusionViolation(error))
+      if (exclusionViolation(error)) {
+        const existing = await recoverSlotBooking();
+        if (existing) return existing;
         throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
+      }
       throw error;
     }
     await tellBarber(professional.accountId, professional.id, {

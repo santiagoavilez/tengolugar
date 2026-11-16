@@ -50,11 +50,37 @@ export default function PrivacyPage() {
         <li>
           Cada profesional ve solamente los datos de sus propios clientes.
         </li>
+      </ul>
+
+      <h2>Proveedores</h2>
+      <p>
+        Usamos estos proveedores para operar el servicio. Algunos guardan o
+        procesan datos fuera de la Argentina.
+      </p>
+      <ul>
         <li>
-          Usamos proveedores para operar el servicio: Clerk (inicio de sesión),
-          Vercel (alojamiento), Supabase (base de datos), Cloudinary (fotos) y
-          los servicios de notificaciones de los navegadores. Algunos guardan
-          datos fuera de la Argentina.
+          Clerk: inicio de sesión de los profesionales (nombre, email y foto de
+          la cuenta de Google). Usa Cloudflare para frenar accesos automáticos.
+        </li>
+        <li>Vercel: alojamiento de la aplicación.</li>
+        <li>Supabase: base de datos donde se guardan los datos.</li>
+        <li>Cloudinary: fotos de perfil y de trabajos de los profesionales.</li>
+        <li>
+          Meta (WhatsApp): recibe el nombre y el teléfono del cliente para
+          enviarle el código de verificación y los recordatorios de sus turnos.
+        </li>
+        <li>
+          Google Maps: muestra el mapa del lugar en la página del profesional.
+          Google recibe la dirección del lugar y los datos técnicos del
+          navegador de quien la visita.
+        </li>
+        <li>
+          Sentry: registro de errores de la aplicación. No le enviamos nombres
+          ni teléfonos de clientes.
+        </li>
+        <li>
+          Servicios de notificaciones de los navegadores (Google, Apple, Mozilla
+          y Microsoft): entregan los avisos en el celular.
         </li>
       </ul>
 

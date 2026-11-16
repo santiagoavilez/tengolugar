@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
 import { createWhatsAppReminderSender } from "../../../lib/whatsapp-reminder-sender";
-import {
-  createBookingReminderService,
-  WhatsAppDeliveryUnconfirmedError,
-} from "../booking-reminder.service";
+import { createBookingReminderService } from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
 // 2026-03-10 20:30 in Buenos Aires (UTC-3): a cron run. `now` is injected,
@@ -41,22 +39,90 @@ const createTestService = (
     releaseWhatsApp: vi.fn(),
   };
   const whatsapp = { send: vi.fn() };
+  const sender = { send: vi.fn() };
   const log = vi.fn();
   const service = createBookingReminderService({
     repository,
-    sender: opts.push ? { send: vi.fn() } : null,
+    sender: opts.push ? sender : null,
     publicKey: null,
     whatsapp: opts.whatsapp === false ? null : whatsapp,
     isDemoUser: (id) => id === "user_demo",
     now: () => NOW,
     log,
   });
-  return { service, repository, whatsapp, log };
+  return { service, repository, whatsapp, sender, log };
 };
 
 describe("booking reminder service: daily send by WhatsApp", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  it("keeps a timed-out push claim and does not send WhatsApp in the same run", async () => {
+    const { service, repository, sender, whatsapp } = createTestService({
+      push: true,
+    });
+    let claimed = false;
+    repository.listUnsent.mockResolvedValue([
+      {
+        ...due(),
+        id: "r1",
+        endpoint: "https://push.example/1",
+        p256dh: "key",
+        auth: "auth",
+      },
+    ]);
+    repository.claim.mockImplementation(() => {
+      claimed = true;
+      return true;
+    });
+    repository.release.mockImplementation(() => {
+      claimed = false;
+    });
+    repository.listWhatsAppDue.mockImplementation(() =>
+      claimed ? [] : [due()],
+    );
+    sender.send.mockRejectedValue(
+      new UnconfirmedSendError("Push", "push exceeded 3000ms"),
+    );
+
+    await service.sendDue();
+
+    expect(repository.claim).toHaveBeenCalledExactlyOnceWith("b-wa", "r1", NOW);
+    expect(repository.release).not.toHaveBeenCalled();
+    expect(repository.drop).not.toHaveBeenCalled();
+    expect(repository.claimWhatsApp).not.toHaveBeenCalled();
+    expect(whatsapp.send).not.toHaveBeenCalled();
+  });
+
+  it("releases a definite push failure and sends WhatsApp in the same run", async () => {
+    const { service, repository, sender, whatsapp } = createTestService({
+      push: true,
+    });
+    repository.listUnsent.mockResolvedValue([
+      {
+        ...due(),
+        id: "r1",
+        endpoint: "https://push.example/1",
+        p256dh: "key",
+        auth: "auth",
+      },
+    ]);
+    repository.claim.mockResolvedValue(true);
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    sender.send.mockResolvedValue({
+      ok: false,
+      gone: false,
+      error: "status 500",
+    });
+
+    expect(await service.sendDue()).toMatchObject({
+      failed: 1,
+      whatsappSent: 1,
+    });
+
+    expect(repository.release).toHaveBeenCalledExactlyOnceWith("b-wa", "r1");
+    expect(whatsapp.send).toHaveBeenCalledOnce();
   });
 
   it("sends the template to tomorrow's bookings, claimed first", async () => {
@@ -330,7 +396,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       whatsapp.send.mockImplementation(
         (...args: Parameters<typeof sender.send>) => sender.send(...args),
       );
-      const error = new WhatsAppDeliveryUnconfirmedError(name);
+      const error = new UnconfirmedSendError("WhatsApp reminder", name);
 
       const result = await service.sendDue();
 

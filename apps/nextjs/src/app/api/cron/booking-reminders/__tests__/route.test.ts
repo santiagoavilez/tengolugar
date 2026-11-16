@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GET } from "../route";
+import { GET, maxDuration } from "../route";
 
 const api = vi.hoisted(() => ({
   sendDueReminders: vi.fn(),
@@ -28,6 +28,10 @@ const request = new Request("http://localhost/api/cron/booking-reminders", {
 });
 
 describe("booking reminders cron", () => {
+  it("allows the Hobby Fluid compute maximum of 300 seconds", () => {
+    expect(maxDuration).toBe(300);
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     vi.spyOn(console, "info").mockReturnValue();
@@ -51,6 +55,8 @@ describe("booking reminders cron", () => {
       expect.any(Function),
       expect.objectContaining({
         schedule: { type: "crontab", value: "0 13 * * *" },
+        // Above maxDuration (5 min), so a run that uses it all is not "timed out".
+        maxRuntime: 6,
       }),
     );
   });
