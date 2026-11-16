@@ -1,0 +1,48 @@
+# Operations runbook — Tengo Lugar
+
+## Database backups (Supabase Free)
+
+Supabase Free keeps no backups the project can restore, so the repository takes its own (backlog BACKUP-001).
+
+|             |                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What        | `pg_dump` of the `public` (app tables) and `drizzle` (migration history) schemas. Supabase's own schemas (`auth`, `storage`, ...) are not used by the app: auth is Clerk. |
+| When        | Daily at 06:00 UTC (03:00 Argentina), `.github/workflows/db-backup.yml`; also by hand (Actions → DB backup → Run workflow).                                               |
+| Check       | Every run restores the dump into a throwaway Postgres 17 with `scripts/db-backup/restore.sh` before keeping it. A dump that does not restore fails the run.               |
+| Where       | Workflow artifact `db-backup-YYYY-MM-DD` (`db.dump.gpg`, AES-256, passphrase in the `BACKUP_PASSPHRASE` secret), kept 30 days.                                            |
+| RPO         | Up to 24 h of data (the last daily dump).                                                                                                                                 |
+| Not covered | Photos (Cloudinary), env vars (Vercel), Clerk users.                                                                                                                      |
+
+Setup (once): create the repository secret `BACKUP_PASSPHRASE` (a long random string) and store a copy outside GitHub, e.g. a password manager. **Without the passphrase the backups cannot be decrypted.** The workflow reuses `SUPABASE_MIGRATIONS_URL` (session pooler) from `deploy.yml`.
+
+A failed run (secret missing, dump or restore check failing) shows in Actions and GitHub emails the repository owner by default.
+
+### Restore
+
+Never restore over the live database. The script refuses a target whose `public` schema has tables.
+
+1. Download the artifact from the run you want (Actions → DB backup → run → Artifacts) and unzip it.
+2. Decrypt: `gpg --batch --pinentry-mode loopback --passphrase "<BACKUP_PASSPHRASE>" -d -o db.dump db.dump.gpg`
+3. Get an empty Postgres 17:
+   - Rehearsal: `pnpm db:test:up`, then `docker exec barber-scheduler-postgres-1 psql -U postgres -c "create database restore"`; target `postgres://postgres@host.docker.internal:5433/restore`.
+   - Disaster: a new Supabase project in `sa-east-1` (the Free plan allows two active projects; this organization already has two, so pause one first). Use its session pooler string as target.
+4. Restore (any machine with Docker; from the repository root):
+
+   ```sh
+   docker run --rm -e TARGET_URL="<target url>" -v "$PWD:/repo" postgres:17 \
+     sh /repo/scripts/db-backup/restore.sh /repo/db.dump
+   ```
+
+   It creates `btree_gist` (needed by the booking overlap constraint), restores, and prints the migration, account and booking counts. Compare them with the source if it is still reachable.
+
+5. Disaster only: point `POSTGRES_URL` (Vercel, transaction pooler) and the `SUPABASE_MIGRATIONS_URL` secret at the new project, redeploy, and check sign-in, a public booking page and the agenda.
+6. Delete `db.dump` and `db.dump.gpg` from the machine: they hold client names and phones.
+
+### Rehearsal log
+
+| Date       | Source                                                                                                            | Result                                                                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-16 | Local Postgres 17 with all 22 migrations, RLS on every table and the `rls_auto_enable` function, as in production | Dump → encrypt → decrypt → restore OK: 22 migrations, data rows, `booking_no_overlap` and RLS restored; a non-empty target is refused |
+| _pending_  | First production run of the workflow                                                                              | Run it by hand after merging and record the counts here                                                                               |
+
+Production facts the procedure depends on (checked 2026-11-16): Postgres 17, about 12 MB, `btree_gist` installed in `public`, RLS enabled on all 17 tables without policies (the app connects as the owner).

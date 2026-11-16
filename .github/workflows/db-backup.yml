@@ -1,0 +1,78 @@
+name: DB backup
+
+# Daily backup of the production database (Supabase Free has no backups).
+# pg_dump of the app schemas -> restored into a throwaway Postgres to prove it
+# is usable -> encrypted with BACKUP_PASSPHRASE -> kept 30 days as an artifact.
+# Restore procedure: docs/production/OPERATIONS_RUNBOOK.md.
+on:
+  schedule:
+    - cron: "0 6 * * *" # 03:00 in Argentina, the quietest hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Throwaway target for the restore check.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: restore_check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d restore_check"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Supabase SESSION pooler string, the same secret deploy.yml migrates with.
+      SOURCE_URL: ${{ secrets.SUPABASE_MIGRATIONS_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      TARGET_URL: postgres://postgres@localhost:5432/restore_check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        run: |
+          if [ -z "$SOURCE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::SUPABASE_MIGRATIONS_URL and BACKUP_PASSPHRASE must be set; no backup was taken"
+            exit 1
+          fi
+
+      # pg_dump 17 from the official image: it must be at least the server's major version.
+      - name: Dump
+        run: |
+          docker run --rm --network host -e SOURCE_URL -v "$PWD:/out" postgres:17 \
+            sh -c 'pg_dump "$SOURCE_URL" --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file=/out/db.dump'
+          ls -l db.dump
+
+      - name: Restore check
+        run: |
+          docker run --rm --network host -e TARGET_URL -v "$PWD:/out" postgres:17 \
+            sh /out/scripts/db-backup/restore.sh /out/db.dump
+
+      # The dump holds client names and phones: never upload it unencrypted.
+      - name: Encrypt
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 -o db.dump.gpg db.dump
+          rm db.dump
+          echo "DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.DATE }}
+          path: db.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
