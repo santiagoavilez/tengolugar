@@ -8,6 +8,13 @@ const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../migrations", import.meta.url),
 );
 
+/**
+ * A migration waiting for a lock queues every app query on that table behind
+ * it, so it gives up instead (deploy fails, retry later). Session-level SET:
+ * the migrations URL is the session pooler and the pool has one connection.
+ */
+const LOCK_TIMEOUT = "5s";
+
 interface JournalEntry {
   tag: string;
   when: number;
@@ -44,6 +51,9 @@ export async function runMigrations(
     readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8"),
   ) as { entries: JournalEntry[] };
   const pool = new Pool({ connectionString, max: 1 });
+  pool.on("connect", (client) => {
+    void client.query(`SET lock_timeout = '${LOCK_TIMEOUT}'`);
+  });
   try {
     const before = await appliedTags(pool, entries);
     await migrate(drizzle({ client: pool }), { migrationsFolder });

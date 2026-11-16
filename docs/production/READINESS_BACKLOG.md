@@ -21,7 +21,7 @@ Ordered by risk, then dependency. Evidence for each ID is in [`READINESS_AUDIT.m
 | 15 | MSG-001 | P2 | Treat push timeout as unconfirmed (keep claim), like WhatsApp | S | — | CODE DONE (branch feat/booking-retry-token; packages/api/src/modules/booking-reminder/__tests__/booking-reminder.whatsapp.test.ts) |
 | 16 | BOOK-002 | P2 | Reject past dates / cap length for barber-created bookings (product call: should barbers back-fill past visits?) | S | Product decision | DECISION |
 | 17 | SEC-002 | P2 | Require phone proof (or only fill empty fields) on waitlist join | S | — | TODO |
-| 18 | DB-004 | P2 | `SET lock_timeout` in the migration runner | S | — | TODO |
+| 18 | DB-004 | P2 | `SET lock_timeout` in the migration runner | S | — | DONE (5s, session-level on the runner connection; integration test holds a lock and expects 55P03) |
 | 19 | CI-003/004 | P2 | `permissions: contents: read` in workflows; Dependabot for npm + actions | S | — | TODO |
 | 20 | SEO-001/002 | P2 | `sitemap.ts` of active barber pages; `noindex` on `/sign-in` and `/agenda` | S | — | TODO |
 | 21 | DB-002, BOOK-003, SEC-007/008/009 | P2 | Pagination for clients/waitlist; exceptions in the overlap guard; server upload cap; tighter origin allowlist | M | — | TODO |
