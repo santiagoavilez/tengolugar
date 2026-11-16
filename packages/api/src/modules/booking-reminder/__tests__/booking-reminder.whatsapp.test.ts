@@ -86,7 +86,12 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       new UnconfirmedSendError("Push", "push exceeded 3000ms"),
     );
 
-    await service.sendDue();
+    // Counted, so a hanging push provider shows up in the cron summary.
+    expect(await service.sendDue()).toMatchObject({
+      sent: 0,
+      failed: 0,
+      unconfirmed: 1,
+    });
 
     expect(repository.claim).toHaveBeenCalledExactlyOnceWith("b-wa", "r1", NOW);
     expect(repository.release).not.toHaveBeenCalled();
@@ -118,6 +123,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
 
     expect(await service.sendDue()).toMatchObject({
       failed: 1,
+      unconfirmed: 0,
       whatsappSent: 1,
     });
 
@@ -154,6 +160,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 1,
       whatsappFailed: 0,
       whatsappUnconfirmed: 0,
@@ -211,6 +218,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 0,
       whatsappFailed: 0,
       whatsappUnconfirmed: 0,
@@ -243,6 +251,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 1,
       whatsappFailed: 0,
       whatsappUnconfirmed: 0,
@@ -275,6 +284,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 0,
       whatsappFailed: 1,
       whatsappUnconfirmed: 0,
@@ -294,6 +304,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 0,
       whatsappFailed: 1,
       whatsappUnconfirmed: 0,
@@ -318,6 +329,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 0,
       whatsappFailed: 1,
       whatsappUnconfirmed: 0,
@@ -359,6 +371,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
         sent: 0,
         dropped: 0,
         failed: 0,
+        unconfirmed: 0,
         whatsappSent: 0,
         whatsappFailed: 1,
         whatsappUnconfirmed: 0,
@@ -413,6 +426,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
         sent: 0,
         dropped: 0,
         failed: 0,
+        unconfirmed: 0,
         whatsappSent: 0,
         whatsappFailed: 0,
         whatsappUnconfirmed: 1,
@@ -444,6 +458,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       sent: 0,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
       whatsappSent: 45,
       whatsappFailed: 0,
       whatsappUnconfirmed: 0,
@@ -458,7 +473,12 @@ describe("booking reminder service: daily send by WhatsApp", () => {
   it("stays off without the port: no lookup, the push result is unchanged", async () => {
     const { service, repository } = createTestService({ whatsapp: false });
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      unconfirmed: 0,
+    });
     expect(repository.listWhatsAppDue).not.toHaveBeenCalled();
   });
 

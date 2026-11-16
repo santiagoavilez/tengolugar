@@ -89,12 +89,18 @@ describe("booking reminder router", () => {
   });
 
   it("exposes the daily send for the cron route", async () => {
-    mockService.sendDue.mockResolvedValue({ sent: 2, dropped: 0, failed: 0 });
+    mockService.sendDue.mockResolvedValue({
+      sent: 2,
+      dropped: 0,
+      failed: 0,
+      unconfirmed: 0,
+    });
 
     expect(await sendDueReminders()).toEqual({
       sent: 2,
       dropped: 0,
       failed: 0,
+      unconfirmed: 0,
     });
   });
 });

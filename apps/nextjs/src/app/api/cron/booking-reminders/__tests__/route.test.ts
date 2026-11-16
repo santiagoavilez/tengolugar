@@ -36,7 +36,12 @@ describe("booking reminders cron", () => {
     vi.resetAllMocks();
     vi.spyOn(console, "info").mockReturnValue();
     vi.spyOn(console, "error").mockReturnValue();
-    api.sendDueReminders.mockResolvedValue({ sent: 2, dropped: 3, failed: 1 });
+    api.sendDueReminders.mockResolvedValue({
+      sent: 2,
+      dropped: 3,
+      failed: 1,
+      unconfirmed: 1,
+    });
     api.expireWaitlist.mockResolvedValue(4);
     api.purgeRateLimits.mockResolvedValue(7);
     api.retryPhotoDeletions.mockResolvedValue({ deleted: 5, stopped: false });
@@ -146,6 +151,7 @@ describe("booking reminders cron", () => {
       sent: 2,
       dropped: 3,
       failed: 1,
+      unconfirmed: 1,
       waitlistExpired: 4,
       rateLimitsPurged: 7,
       photosDeleted: { deleted: 5, stopped: false },

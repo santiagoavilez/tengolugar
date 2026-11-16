@@ -130,7 +130,7 @@ export const createBookingReminderService = ({
    * claim and deletes the device. An unconfirmed send keeps its claim.
    */
   const sendPush = async (current: Date) => {
-    const result = { sent: 0, dropped: 0, failed: 0 };
+    const result = { sent: 0, dropped: 0, failed: 0, unconfirmed: 0 };
     if (!sender) return result;
     // Tomorrow in any zone falls inside the next 48 h; the zone check below
     // keeps only the bookings whose LOCAL date is tomorrow.
@@ -183,6 +183,7 @@ export const createBookingReminderService = ({
           .catch((error: unknown) => {
             if (error instanceof UnconfirmedSendError) {
               log("reminder: push send unconfirmed, kept as sent", error);
+              result.unconfirmed++;
               return null;
             }
             return {
@@ -294,7 +295,7 @@ export const createBookingReminderService = ({
     // the cron's later jobs.
     const push = await sendPush(current).catch((error: unknown) => {
       log("reminder: push run failed", error);
-      return { sent: 0, dropped: 0, failed: 0 };
+      return { sent: 0, dropped: 0, failed: 0, unconfirmed: 0 };
     });
     const viaWhatsApp = await sendWhatsApp(whatsapp, current).catch(
       (error: unknown) => {
