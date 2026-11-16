@@ -17,7 +17,8 @@ const metaErrorCode = async (response: Response): Promise<number | null> => {
  * mañana a las {{2}} con {{3}}…" and a URL button `/reserva/{{1}}`. Throws on
  * any failure; the message carries the HTTP status and Meta's error code
  * (template not approved and a bad number are both HTTP 400), never the phone
- * nor Meta's free-text message. A timeout is `WhatsAppDeliveryUnconfirmedError`.
+ * nor Meta's free-text message. A fetch that throws (timeout, abort, dropped
+ * connection) is `WhatsAppDeliveryUnconfirmedError`.
  */
 export const createWhatsAppReminderSender = (deps: {
   phoneNumberId?: string;
@@ -67,13 +68,14 @@ export const createWhatsAppReminderSender = (deps: {
         }),
       },
     ).catch((error: unknown) => {
-      // Meta may have sent an aborted request; keep its claim to avoid duplicates.
-      if (
+      // Only Meta's answer proves a refusal: a thrown fetch (timeout, abort, a
+      // connection cut after the POST) may have delivered it, so the claim stays.
+      const named =
         error instanceof Error &&
-        (error.name === "TimeoutError" || error.name === "AbortError")
-      )
-        throw new WhatsAppDeliveryUnconfirmedError(error.name);
-      throw new Error("WhatsApp reminder failed: connection error");
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new WhatsAppDeliveryUnconfirmedError(
+        named ? error.name : "connection error",
+      );
     });
     if (response.ok) return;
     const code = await metaErrorCode(response);

@@ -139,23 +139,25 @@ it.each(["TimeoutError", "AbortError"])(
     await expect(send(timeout)).rejects.toThrow(
       `WhatsApp reminder delivery unconfirmed: ${name}`,
     );
-    await expect(
-      send(new TypeError("fetch failed")),
-    ).rejects.not.toBeInstanceOf(WhatsAppDeliveryUnconfirmedError);
   },
 );
 
-it("does not expose arbitrary fetch error text", async () => {
+it("reports a dropped connection as unconfirmed (Meta may have accepted the POST), without its error text", async () => {
   const sender = createWhatsAppReminderSender({
     phoneNumberId: "12345",
     accessToken: "secret",
     production: true,
     fetch: vi
       .fn<typeof fetch>()
-      .mockRejectedValue(new TypeError("secret 5492984123456 tok_wa")),
+      .mockRejectedValue(
+        new TypeError("fetch failed: secret 5492984123456 tok_wa"),
+      ),
   });
-  await expect(sender.send("5492984123456", reminder)).rejects.toThrow(
-    /^WhatsApp reminder failed: connection error$/,
+  const sent = sender.send("5492984123456", reminder);
+
+  await expect(sent).rejects.toBeInstanceOf(WhatsAppDeliveryUnconfirmedError);
+  await expect(sent).rejects.toThrow(
+    /^WhatsApp reminder delivery unconfirmed: connection error$/,
   );
 });
 
