@@ -31,6 +31,23 @@ describe("privacy page", () => {
     expect(screen.getByText(/nombre y teléfono/i)).toBeInTheDocument();
   });
 
+  it("names every provider that receives personal data", () => {
+    render(<PrivacyPage />);
+
+    for (const provider of [
+      "Clerk",
+      "Vercel",
+      "Supabase",
+      "Cloudinary",
+      "Meta (WhatsApp)",
+      "Google Maps",
+      "Sentry",
+    ])
+      expect(
+        screen.getByText(new RegExp(`^${provider.replace(/[()]/g, "\\$&")}`)),
+      ).toBeInTheDocument();
+  });
+
   it("carries the notice Ley 25.326 requires", () => {
     render(<PrivacyPage />);
 
