@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   callerAs,
@@ -16,8 +16,15 @@ const mockService = vi.hoisted(() => ({
   expireDue: vi.fn(),
 }));
 // Read once when the router module loads: the code is required in this file.
-vi.hoisted(() => {
+const previousFlag = vi.hoisted(() => {
+  const previous = process.env.WHATSAPP_BOOKING_CODE;
   process.env.WHATSAPP_BOOKING_CODE = "true";
+  return previous;
+});
+// Never leak the flag into other files that share this worker.
+afterAll(() => {
+  if (previousFlag === undefined) delete process.env.WHATSAPP_BOOKING_CODE;
+  else process.env.WHATSAPP_BOOKING_CODE = previousFlag;
 });
 const isVerified = vi.hoisted(() => vi.fn());
 vi.mock("../../phone-verification/phone-verification.repository", () => ({

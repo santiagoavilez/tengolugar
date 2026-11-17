@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { TRPCClientError } from "@trpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WaitlistForm, WaitlistJoin } from "../_components/waitlist-join";
@@ -215,5 +216,41 @@ describe("waitlist join", () => {
       expect.objectContaining({ proofToken: PROOF }),
       expect.anything(),
     );
+  });
+
+  it("shows the error instead of sending another code when a fresh proof is refused", async () => {
+    localStorage.clear();
+    api.publicKey.mockResolvedValue("key");
+    api.requestCode.mockResolvedValue({ expiresAt: new Date() });
+    api.verifyCode.mockResolvedValue({
+      proofToken: PROOF,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    api.join.mockRejectedValue(
+      new TRPCClientError("Verificá tu WhatsApp con un código para anotarte.", {
+        result: {
+          error: {
+            code: -32003,
+            message: "Verificá tu WhatsApp con un código para anotarte.",
+            data: { code: "FORBIDDEN", httpStatus: 403 },
+          },
+        },
+      }),
+    );
+    renderJoin();
+    fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar y anotarme" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Verificá tu WhatsApp con un código para anotarte.",
+      ),
+    ).toBeVisible();
+    // One paid message only: no second code for a proof that was just issued.
+    expect(api.requestCode).toHaveBeenCalledTimes(1);
   });
 });

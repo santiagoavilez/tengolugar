@@ -276,8 +276,13 @@ export function WaitlistJoin(props: {
         proofToken: token,
       });
     } catch (e) {
-      // The kept proof expired or was revoked: ask for a new code.
-      if (!isTRPCClientError<AppRouter>(e) || e.data?.code !== "FORBIDDEN")
+      // A kept proof expired or was revoked: ask for a new code. A proof just
+      // issued is never retried with another paid code; the error is shown.
+      if (
+        proofToken ||
+        !isTRPCClientError<AppRouter>(e) ||
+        e.data?.code !== "FORBIDDEN"
+      )
         throw e;
       forgetPhoneProof(props.slug, values.clientPhone);
       await askCode(values);
