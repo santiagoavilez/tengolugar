@@ -114,4 +114,48 @@ describe("signup phone gate", () => {
     });
     expect(repository.editProfile).not.toHaveBeenCalled();
   });
+  it.each([
+    ["a proven number", true, false, true],
+    ["the flag off", false, false, false],
+    ["the demo user", true, true, false],
+  ])(
+    "claims the number at onboarding only for %s",
+    async (_case, flag, demo, claims) => {
+      const { service, repository, phoneVerification } = setup(flag, demo);
+      phoneVerification.isVerified.mockResolvedValue(true);
+      await service.onboard("user_1", { ...input, phoneProofToken: "token" });
+      expect(repository.onboard).toHaveBeenCalledWith(
+        "user_1",
+        expect.objectContaining({ whatsapp: input.whatsapp }),
+        claims,
+      );
+    },
+  );
+  it.each([
+    ["a proven new number", true, "5491112345678", true],
+    ["an unchanged number", true, input.whatsapp, false],
+    ["the flag off", false, "5491112345678", false],
+  ])(
+    "claims the number on edit only for %s",
+    async (_case, flag, stored, claims) => {
+      const { service, repository, phoneVerification } = setup(flag);
+      phoneVerification.isVerified.mockResolvedValue(true);
+      repository.findContextByClerkUserId.mockResolvedValue({
+        account: { id: "a" },
+        professional: { id: "p", whatsapp: stored },
+      });
+      await service.editProfile(
+        "a",
+        "p",
+        { ...input, phoneProofToken: "token" },
+        "user_1",
+      );
+      expect(repository.editProfile).toHaveBeenCalledWith(
+        "a",
+        "p",
+        expect.objectContaining({ whatsapp: input.whatsapp }),
+        claims,
+      );
+    },
+  );
 });

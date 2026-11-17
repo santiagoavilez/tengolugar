@@ -234,11 +234,12 @@ describe("account service", () => {
 
       await service.editProfile("a", "p", edit);
 
-      expect(repository.editProfile).toHaveBeenCalledWith("a", "p", {
-        ...edit,
-        locationName: null,
-        bio: null,
-      });
+      expect(repository.editProfile).toHaveBeenCalledWith(
+        "a",
+        "p",
+        { ...edit, locationName: null, bio: null },
+        false,
+      );
     });
 
     it("throws NOT_FOUND when the row no longer exists", async () => {

@@ -46,7 +46,7 @@ beforeEach(async () => {
 });
 
 it("grants a new number exactly thirty days and persists its claim", async () => {
-  const { account } = await repo().onboard("user_1", input);
+  const { account } = await repo().onboard("user_1", input, true);
   expect(account.accessStatus).toBe("trial");
   expect(account.accessUntil).toEqual(
     new Date(now.getTime() + 30 * 86_400_000),
@@ -57,7 +57,7 @@ it("grants a new number exactly thirty days and persists its claim", async () =>
 });
 it("creates a claimed number suspended immediately", async () => {
   await testDb().insert(TrialPhone).values({ phone: input.whatsapp });
-  const { account } = await repo().onboard("user_1", input);
+  const { account } = await repo().onboard("user_1", input, true);
   expect(account).toMatchObject({
     accessStatus: "suspended",
     accessUntil: now,
@@ -66,8 +66,8 @@ it("creates a claimed number suspended immediately", async () => {
 });
 it("gives exactly one trial to concurrent signups for one number", async () => {
   const rows = await Promise.all([
-    repo().onboard("user_a", { ...input, slug: "barber-a" }),
-    repo().onboard("user_b", { ...input, slug: "barber-b" }),
+    repo().onboard("user_a", { ...input, slug: "barber-a" }, true),
+    repo().onboard("user_b", { ...input, slug: "barber-b" }, true),
   ]);
   expect(rows.map(({ account }) => account.accessStatus).sort()).toEqual([
     "suspended",
@@ -77,23 +77,23 @@ it("gives exactly one trial to concurrent signups for one number", async () => {
   expect(await testDb().select().from(Account)).toHaveLength(2);
 });
 it("keeps the claim after account deletion", async () => {
-  const { account } = await repo().onboard("user_a", input);
+  const { account } = await repo().onboard("user_a", input, true);
   await testDb()
     .delete(Professional)
     .where(eq(Professional.accountId, account.id));
   await testDb().delete(Account).where(eq(Account.id, account.id));
   expect(await testDb().select().from(TrialPhone)).toHaveLength(1);
-  const next = await repo().onboard("user_b", input);
+  const next = await repo().onboard("user_b", input, true);
   expect(next.account.accessStatus).toBe("suspended");
 });
 it("demo neither claims a number nor loses its trial", async () => {
   await testDb().insert(TrialPhone).values({ phone: input.whatsapp });
-  const { account } = await repo().onboard("demo", input, true);
+  const { account } = await repo().onboard("demo", input, false);
   expect(account.accessStatus).toBe("trial");
   expect(await testDb().select().from(TrialPhone)).toHaveLength(1);
 });
 it("a demo onboarding never creates a trial claim", async () => {
-  const { account } = await repo().onboard("demo", input, true);
+  const { account } = await repo().onboard("demo", input, false);
   expect(account.accessStatus).toBe("trial");
   expect(await testDb().select().from(TrialPhone)).toHaveLength(0);
 });
@@ -120,11 +120,12 @@ it("a proof proves only its own Clerk user and number", async () => {
   expect(await testDb().select().from(SignupPhoneProof)).toHaveLength(1);
 });
 it("editing the number claims it without changing access", async () => {
-  const created = await repo().onboard("user_a", input);
+  const created = await repo().onboard("user_a", input, true);
   const result = await repo().editProfile(
     created.account.id,
     created.professional.id,
     { ...input, whatsapp: "5491112345678", bio: null, locationName: null },
+    true,
   );
   expect(result?.professional.whatsapp).toBe("5491112345678");
   expect(result?.account.accessStatus).toBe(created.account.accessStatus);
@@ -155,4 +156,33 @@ it("the generated backfill claims existing valid numbers without changing access
   expect((await testDb().select().from(Account))[0]?.accessUntil).toEqual(
     existing.accessUntil,
   );
+});
+
+it("an unproven onboarding neither claims the number nor loses its trial", async () => {
+  await testDb().insert(TrialPhone).values({ phone: "5491112345678" });
+  const { account } = await repo().onboard("user_1", input, false);
+  expect(account.accessStatus).toBe("trial");
+  expect(await testDb().select().from(TrialPhone)).toEqual([
+    expect.objectContaining({ phone: "5491112345678" }),
+  ]);
+});
+
+it("an unproven edit never claims the new number", async () => {
+  const created = await repo().onboard("user_a", input, true);
+  await repo().editProfile(
+    created.account.id,
+    created.professional.id,
+    {
+      name: "Juan",
+      whatsapp: "5491112345678",
+      bio: null,
+      locationName: null,
+      locationAddress: "Roca 123",
+      city: "Roca",
+      province: "Río Negro",
+    },
+    false,
+  );
+  const phones = (await testDb().select().from(TrialPhone)).map((r) => r.phone);
+  expect(phones).toEqual([input.whatsapp]);
 });

@@ -57,11 +57,20 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
     return row ?? null;
   };
 
-  /** Account and professional in ONE transaction: no orphan account on failure. */
-  const onboard = (clerkUserId: string, input: OnboardInput, demo = false) =>
+  /**
+   * Account and professional in ONE transaction: no orphan account on failure.
+   * `claimPhone` (only for a number proven with a code) takes the number's one
+   * free trial; an unproven number never claims, so nobody can burn another
+   * person's number.
+   */
+  const onboard = (
+    clerkUserId: string,
+    input: OnboardInput,
+    claimPhone: boolean,
+  ) =>
     db.transaction(async (tx) => {
       const at = now();
-      const claimed = demo
+      const claimed = !claimPhone
         ? true
         : (
             await tx
@@ -148,6 +157,7 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
     accountId: string,
     professionalId: string,
     input: EditProfileInput,
+    claimPhone = false,
   ) =>
     db.transaction(async (tx) => {
       const updatedAt = new Date();
@@ -180,10 +190,11 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
         .where(eq(Account.id, accountId))
         .returning();
       if (!account) throw new Error("Account update returned no row");
-      await tx
-        .insert(TrialPhone)
-        .values({ phone: input.whatsapp })
-        .onConflictDoNothing();
+      if (claimPhone)
+        await tx
+          .insert(TrialPhone)
+          .values({ phone: input.whatsapp })
+          .onConflictDoNothing();
       return { account, professional };
     });
 

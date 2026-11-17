@@ -110,10 +110,11 @@ export const createAccountService = ({
         input.phoneProofToken,
         "Verificá tu WhatsApp con un código antes de crear tu cuenta.",
       );
+      // Only a number proven with a code claims its free trial.
       return await repository.onboard(
         clerkUserId,
         input,
-        isDemoUser(clerkUserId),
+        phoneCodeRequired(clerkUserId),
       );
     } catch (error) {
       const violation = uniqueViolation(error);
@@ -164,6 +165,7 @@ export const createAccountService = ({
     input: z.infer<typeof EditProfileSchema>,
     clerkUserId?: string,
   ) => {
+    let claimPhone = false;
     if (requirePhoneCode) {
       if (!clerkUserId) throw notFound();
       const current = await repository.findContextByClerkUserId(clerkUserId);
@@ -172,10 +174,10 @@ export const createAccountService = ({
         current.professional.id !== professionalId
       )
         throw notFound();
-      if (
+      claimPhone =
         normalizeArgentineWhatsapp(current.professional.whatsapp ?? "") !==
-        input.whatsapp
-      )
+        input.whatsapp;
+      if (claimPhone)
         await assertPhone(
           clerkUserId,
           input.whatsapp,
@@ -184,11 +186,16 @@ export const createAccountService = ({
         );
     }
     // A blank optional field arrives absent; on an edit that means "clear it".
-    const row = await repository.editProfile(accountId, professionalId, {
-      ...input,
-      locationName: input.locationName ?? null,
-      bio: input.bio ?? null,
-    });
+    const row = await repository.editProfile(
+      accountId,
+      professionalId,
+      {
+        ...input,
+        locationName: input.locationName ?? null,
+        bio: input.bio ?? null,
+      },
+      claimPhone,
+    );
     if (!row) throw notFound();
     return row;
   };

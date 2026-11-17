@@ -47,7 +47,7 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("onboard creates the individual account and its professional, found by Clerk user", async () => {
-    await repo().onboard("user_1", { ...input, locationName: "Centro" });
+    await repo().onboard("user_1", { ...input, locationName: "Centro" }, false);
 
     const ctx = await repo().findContextByClerkUserId("user_1");
     expect(ctx?.account).toMatchObject({
@@ -75,7 +75,7 @@ describe("account repository (real Postgres)", () => {
     await seedProfessional(other.id, "juan");
     const before = await totals();
 
-    await expect(repo().onboard("user_1", input)).rejects.toSatisfy(
+    await expect(repo().onboard("user_1", input, false)).rejects.toSatisfy(
       (e) =>
         (e as { cause?: { code?: string } }).cause?.code === "23505" ||
         (e as { code?: string }).code === "23505",
@@ -86,24 +86,24 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("isSlugTaken sees a slug across accounts", async () => {
-    await repo().onboard("user_1", input);
+    await repo().onboard("user_1", input, false);
 
     expect(await repo().isSlugTaken("juan")).toBe(true);
     expect(await repo().isSlugTaken("otro")).toBe(false);
   });
 
   it("a second onboarding for the same Clerk user is rejected", async () => {
-    await repo().onboard("user_1", input);
+    await repo().onboard("user_1", input, false);
 
     await expect(
-      repo().onboard("user_1", { ...input, slug: "juan-2" }),
+      repo().onboard("user_1", { ...input, slug: "juan-2" }, false),
     ).rejects.toThrow();
     expect((await totals()).accounts).toBe(1);
   });
 
   it("updates only touch the given account and professional", async () => {
-    const a = await repo().onboard("user_a", { ...input, slug: "a" });
-    const b = await repo().onboard("user_b", { ...input, slug: "b" });
+    const a = await repo().onboard("user_a", { ...input, slug: "a" }, false);
+    const b = await repo().onboard("user_b", { ...input, slug: "b" }, false);
 
     await repo().updateProfessional(a.account.id, a.professional.id, {
       name: "A2",
@@ -125,10 +125,14 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("editProfile updates the account and professional together, never the slug", async () => {
-    const a = await repo().onboard("user_a", {
-      ...input,
-      locationName: "Barbería",
-    });
+    const a = await repo().onboard(
+      "user_a",
+      {
+        ...input,
+        locationName: "Barbería",
+      },
+      false,
+    );
 
     await repo().editProfile(a.account.id, a.professional.id, {
       name: "Juan Pérez",
@@ -157,8 +161,8 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("editProfile and replacePhoto match nothing across accounts", async () => {
-    const a = await repo().onboard("user_a", { ...input, slug: "a" });
-    const b = await repo().onboard("user_b", { ...input, slug: "b" });
+    const a = await repo().onboard("user_a", { ...input, slug: "a" }, false);
+    const b = await repo().onboard("user_b", { ...input, slug: "b" }, false);
     const edit = {
       name: "hack",
       whatsapp: "5492994000000",
@@ -182,7 +186,7 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("replacePhoto returns the photo it replaced", async () => {
-    const a = await repo().onboard("user_a", input);
+    const a = await repo().onboard("user_a", input, false);
 
     const result = await repo().replacePhoto(
       a.account.id,
@@ -200,7 +204,7 @@ describe("account repository (real Postgres)", () => {
   });
 
   it("replacePhoto queues nothing outside the prefix or for the same photo", async () => {
-    const a = await repo().onboard("user_a", input);
+    const a = await repo().onboard("user_a", input, false);
 
     expect(
       await repo().replacePhoto(
