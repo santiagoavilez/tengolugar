@@ -204,6 +204,8 @@ export const createWaitlistService = ({
         slot.professionalId,
       );
       if (!pro) return;
+      // An expired account takes no bookings: telling a client a slot opened would mislead.
+      if (isAccessExpired(pro, current)) return;
       const band = bandOf(slot.startsAt, pro.timezone);
       const entries = await repository.listOpen(
         slot.accountId,
