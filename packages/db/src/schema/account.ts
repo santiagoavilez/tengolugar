@@ -8,9 +8,16 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-import { createdAt, id, updatedAt } from "./_common";
+import { createdAt, id, timestamptz, updatedAt } from "./_common";
 
 export const accountKind = pgEnum("account_kind", ["individual", "shop"]);
+
+/** Set by hand from /admin: payments are cash or transfer, outside the app. */
+export const accessStatus = pgEnum("access_status", [
+  "trial",
+  "active",
+  "suspended",
+]);
 
 /**
  * Tenant and billing unit. Everything else belongs to an account.
@@ -37,6 +44,11 @@ export const Account = pgTable(
     locationAddress: text(),
     city: text(),
     province: text(),
+    accessStatus: accessStatus().notNull().default("trial"),
+    /** Paid (or trial) until here; see `getAccessState` for the grace days. */
+    accessUntil: timestamptz()
+      .notNull()
+      .default(sql`now() + interval '30 days'`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

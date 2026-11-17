@@ -16,6 +16,10 @@
       "types": "./dist/onboarding-rules.d.ts",
       "default": "./src/onboarding-rules.ts"
     },
+    "./access-rules": {
+      "types": "./dist/access-rules.d.ts",
+      "default": "./src/access-rules.ts"
+    },
     "./timeouts": {
       "types": "./dist/timeouts.d.ts",
       "default": "./src/timeouts.ts"
