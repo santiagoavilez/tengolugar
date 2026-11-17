@@ -93,7 +93,7 @@ export function PhotoUpload(props: {
         onChange={handleChange}
       />
       <p className="text-sm text-muted-foreground">
-        Subí tu foto: es lo primero que ven tus clientes. Máximo 5 MB.
+        Subí tu foto: es lo primero que ven tus clientes.
       </p>
       {canRetry && (
         <Button

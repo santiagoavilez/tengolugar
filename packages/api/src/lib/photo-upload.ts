@@ -38,8 +38,8 @@ export interface SignedPhotoUpload {
 
 // Browser uploads go straight to Cloudinary. Signed params cannot cap the bytes
 // of a request (the plan's file limit does), so the server signs what is
-// stored: the format list and a resize applied before storing. The 5 MB check
-// in the browser is only a friendly early answer.
+// stored: the format list and a resize applied before storing. The browser
+// shrinks to the same size first, for speed; this is the guarantee.
 const ALLOWED_FORMATS = "jpg,jpeg,png,webp,heic";
 const MAX_STORED = "c_limit,h_2000,w_2000";
 
