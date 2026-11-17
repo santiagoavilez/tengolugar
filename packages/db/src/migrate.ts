@@ -52,7 +52,12 @@ export async function runMigrations(
   ) as { entries: JournalEntry[] };
   const pool = new Pool({ connectionString, max: 1 });
   pool.on("connect", (client) => {
-    void client.query(`SET lock_timeout = '${LOCK_TIMEOUT}'`);
+    // A failed SET means a broken connection: the next query reports it readably.
+    client
+      .query(`SET lock_timeout = '${LOCK_TIMEOUT}'`)
+      .catch((e: unknown) =>
+        console.error("migrate: could not set lock_timeout", describeError(e)),
+      );
   });
   try {
     const before = await appliedTags(pool, entries);

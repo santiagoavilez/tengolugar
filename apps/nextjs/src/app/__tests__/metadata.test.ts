@@ -12,13 +12,16 @@ vi.mock("~/trpc/react", () => ({ TRPCReactProvider: () => null }));
 vi.mock("~/env", () => ({
   env: { NEXT_PUBLIC_APP_URL: "https://tengolugar.example" },
 }));
+const { activeSlugs } = vi.hoisted(() => ({
+  activeSlugs: vi.fn(() => Promise.resolve(["juan-perez"])),
+}));
 vi.mock("@acme/api", () => ({
   createTRPCClerkContext: () => Promise.resolve({}),
   createCaller: () => ({
     publicBooking: {
       profile: ({ slug }: { slug: string }) =>
         Promise.resolve({ slug, name: "Juan Pérez", bio: "Fades y barba" }),
-      activeSlugs: () => Promise.resolve(["juan-perez"]),
+      activeSlugs,
     },
   }),
 }));
@@ -62,5 +65,15 @@ describe("link-preview metadata", () => {
       { url: "https://tengolugar.example/" },
       { url: "https://tengolugar.example/juan-perez" },
     ]);
+  });
+
+  it("still lists the home page when the barber list cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    activeSlugs.mockRejectedValueOnce(new Error("db down"));
+    expect(await sitemap()).toEqual([{ url: "https://tengolugar.example/" }]);
+  });
+
+  it("is built per request, never frozen at build time", async () => {
+    expect((await import("../sitemap")).dynamic).toBe("force-dynamic");
   });
 });

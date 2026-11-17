@@ -63,6 +63,8 @@ describe("runMigrations", () => {
     const folder = mkdtempSync(join(tmpdir(), "migrate-lock-"));
     mkdirSync(join(folder, "meta"));
     const tag = "9999_lock_probe";
+    // Newer than every real migration, or drizzle would skip it.
+    const when = Date.now();
     writeFileSync(
       join(folder, `${tag}.sql`),
       "ALTER TABLE lock_probe ADD COLUMN x int;",
@@ -72,9 +74,7 @@ describe("runMigrations", () => {
       JSON.stringify({
         version: "7",
         dialect: "postgresql",
-        entries: [
-          { idx: 0, version: "7", when: Date.now(), tag, breakpoints: true },
-        ],
+        entries: [{ idx: 0, version: "7", when, tag, breakpoints: true }],
       }),
     );
     // Another session holds the table, as a long app query would.
@@ -90,6 +90,13 @@ describe("runMigrations", () => {
       expect(describeError(error)).toMatch(/lock timeout|55P03/);
     } finally {
       await holder.query("ROLLBACK");
+      await holder.query("DROP TABLE IF EXISTS lock_probe");
+      // Should the guard ever fail, the probe must not stay recorded: a future
+      // timestamp in the history would hide the next real migrations.
+      await holder.query(
+        "DELETE FROM drizzle.__drizzle_migrations WHERE created_at = $1",
+        [when],
+      );
       await holder.end();
       rmSync(folder, { recursive: true, force: true });
     }

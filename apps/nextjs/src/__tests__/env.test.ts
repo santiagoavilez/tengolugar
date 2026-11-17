@@ -40,6 +40,23 @@ describe("env validation", () => {
     await expect(loadEnv(PRODUCTION)).resolves.toBeDefined();
   });
 
+  it("exposes the deployment's own Vercel hosts to the origin check", async () => {
+    const { env } = await loadEnv({
+      ...BASE,
+      VERCEL: "1",
+      VERCEL_URL: "app-abc123.vercel.app",
+      VERCEL_BRANCH_URL: "app-git-feature.vercel.app",
+    });
+    expect(env.VERCEL_URL).toBe("app-abc123.vercel.app");
+    expect(env.VERCEL_BRANCH_URL).toBe("app-git-feature.vercel.app");
+  });
+
+  it("refuses a Vercel deploy that does not expose VERCEL_URL", async () => {
+    await expect(loadEnv({ ...BASE, VERCEL: "1" })).rejects.toThrow(
+      "Invalid environment variables",
+    );
+  });
+
   it.each([
     "NEXT_PUBLIC_APP_URL",
     "CRON_SECRET",
