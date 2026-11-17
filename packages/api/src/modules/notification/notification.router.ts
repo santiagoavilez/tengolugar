@@ -4,7 +4,10 @@ import { ListNotificationsSchema, MarkNotificationReadSchema } from "@acme/db";
 import { db } from "@acme/db/client";
 
 import type { NoticeRecorder } from "./notification.service";
-import { professionalProcedure } from "../../trpc";
+import {
+  anyAccessProfessionalProcedure,
+  professionalProcedure,
+} from "../../trpc";
 import { createNotificationRepository } from "./notification.repository";
 import { createNotificationService } from "./notification.service";
 
@@ -27,12 +30,12 @@ export const createNotificationRouter = () =>
     unreadCount: professionalProcedure.query(({ ctx }) =>
       notifications.unreadCount(ctx.accountId, ctx.professionalId),
     ),
-    markRead: professionalProcedure
+    markRead: anyAccessProfessionalProcedure
       .input(MarkNotificationReadSchema)
       .mutation(({ ctx, input }) =>
         notifications.markRead(ctx.accountId, ctx.professionalId, input.id),
       ),
-    markAllRead: professionalProcedure.mutation(({ ctx }) =>
+    markAllRead: anyAccessProfessionalProcedure.mutation(({ ctx }) =>
       notifications.markAllRead(ctx.accountId, ctx.professionalId),
     ),
   }) satisfies TRPCRouterRecord;

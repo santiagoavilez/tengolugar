@@ -1,8 +1,11 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import { isAccessExpired } from "@acme/db/access-rules";
+
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
+import { agendaUnavailableError } from "../../auth/access";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
 import { visiblePhone } from "../demo/demo-phone";
@@ -139,6 +142,7 @@ export const createWaitlistService = ({
         message: "No encontramos a este barbero",
       });
     const current = now();
+    if (isAccessExpired(profile, current)) throw agendaUnavailableError();
     const today = localDate(current, profile.timezone);
     const date = input.preferredDate;
     if (date && (date < today || date > addDays(today, MAX_AHEAD_DAYS)))

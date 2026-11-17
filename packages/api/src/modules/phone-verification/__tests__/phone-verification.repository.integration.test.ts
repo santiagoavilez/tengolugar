@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import {
+  Account,
   Booking,
   eq,
   PhoneVerificationCode,
@@ -189,6 +190,12 @@ it("commits a reservation and releases the database phone lock before sending", 
 
 it("requires a live tenant proof before booking and retains phone caps and slot conflicts", async () => {
   const account = await seedAccount("proof-booking");
+  // The clock jumps 90 days below to expire the proof; the account must not
+  // expire with it (its trial default is 30 days from the real clock).
+  await testDb()
+    .update(Account)
+    .set({ accessUntil: new Date("2999-01-01T00:00:00Z") })
+    .where(eq(Account.id, account.id));
   const professional = await seedProfessional(account.id, "proof-booking");
   const [catalog] = await testDb()
     .insert(Service)

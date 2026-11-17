@@ -84,6 +84,8 @@ export const createPublicBookingRepository = (db: DbType) => {
           locationAddress: Account.locationAddress,
           city: Account.city,
           province: Account.province,
+          accessStatus: Account.accessStatus,
+          accessUntil: Account.accessUntil,
         },
       })
       .from(Professional)

@@ -19,6 +19,8 @@ const due = (overrides: Record<string, unknown> = {}) => ({
   timezone: TZ,
   professionalName: "Juan",
   professionalClerkUserId: "user_juan",
+  accessStatus: "active",
+  accessUntil: at("2026-12-31T00:00:00Z"),
   ...overrides,
 });
 
@@ -167,12 +169,14 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     });
   });
 
-  it("skips other days, the demo barber, and a booking somebody else claimed", async () => {
+  it("skips other days, the demo barber, an expired account, and a booking somebody else claimed", async () => {
     const { service, repository, whatsapp } = createTestService();
     repository.listWhatsAppDue.mockResolvedValue([
       due({ bookingId: "today", startsAt: at("2026-03-11T02:00:00Z") }),
       due({ bookingId: "later", startsAt: at("2026-03-12T03:30:00Z") }),
       due({ bookingId: "demo", professionalClerkUserId: "user_demo" }),
+      // S5: every message costs money; an expired account gets none.
+      due({ bookingId: "expired", accessStatus: "suspended" }),
       due({ bookingId: "taken" }),
     ]);
     repository.claimWhatsApp.mockResolvedValue(false);

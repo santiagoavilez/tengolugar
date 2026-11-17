@@ -17,6 +17,8 @@ const PROFILE = {
   slug: "santi",
   timezone: BA,
   clerkUserId: "user_1",
+  accessStatus: "active",
+  accessUntil: new Date("2999-01-01T00:00:00Z"),
 };
 const PRO = { name: "Santi", slug: "santi", timezone: BA };
 
@@ -111,6 +113,22 @@ describe("waitlist service: join", () => {
     await expect(
       service.join({ ...join, preferredDate: "2027-01-09" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(repository.upsertEntry).not.toHaveBeenCalled();
+  });
+
+  it("refuses to join the list of an expired account (S4)", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue({
+      ...PROFILE,
+      accessStatus: "suspended",
+    });
+
+    await expect(
+      service.join({ ...join, preferredDate: null }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Agenda no disponible por el momento, contactá al negocio",
+    });
     expect(repository.upsertEntry).not.toHaveBeenCalled();
   });
 

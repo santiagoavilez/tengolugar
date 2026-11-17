@@ -1,6 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import { isAccessExpired } from "@acme/db/access-rules";
+
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
@@ -140,6 +142,8 @@ export const createBookingReminderService = ({
     );
     const invalidZone: string[] = [];
     const tomorrow = rows.filter((r) => {
+      // Expired accounts get no reminder; it stays in the barber's manual list.
+      if (isAccessExpired(r, current)) return false;
       try {
         return (
           localDate(r.startsAt, r.timezone) ===
@@ -231,6 +235,7 @@ export const createBookingReminderService = ({
     ) => {
       if (!r.clientPhone || !r.accessToken) return;
       if (isDemoUser(r.professionalClerkUserId)) return;
+      if (isAccessExpired(r, current)) return; // each message costs money
       try {
         if (
           localDate(r.startsAt, r.timezone) !==

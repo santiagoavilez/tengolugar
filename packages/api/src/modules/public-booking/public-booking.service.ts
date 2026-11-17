@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { ScheduleConflictError } from "@acme/db";
+import { isAccessExpired, ScheduleConflictError } from "@acme/db";
 
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { PublicBookingRepository } from "./public-booking.repository";
+import { agendaUnavailableError } from "../../auth/access";
 import { exclusionViolation } from "../../lib/pg-errors";
 import {
   computeProfessionalSlots,
@@ -158,6 +159,15 @@ export const createPublicBookingService = ({
     return profile;
   };
 
+  // An expired account takes no new bookings; existing ones are kept (S4).
+  const isClosed = (profile: Profile) =>
+    isAccessExpired(profile.account, now());
+  const requireOpen = async (slug: string) => {
+    const profile = await requireProfile(slug);
+    if (isClosed(profile)) throw agendaUnavailableError();
+    return profile;
+  };
+
   // Unknown, foreign and inactive services are the same answer to a visitor.
   const requireService = async (profile: Profile, serviceId: string) => {
     const service = await repository.findService(
@@ -258,6 +268,7 @@ export const createPublicBookingService = ({
       province: account.province,
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
+      available: !isClosed({ professional, account }),
       phoneCodeRequired: needsCode(professional.clerkUserId),
       services,
       hours,
@@ -278,12 +289,14 @@ export const createPublicBookingService = ({
     return {
       timezone: found.account.timezone,
       date,
-      slots: await freeSlots(found, service.durationMin, date),
+      slots: isClosed(found)
+        ? []
+        : await freeSlots(found, service.durationMin, date),
     };
   };
 
   const requestCode = async (input: { slug: string; clientPhone: string }) => {
-    const { professional } = await requireProfile(input.slug);
+    const { professional } = await requireOpen(input.slug);
     if (isDemoUser(professional.clerkUserId)) return { expiresAt: now() };
     return phoneVerification.requestCode(
       professional.accountId,
@@ -312,7 +325,7 @@ export const createPublicBookingService = ({
     clientPhone: string;
     proofToken?: string;
   }) => {
-    const found = await requireProfile(input.slug);
+    const found = await requireOpen(input.slug);
     const phoneProven =
       needsCode(found.professional.clerkUserId) &&
       (await phoneVerification.isVerified(
@@ -476,21 +489,26 @@ export const createPublicBookingService = ({
       throw notFound("Ese servicio no está disponible");
     const found = await requireProfile(row.professional.slug);
     const service = await requireService(found, row.booking.serviceId);
-    return { row, found, service };
+    return { row, found, service, closed: isClosed(found) };
   };
 
   const rescheduleSlots = async (token: string, date: string) => {
-    const { row, found, service } = await rescheduleContext(token);
+    const { row, found, service, closed } = await rescheduleContext(token);
     assertBookableDate(date, found);
     return {
       timezone: row.timezone,
       date,
-      slots: await freeSlots(found, service.durationMin, date, row.booking.id),
+      slots: closed
+        ? []
+        : await freeSlots(found, service.durationMin, date, row.booking.id),
     };
   };
 
   const reschedule = async (input: { token: string; startsAt: Date }) => {
-    const { row, found, service } = await rescheduleContext(input.token);
+    const { row, found, service, closed } = await rescheduleContext(
+      input.token,
+    );
+    if (closed) throw agendaUnavailableError();
     const { booking } = row;
     if (input.startsAt.getTime() === booking.startsAt.getTime())
       return {

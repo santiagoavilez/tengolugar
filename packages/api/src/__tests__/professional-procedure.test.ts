@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ACCESS_EXPIRED } from "../auth/access";
 import {
   createCallerFactory,
   createProfessionalProcedure,
@@ -9,12 +10,28 @@ import {
 vi.mock("@acme/db/client", () => ({ db: {} }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 
+const DAY = 86_400_000;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+const access = (days: number, accessStatus = "trial") => ({
+  accessStatus,
+  accessUntil: daysFromNow(days),
+});
+const resolved = (days = 30, accessStatus = "trial") => ({
+  accountId: "acc_1",
+  professionalId: "pro_1",
+  access: access(days, accessStatus),
+});
+
 const resolve = vi.fn();
 const router = createTRPCRouter({
   whoami: createProfessionalProcedure(resolve).query(({ ctx }) => ({
     accountId: ctx.accountId,
     professionalId: ctx.professionalId,
   })),
+  save: createProfessionalProcedure(resolve).mutation(() => "saved"),
+  saveAnyway: createProfessionalProcedure(resolve, {
+    allowExpired: true,
+  }).mutation(() => "saved"),
 });
 const createCaller = createCallerFactory(router);
 const as = (userId: string | null) =>
@@ -26,7 +43,7 @@ describe("professionalProcedure", () => {
   });
 
   it("adds accountId and professionalId resolved from the Clerk user", async () => {
-    resolve.mockResolvedValue({ accountId: "acc_1", professionalId: "pro_1" });
+    resolve.mockResolvedValue(resolved());
 
     const result = await as("user_1").whoami();
 
@@ -35,7 +52,7 @@ describe("professionalProcedure", () => {
   });
 
   it("records the accountId in the context's error tags", async () => {
-    resolve.mockResolvedValue({ accountId: "acc_1", professionalId: "pro_1" });
+    resolve.mockResolvedValue(resolved());
     const errorTags: Record<string, string> = {};
 
     await createCaller({
@@ -61,5 +78,53 @@ describe("professionalProcedure", () => {
       code: "UNAUTHORIZED",
     });
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  describe("access (read-only once expired)", () => {
+    it("refuses a mutation of an expired account with ACCESS_EXPIRED", async () => {
+      resolve.mockResolvedValue(resolved(-4));
+
+      const error = await as("user_1")
+        .save()
+        .catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        code: "FORBIDDEN",
+        message:
+          "Tu cuenta está en solo lectura. Escribinos por WhatsApp para seguir.",
+      });
+      expect((error as { cause?: unknown }).cause).toMatchObject({
+        reason: ACCESS_EXPIRED,
+      });
+    });
+
+    it("refuses a mutation of a suspended account with days left", async () => {
+      resolve.mockResolvedValue(resolved(20, "suspended"));
+
+      await expect(as("user_1").save()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+    });
+
+    it("still answers queries of an expired account", async () => {
+      resolve.mockResolvedValue(resolved(-4));
+
+      await expect(as("user_1").whoami()).resolves.toEqual({
+        accountId: "acc_1",
+        professionalId: "pro_1",
+      });
+    });
+
+    it("lets mutations through during the grace days", async () => {
+      resolve.mockResolvedValue(resolved(-2));
+
+      await expect(as("user_1").save()).resolves.toBe("saved");
+    });
+
+    it("lets an allowExpired mutation through when expired", async () => {
+      resolve.mockResolvedValue(resolved(-4));
+
+      await expect(as("user_1").saveAnyway()).resolves.toBe("saved");
+    });
   });
 });
