@@ -38,8 +38,8 @@
     "qrcode": "^1.5.4",
     "react": "catalog:react19",
     "react-dom": "catalog:react19",
-    "react-hook-form": "^7.56.1",
-    "superjson": "2.2.2",
+    "react-hook-form": "^7.92.0",
+    "superjson": "2.2.6",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -47,8 +47,8 @@
     "@acme/prettier-config": "workspace:*",
     "@acme/tailwind-config": "workspace:*",
     "@acme/tsconfig": "workspace:*",
-    "@clerk/testing": "^2.1.5",
-    "@playwright/test": "^1.61.0",
+    "@clerk/testing": "^2.3.0",
+    "@playwright/test": "^1.65.1",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
