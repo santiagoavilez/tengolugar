@@ -74,8 +74,10 @@ describe("admin repository", () => {
 
     if (!access) throw new Error("account not found");
     const days = (access.accessUntil.getTime() - Date.now()) / DAY;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThanOrEqual(30);
+    // Postgres and the host have separate clocks: allow a minute either way.
+    const minute = 1 / (24 * 60);
+    expect(days).toBeGreaterThan(30 - minute);
+    expect(days).toBeLessThan(30 + minute);
   });
 
   it("updates the access of that account only", async () => {

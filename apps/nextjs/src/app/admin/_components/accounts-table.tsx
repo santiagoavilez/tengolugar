@@ -127,6 +127,9 @@ export function AccountsTable(props: {
                   )}
                 </div>
                 <form
+                  // Remount when the date changes, so the uncontrolled field never
+                  // keeps (and saves back) the date from before a refresh.
+                  key={row.accessUntil.toISOString()}
                   className="flex gap-2"
                   onSubmit={(event) => {
                     event.preventDefault();

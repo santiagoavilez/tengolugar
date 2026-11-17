@@ -69,6 +69,29 @@ describe("AccountsTable", () => {
     );
   });
 
+  it("shows the new date in the field after the list refreshes (no stale value to save back)", () => {
+    const props = {
+      pending: false,
+      onExtend: vi.fn(),
+      onSuspend: vi.fn(),
+      onReactivate: vi.fn(),
+      onSetUntil: vi.fn(),
+    };
+    const { rerender } = render(<AccountsTable rows={[ROW]} {...props} />);
+    const field = () => screen.getByLabelText("Vence el (Manuel)");
+    expect(field()).toHaveValue("2026-03-14");
+
+    // "+30 días" succeeded and the list came back with the new end.
+    rerender(
+      <AccountsTable
+        rows={[{ ...ROW, accessUntil: new Date("2026-04-13T02:00:00Z") }]}
+        {...props}
+      />,
+    );
+
+    expect(field()).toHaveValue("2026-04-12");
+  });
+
   it("offers Reactivar instead of Suspender for a suspended account", () => {
     const actions = renderTable({
       ...ROW,
