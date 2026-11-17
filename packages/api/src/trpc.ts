@@ -16,6 +16,7 @@ import { db } from "@acme/db/client";
 import type { Capability } from "./auth/capabilities";
 import { AccessExpiredError, assertAccess } from "./auth/access";
 import { hasCapability } from "./auth/capabilities";
+import { isAdminUser } from "./lib/admin";
 import { isDemoUser } from "./lib/demo";
 import { createAccountRepository } from "./modules/account/account.repository";
 import { clientIp } from "./modules/rate-limit/rate-limit.service";
@@ -153,6 +154,20 @@ const orgCapabilityMiddleware = (capability: Capability) =>
  */
 export const orgProcedure = (capability: Capability) =>
   protectedProcedure.use(orgCapabilityMiddleware(capability));
+
+/**
+ * The product owner's back office (/admin). Anyone else gets NOT_FOUND, so
+ * the route does not even admit it exists. The check is injectable for tests.
+ */
+export const createAdminProcedure = (
+  isAdmin: (clerkUserId: string) => boolean,
+) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    if (!isAdmin(ctx.auth.userId)) throw new TRPCError({ code: "NOT_FOUND" });
+    return next();
+  });
+
+export const adminProcedure = createAdminProcedure(isAdminUser);
 
 /**
  * Resolves the caller's individual account and barber from the Clerk user id.

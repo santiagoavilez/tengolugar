@@ -55,6 +55,9 @@ export const env = createEnv({
     VERCEL_URL: onVercel ? z.string().min(1) : z.string().optional(),
     // Clerk user of the demo barber (/demo, /probar); unset = the demo is off.
     DEMO_CLERK_USER_ID: z.string().min(1).optional(),
+    // Clerk user ids allowed into /admin, comma separated; unset = nobody.
+    // Read by `@acme/api` (`isAdminUser`); declared here so a deploy lists it.
+    ADMIN_USER_IDS: z.string().optional(),
   },
   /**
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).

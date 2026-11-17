@@ -520,3 +520,9 @@ export const SaveClientNoteSchema = createInsertSchema(ClientNote, {
 export const ClientRecordSchema = SaveClientNoteSchema.pick({
   clientKey: true,
 });
+
+/** /admin actions on one account (the back office, `adminProcedure`). */
+export const AdminAccountSchema = z.object({ accountId: z.string().uuid() });
+export const AdminSetAccessUntilSchema = AdminAccountSchema.extend({
+  accessUntil: z.date(),
+});

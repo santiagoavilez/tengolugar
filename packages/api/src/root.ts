@@ -1,4 +1,5 @@
 import { createAccountRouter } from "./modules/account/account.router";
+import { createAdminRouter } from "./modules/admin/admin.router";
 import { createBookingReminderRouter } from "./modules/booking-reminder/booking-reminder.router";
 import { createBookingRouter } from "./modules/booking/booking.router";
 import { createClientsRouter } from "./modules/clients/clients.router";
@@ -27,6 +28,7 @@ export const appRouter = createTRPCRouter({
   waitlist: createWaitlistRouter(),
   demo: createDemoRouter(),
   gallery: createGalleryRouter(),
+  admin: createAdminRouter(),
 });
 
 // export type definition of API
