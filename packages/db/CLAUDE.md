@@ -33,7 +33,7 @@ pnpm --filter @acme/db typecheck
 
 ## Conventions
 
-- EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). A table without it is a cross-business data leak waiting to happen. The single exception is `rate_limit` (`key`, `window_start`, `count`): per-IP abuse counters written before any barber is resolved, with no tenant data; `schema.test.ts` pins its columns, so never add one that identifies a business or a client. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`, `professional_photo`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
+- EVERY table except `Account` has an `accountId` column (FK to `Account.id`, the tenant). A table without it is a cross-business data leak waiting to happen. Deliberate non-tenant exceptions are `trial_phone` (normalized phone primary key and creation time, no account FK; anti-abuse claims survive account deletion), `signup_phone_code` and `signup_phone_proof` (owned by Clerk user id before an account exists; the same checks as client verification), and `rate_limit` (`key`, `window_start`, `count`): per-IP abuse counters written before any barber is resolved, with no tenant data; `schema.test.ts` pins its columns, so never add one that identifies a business or a client. Tables that belong to a barber (`service`, `weekly_schedule`, `schedule_exception`, `booking`, `professional_photo`) also reference it with the composite FK `(account_id, professional_id) -> professional(account_id, id)` (use `professionalFk`), so a row can never point at another account's barber.
 - Schema files are split by domain under `src/schema/` and re-exported from `src/schema/index.ts`.
 - Zod schemas for table-bound input are derived with `drizzle-zod` in `src/schemas.ts`; they omit server-owned fields (id, accountId, timestamps). Update schemas are the create schema made `.partial()`.
 - Onboarding rules (slug, reserved words, Argentine WhatsApp) are pure functions in `src/onboarding-rules.ts` with their own tests; `OnboardSchema` has Spanish messages because the web form shows them as-is. `professional.photo_public_id` and `bio` are nullable in the DB (a barber invited by a shop may not have a photo yet) but required by onboarding.
@@ -73,7 +73,7 @@ For T1, migration generation is deliberately delegated to the parent: **parent: 
 
 ## Do NOT
 
-- Add a table without `accountId` (`rate_limit` is the only one, see Conventions).
+- Add a table without `accountId` except the documented abuse/signup tables (see Conventions).
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
 - Import from `../fulbito`; a copied Fulbbo table still needs `accountId` and this repo's migration flow (ADR 0005).

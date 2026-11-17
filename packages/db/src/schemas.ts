@@ -206,7 +206,6 @@ export const CreateScheduleExceptionSchema = ScheduleExceptionBase.refine(
 /** Slug is not editable after onboarding: changing it would break shared links. */
 export const UpdateProfileSchema = UpdateProfessionalSchema.pick({
   name: true,
-  whatsapp: true,
   minLeadMinutes: true,
   transferAlias: true,
   depositAmount: true,
@@ -259,6 +258,7 @@ export const OnboardSchema = z.object({
       "Usá solo minúsculas, números y guiones",
     ),
   whatsapp: WHATSAPP,
+  phoneProofToken: z.string().min(20).max(200).optional(),
   city: CITY,
   province: PROVINCE,
   locationAddress: z
@@ -528,4 +528,9 @@ export const ClientRecordSchema = SaveClientNoteSchema.pick({
 export const AdminAccountSchema = z.object({ accountId: z.string().uuid() });
 export const AdminSetAccessUntilSchema = AdminAccountSchema.extend({
   accessUntil: z.date(),
+});
+
+export const SignupRequestPhoneCodeSchema = z.object({ whatsapp: WHATSAPP });
+export const SignupVerifyPhoneCodeSchema = SignupRequestPhoneCodeSchema.extend({
+  code: PublicVerifyCodeSchema.shape.code,
 });
