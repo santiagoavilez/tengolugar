@@ -268,7 +268,12 @@ export const createBookingService = ({
     if (!account) throw notFound("Cuenta no encontrada");
 
     const current = now();
-    const historical = input.startsAt < current;
+    const endsAt = new Date(
+      input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
+    );
+    // Only a visit that already ended is history; one still in progress keeps
+    // the overlap guard and stays cancellable.
+    const historical = endsAt <= current;
     const created = await insert(accountId, professionalId, {
       kind: "appointment",
       status: historical ? "completed" : "confirmed",
@@ -276,9 +281,7 @@ export const createBookingService = ({
       serviceId: service.id,
       price: service.price,
       startsAt: input.startsAt,
-      endsAt: new Date(
-        input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
-      ),
+      endsAt,
       clientName: input.clientName,
       clientPhone: input.clientPhone,
       locationName: account.locationName,

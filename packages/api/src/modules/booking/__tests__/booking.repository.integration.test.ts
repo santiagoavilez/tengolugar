@@ -95,13 +95,19 @@ describe("booking repository (real Postgres)", () => {
       "user_a",
       input,
     );
-    const second = await service.createAppointment(
+    // A retried save (double submit, lost response) returns the same visit.
+    const retry = await service.createAppointment(
       accA.id,
       proA.id,
       "user_a",
       input,
     );
+    const second = await service.createAppointment(accA.id, proA.id, "user_a", {
+      ...input,
+      clientName: "Another client",
+    });
     expect(first).toMatchObject({ status: "completed", overlapWarning: false });
+    expect(retry).toMatchObject({ id: first.id, overlapWarning: false });
     expect(second).toMatchObject({ status: "completed", overlapWarning: true });
     const rows = await testDb()
       .select()

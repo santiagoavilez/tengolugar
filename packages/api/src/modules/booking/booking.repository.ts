@@ -181,6 +181,31 @@ export const createBookingRepository = (db: DbType) => {
         .limit(1);
       if (!historical && exceptions.length > 0)
         throw new ScheduleConflictError();
+      if (historical) {
+        // Completed rows bypass the exclusion constraint, so a retried save
+        // (double submit, lost response) would duplicate the visit. Under the
+        // schedule lock, return the identical row instead.
+        const [same] = await tx
+          .select()
+          .from(Booking)
+          .where(
+            and(
+              owned(accountId, professionalId),
+              eq(Booking.kind, "appointment"),
+              eq(Booking.status, "completed"),
+              eq(Booking.startsAt, data.startsAt),
+              data.serviceId
+                ? eq(Booking.serviceId, data.serviceId)
+                : isNull(Booking.serviceId),
+              eq(Booking.clientName, data.clientName ?? ""),
+              data.clientPhone
+                ? eq(Booking.clientPhone, data.clientPhone)
+                : isNull(Booking.clientPhone),
+            ),
+          )
+          .limit(1);
+        if (same) return { ...same, overlapWarning: false };
+      }
       let overlapWarning = historical && exceptions.length > 0;
       if (historical) {
         const overlaps = await tx

@@ -553,6 +553,30 @@ describe("booking service: createAppointment", () => {
     expect(waitlist.onBooked).not.toHaveBeenCalled();
   });
 
+  it("keeps a walk-in that is still in progress confirmed, not historical", async () => {
+    const { service, repository } = setup();
+    // Started 10 minutes ago, the 45-minute service ends in the future.
+    const startsAt = new Date(NOW.getTime() - 10 * 60_000);
+
+    await service.createAppointment("a", "p", "user_1", { ...input, startsAt });
+
+    const data = repository.insertBooking.mock.calls[0]?.[2] as object;
+    expect(data).toMatchObject({ status: "confirmed" });
+    expect(data).not.toHaveProperty("attendanceMarkedAt");
+  });
+
+  it("treats a visit that ended exactly now as historical", async () => {
+    const { service, repository } = setup();
+    const startsAt = new Date(NOW.getTime() - 45 * 60_000);
+
+    await service.createAppointment("a", "p", "user_1", { ...input, startsAt });
+
+    expect(repository.insertBooking.mock.calls[0]?.[2]).toMatchObject({
+      status: "completed",
+      attendanceMarkedAt: NOW,
+    });
+  });
+
   it.each([4, 721])(
     "rejects a persisted service duration of %i minutes in the backend",
     async (durationMin) => {
