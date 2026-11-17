@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { PhoneLimitError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
@@ -105,6 +107,53 @@ const createTestService = () => {
     phoneVerification,
   };
 };
+
+describe("BOOK-002: public past-date guard", () => {
+  // Open all day with no lead time, so the clock is the only thing that can
+  // refuse a start: the control case below books the same grid 30 min ahead.
+  const setup = () => {
+    const t = createTestService();
+    t.repository.findProfile.mockResolvedValue({
+      ...PROFILE,
+      professional: { ...PROFILE.professional, minLeadMinutes: 0 },
+    });
+    t.repository.listWeekly.mockResolvedValue([
+      { dayOfWeek: 4, startMinute: 0, endMinute: 1440 },
+      { dayOfWeek: 3, startMinute: 0, endMinute: 1440 },
+    ]);
+    return t;
+  };
+  const create = (service: ReturnType<typeof setup>["service"], ms: number) =>
+    service.create({
+      slug: "manuel",
+      serviceId: SERVICE.id,
+      startsAt: new Date(NOW.getTime() + ms),
+      clientName: "Juan",
+      clientPhone: "5492984123456",
+      proofToken: "proof",
+    });
+
+  it("refuses a start on a past day with the date-range error", async () => {
+    const { service, repository } = setup();
+    await expect(create(service, -86_400_000)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Elegí una fecha entre hoy y los próximos 60 días",
+    });
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a start earlier today that the same grid would offer later", async () => {
+    const { service, repository } = setup();
+    await expect(create(service, -30 * 60_000)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario ya no está disponible. Elegí otro.",
+    });
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+
+    await create(service, 30 * 60_000);
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalledOnce();
+  });
+});
 
 describe("public booking service: profile", () => {
   beforeEach(() => vi.resetAllMocks());
@@ -292,6 +341,18 @@ describe("public booking service: create", () => {
     clientName: "Juan",
     clientPhone: "5492984111222",
   };
+
+  it("maps an exception committed after the availability read to a Spanish conflict", async () => {
+    const { service, repository, notifyBarber } = createTestService();
+    repository.insertWithPhoneLimit.mockRejectedValue(
+      new ScheduleConflictError(),
+    );
+    await expect(service.create(input)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario se acaba de ocupar. Elegí otro.",
+    });
+    expect(notifyBarber).not.toHaveBeenCalled();
+  });
 
   it("returns the existing token for a proven phone retry without repeating side effects", async () => {
     const { service, repository, notifyBarber, recordNotice, waitlist } =

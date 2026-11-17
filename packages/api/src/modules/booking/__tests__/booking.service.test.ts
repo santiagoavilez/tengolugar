@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import { DEMO_SEED_PHONES } from "../../demo/demo-seed";
 import { createBookingService } from "../booking.service";
 
@@ -362,6 +364,33 @@ describe("booking service: createBlock", () => {
     endsAt: new Date("2026-11-09T14:00:00Z"),
   };
 
+  it("accepts a block for the rest of the day from 08:00 (960 minutes)", async () => {
+    const { service, repository } = createTestService();
+    repository.insertBooking.mockResolvedValue({ id: "b1" });
+    const endsAt = new Date(range.startsAt.getTime() + 960 * 60_000);
+    await service.createBlock("a", "p", "u", {
+      startsAt: range.startsAt,
+      endsAt,
+    });
+    expect(repository.insertBooking).toHaveBeenCalledWith(
+      "a",
+      "p",
+      expect.objectContaining({ kind: "block", endsAt }),
+      expect.any(Date),
+    );
+  });
+
+  it("returns a Spanish conflict when an exception wins the booking race", async () => {
+    const { service, repository } = createTestService();
+    repository.insertBooking.mockRejectedValue(new ScheduleConflictError());
+    await expect(
+      service.createBlock("a", "p", "u", range),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario ya está ocupado",
+    });
+  });
+
   it("inserts a confirmed block with no service, scoped to the caller", async () => {
     const { service, repository } = createTestService();
     repository.insertBooking.mockResolvedValue({ id: "b1" });
@@ -486,6 +515,106 @@ describe("booking service: createAppointment", () => {
       NOW,
     );
   });
+
+  it("records an arbitrarily old visit as completed without backdating creation or closing the waitlist", async () => {
+    const { repository } = setup();
+    const waitlist = { onBooked: vi.fn(), onSlotFreed: vi.fn() };
+    const service = createBookingService({
+      repository,
+      now: () => NOW,
+      waitlist,
+    });
+    const startsAt = new Date(NOW.getTime() - 20 * 365 * 86_400_000);
+    repository.insertBooking.mockResolvedValue({
+      id: "history",
+      status: "completed",
+      overlapWarning: true,
+    });
+
+    const result = await service.createAppointment("a", "p", "user_1", {
+      ...input,
+      startsAt,
+    });
+
+    expect(repository.insertBooking).toHaveBeenCalledWith(
+      "a",
+      "p",
+      expect.objectContaining({
+        status: "completed",
+        startsAt,
+        attendanceMarkedAt: NOW,
+        createdBy: "user_1",
+      }),
+      NOW,
+    );
+    const data = repository.insertBooking.mock.calls[0]?.[2] as object;
+    expect(data).not.toHaveProperty("createdAt");
+    expect(data).not.toHaveProperty("accessToken");
+    expect(data).not.toHaveProperty("reminderSentAt");
+    expect(result).toMatchObject({ status: "completed", overlapWarning: true });
+    expect(waitlist.onBooked).not.toHaveBeenCalled();
+  });
+
+  it("keeps a walk-in that is still in progress confirmed, not historical", async () => {
+    const { service, repository } = setup();
+    // Started 10 minutes ago, the 45-minute service ends in the future.
+    const startsAt = new Date(NOW.getTime() - 10 * 60_000);
+
+    await service.createAppointment("a", "p", "user_1", { ...input, startsAt });
+
+    const data = repository.insertBooking.mock.calls[0]?.[2] as object;
+    expect(data).toMatchObject({ status: "confirmed" });
+    expect(data).not.toHaveProperty("attendanceMarkedAt");
+  });
+
+  it("treats a visit that ended exactly now as historical", async () => {
+    const { service, repository } = setup();
+    const startsAt = new Date(NOW.getTime() - 45 * 60_000);
+
+    await service.createAppointment("a", "p", "user_1", { ...input, startsAt });
+
+    expect(repository.insertBooking.mock.calls[0]?.[2]).toMatchObject({
+      status: "completed",
+      attendanceMarkedAt: NOW,
+    });
+  });
+
+  it.each([4, 721])(
+    "rejects a persisted service duration of %i minutes in the backend",
+    async (durationMin) => {
+      const { service, repository } = setup();
+      repository.findService.mockResolvedValue({
+        id: "s1",
+        durationMin,
+        isActive: true,
+      });
+      await expect(
+        service.createAppointment("a", "p", "u", input),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(repository.insertBooking).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([5, 720])(
+    "accepts a service duration of %i minutes",
+    async (durationMin) => {
+      const { service, repository } = setup();
+      repository.findService.mockResolvedValue({
+        id: "s1",
+        durationMin,
+        isActive: true,
+      });
+      await service.createAppointment("a", "p", "u", input);
+      expect(repository.insertBooking).toHaveBeenCalledWith(
+        "a",
+        "p",
+        expect.objectContaining({
+          endsAt: new Date(input.startsAt.getTime() + durationMin * 60_000),
+        }),
+        NOW,
+      );
+    },
+  );
 
   it("returns an explicit shape without tokens or deposit data", async () => {
     const { service, repository } = setup();

@@ -324,6 +324,12 @@ const CALENDAR_DAY = z
 
 export const BookingDaySchema = z.object({ date: CALENDAR_DAY });
 
+/** Duration of a manual appointment, in minutes (blocks are not limited). */
+export const BookingDurationSchema = z
+  .number()
+  .min(5, "La duración mínima es de 5 minutos")
+  .max(720, "La duración máxima es de 720 minutos");
+
 /** Manual block of time. Status, kind and owner ids are set by the server. */
 export const CreateBlockSchema = z
   .object({

@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
@@ -385,7 +387,7 @@ export const createPublicBookingService = ({
     } catch (error) {
       if (error instanceof PhoneLimitError)
         throw badRequest("Ya tenés turnos reservados con este barbero");
-      if (exclusionViolation(error)) {
+      if (exclusionViolation(error) || error instanceof ScheduleConflictError) {
         const existing = await recoverSlotBooking();
         if (existing) return existing;
         throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
@@ -532,7 +534,7 @@ export const createPublicBookingService = ({
         cutoff(row, current),
       );
     } catch (error) {
-      if (exclusionViolation(error))
+      if (exclusionViolation(error) || error instanceof ScheduleConflictError)
         throw conflict("Ese horario se acaba de ocupar. Elegí otro.");
       if (error instanceof BookingChangedError)
         throw conflict(

@@ -7,6 +7,7 @@ import {
   BookingReminder,
   Notification,
   Professional,
+  ScheduleConflictError,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -26,6 +27,7 @@ import { createBookingRepository } from "../../booking/booking.repository";
 import { createBookingService } from "../../booking/booking.service";
 import { createNotificationRepository } from "../../notification/notification.repository";
 import { createNotificationService } from "../../notification/notification.service";
+import { createScheduleRepository } from "../../schedule/schedule.repository";
 import { createPublicBookingRepository } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -389,6 +391,73 @@ describe("public booking (real Postgres)", () => {
           (r) => r.status === "confirmed",
         ),
       ).toHaveLength(1);
+    });
+
+    it("serializes a reschedule and a concurrent schedule exception: exactly one commits", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const first = await book("a", svc.id, at("12:00"));
+      const [old] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accessToken, first.accessToken));
+      if (!old) throw new Error("missing booking");
+      const repository = createPublicBookingRepository(
+        testDb() as unknown as Parameters<
+          typeof createPublicBookingRepository
+        >[0],
+      );
+      const schedule = createScheduleRepository(
+        testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+      );
+
+      const [moved, blocked] = await Promise.allSettled([
+        repository.replaceBooking(
+          account.id,
+          professional.id,
+          old.id,
+          {
+            kind: "appointment",
+            status: "confirmed",
+            serviceId: svc.id,
+            startsAt: at("14:00"),
+            endsAt: at("14:30"),
+            accessToken: first.accessToken,
+            clientPhone: old.clientPhone,
+            createdBy: null,
+          },
+          NOW,
+          NOW,
+        ),
+        schedule.insertException(account.id, professional.id, {
+          kind: "break",
+          startsAt: at("14:00"),
+          endsAt: at("15:00"),
+        }),
+      ]);
+
+      expect(
+        [moved, blocked].filter((r) => r.status === "fulfilled"),
+      ).toHaveLength(1);
+      const rows = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.accountId, account.id));
+      const active = rows.filter((r) => r.status === "confirmed");
+      const exceptions = await testDb().select().from(ScheduleException);
+      // Whoever lost leaves no trace: either the visit moved into a free
+      // 14:00, or the break exists and the visit stayed at 12:00 with its token.
+      expect(active).toHaveLength(1);
+      if (moved.status === "fulfilled") {
+        expect(exceptions).toHaveLength(0);
+        expect(active[0]?.startsAt).toEqual(at("14:00"));
+      } else {
+        expect(moved.reason).toBeInstanceOf(ScheduleConflictError);
+        expect(exceptions).toHaveLength(1);
+        expect(active[0]).toMatchObject({
+          id: old.id,
+          accessToken: first.accessToken,
+        });
+      }
     });
 
     it("enforces the stored window but leaves the barber's own cancellation unrestricted", async () => {

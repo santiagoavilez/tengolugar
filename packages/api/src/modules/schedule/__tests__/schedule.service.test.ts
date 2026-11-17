@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import { createScheduleService } from "../schedule.service";
 
 const createTestService = () => {
@@ -21,6 +23,21 @@ const shift = (dayOfWeek: number, startMinute: number, endMinute: number) => ({
 });
 
 describe("schedule service", () => {
+  it("returns a Spanish conflict when a booking wins the exception race", async () => {
+    const { service, repository } = createTestService();
+    repository.insertException.mockRejectedValue(new ScheduleConflictError());
+    const startsAt = new Date();
+    await expect(
+      service.createException("a", "p", {
+        kind: "break",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 30 * 60_000),
+      }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario ya tiene un turno o bloqueo",
+    });
+  });
   beforeEach(() => {
     vi.resetAllMocks();
   });

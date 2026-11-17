@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
   Account,
   Booking,
   BookingReminder,
+  ScheduleConflictError,
   ScheduleException,
   Service,
   WeeklySchedule,
@@ -19,7 +20,9 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import { addDays, localDate } from "../../../lib/calendar-day";
 import { exclusionViolation } from "../../../lib/pg-errors";
+import { createScheduleRepository } from "../../schedule/schedule.repository";
 import { createBookingRepository } from "../booking.repository";
 import { createBookingService } from "../booking.service";
 
@@ -71,6 +74,282 @@ describe("booking repository (real Postgres)", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(truncateAll);
+
+  it("stores overlapping history as completed with a warning, real creation time and service-date statistics", async () => {
+    const { accA, accB, proA, proB } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const current = new Date();
+    const startsAt = new Date(current.getTime() - 10 * 365 * 86_400_000);
+    const service = createBookingService({
+      repository: repo(),
+      now: () => current,
+    });
+    const input = {
+      serviceId: svc.id,
+      startsAt,
+      clientName: "Historical client",
+    };
+    // createdAt is the database's default, so compare with the database clock,
+    // never the runner's (they can drift apart).
+    const dbClock = await testDb().execute<{ now: Date | string }>(
+      sql`select now() as now`,
+    );
+    const insertedAfter = new Date(dbClock.rows[0]?.now ?? 0);
+    const first = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+    // A retried save (double submit, lost response) returns the same visit.
+    const retry = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+    const second = await service.createAppointment(accA.id, proA.id, "user_a", {
+      ...input,
+      clientName: "Another client",
+    });
+    expect(first).toMatchObject({ status: "completed", overlapWarning: false });
+    expect(retry).toMatchObject({ id: first.id, overlapWarning: false });
+    expect(second).toMatchObject({ status: "completed", overlapWarning: true });
+    const rows = await testDb()
+      .select()
+      .from(Booking)
+      .where(eq(Booking.accountId, accA.id));
+    expect(
+      rows.every(
+        (row) =>
+          row.createdAt >= insertedAfter &&
+          row.startsAt.getTime() === startsAt.getTime(),
+      ),
+    ).toBe(true);
+    expect(
+      await repo().listAttendance(
+        accA.id,
+        proA.id,
+        startsAt,
+        new Date(startsAt.getTime() + 86_400_000),
+      ),
+    ).toHaveLength(2);
+    expect(
+      await repo().listAttendance(
+        accA.id,
+        proA.id,
+        current,
+        new Date(current.getTime() + 86_400_000),
+      ),
+    ).toHaveLength(0);
+    expect(await testDb().select().from(BookingReminder)).toHaveLength(0);
+    const date = localDate(startsAt, "America/Argentina/Buenos_Aires");
+    expect(
+      await service.incomeSummary(accA.id, proA.id, date, addDays(date, 1)),
+    ).toEqual({ clients: 2, expected: 16000, collected: 16000 });
+    expect(
+      await service.attendanceStats(accA.id, proA.id, date, addDays(date, 1)),
+    ).toMatchObject({ noShow: 0, unmarked: 0, underLead: { total: 2 } });
+    const foreign = await seedService(accB.id, proB.id);
+    await expect(
+      service.createAppointment(accA.id, proA.id, "user_a", {
+        ...input,
+        serviceId: foreign.id,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("returns the confirmed visit when a retry arrives after it ended, without a duplicate", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const startsAt = new Date(Date.now() - 2 * 3_600_000);
+    let clock = new Date(startsAt.getTime() + 29 * 60_000);
+    const service = createBookingService({
+      repository: repo(),
+      now: () => clock,
+    });
+    const input = { serviceId: svc.id, startsAt, clientName: "Walk-in" };
+
+    // Saved at 10:29 of a 10:00-10:30 visit: still in progress, so confirmed.
+    const first = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+    // The response is lost and the barber saves again at 10:31: now historical.
+    clock = new Date(startsAt.getTime() + 31 * 60_000);
+    const retry = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+
+    expect(first).toMatchObject({ status: "confirmed" });
+    expect(retry).toMatchObject({ id: first.id, overlapWarning: false });
+    const rows = await testDb()
+      .select()
+      .from(Booking)
+      .where(eq(Booking.accountId, accA.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("serializes a concurrent booking and schedule exception: exactly one commits", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const schedule = createScheduleRepository(
+      testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+    );
+    const startsAt = new Date(Date.now() + 7 * 86_400_000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+    const results = await Promise.allSettled([
+      repo().insertBooking(
+        accA.id,
+        proA.id,
+        { kind: "appointment", status: "confirmed", startsAt, endsAt },
+        new Date(),
+      ),
+      schedule.insertException(accA.id, proA.id, {
+        kind: "break",
+        startsAt,
+        endsAt,
+      }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    const bookings = await testDb()
+      .select()
+      .from(Booking)
+      .where(eq(Booking.accountId, accA.id));
+    const exceptions = await testDb()
+      .select()
+      .from(ScheduleException)
+      .where(eq(ScheduleException.accountId, accA.id));
+    expect(bookings.length + exceptions.length).toBe(1);
+  });
+
+  it("keeps an overlapping active row intact when a completed historical visit is added", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const current = new Date();
+    const startsAt = new Date(current.getTime() - 86_400_000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+    const existing = await seedBooking(accA.id, proA.id, { startsAt, endsAt });
+    const result = await repo().insertBooking(
+      accA.id,
+      proA.id,
+      {
+        kind: "appointment",
+        status: "completed",
+        startsAt,
+        endsAt,
+      },
+      current,
+    );
+    expect(result.overlapWarning).toBe(true);
+    expect(
+      (await repo().findBooking(accA.id, proA.id, existing.id))?.status,
+    ).toBe("confirmed");
+  });
+
+  it("rejects a booking after an exception commits, but allows overlapping history and adjacent or foreign bookings", async () => {
+    const { accA, accB, proA, proB } = await seedTwoBarbers();
+    const schedule = createScheduleRepository(
+      testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+    );
+    const now = new Date();
+    const startsAt = new Date(now.getTime() - 86_400_000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+    await schedule.insertException(accA.id, proA.id, {
+      kind: "break",
+      startsAt,
+      endsAt,
+    });
+    const data = {
+      kind: "appointment" as const,
+      status: "confirmed" as const,
+      startsAt,
+      endsAt,
+    };
+    await expect(
+      repo().insertBooking(accA.id, proA.id, data, now),
+    ).rejects.toBeInstanceOf(ScheduleConflictError);
+    expect(
+      await repo().insertBooking(
+        accA.id,
+        proA.id,
+        { ...data, status: "completed" },
+        now,
+      ),
+    ).toMatchObject({ overlapWarning: true });
+    await repo().insertBooking(accB.id, proB.id, data, now);
+    await repo().insertBooking(
+      accA.id,
+      proA.id,
+      {
+        ...data,
+        startsAt: endsAt,
+        endsAt: new Date(endsAt.getTime() + 30 * 60_000),
+      },
+      now,
+    );
+  });
+
+  it("lets the barber squeeze an appointment or a block into their own exception", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const schedule = createScheduleRepository(
+      testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+    );
+    const current = new Date();
+    const startsAt = new Date(current.getTime() + 86_400_000);
+    await schedule.insertException(accA.id, proA.id, {
+      kind: "break",
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 2 * 60 * 60_000),
+    });
+    const service = createBookingService({
+      repository: repo(),
+      now: () => current,
+    });
+
+    await expect(
+      service.createAppointment(accA.id, proA.id, "user_a", {
+        serviceId: svc.id,
+        startsAt,
+        clientName: "Walk-in",
+      }),
+    ).resolves.toMatchObject({ status: "confirmed" });
+    await expect(
+      service.createBlock(accA.id, proA.id, "user_a", {
+        startsAt: new Date(startsAt.getTime() + 60 * 60_000),
+        endsAt: new Date(startsAt.getTime() + 90 * 60_000),
+      }),
+    ).resolves.toMatchObject({ kind: "block" });
+  });
+
+  it("rejects an exception after an active booking commits, but allows it after attendance is completed", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const schedule = createScheduleRepository(
+      testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+    );
+    const now = new Date();
+    const startsAt = new Date(now.getTime() - 86_400_000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+    const booking = await repo().insertBooking(
+      accA.id,
+      proA.id,
+      { kind: "appointment", status: "confirmed", startsAt, endsAt },
+      now,
+    );
+    const exception = { kind: "break" as const, startsAt, endsAt };
+    await expect(
+      schedule.insertException(accA.id, proA.id, exception),
+    ).rejects.toBeInstanceOf(ScheduleConflictError);
+    await repo().markAttendance(accA.id, proA.id, booking.id, "completed", now);
+    await expect(
+      schedule.insertException(accA.id, proA.id, exception),
+    ).resolves.toMatchObject(exception);
+  });
 
   describe("insertBooking: overlap and expired holds", () => {
     it("rejects an overlapping booking with an exclusion violation", async () => {

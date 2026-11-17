@@ -18,6 +18,7 @@ import {
   notExists,
   or,
   Professional,
+  ScheduleConflictError,
   ScheduleException,
   Service,
   sql,
@@ -144,7 +145,7 @@ export const createBookingRepository = (db: DbType) => {
   // ADR 0004: an expired deposit hold still blocks in Postgres until it is
   // cancelled, so cancel the ones overlapping the new range right before the
   // insert, in the same transaction. A 23P01 on insert rolls both back.
-  // `guard` runs first in that transaction (e.g. a serialized limit check);
+  // `guard` runs after the schedule lock (e.g. a serialized limit check);
   // throwing from it aborts the insert.
   const insertBooking = (
     accountId: string,
@@ -157,26 +158,99 @@ export const createBookingRepository = (db: DbType) => {
     after?: (tx: TxType, row: typeof Booking.$inferSelect) => Promise<void>,
   ) =>
     db.transaction(async (tx) => {
+      // Both inserts lock before reading the other table, including public reschedules.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`schedule:${accountId}:${professionalId}`}))`,
+      );
       await guard?.(tx);
-      await tx
-        .update(Booking)
-        .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
+      const historical =
+        data.kind === "appointment" &&
+        data.status === "completed" &&
+        data.startsAt < now;
+      const exceptions = await tx
+        .select({ id: ScheduleException.id })
+        .from(ScheduleException)
         .where(
           and(
-            owned(accountId, professionalId),
-            eq(Booking.status, "pending_deposit"),
-            lte(Booking.holdExpiresAt, now),
-            lt(Booking.startsAt, data.endsAt),
-            gt(Booking.endsAt, data.startsAt),
+            eq(ScheduleException.accountId, accountId),
+            eq(ScheduleException.professionalId, professionalId),
+            lt(ScheduleException.startsAt, data.endsAt),
+            gt(ScheduleException.endsAt, data.startsAt),
           ),
-        );
+        )
+        .limit(1);
+      // Only client bookings (createdBy null) are kept out of exceptions; the
+      // barber may squeeze someone into their own break, as before BOOK-003.
+      if (!data.createdBy && !historical && exceptions.length > 0)
+        throw new ScheduleConflictError();
+      if (historical) {
+        // Completed rows bypass the exclusion constraint, so a retried save
+        // (double submit, lost response) would duplicate the visit. Under the
+        // schedule lock, return the identical row instead. The first attempt
+        // may have landed before endsAt as confirmed, so match both statuses.
+        const [same] = await tx
+          .select()
+          .from(Booking)
+          .where(
+            and(
+              owned(accountId, professionalId),
+              eq(Booking.kind, "appointment"),
+              inArray(Booking.status, ["confirmed", "completed"]),
+              eq(Booking.startsAt, data.startsAt),
+              data.serviceId
+                ? eq(Booking.serviceId, data.serviceId)
+                : isNull(Booking.serviceId),
+              eq(Booking.clientName, data.clientName ?? ""),
+              data.clientPhone
+                ? eq(Booking.clientPhone, data.clientPhone)
+                : isNull(Booking.clientPhone),
+            ),
+          )
+          .limit(1);
+        if (same) return { ...same, overlapWarning: false };
+      }
+      let overlapWarning = historical && exceptions.length > 0;
+      if (historical) {
+        const overlaps = await tx
+          .select({ id: Booking.id })
+          .from(Booking)
+          .where(
+            and(
+              owned(accountId, professionalId),
+              lt(Booking.startsAt, data.endsAt),
+              gt(Booking.endsAt, data.startsAt),
+              ne(Booking.status, "cancelled"),
+              or(
+                ne(Booking.status, "pending_deposit"),
+                isNull(Booking.holdExpiresAt),
+                gt(Booking.holdExpiresAt, now),
+              ),
+            ),
+          )
+          .limit(1);
+        overlapWarning ||= overlaps.length > 0;
+      }
+      if (!historical) {
+        await tx
+          .update(Booking)
+          .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
+          .where(
+            and(
+              owned(accountId, professionalId),
+              eq(Booking.status, "pending_deposit"),
+              lte(Booking.holdExpiresAt, now),
+              lt(Booking.startsAt, data.endsAt),
+              gt(Booking.endsAt, data.startsAt),
+            ),
+          );
+      }
       const [row] = await tx
         .insert(Booking)
         .values({ ...data, accountId, professionalId })
         .returning();
       if (!row) throw new Error("Booking insert returned no row");
       await after?.(tx, row);
-      return row;
+      return { ...row, overlapWarning };
     });
 
   const findBooking = async (

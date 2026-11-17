@@ -1,7 +1,11 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { normalizeArgentineWhatsapp } from "@acme/db";
+import {
+  BookingDurationSchema,
+  normalizeArgentineWhatsapp,
+  ScheduleConflictError,
+} from "@acme/db";
 
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
@@ -50,7 +54,19 @@ const notFound = (message: string) =>
 const slotTaken = () =>
   new TRPCError({ code: "CONFLICT", message: "Ese horario ya está ocupado" });
 
-type BookingRow = Awaited<ReturnType<BookingRepository["insertBooking"]>>;
+const assertDuration = (minutes: number) => {
+  const result = BookingDurationSchema.safeParse(minutes);
+  if (!result.success)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: result.error.issues[0]?.message,
+    });
+};
+
+type BookingRow = Omit<
+  Awaited<ReturnType<BookingRepository["insertBooking"]>>,
+  "overlapWarning"
+>;
 
 const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
   b.startsAt.getTime() - b.createdAt.getTime() >=
@@ -138,7 +154,8 @@ export const createBookingService = ({
         now(),
       );
     } catch (error) {
-      if (exclusionViolation(error)) throw slotTaken();
+      if (exclusionViolation(error) || error instanceof ScheduleConflictError)
+        throw slotTaken();
       throw error;
     }
   };
@@ -206,8 +223,8 @@ export const createBookingService = ({
     professionalId: string,
     clerkUserId: string,
     input: { startsAt: Date; endsAt: Date; note?: string },
-  ) =>
-    toBookingView(
+  ) => {
+    return toBookingView(
       await insert(accountId, professionalId, {
         kind: "block",
         status: "confirmed",
@@ -219,6 +236,7 @@ export const createBookingService = ({
       }),
       null,
     );
+  };
 
   const createAppointment = async (
     accountId: string,
@@ -242,33 +260,46 @@ export const createBookingService = ({
         code: "BAD_REQUEST",
         message: "Ese servicio está desactivado",
       });
+    assertDuration(service.durationMin);
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
 
+    const current = now();
+    const endsAt = new Date(
+      input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
+    );
+    // Only a visit that already ended is history; one still in progress keeps
+    // the overlap guard and stays cancellable.
+    const historical = endsAt <= current;
     const created = await insert(accountId, professionalId, {
       kind: "appointment",
-      status: "confirmed",
+      status: historical ? "completed" : "confirmed",
+      ...(historical ? { attendanceMarkedAt: current } : {}),
       serviceId: service.id,
       price: service.price,
       startsAt: input.startsAt,
-      endsAt: new Date(
-        input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
-      ),
+      endsAt,
       clientName: input.clientName,
       clientPhone: input.clientPhone,
       locationName: account.locationName,
       locationAddress: account.locationAddress,
       createdBy: clerkUserId,
     });
-    await waitlist.onBooked(
-      professionalId,
-      input.clientPhone ? normalizeArgentineWhatsapp(input.clientPhone) : null,
-    );
-    return toBookingView(created, {
-      id: service.id,
-      name: service.name,
-      durationMin: service.durationMin,
-    });
+    if (!historical)
+      await waitlist.onBooked(
+        professionalId,
+        input.clientPhone
+          ? normalizeArgentineWhatsapp(input.clientPhone)
+          : null,
+      );
+    return {
+      ...toBookingView(created, {
+        id: service.id,
+        name: service.name,
+        durationMin: service.durationMin,
+      }),
+      overlapWarning: created.overlapWarning,
+    };
   };
 
   const refuseFinished = () =>

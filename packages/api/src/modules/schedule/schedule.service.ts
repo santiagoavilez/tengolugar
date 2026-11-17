@@ -1,5 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import type {
   ExceptionData,
   ScheduleRepository,
@@ -52,7 +54,16 @@ export const createScheduleService = ({ repository }: ScheduleServiceDeps) => {
     professionalId: string,
     input: ExceptionData,
   ) => {
-    return repository.insertException(accountId, professionalId, input);
+    try {
+      return await repository.insertException(accountId, professionalId, input);
+    } catch (error) {
+      if (error instanceof ScheduleConflictError)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Ese horario ya tiene un turno o bloqueo",
+        });
+      throw error;
+    }
   };
 
   const deleteException = async (

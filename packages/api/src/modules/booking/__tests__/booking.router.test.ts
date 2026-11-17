@@ -165,6 +165,28 @@ describe("booking router", () => {
     });
   });
 
+  it("refuses anonymous historical creation and ignores forged historical owner ids", async () => {
+    const startsAt = new Date(Date.now() - 365 * 86_400_000);
+    const input = {
+      serviceId: uuid,
+      startsAt,
+      clientName: "Juan",
+      accountId: "foreign",
+      professionalId: "foreign",
+    };
+    await expect(as(null).createAppointment(input)).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    expect(mockService.createAppointment).not.toHaveBeenCalled();
+    await as("user_1").createAppointment(input);
+    expect(mockService.createAppointment).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "user_1",
+      { serviceId: uuid, startsAt, clientName: "Juan" },
+    );
+  });
+
   it("rejects callers that have not onboarded", async () => {
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(null);
 

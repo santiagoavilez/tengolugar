@@ -222,6 +222,20 @@ export const seedBlock = async (
     );
   });
 
+/** A break (schedule exception) of the e2e barber, as if set in Horarios. */
+export const seedBreak = async (
+  clerkUserId: string,
+  range: { startsAt: string; endsAt: string },
+): Promise<void> =>
+  withClient(async (client) => {
+    const { accountId, professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      `insert into schedule_exception (account_id, professional_id, kind, starts_at, ends_at)
+       values ($1, $2, 'break', $3, $4)`,
+      [accountId, professionalId, range.startsAt, range.endsAt],
+    );
+  });
+
 /**
  * An appointment of the e2e barber with their first service (after
  * seedService), booked `createdAt`. Returns its id.

@@ -7,4 +7,5 @@ export * from "drizzle-orm";
 export type { db } from "./client";
 export * from "./schema";
 export * from "./schemas";
+export * from "./schedule-conflict";
 export * from "./onboarding-rules";
