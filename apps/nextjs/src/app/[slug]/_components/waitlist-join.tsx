@@ -7,6 +7,7 @@ import { isTRPCClientError } from "@trpc/client";
 import { BellIcon, CheckIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 
+import type { AppRouter } from "@acme/api";
 import { JoinWaitlistSchema } from "@acme/db";
 import { cn } from "@acme/ui";
 import { Button } from "@acme/ui/button";
@@ -19,10 +20,16 @@ import {
 } from "@acme/ui/sheet";
 
 import { Field } from "~/app/agenda/_components/onboarding/field";
+import {
+  forgetPhoneProof,
+  savedPhoneProof,
+  savePhoneProof,
+} from "~/lib/phone-proofs";
 import { bookingDays } from "~/lib/public-booking-days";
 import { browserPushEnv, browserSubscription, pushSupport } from "~/lib/push";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { PhoneCodeForm } from "./phone-code-form";
 
 // Same rules as the server: the name and the WhatsApp (normalized on parse).
 const ContactSchema = JoinWaitlistSchema.pick({
@@ -180,10 +187,23 @@ export function WaitlistForm(props: {
  * "Avisame si se libera un turno": joins the barber's waitlist, with a push
  * device when this browser can receive one and the client wants it.
  */
-export function WaitlistJoin(props: { slug: string; today: string }) {
+export function WaitlistJoin(props: {
+  slug: string;
+  today: string;
+  /** The barber needs a WhatsApp code: same proof as booking, kept per browser. */
+  phoneCodeRequired?: boolean;
+}) {
   const trpc = useTRPC();
   const publicKey = useQuery(trpc.bookingReminder.publicKey.queryOptions());
   const join = useMutation(trpc.waitlist.join.mutationOptions());
+  const requestCode = useMutation(
+    trpc.publicBooking.requestCode.mutationOptions(),
+  );
+  const verifyCode = useMutation(
+    trpc.publicBooking.verifyCode.mutationOptions(),
+  );
+  // The values waiting for the WhatsApp code; null = show the form.
+  const [codeFor, setCodeFor] = useState<WaitlistValues | null>(null);
   const [open, setOpen] = useState(false);
   const [supported, setSupported] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
@@ -198,39 +218,14 @@ export function WaitlistJoin(props: { slug: string; today: string }) {
   const key = publicKey.data;
   const canPush = supported && !!key;
 
-  const submit = async (values: WaitlistValues) => {
+  // Busy flag and one Spanish error for every step (browser errors carry English).
+  const run = async (step: () => Promise<void>) => {
     setIsWorking(true);
     setError(undefined);
     try {
-      let device:
-        { endpoint: string; p256dh: string; auth: string } | undefined;
-      if (values.wantsPush && key) {
-        // The browser asks only now; a "no" still joins, without push.
-        const permission = await Notification.requestPermission().catch(
-          () => "denied" as const,
-        );
-        if (permission === "granted") {
-          const sub = await browserSubscription(key);
-          const json = sub.toJSON();
-          device = {
-            endpoint: sub.endpoint,
-            p256dh: json.keys?.p256dh ?? "",
-            auth: json.keys?.auth ?? "",
-          };
-        }
-      }
-      await join.mutateAsync({
-        slug: props.slug,
-        clientName: values.clientName,
-        clientPhone: values.clientPhone,
-        preferredDate: values.preferredDate,
-        preferredBand: values.preferredBand,
-        device,
-      });
-      setJoined({ withPush: !!device });
+      await step();
     } catch (e) {
       setError(
-        // Browser errors (DOMException) carry English, technical text.
         isTRPCClientError(e)
           ? errorMessage(e)
           : "No pudimos anotarte. Probá de nuevo.",
@@ -238,6 +233,78 @@ export function WaitlistJoin(props: { slug: string; today: string }) {
     } finally {
       setIsWorking(false);
     }
+  };
+
+  const askCode = async (values: WaitlistValues) => {
+    await requestCode.mutateAsync({
+      slug: props.slug,
+      clientPhone: values.clientPhone,
+    });
+    setCodeFor(values);
+  };
+
+  const submit = async (values: WaitlistValues, proofToken?: string) => {
+    const token = proofToken ?? savedPhoneProof(props.slug, values.clientPhone);
+    if (props.phoneCodeRequired && !token) {
+      await askCode(values);
+      return;
+    }
+    let device: { endpoint: string; p256dh: string; auth: string } | undefined;
+    if (values.wantsPush && key) {
+      // The browser asks only now; a "no" still joins, without push.
+      const permission = await Notification.requestPermission().catch(
+        () => "denied" as const,
+      );
+      if (permission === "granted") {
+        const sub = await browserSubscription(key);
+        const json = sub.toJSON();
+        device = {
+          endpoint: sub.endpoint,
+          p256dh: json.keys?.p256dh ?? "",
+          auth: json.keys?.auth ?? "",
+        };
+      }
+    }
+    try {
+      await join.mutateAsync({
+        slug: props.slug,
+        clientName: values.clientName,
+        clientPhone: values.clientPhone,
+        preferredDate: values.preferredDate,
+        preferredBand: values.preferredBand,
+        device,
+        proofToken: token,
+      });
+    } catch (e) {
+      // A kept proof expired or was revoked: ask for a new code. A proof just
+      // issued is never retried with another paid code; the error is shown.
+      if (
+        proofToken ||
+        !isTRPCClientError<AppRouter>(e) ||
+        e.data?.code !== "FORBIDDEN"
+      )
+        throw e;
+      forgetPhoneProof(props.slug, values.clientPhone);
+      await askCode(values);
+      return;
+    }
+    setCodeFor(null);
+    setJoined({ withPush: !!device });
+  };
+
+  const verify = async (values: WaitlistValues, code: string) => {
+    const proof = await verifyCode.mutateAsync({
+      slug: props.slug,
+      clientPhone: values.clientPhone,
+      code,
+    });
+    savePhoneProof({
+      slug: props.slug,
+      phone: values.clientPhone,
+      token: proof.proofToken,
+      expiresAt: proof.expiresAt.getTime(),
+    });
+    await submit(values, proof.proofToken);
   };
 
   return (
@@ -279,13 +346,25 @@ export function WaitlistJoin(props: { slug: string; today: string }) {
                 Cerrar
               </Button>
             </div>
+          ) : codeFor ? (
+            <PhoneCodeForm
+              isPending={isWorking}
+              error={error}
+              submitLabel="Verificar y anotarme"
+              onVerify={(code) => void run(() => verify(codeFor, code))}
+              onResend={() => void run(() => askCode(codeFor))}
+              onChangePhone={() => {
+                setError(undefined);
+                setCodeFor(null);
+              }}
+            />
           ) : (
             <WaitlistForm
               today={props.today}
               canPush={canPush}
               isPending={isWorking}
               error={error}
-              onSubmit={(values) => void submit(values)}
+              onSubmit={(values) => void run(() => submit(values))}
             />
           )}
         </SheetContent>

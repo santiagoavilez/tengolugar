@@ -70,6 +70,27 @@ it("logs one masked failure with HTTP status and never logs the code or credenti
   );
 });
 
+it("logs Meta's numeric error code, so a missing template (132001) shows at once", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const body = {
+    error: { code: 132001, message: "Template name does not exist" },
+  };
+  const sender = createWhatsAppCodeSender({
+    phoneNumberId: "12345",
+    accessToken: "secret",
+    production: true,
+    fetch: vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 404 })),
+  });
+  await expect(sender.sendCode("5492984123456", "123456")).rejects.toThrow(
+    "404",
+  );
+  expect(log).toHaveBeenCalledWith(
+    "WhatsApp code delivery failed: HTTP 404 (Meta code 132001); phone=***456",
+  );
+});
+
 it.each([
   ["AbortError", "abort"],
   ["TimeoutError", "timeout"],

@@ -4,9 +4,13 @@ import { JoinWaitlistSchema, MarkWaitlistNotifiedSchema } from "@acme/db";
 import { db } from "@acme/db/client";
 
 import type { WaitlistHooks } from "./waitlist.service";
+import { isDemoUser } from "../../lib/demo";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
+import { whatsAppCodeSender } from "../../lib/whatsapp-code-sender";
 import { professionalProcedure } from "../../trpc";
+import { createPhoneVerificationRepository } from "../phone-verification/phone-verification.repository";
+import { createPhoneVerificationService } from "../phone-verification/phone-verification.service";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createWaitlistRepository } from "./waitlist.repository";
@@ -19,9 +23,20 @@ const keys = vapidKeysFromEnv({
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
 });
 
+const phoneVerification = createPhoneVerificationService({
+  repository: createPhoneVerificationRepository(db),
+  sender: whatsAppCodeSender(),
+});
+// Same rule as public booking: the code flag, and never for the demo barber.
+const requirePhoneCode = process.env.WHATSAPP_BOOKING_CODE === "true";
+
 const waitlist = createWaitlistService({
   repository: createWaitlistRepository(db),
   sender: keys ? createWebPushSender(keys) : null,
+  isPhoneProven: (owner, phone, proofToken) =>
+    !requirePhoneCode || isDemoUser(owner.clerkUserId)
+      ? Promise.resolve(true)
+      : phoneVerification.isVerified(owner.accountId, phone, proofToken),
 });
 
 /** Most a cancellation or a booking waits for the waitlist, like the barber's notice. */

@@ -2,7 +2,9 @@ import type { WhatsAppReminderPort } from "../modules/booking-reminder/booking-r
 import { UnconfirmedSendError } from "./unconfirmed-send-error";
 
 /** Meta's numeric error code from a refusal body; null when there is none. */
-const metaErrorCode = async (response: Response): Promise<number | null> => {
+export const metaErrorCode = async (
+  response: Response,
+): Promise<number | null> => {
   try {
     const body = (await response.json()) as { error?: { code?: unknown } };
     return typeof body.error?.code === "number" ? body.error.code : null;

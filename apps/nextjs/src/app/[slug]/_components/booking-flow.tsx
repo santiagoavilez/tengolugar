@@ -267,7 +267,11 @@ export function BookingFlow(props: {
       </Step>
 
       <div className="mt-6">
-        <WaitlistJoin slug={profile.slug} today={props.today} />
+        <WaitlistJoin
+          slug={profile.slug}
+          today={props.today}
+          phoneCodeRequired={profile.phoneCodeRequired}
+        />
       </div>
 
       <Sheet open={open} onOpenChange={setOpen}>

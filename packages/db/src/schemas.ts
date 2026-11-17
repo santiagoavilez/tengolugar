@@ -476,6 +476,7 @@ export const BookingReminderSubscribeSchema = PublicBookingTokenSchema.extend(
  * the public page. No date = any day; the push device is optional.
  */
 export const JoinWaitlistSchema = PublicProfileSchema.extend({
+  proofToken: z.string().min(20).max(200).optional(),
   clientName: z
     .string()
     .trim()
