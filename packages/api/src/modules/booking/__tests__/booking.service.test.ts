@@ -364,19 +364,21 @@ describe("booking service: createBlock", () => {
     endsAt: new Date("2026-11-09T14:00:00Z"),
   };
 
-  it.each([4, 721])(
-    "refuses a %i-minute block in the service too",
-    async (minutes) => {
-      const { service, repository } = createTestService();
-      await expect(
-        service.createBlock("a", "p", "u", {
-          startsAt: range.startsAt,
-          endsAt: new Date(range.startsAt.getTime() + minutes * 60_000),
-        }),
-      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      expect(repository.insertBooking).not.toHaveBeenCalled();
-    },
-  );
+  it("accepts a block for the rest of the day from 08:00 (960 minutes)", async () => {
+    const { service, repository } = createTestService();
+    repository.insertBooking.mockResolvedValue({ id: "b1" });
+    const endsAt = new Date(range.startsAt.getTime() + 960 * 60_000);
+    await service.createBlock("a", "p", "u", {
+      startsAt: range.startsAt,
+      endsAt,
+    });
+    expect(repository.insertBooking).toHaveBeenCalledWith(
+      "a",
+      "p",
+      expect.objectContaining({ kind: "block", endsAt }),
+      expect.any(Date),
+    );
+  });
 
   it("returns a Spanish conflict when an exception wins the booking race", async () => {
     const { service, repository } = createTestService();

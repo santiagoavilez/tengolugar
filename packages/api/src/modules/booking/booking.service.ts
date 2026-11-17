@@ -224,9 +224,6 @@ export const createBookingService = ({
     clerkUserId: string,
     input: { startsAt: Date; endsAt: Date; note?: string },
   ) => {
-    assertDuration(
-      (input.endsAt.getTime() - input.startsAt.getTime()) / MS_PER_MIN,
-    );
     return toBookingView(
       await insert(accountId, professionalId, {
         kind: "block",

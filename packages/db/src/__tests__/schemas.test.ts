@@ -503,20 +503,13 @@ describe("booking schemas", () => {
   const start = new Date("2026-11-09T13:00:00Z");
   const end = new Date("2026-11-09T14:00:00Z");
 
-  it.each([4, 721])("rejects a manual block lasting %i minutes", (minutes) => {
+  // Blocks keep their pre-BOOK-002 rule: the 5-720 limit is for appointments,
+  // and "Resto del día" from 08:00 blocks 960 minutes.
+  it("accepts a block for the rest of the day, longer than 720 minutes", () => {
     expect(
       CreateBlockSchema.safeParse({
         startsAt: start,
-        endsAt: new Date(start.getTime() + minutes * 60_000),
-      }).success,
-    ).toBe(false);
-  });
-
-  it.each([5, 720])("accepts a manual block lasting %i minutes", (minutes) => {
-    expect(
-      CreateBlockSchema.safeParse({
-        startsAt: start,
-        endsAt: new Date(start.getTime() + minutes * 60_000),
+        endsAt: new Date(start.getTime() + 960 * 60_000),
       }).success,
     ).toBe(true);
   });
