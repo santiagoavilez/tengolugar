@@ -24,6 +24,7 @@ drizzle.config.ts
 ```bash
 pnpm --filter @acme/db db:generate # offline; writes migrations/ (inline dummy POSTGRES_URL is fine)
 POSTGRES_URL=<localhost url> pnpm --filter @acme/db db:migrate # applies pending migrations; ALWAYS pass an explicit URL
+# db:migrate sets lock_timeout = 5s: a migration that waits for a lock fails (55P03) instead of stalling app queries; re-run the deploy when traffic is low.
 pnpm db:studio
 pnpm --filter @acme/db test
 pnpm db:test:up && pnpm test:integration && pnpm db:test:down # real Postgres 17 on :5433 (Docker)

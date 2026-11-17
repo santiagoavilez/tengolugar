@@ -8,6 +8,7 @@ const SIGNED: SignedUpload = {
   apiKey: "key_1",
   timestamp: 1700000000,
   allowedFormats: "jpg,png",
+  transformation: "c_limit,h_2000,w_2000",
   assetFolder: "dev/professionals/u/gallery",
   publicId: "dev/professionals/u/gallery/abc",
   signature: "sig",
@@ -17,17 +18,17 @@ const image = (bytes = 10, type = "image/png") =>
   new File([new Uint8Array(bytes)], "a.png", { type });
 
 describe("imageProblem", () => {
-  it("accepts an image up to 5 MB", () => {
+  it("accepts an image up to the 10 MB Cloudinary takes on the free plan", () => {
     expect(imageProblem(image())).toBeNull();
-    expect(imageProblem(image(5 * 1024 * 1024))).toBeNull();
+    expect(imageProblem(image(10 * 1024 * 1024))).toBeNull();
   });
 
   it("refuses other files and heavier images, in Spanish", () => {
     expect(imageProblem(image(10, "application/pdf"))).toBe(
       "Elegí una imagen (JPG, PNG o WebP).",
     );
-    expect(imageProblem(image(5 * 1024 * 1024 + 1))).toBe(
-      "La foto pesa más de 5 MB. Elegí una más liviana.",
+    expect(imageProblem(image(10 * 1024 * 1024 + 1))).toBe(
+      "La foto pesa más de 10 MB. Elegí una más liviana.",
     );
   });
 });
@@ -56,6 +57,7 @@ describe("uploadSigned", () => {
       signature: "sig",
       public_id: SIGNED.publicId,
       allowed_formats: "jpg,png",
+      transformation: "c_limit,h_2000,w_2000",
       asset_folder: SIGNED.assetFolder,
     });
   });

@@ -23,6 +23,10 @@ env:
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
 
+# Least privilege: the jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   # One job on purpose: every separate job pays checkout + setup + install and
   # is billed rounded up to the minute. Quality steps keep running after one

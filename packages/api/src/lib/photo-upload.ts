@@ -28,15 +28,20 @@ export interface SignedPhotoUpload {
   apiKey: string;
   timestamp: number;
   allowedFormats: string;
+  /** Incoming transformation: Cloudinary applies it before storing the file. */
+  transformation: string;
   /** Folder shown in the Cloudinary console (dynamic-folder accounts). */
   assetFolder: string;
   publicId: string;
   signature: string;
 }
 
-// Browser uploads go straight to Cloudinary; the 5 MB size cap is enforced in
-// the client only (signed params cannot cap the size), formats are signed.
+// Browser uploads go straight to Cloudinary. Signed params cannot cap the bytes
+// of a request (the plan's file limit does), so the server signs what is
+// stored: the format list and a resize applied before storing. The browser
+// shrinks to the same size first, for speed; this is the guarantee.
 const ALLOWED_FORMATS = "jpg,jpeg,png,webp,heic";
+const MAX_STORED = "c_limit,h_2000,w_2000";
 
 /** Cloudinary signed uploads: SHA-1 of "k=v&k=v" (sorted keys) + api secret. */
 export const signCloudinaryParams = (
@@ -81,6 +86,7 @@ export const createPhotoUploads = (deps: {
         asset_folder: assetFolder,
         public_id: publicId,
         timestamp,
+        transformation: MAX_STORED,
       },
       apiSecret,
     );
@@ -89,6 +95,7 @@ export const createPhotoUploads = (deps: {
       apiKey,
       timestamp,
       allowedFormats: ALLOWED_FORMATS,
+      transformation: MAX_STORED,
       assetFolder,
       publicId,
       signature,

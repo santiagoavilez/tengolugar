@@ -41,15 +41,31 @@ describe("createPhotoUploads", () => {
       apiKey: "key_1",
       timestamp: 1700000000,
       allowedFormats: "jpg,jpeg,png,webp,heic",
+      transformation: "c_limit,h_2000,w_2000",
       assetFolder: "dev/professionals/user_1/avatar",
       publicId: "dev/professionals/user_1/avatar/0123abcd",
-      signature: "ef344adeb2e359d5515255ed3cd393061018c089",
+      signature: expect.any(String),
     });
     expect(uploads.sign("user_1", "gallery")).toMatchObject({
       assetFolder: "dev/professionals/user_1/gallery",
       publicId: "dev/professionals/user_1/gallery/0123abcd",
-      signature: "717eebb96d775ad02f58dc5ce1272128b0339aeb",
     });
+  });
+
+  it("signs a size cap Cloudinary applies before storing, so the browser cannot drop it", () => {
+    const signed = uploads.sign("user_1", "gallery");
+    expect(signed.signature).toBe(
+      signCloudinaryParams(
+        {
+          allowed_formats: signed.allowedFormats,
+          asset_folder: signed.assetFolder,
+          public_id: signed.publicId,
+          timestamp: signed.timestamp,
+          transformation: "c_limit,h_2000,w_2000",
+        },
+        "s3cret",
+      ),
+    );
   });
 
   it("falls back to the dev folder when none is configured", () => {

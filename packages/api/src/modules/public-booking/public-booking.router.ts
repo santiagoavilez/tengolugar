@@ -48,6 +48,7 @@ export const createPublicBookingRouter = () =>
     verifyCode: rateLimitedProcedure(RATE_LIMITS.bookingCodeVerify)
       .input(PublicVerifyCodeSchema)
       .mutation(({ input }) => publicBooking.verifyCode(input)),
+    activeSlugs: publicProcedure.query(() => publicBooking.activeSlugs()),
     profile: publicProcedure
       .input(PublicProfileSchema)
       .query(({ input }) => publicBooking.profile(input.slug)),

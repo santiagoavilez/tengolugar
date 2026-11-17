@@ -3,6 +3,7 @@ import { SignIn } from "@clerk/nextjs";
 
 export const metadata: Metadata = {
   title: "Iniciar sesión | Tengo Lugar",
+  robots: { index: false, follow: false },
 };
 
 export default function SignInPage() {

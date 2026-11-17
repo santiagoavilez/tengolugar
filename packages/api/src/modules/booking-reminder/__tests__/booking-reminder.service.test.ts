@@ -155,7 +155,7 @@ describe("booking reminder service: daily send", () => {
       sender.send.mock.invocationCallOrder[0] ?? 0,
     );
     expect(repository.release).not.toHaveBeenCalled();
-    expect(result).toEqual({ sent: 1, dropped: 0, failed: 0 });
+    expect(result).toEqual({ sent: 1, dropped: 0, failed: 0, unconfirmed: 0 });
   });
 
   it("skips bookings later today and the day after tomorrow, in the account zone", async () => {
@@ -167,7 +167,12 @@ describe("booking reminder service: daily send", () => {
       due({ id: "later", startsAt: at("2026-03-12T03:30:00Z") }),
     ]);
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      unconfirmed: 0,
+    });
     expect(sender.send).not.toHaveBeenCalled();
     expect(repository.claim).not.toHaveBeenCalled();
   });
@@ -177,7 +182,12 @@ describe("booking reminder service: daily send", () => {
     repository.listUnsent.mockResolvedValue([due()]);
     repository.claim.mockResolvedValue(false);
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      unconfirmed: 0,
+    });
     expect(sender.send).not.toHaveBeenCalled();
   });
 
@@ -196,7 +206,7 @@ describe("booking reminder service: daily send", () => {
 
     const result = await service.sendDue();
 
-    expect(result).toEqual({ sent: 1, dropped: 1, failed: 1 });
+    expect(result).toEqual({ sent: 1, dropped: 1, failed: 1, unconfirmed: 0 });
     expect(repository.release).toHaveBeenCalledTimes(2);
     expect(repository.release).toHaveBeenCalledWith("b-gone", "gone");
     expect(repository.release).toHaveBeenCalledWith("b-flaky", "flaky");
@@ -218,7 +228,12 @@ describe("booking reminder service: daily send", () => {
       .mockResolvedValueOnce(true);
     sender.send.mockResolvedValue({ ok: true });
 
-    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
+    expect(await service.sendDue()).toEqual({
+      sent: 1,
+      dropped: 0,
+      failed: 1,
+      unconfirmed: 0,
+    });
     expect(sender.send).toHaveBeenCalledTimes(1);
   });
 
@@ -228,7 +243,12 @@ describe("booking reminder service: daily send", () => {
     repository.claim.mockResolvedValue(true);
     sender.send.mockRejectedValue(new Error("boom"));
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 1 });
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 1,
+      unconfirmed: 0,
+    });
     expect(repository.release).toHaveBeenCalledWith("b-throws", "throws");
     expect(log).toHaveBeenCalledWith("reminder: send failed", "boom");
   });
@@ -242,7 +262,12 @@ describe("booking reminder service: daily send", () => {
     repository.claim.mockResolvedValue(true);
     sender.send.mockResolvedValue({ ok: true });
 
-    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
+    expect(await service.sendDue()).toEqual({
+      sent: 1,
+      dropped: 0,
+      failed: 1,
+      unconfirmed: 0,
+    });
     expect(repository.claim).toHaveBeenCalledTimes(1);
     expect(repository.claim).toHaveBeenCalledWith("b-ok", "ok", NOW);
     expect(repository.drop).toHaveBeenCalledWith("bad-zone");
@@ -264,7 +289,12 @@ describe("booking reminder service: daily send", () => {
       .mockResolvedValueOnce({ ok: true });
     repository.release.mockRejectedValue(new Error("db down"));
 
-    expect(await service.sendDue()).toEqual({ sent: 1, dropped: 0, failed: 1 });
+    expect(await service.sendDue()).toEqual({
+      sent: 1,
+      dropped: 0,
+      failed: 1,
+      unconfirmed: 0,
+    });
     expect(log).toHaveBeenCalledWith(
       "reminder: could not release a failed reminder",
       expect.any(Error),
@@ -274,7 +304,12 @@ describe("booking reminder service: daily send", () => {
   it("sends nothing without VAPID keys", async () => {
     const { service, repository } = createTestService({ sender: false });
 
-    expect(await service.sendDue()).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(await service.sendDue()).toEqual({
+      sent: 0,
+      dropped: 0,
+      failed: 0,
+      unconfirmed: 0,
+    });
     expect(repository.listUnsent).not.toHaveBeenCalled();
   });
 });

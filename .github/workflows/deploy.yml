@@ -15,6 +15,10 @@ concurrency:
   group: deploy-main
   cancel-in-progress: false
 
+# Least privilege: the jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

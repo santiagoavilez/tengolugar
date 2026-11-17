@@ -601,7 +601,14 @@ export const createPublicBookingService = ({
     throw badRequest("Este turno ya no se puede cancelar");
   };
 
+  /** Active barbers' public links, for the sitemap (the demo is not a real barber). */
+  const activeSlugs = async () =>
+    (await repository.listActiveSlugs())
+      .filter((row) => !isDemoUser(row.clerkUserId))
+      .map((row) => row.slug);
+
   return {
+    activeSlugs,
     profile,
     slots,
     requestCode,

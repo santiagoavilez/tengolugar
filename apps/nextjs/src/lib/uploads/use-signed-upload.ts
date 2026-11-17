@@ -5,13 +5,15 @@ import { useState } from "react";
 import { toast } from "@acme/ui/toast";
 
 import type { SignedUpload } from "./cloudinary-upload";
-import { imageProblem, uploadSigned } from "./cloudinary-upload";
+import { imageProblem, notAnImage, uploadSigned } from "./cloudinary-upload";
+import { shrinkImage } from "./shrink-image";
 
 export type UploadStatus = "idle" | "uploading" | "error";
 
 /**
- * Upload state for any picker: validates the file, asks the server for a
- * signature, uploads to Cloudinary and reports the public id. The UI is the
+ * Upload state for any picker: validates the file, shrinks it in the browser,
+ * asks the server for a signature, uploads to Cloudinary and reports the
+ * public id. The UI is the
  * caller's; failures are toasted here so every picker says the same thing.
  */
 export function useSignedUpload(options: {
@@ -23,8 +25,16 @@ export function useSignedUpload(options: {
 
   const run = async (file: File) => {
     setStatus("uploading");
+    const shrunk = await shrinkImage(file);
+    // Only a photo the browser could not shrink can still be too heavy.
+    const problem = imageProblem(shrunk);
+    if (problem) {
+      setStatus("idle");
+      toast.error(problem);
+      return;
+    }
     try {
-      const publicId = await uploadSigned(file, await options.sign());
+      const publicId = await uploadSigned(shrunk, await options.sign());
       setStatus("idle");
       options.onUploaded(publicId);
     } catch {
@@ -33,9 +43,9 @@ export function useSignedUpload(options: {
     }
   };
 
-  /** Validates and uploads; returns false (with a toast) when the file is refused. */
+  /** Validates and uploads; returns false (with a toast) when the file is not an image. */
   const upload = (file: File): boolean => {
-    const problem = imageProblem(file);
+    const problem = notAnImage(file);
     if (problem) {
       toast.error(problem);
       return false;

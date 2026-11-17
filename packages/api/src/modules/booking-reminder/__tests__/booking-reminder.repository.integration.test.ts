@@ -213,7 +213,7 @@ describe("booking reminder repository (real Postgres)", () => {
 
     expect(send).toHaveBeenCalledTimes(1);
     expect(runs.map((r) => r.sent).sort()).toEqual([0, 1]);
-    expect(again).toEqual({ sent: 0, dropped: 0, failed: 0 });
+    expect(again).toEqual({ sent: 0, dropped: 0, failed: 0, unconfirmed: 0 });
   });
 
   it("removes, drops, and cascades with the booking", async () => {

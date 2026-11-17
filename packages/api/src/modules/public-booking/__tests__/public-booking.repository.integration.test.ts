@@ -34,7 +34,9 @@ const NOW = new Date("2026-11-05T12:00:00Z");
 const at = (hhmm: string, day = "09") =>
   new Date(`2026-11-${day}T${hhmm}:00.000Z`);
 
-const service = () =>
+const service = (
+  over: Partial<Parameters<typeof createPublicBookingService>[0]> = {},
+) =>
   createPublicBookingService({
     phoneVerification: verifiedPhonePort(),
     repository: createPublicBookingRepository(
@@ -43,6 +45,7 @@ const service = () =>
       >[0],
     ),
     now: () => NOW,
+    ...over,
   });
 
 /** One barber with one 30 min service and Monday open 09:00-13:00 local. */
@@ -526,6 +529,28 @@ describe("public booking (real Postgres)", () => {
         code: "NOT_FOUND",
         message: "No encontramos a este barbero",
       });
+    });
+  });
+
+  describe("activeSlugs", () => {
+    it("lists only the pages a visitor can open, without the demo barber", async () => {
+      await seedBarber("a");
+      const { professional } = await seedBarber("b");
+      const demo = await seedBarber("demo");
+      await testDb()
+        .update(Professional)
+        .set({ isActive: false })
+        .where(eq(Professional.id, professional.id));
+      await testDb()
+        .update(Professional)
+        .set({ clerkUserId: "user_demo" })
+        .where(eq(Professional.id, demo.professional.id));
+      const svc = service({ isDemoUser: (id) => id === "user_demo" });
+      const slugs = await svc.activeSlugs();
+      expect(slugs).toEqual(["a"]);
+      // Every listed link opens: same visibility rule as the profile page.
+      for (const slug of slugs)
+        await expect(svc.profile(slug)).resolves.toBeDefined();
     });
   });
 

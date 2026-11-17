@@ -141,6 +141,7 @@ describe("profile container", () => {
         apiKey: "k",
         timestamp: 1,
         allowedFormats: "jpg",
+        transformation: "c_limit,h_2000,w_2000",
         assetFolder: "dev/professionals/user_1",
         publicId: "dev/professionals/user_1/new",
         signature: "s",

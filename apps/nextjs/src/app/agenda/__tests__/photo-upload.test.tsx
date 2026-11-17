@@ -11,6 +11,7 @@ const signed = {
   apiKey: "key_1",
   timestamp: 1700000000,
   allowedFormats: "jpg,png",
+  transformation: "c_limit,h_2000,w_2000",
   assetFolder: "dev/professionals/user_1",
   publicId: "dev/professionals/user_1/abc",
   signature: "sig",
@@ -74,15 +75,16 @@ describe("photo upload", () => {
     );
   });
 
-  it("rejects a non-image or a file over 5 MB before any request", () => {
+  it("rejects a non-image, or one it cannot shrink over 10 MB, before any request", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const { signUpload, pick } = setup();
 
     pick(file("application/pdf"));
-    pick(file("image/png", 5 * 1024 * 1024 + 1));
+    // jsdom cannot decode images: the original goes on, as with HEIC on Chrome.
+    pick(file("image/png", 10 * 1024 * 1024 + 1));
 
-    expect(toast.error).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
     expect(signUpload).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });

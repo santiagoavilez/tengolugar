@@ -51,3 +51,16 @@ test("the landing fits a narrow phone screen", async ({ page }) => {
     ),
   ).toBe(true);
 });
+
+// Crawlers carry no session: the sitemap and robots.txt must answer them.
+test("a crawler reads robots.txt and the sitemap without signing in", async ({
+  request,
+}) => {
+  const robots = await request.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toContain("/sitemap.xml");
+
+  const sitemap = await request.get("/sitemap.xml", { maxRedirects: 0 });
+  expect(sitemap.status()).toBe(200);
+  expect(await sitemap.text()).toContain("<urlset");
+});

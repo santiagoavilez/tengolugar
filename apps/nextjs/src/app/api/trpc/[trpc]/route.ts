@@ -12,8 +12,9 @@ const isAllowedOrigin = (origin: string): boolean => {
   if (env.NEXT_PUBLIC_APP_URL && origin === env.NEXT_PUBLIC_APP_URL) {
     return true;
   }
-  // Preview deployments live on *.vercel.app.
-  if (origin.endsWith(".vercel.app")) return true;
+  // This deployment's own *.vercel.app hosts (previews), never anyone else's.
+  const ownHosts = [env.VERCEL_URL, env.VERCEL_BRANCH_URL].filter(Boolean);
+  if (ownHosts.some((host) => origin === `https://${host}`)) return true;
   return (
     env.NODE_ENV !== "production" &&
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)

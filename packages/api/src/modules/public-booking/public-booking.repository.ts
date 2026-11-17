@@ -48,6 +48,21 @@ export const createPublicBookingRepository = (db: DbType) => {
   const bookings = createBookingRepository(db);
   const gallery = createGalleryRepository(db);
 
+  /**
+   * Every active barber's link (cross-account on purpose: the sitemap lists
+   * public pages only). Same visibility rule as `findProfile`.
+   */
+  const listActiveSlugs = () =>
+    db
+      .select({
+        slug: Professional.slug,
+        clerkUserId: Professional.clerkUserId,
+      })
+      .from(Professional)
+      .innerJoin(Account, eq(Account.id, Professional.accountId))
+      .where(eq(Professional.isActive, true))
+      .orderBy(Professional.slug);
+
   const findProfile = async (slug: string) => {
     const [row] = await db
       .select({
@@ -347,6 +362,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     );
 
   return {
+    listActiveSlugs,
     findProfile,
     listActiveServices,
     insertWithPhoneLimit,

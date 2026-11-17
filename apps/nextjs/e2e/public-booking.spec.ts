@@ -375,6 +375,7 @@ test.describe("public routes (anonymous)", () => {
       sent: expect.any(Number),
       dropped: expect.any(Number),
       failed: expect.any(Number),
+      unconfirmed: expect.any(Number),
       waitlistExpired: expect.any(Number),
       rateLimitsPurged: expect.any(Number),
       photosDeleted: {

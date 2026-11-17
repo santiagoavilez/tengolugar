@@ -15,6 +15,7 @@ const isPublicRoute = createRouteMatcher([
   "/probar",
   "/manifest.json",
   "/robots.txt",
+  "/sitemap.xml",
   // Link-preview images: social crawlers carry no session.
   "/api/og(.*)",
   "/sw.js",

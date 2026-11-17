@@ -34,6 +34,7 @@ const setup = (hours = 0, startsAt = start) => {
   };
   const repository = {
     findByToken: vi.fn().mockResolvedValue(row),
+    listActiveSlugs: vi.fn(),
     findProfile: vi.fn().mockResolvedValue({
       professional: { id: "p", accountId: "a", minLeadMinutes: 30 },
       account: { timezone: row.timezone, slotStepMin: 30 },

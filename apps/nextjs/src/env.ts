@@ -7,6 +7,8 @@ import { z } from "zod";
 const isProductionDeploy = process.env.VERCEL_ENV === "production";
 const inProduction = <T extends z.ZodTypeAny>(schema: T) =>
   isProductionDeploy ? schema : schema.optional();
+// Any Vercel build (production or preview); Vercel sets VERCEL=1.
+const onVercel = process.env.VERCEL === "1";
 const whatsAppCodeOn = process.env.WHATSAPP_BOOKING_CODE === "true";
 const whatsAppCredential = whatsAppCodeOn
   ? inProduction(z.string().min(1))
@@ -47,6 +49,10 @@ export const env = createEnv({
     // Vercel sends it as a bearer token to the cron routes; unset = they refuse
     // every call, so it is required in production (reminders would stop).
     CRON_SECRET: inProduction(z.string().min(16)),
+    // The origin check trusts this deployment's own host. Vercel provides it
+    // when "Automatically expose System Environment Variables" is on; a deploy
+    // without it fails here instead of answering 403 to its own pages.
+    VERCEL_URL: onVercel ? z.string().min(1) : z.string().optional(),
     // Clerk user of the demo barber (/demo, /probar); unset = the demo is off.
     DEMO_CLERK_USER_ID: z.string().min(1).optional(),
   },

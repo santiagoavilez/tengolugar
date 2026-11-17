@@ -53,9 +53,7 @@ export function GalleryPicker(props: {
         disabled={status === "uploading" || props.disabled}
         onChange={handleChange}
       />
-      <p className="text-xs text-muted-foreground">
-        JPG, PNG o WebP. Máximo 5 MB.
-      </p>
+      <p className="text-xs text-muted-foreground">JPG, PNG o WebP.</p>
       {canRetry && (
         <Button
           type="button"
