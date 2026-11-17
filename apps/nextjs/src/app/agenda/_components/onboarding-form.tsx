@@ -17,7 +17,9 @@ import type {
   OnboardValues,
 } from "./onboarding/types";
 import type { SlugCheck } from "./onboarding/use-slug-availability";
+import type { PhoneCodePort } from "~/components/signup-phone-verification";
 import type { SignedUpload } from "~/lib/uploads/cloudinary-upload";
+import { useSignupPhone } from "~/components/use-signup-phone";
 import { useMultiStepForm } from "~/lib/use-multi-step-form";
 import { ONBOARDING_STEPS } from "./onboarding/onboarding-steps";
 import { StepProgress } from "./onboarding/step-progress";
@@ -26,6 +28,7 @@ import { useSlugAvailability } from "./onboarding/use-slug-availability";
 export type { OnboardValues, SlugCheck };
 
 export function OnboardingForm(props: {
+  phoneCode: PhoneCodePort;
   onSubmit: (values: OnboardValues) => void;
   isPending: boolean;
   /** `code` is the tRPC error code; a CONFLICT is a taken link. */
@@ -51,6 +54,10 @@ export function OnboardingForm(props: {
       photoPublicId: "",
     },
   });
+  const phoneVerification = useSignupPhone(
+    props.phoneCode,
+    form.watch("whatsapp"),
+  );
   const slug = useSlugAvailability({
     form,
     slugCheck: props.slugCheck,
@@ -71,7 +78,9 @@ export function OnboardingForm(props: {
         form.setValue(field, form.getValues(field), { shouldTouch: true });
       return (
         (await form.trigger([...fields], { shouldFocus: true })) &&
-        !slugBlocks(fields)
+        !slugBlocks(fields) &&
+        (!fields.some((field) => field === "whatsapp") ||
+          !phoneVerification.blocked)
       );
     },
   });
@@ -95,7 +104,16 @@ export function OnboardingForm(props: {
     goToField("slug");
   }, [submitError, setError, goToField]);
 
-  const submit = form.handleSubmit((values) => props.onSubmit(values));
+  const submit = form.handleSubmit((values) => {
+    if (phoneVerification.blocked) {
+      wizard.goToField("whatsapp");
+      return;
+    }
+    props.onSubmit({
+      ...values,
+      phoneProofToken: phoneVerification.proof?.proofToken,
+    });
+  });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     if (wizard.isLast) return void submit(event);
     // Enter inside a field moves forward instead of submitting early.
@@ -141,6 +159,7 @@ export function OnboardingForm(props: {
               linkHost={props.linkHost}
               cloudName={props.cloudName}
               signUpload={props.signUpload}
+              phoneVerification={phoneVerification}
             />
           </div>
 
@@ -186,7 +205,11 @@ export function OnboardingForm(props: {
               type="submit"
               size="lg"
               className="flex-1"
-              disabled={slugBlocks(wizard.step.fields)}
+              disabled={
+                slugBlocks(wizard.step.fields) ||
+                (wizard.step.fields.some((field) => field === "whatsapp") &&
+                  phoneVerification.blocked)
+              }
             >
               Siguiente
               <ArrowRightIcon aria-hidden />

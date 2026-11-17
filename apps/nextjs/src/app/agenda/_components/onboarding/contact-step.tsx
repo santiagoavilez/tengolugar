@@ -1,10 +1,11 @@
 import { Input } from "@acme/ui/input";
 
 import type { StepProps } from "./types";
+import { SignupPhoneVerification } from "~/components/signup-phone-verification";
 import { LocalityFields } from "../locality-fields";
 import { Field } from "./field";
 
-export function ContactStep({ form }: StepProps) {
+export function ContactStep({ form, phoneVerification }: StepProps) {
   const { errors } = form.formState;
 
   return (
@@ -25,6 +26,25 @@ export function ContactStep({ form }: StepProps) {
           {...form.register("whatsapp")}
         />
       </Field>
+
+      {phoneVerification?.required && !phoneVerification.proof && (
+        <SignupPhoneVerification
+          key={phoneVerification.phone}
+          phone={phoneVerification.phone}
+          port={phoneVerification.port}
+          onVerified={phoneVerification.onVerified}
+        />
+      )}
+      {phoneVerification?.proof && <p role="status">WhatsApp verificado</p>}
+      {phoneVerification?.proof?.trialAvailable === false && (
+        <p role="status">
+          Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en
+          solo lectura hasta que actives un plan.
+        </p>
+      )}
+      {phoneVerification?.error && (
+        <p role="alert">{phoneVerification.error}</p>
+      )}
 
       <LocalityFields
         province={form.watch("province")}

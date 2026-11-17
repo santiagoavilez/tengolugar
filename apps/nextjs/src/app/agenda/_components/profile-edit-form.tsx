@@ -9,6 +9,9 @@ import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 import { Textarea } from "@acme/ui/textarea";
 
+import type { PhoneCodePort } from "~/components/signup-phone-verification";
+import { SignupPhoneVerification } from "~/components/signup-phone-verification";
+import { useSignupPhone } from "~/components/use-signup-phone";
 import { LocalityFields } from "./locality-fields";
 import { Field } from "./onboarding/field";
 
@@ -17,6 +20,7 @@ export type EditProfileValues = z.output<typeof EditProfileSchema>;
 
 /** Profile fields form; the link is shown but never editable (shared links would break). */
 export function ProfileEditForm(props: {
+  phoneCode: PhoneCodePort;
   defaultValues: EditProfileInput;
   publicLink: string;
   onSubmit: (values: EditProfileValues) => void;
@@ -30,11 +34,22 @@ export function ProfileEditForm(props: {
     defaultValues: props.defaultValues,
   });
   const { errors } = form.formState;
+  const phoneVerification = useSignupPhone(
+    props.phoneCode,
+    form.watch("whatsapp"),
+    props.defaultValues.whatsapp,
+  );
   const bioLength = (form.watch("bio") ?? "").length;
 
   return (
     <form
-      onSubmit={form.handleSubmit((values) => props.onSubmit(values))}
+      onSubmit={form.handleSubmit((values) => {
+        if (!phoneVerification.blocked)
+          props.onSubmit({
+            ...values,
+            phoneProofToken: phoneVerification.proof?.proofToken,
+          });
+      })}
       noValidate
       className="space-y-6"
     >
@@ -62,6 +77,17 @@ export function ProfileEditForm(props: {
           {...form.register("whatsapp")}
         />
       </Field>
+
+      {phoneVerification.required && !phoneVerification.proof && (
+        <SignupPhoneVerification
+          key={phoneVerification.phone}
+          phone={phoneVerification.phone}
+          port={phoneVerification.port}
+          onVerified={phoneVerification.onVerified}
+        />
+      )}
+      {phoneVerification.proof && <p role="status">WhatsApp verificado</p>}
+      {phoneVerification.error && <p role="alert">{phoneVerification.error}</p>}
 
       <LocalityFields
         province={form.watch("province")}
@@ -139,7 +165,7 @@ export function ProfileEditForm(props: {
           type="submit"
           size="lg"
           className="flex-1"
-          disabled={props.isPending}
+          disabled={props.isPending || phoneVerification.blocked}
         >
           {props.isPending ? "Guardando..." : "Guardar cambios"}
         </Button>

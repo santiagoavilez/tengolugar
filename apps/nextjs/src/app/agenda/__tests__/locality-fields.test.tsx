@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ARGENTINA_PROVINCES } from "@acme/db";
 
 import georef from "~/data/georef-ar.json";
+import { fakePhoneCodePort } from "~/test/phone-code-port";
 import { ProfileEditForm } from "../_components/profile-edit-form";
 
 const defaults = {
@@ -25,6 +26,7 @@ describe("account locality form", () => {
     const onSubmit = vi.fn();
     render(
       <ProfileEditForm
+        phoneCode={fakePhoneCodePort()}
         defaultValues={defaults}
         publicLink="test/juan"
         onSubmit={onSubmit}

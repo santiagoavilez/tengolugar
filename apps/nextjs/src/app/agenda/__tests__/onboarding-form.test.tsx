@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fakePhoneCodePort } from "~/test/phone-code-port";
 import { OnboardingForm } from "../_components/onboarding-form";
 
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
@@ -36,6 +37,7 @@ const baseProps: Props = {
   signUpload: vi.fn(),
   slugCheck: null,
   onSlugSettled,
+  phoneCode: fakePhoneCodePort(),
 };
 
 const setup = (props: Partial<Props> = {}) => {
@@ -323,4 +325,34 @@ describe("onboarding form", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Algo salió mal");
     expect(screen.getByRole("button", { name: /creando/i })).toBeDisabled();
   });
+});
+
+it("blocks the contact step until its WhatsApp is proven and warns about a used trial", async () => {
+  const verify = vi.fn().mockResolvedValue({
+    proofToken: "token-token-token-token",
+    expiresAt: new Date(Date.now() + 60_000),
+    trialAvailable: false,
+  });
+  const { update } = setup({
+    phoneCode: fakePhoneCodePort({ required: true, verify }),
+  });
+  await goToStep2(update);
+  fillStep2();
+  expect(screen.getByRole("button", { name: /siguiente/i })).toBeDisabled();
+  click(/enviar código/i);
+  fireEvent.change(await screen.findByLabelText("Código de WhatsApp"), {
+    target: { value: "123456" },
+  });
+  click(/verificar whatsapp/i);
+  expect(
+    await screen.findByText(
+      "Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en solo lectura hasta que actives un plan.",
+    ),
+  ).toBeVisible();
+  expect(verify).toHaveBeenCalledWith(
+    expect.stringMatching(/^549\d{10}$/),
+    "123456",
+  );
+  next();
+  await screen.findByText("Paso 3 de 3");
 });

@@ -7,6 +7,7 @@ import { Button } from "@acme/ui/button";
 import { toast } from "@acme/ui/toast";
 
 import { PageLoader } from "~/app/_components/page-loader";
+import { usePhoneCodePort } from "~/components/use-phone-code-port";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { PhotoUpload } from "./photo-upload";
@@ -24,6 +25,7 @@ const userMessage = (
 
 export function ProfileContainer() {
   const trpc = useTRPC();
+  const phoneCode = usePhoneCodePort();
   const queryClient = useQueryClient();
   const { me } = useOnboardedAccount();
   const [editing, setEditing] = useState(false);
@@ -84,6 +86,7 @@ export function ProfileContainer() {
             }
           />
           <ProfileEditForm
+            phoneCode={phoneCode}
             defaultValues={{
               name: professional.name,
               // Stored as 549 + 10 digits; the barber types the 10 digits.

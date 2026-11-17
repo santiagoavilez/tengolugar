@@ -33,6 +33,14 @@ vi.mock("~/env", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
+      phoneCodeRequired: {
+        queryOptions: () => ({
+          queryKey: ["account", "phoneCodeRequired"],
+          queryFn: () => false,
+        }),
+      },
+      requestPhoneCode: { mutationOptions: () => ({ mutationFn: vi.fn() }) },
+      verifyPhoneCode: { mutationOptions: () => ({ mutationFn: vi.fn() }) },
       me: {
         queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }),
         queryKey: () => ["me"],

@@ -39,7 +39,14 @@ export const ONBOARDING_STEPS = [
     icon: MessageCircleIcon,
     title: "Contacto y ubicación",
     description: "Para que tus clientes te escriban y sepan dónde encontrarte.",
-    fields: ["whatsapp", "locationAddress", "locationName", "city", "province"],
+    fields: [
+      "whatsapp",
+      "phoneProofToken",
+      "locationAddress",
+      "locationName",
+      "city",
+      "province",
+    ],
     Component: ContactStep,
   },
   {
