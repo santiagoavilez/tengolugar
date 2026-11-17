@@ -97,7 +97,7 @@ it("a demo onboarding never creates a trial claim", async () => {
   expect(account.accessStatus).toBe("trial");
   expect(await testDb().select().from(TrialPhone)).toHaveLength(0);
 });
-it("a proof issued to Clerk user A never proves user B", async () => {
+it("a proof proves only its own Clerk user and number", async () => {
   const token = "proof-token";
   await testDb()
     .insert(SignupPhoneProof)
@@ -114,6 +114,9 @@ it("a proof issued to Clerk user A never proves user B", async () => {
   });
   expect(await service.isVerified("user_a", input.whatsapp, token)).toBe(true);
   expect(await service.isVerified("user_b", input.whatsapp, token)).toBe(false);
+  expect(await service.isVerified("user_a", "5491112345678", token)).toBe(
+    false,
+  );
   expect(await testDb().select().from(SignupPhoneProof)).toHaveLength(1);
 });
 it("editing the number claims it without changing access", async () => {
