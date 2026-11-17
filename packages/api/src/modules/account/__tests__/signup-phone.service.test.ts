@@ -52,6 +52,13 @@ describe("signup phone gate", () => {
     await demo.service.requestPhoneCode("demo", input.whatsapp);
     expect(demo.phoneVerification.requestCode).not.toHaveBeenCalled();
   });
+  it("sends no WhatsApp code while the flag is off", async () => {
+    const { service, phoneVerification } = setup(false);
+    await expect(
+      service.requestPhoneCode("user_a", input.whatsapp),
+    ).resolves.toBeUndefined();
+    expect(phoneVerification.requestCode).not.toHaveBeenCalled();
+  });
   it.each([undefined, "invalid-proof-token-123"])(
     "rejects absent/invalid proof %s before account insertion",
     async (phoneProofToken) => {

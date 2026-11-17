@@ -65,7 +65,8 @@ export const createAccountService = ({
       throw new TRPCError({ code: "PRECONDITION_FAILED", message });
   };
   const requestPhoneCode = (userId: string, phone: string) => {
-    if (isDemoUser(userId)) return Promise.resolve(undefined);
+    // Flag off (or demo): nothing to prove, so never pay for a WhatsApp send.
+    if (!phoneCodeRequired(userId)) return Promise.resolve(undefined);
     if (!phoneVerification)
       throw new Error("Signup phone verification is not configured");
     return phoneVerification.requestCode(userId, phone);
