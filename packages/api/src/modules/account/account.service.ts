@@ -7,7 +7,7 @@ import type {
   UpdateAccountSettingsSchema,
   UpdateProfileSchema,
 } from "@acme/db";
-import { signupSlugProblem } from "@acme/db";
+import { normalizeArgentineWhatsapp, signupSlugProblem } from "@acme/db";
 
 import type {
   PhotoDeletionsPort,
@@ -22,6 +22,16 @@ export interface AccountServiceDeps {
   deletions: PhotoDeletionsPort;
   /** The demo barber's session (`/probar`); the panel says so. */
   isDemoUser?: (clerkUserId: string) => boolean;
+  requirePhoneCode?: boolean;
+  phoneVerification?: {
+    isVerified(userId: string, phone: string, token?: string): Promise<boolean>;
+    requestCode(userId: string, phone: string): Promise<unknown>;
+    verifyCode(
+      userId: string,
+      phone: string,
+      code: string,
+    ): Promise<{ proofToken: string; expiresAt: Date }>;
+  };
 }
 
 const CONFLICT_BY_CONSTRAINT: Record<string, string> = {
@@ -37,7 +47,42 @@ export const createAccountService = ({
   photos,
   deletions,
   isDemoUser = () => false,
+  requirePhoneCode = false,
+  phoneVerification,
 }: AccountServiceDeps) => {
+  const phoneCodeRequired = (userId: string) =>
+    requirePhoneCode && !isDemoUser(userId);
+  const assertPhone = async (
+    userId: string,
+    phone: string,
+    token: string | undefined,
+    message: string,
+  ) => {
+    if (
+      phoneCodeRequired(userId) &&
+      !(await phoneVerification?.isVerified(userId, phone, token))
+    )
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message });
+  };
+  const requestPhoneCode = (userId: string, phone: string) => {
+    if (isDemoUser(userId)) return Promise.resolve(undefined);
+    if (!phoneVerification)
+      throw new Error("Signup phone verification is not configured");
+    return phoneVerification.requestCode(userId, phone);
+  };
+  const verifyPhoneCode = async (
+    userId: string,
+    phone: string,
+    code: string,
+  ) => {
+    if (!phoneVerification)
+      throw new Error("Signup phone verification is not configured");
+    const proof = await phoneVerification.verifyCode(userId, phone, code);
+    return {
+      ...proof,
+      trialAvailable: !(await repository.isTrialPhoneClaimed(phone)),
+    };
+  };
   const me = async (clerkUserId: string) => {
     const found = await repository.findContextByClerkUserId(clerkUserId);
     return found ? { ...found, isDemo: isDemoUser(clerkUserId) } : null;
@@ -59,7 +104,17 @@ export const createAccountService = ({
         message: "La foto no es válida, subila de nuevo",
       });
     try {
-      return await repository.onboard(clerkUserId, input);
+      await assertPhone(
+        clerkUserId,
+        input.whatsapp,
+        input.phoneProofToken,
+        "Verificá tu WhatsApp con un código antes de crear tu cuenta.",
+      );
+      return await repository.onboard(
+        clerkUserId,
+        input,
+        isDemoUser(clerkUserId),
+      );
     } catch (error) {
       const violation = uniqueViolation(error);
       if (!violation) throw error;
@@ -107,7 +162,27 @@ export const createAccountService = ({
     accountId: string,
     professionalId: string,
     input: z.infer<typeof EditProfileSchema>,
+    clerkUserId?: string,
   ) => {
+    if (requirePhoneCode) {
+      if (!clerkUserId) throw notFound();
+      const current = await repository.findContextByClerkUserId(clerkUserId);
+      if (
+        current?.account.id !== accountId ||
+        current.professional.id !== professionalId
+      )
+        throw notFound();
+      if (
+        normalizeArgentineWhatsapp(current.professional.whatsapp ?? "") !==
+        input.whatsapp
+      )
+        await assertPhone(
+          clerkUserId,
+          input.whatsapp,
+          input.phoneProofToken,
+          "Verificá tu nuevo WhatsApp con un código antes de guardarlo.",
+        );
+    }
     // A blank optional field arrives absent; on an edit that means "clear it".
     const row = await repository.editProfile(accountId, professionalId, {
       ...input,
@@ -168,6 +243,9 @@ export const createAccountService = ({
     updateSettings,
     editProfile,
     updatePhoto,
+    phoneCodeRequired,
+    requestPhoneCode,
+    verifyPhoneCode,
   };
 };
 export type AccountService = ReturnType<typeof createAccountService>;

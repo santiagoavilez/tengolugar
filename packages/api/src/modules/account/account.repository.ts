@@ -1,5 +1,13 @@
 import type { db as DbClient } from "@acme/db";
-import { Account, and, eq, PhotoDeletion, Professional } from "@acme/db";
+import {
+  Account,
+  and,
+  eq,
+  PhotoDeletion,
+  Professional,
+  TrialPhone,
+} from "@acme/db";
+import { ACCESS_PERIOD_DAYS } from "@acme/db/access-rules";
 
 type DbType = typeof DbClient;
 interface OnboardInput {
@@ -23,7 +31,15 @@ interface EditProfileInput {
   province: string;
 }
 
-export const createAccountRepository = (db: DbType) => {
+export const createAccountRepository = (db: DbType, now = () => new Date()) => {
+  const isTrialPhoneClaimed = async (phone: string) => {
+    const [row] = await db
+      .select({ phone: TrialPhone.phone })
+      .from(TrialPhone)
+      .where(eq(TrialPhone.phone, phone))
+      .limit(1);
+    return !!row;
+  };
   /** The individual account owned by a Clerk user and its professional. */
   const findContextByClerkUserId = async (clerkUserId: string) => {
     const [row] = await db
@@ -42,8 +58,18 @@ export const createAccountRepository = (db: DbType) => {
   };
 
   /** Account and professional in ONE transaction: no orphan account on failure. */
-  const onboard = (clerkUserId: string, input: OnboardInput) =>
+  const onboard = (clerkUserId: string, input: OnboardInput, demo = false) =>
     db.transaction(async (tx) => {
+      const at = now();
+      const claimed = demo
+        ? true
+        : (
+            await tx
+              .insert(TrialPhone)
+              .values({ phone: input.whatsapp })
+              .onConflictDoNothing()
+              .returning({ phone: TrialPhone.phone })
+          ).length > 0;
       const [account] = await tx
         .insert(Account)
         .values({
@@ -54,6 +80,10 @@ export const createAccountRepository = (db: DbType) => {
           locationAddress: input.locationAddress,
           city: input.city,
           province: input.province,
+          accessStatus: claimed ? "trial" : "suspended",
+          accessUntil: claimed
+            ? new Date(at.getTime() + ACCESS_PERIOD_DAYS * 86_400_000)
+            : at,
         })
         .returning();
       if (!account) throw new Error("Account insert returned no row");
@@ -150,6 +180,10 @@ export const createAccountRepository = (db: DbType) => {
         .where(eq(Account.id, accountId))
         .returning();
       if (!account) throw new Error("Account update returned no row");
+      await tx
+        .insert(TrialPhone)
+        .values({ phone: input.whatsapp })
+        .onConflictDoNothing();
       return { account, professional };
     });
 
@@ -203,6 +237,7 @@ export const createAccountRepository = (db: DbType) => {
     updateAccount,
     editProfile,
     replacePhoto,
+    isTrialPhoneClaimed,
   };
 };
 export type AccountRepository = ReturnType<typeof createAccountRepository>;
