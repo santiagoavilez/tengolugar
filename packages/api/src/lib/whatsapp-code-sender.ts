@@ -1,5 +1,6 @@
 import type { WhatsAppCodeSender } from "../modules/phone-verification/phone-verification.service";
 import { DeliveryUnconfirmedError } from "../modules/phone-verification/phone-verification.service";
+import { metaErrorCode } from "./whatsapp-reminder-sender";
 
 export const createWhatsAppCodeSender = (deps: {
   phoneNumberId?: string;
@@ -48,7 +49,11 @@ export const createWhatsAppCodeSender = (deps: {
         },
       );
       if (!response.ok) {
-        failure = `HTTP ${response.status}`;
+        // Only the numeric code: Meta's message text is never logged.
+        const metaCode = await metaErrorCode(response);
+        failure =
+          `HTTP ${response.status}` +
+          (metaCode === null ? "" : ` (Meta code ${metaCode})`);
         throw new Error(`WhatsApp code delivery failed: ${failure}`);
       }
     } catch (error) {

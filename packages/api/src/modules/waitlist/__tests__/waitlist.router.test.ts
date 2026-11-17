@@ -5,6 +5,7 @@ import {
   professionalContext,
 } from "../../../testing/professional-caller";
 import { createWaitlistRouter, waitlistHooks } from "../waitlist.router";
+import { createWaitlistService } from "../waitlist.service";
 
 const mockService = vi.hoisted(() => ({
   join: vi.fn(),
@@ -13,6 +14,20 @@ const mockService = vi.hoisted(() => ({
   onSlotFreed: vi.fn(),
   onBooked: vi.fn(),
   expireDue: vi.fn(),
+}));
+// Read once when the router module loads: the code is required in this file.
+vi.hoisted(() => {
+  process.env.WHATSAPP_BOOKING_CODE = "true";
+});
+const isVerified = vi.hoisted(() => vi.fn());
+vi.mock("../../phone-verification/phone-verification.repository", () => ({
+  createPhoneVerificationRepository: vi.fn(() => ({})),
+}));
+vi.mock("../../phone-verification/phone-verification.service", () => ({
+  createPhoneVerificationService: vi.fn(() => ({ isVerified })),
+}));
+vi.mock("../../../lib/demo", () => ({
+  isDemoUser: (id: string | null) => id === "user_demo",
 }));
 const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
@@ -36,6 +51,8 @@ vi.mock("../waitlist.service", async (importOriginal) => ({
 }));
 
 const as = callerAs("waitlist", createWaitlistRouter());
+// Captured before beforeEach clears the mock: the service is built at import.
+const [serviceDeps] = vi.mocked(createWaitlistService).mock.calls[0] ?? [];
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
 describe("waitlist router", () => {
@@ -62,6 +79,46 @@ describe("waitlist router", () => {
       preferredDate: null,
       preferredBand: "morning",
     });
+  });
+
+  it("passes the proof token through to the service", async () => {
+    await as(null).join({
+      slug: "santi",
+      clientName: "Ana",
+      clientPhone: "2984123456",
+      preferredDate: null,
+      preferredBand: "any",
+      proofToken: "t".repeat(43),
+    });
+
+    expect(mockService.join).toHaveBeenCalledWith(
+      expect.objectContaining({ proofToken: "t".repeat(43) }),
+    );
+  });
+
+  it("checks the phone proof of the barber's account, except on the demo", async () => {
+    const deps = serviceDeps;
+    if (!deps) throw new Error("waitlist service not created");
+    isVerified.mockResolvedValue(false);
+
+    await expect(
+      deps.isPhoneProven(
+        { accountId: "acc_1", clerkUserId: "user_1" },
+        "5492984123456",
+        "t".repeat(43),
+      ),
+    ).resolves.toBe(false);
+    expect(isVerified).toHaveBeenCalledWith(
+      "acc_1",
+      "5492984123456",
+      "t".repeat(43),
+    );
+    await expect(
+      deps.isPhoneProven(
+        { accountId: "acc_demo", clerkUserId: "user_demo" },
+        "5492984123456",
+      ),
+    ).resolves.toBe(true);
   });
 
   it("refuses joining over the per-IP limit", async () => {

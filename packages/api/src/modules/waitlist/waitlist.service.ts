@@ -25,6 +25,16 @@ export interface WaitlistServiceDeps {
   >;
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
+  /**
+   * Whether the client proved this WhatsApp (true when the barber needs no
+   * code). Joining replaces the entry of that phone, so without it anyone
+   * could rename another client's entry and redirect its push.
+   */
+  isPhoneProven: (
+    owner: { accountId: string; clerkUserId: string | null },
+    phone: string,
+    proofToken?: string,
+  ) => Promise<boolean>;
   now?: () => Date;
   log?: (message: string, error: unknown) => void;
 }
@@ -109,6 +119,7 @@ export const bookingLink = (slug: string, instant: Date, timeZone: string) =>
 export const createWaitlistService = ({
   repository,
   sender,
+  isPhoneProven,
   now = () => new Date(),
   log = (message, error) => console.error(message, error),
 }: WaitlistServiceDeps) => {
@@ -119,6 +130,7 @@ export const createWaitlistService = ({
     preferredDate: string | null;
     preferredBand: Band;
     device?: PushDevice;
+    proofToken?: string;
   }) => {
     const profile = await repository.findProfile(input.slug);
     if (!profile)
@@ -133,6 +145,16 @@ export const createWaitlistService = ({
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Elegí un día entre hoy y los próximos 60 días",
+      });
+    const owner = {
+      accountId: profile.accountId,
+      clerkUserId: profile.clerkUserId,
+    };
+    if (!(await isPhoneProven(owner, input.clientPhone, input.proofToken)))
+      // FORBIDDEN, not PRECONDITION_FAILED: that one already means "no push".
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Verificá tu WhatsApp con un código para anotarte.",
       });
     if (input.device && !sender)
       throw new TRPCError({

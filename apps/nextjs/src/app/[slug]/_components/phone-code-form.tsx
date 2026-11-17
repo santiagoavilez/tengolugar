@@ -13,6 +13,7 @@ export function PhoneCodeForm(props: {
   onVerify: (code: string) => void;
   onResend: () => void;
   onChangePhone: () => void;
+  submitLabel?: string;
 }) {
   const [code, setCode] = useState("");
   const [invalid, setInvalid] = useState(false);
@@ -71,7 +72,7 @@ export function PhoneCodeForm(props: {
         className="h-14 w-full rounded-xl text-base font-bold"
         disabled={props.isPending}
       >
-        Verificar y confirmar turno
+        {props.submitLabel ?? "Verificar y confirmar turno"}
       </Button>
       <Button
         type="button"

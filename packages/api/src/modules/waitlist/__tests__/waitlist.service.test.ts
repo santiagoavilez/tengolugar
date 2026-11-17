@@ -16,6 +16,7 @@ const PROFILE = {
   name: "Santi",
   slug: "santi",
   timezone: BA,
+  clerkUserId: "user_1",
 };
 const PRO = { name: "Santi", slug: "santi", timezone: BA };
 
@@ -36,13 +37,15 @@ const createTestService = (withSender = true) => {
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
+  const isPhoneProven = vi.fn().mockResolvedValue(true);
   const service = createWaitlistService({
     repository,
     sender: withSender ? sender : null,
+    isPhoneProven,
     now: () => NOW,
     log,
   });
-  return { service, repository, sender, log };
+  return { service, repository, sender, log, isPhoneProven };
 };
 
 const join = {
@@ -119,6 +122,44 @@ describe("waitlist service: join", () => {
       service.join({ ...join, preferredDate: null, device: DEVICE }),
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(repository.upsertEntry).not.toHaveBeenCalled();
+  });
+
+  it("refuses a phone without a valid proof, so nobody can rename or redirect another client's entry", async () => {
+    const { service, repository, isPhoneProven } = createTestService();
+    repository.findProfile.mockResolvedValue(PROFILE);
+    isPhoneProven.mockResolvedValue(false);
+
+    await expect(
+      service.join({
+        ...join,
+        preferredDate: null,
+        proofToken: "t".repeat(43),
+      }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Verificá tu WhatsApp con un código para anotarte.",
+    });
+    expect(isPhoneProven).toHaveBeenCalledWith(
+      { accountId: "acc_1", clerkUserId: "user_1" },
+      "5492984123456",
+      "t".repeat(43),
+    );
+    expect(repository.upsertEntry).not.toHaveBeenCalled();
+  });
+
+  it("joins with a proven phone", async () => {
+    const { service, repository, isPhoneProven } = createTestService();
+    repository.findProfile.mockResolvedValue(PROFILE);
+
+    await expect(
+      service.join({
+        ...join,
+        preferredDate: null,
+        proofToken: "t".repeat(43),
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(isPhoneProven).toHaveBeenCalledOnce();
+    expect(repository.upsertEntry).toHaveBeenCalledOnce();
   });
 });
 
