@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
   createBlock: vi.fn(),
   push: vi.fn(),
   search: new URLSearchParams(),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
@@ -264,6 +264,34 @@ describe("week agenda container", () => {
       ),
     );
     expect(api.toast.success).toHaveBeenCalledWith("Horario bloqueado");
+  });
+
+  it("shows the server's non-blocking overlap warning after saving an appointment", async () => {
+    api.createAppointment.mockResolvedValue({
+      status: "completed",
+      overlapWarning: true,
+    });
+    wrap();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Libre el ${longDate(monday)}, 11:00–13:00`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nombre del cliente"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Guardar turno" }),
+    );
+
+    await waitFor(() =>
+      expect(api.toast.warning).toHaveBeenCalledWith(
+        "La visita se superpone con otro turno o un horario bloqueado. Se guardó igual.",
+      ),
+    );
+    expect(api.toast.success).toHaveBeenCalledWith("Turno cargado");
   });
 
   it("offers no gap shorter than the shortest service", async () => {

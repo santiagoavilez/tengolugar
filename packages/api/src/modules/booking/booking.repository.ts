@@ -186,7 +186,8 @@ export const createBookingRepository = (db: DbType) => {
       if (historical) {
         // Completed rows bypass the exclusion constraint, so a retried save
         // (double submit, lost response) would duplicate the visit. Under the
-        // schedule lock, return the identical row instead.
+        // schedule lock, return the identical row instead. The first attempt
+        // may have landed before endsAt as confirmed, so match both statuses.
         const [same] = await tx
           .select()
           .from(Booking)
@@ -194,7 +195,7 @@ export const createBookingRepository = (db: DbType) => {
             and(
               owned(accountId, professionalId),
               eq(Booking.kind, "appointment"),
-              eq(Booking.status, "completed"),
+              inArray(Booking.status, ["confirmed", "completed"]),
               eq(Booking.startsAt, data.startsAt),
               data.serviceId
                 ? eq(Booking.serviceId, data.serviceId)

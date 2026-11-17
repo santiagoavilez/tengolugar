@@ -77,9 +77,13 @@ export function WeekAgendaContainer(props: {
   const refresh = useRefreshAgenda();
   const createAppointment = useMutation(
     trpc.booking.createAppointment.mutationOptions({
-      onSuccess: async () => {
+      onSuccess: async (booking) => {
         setCreating(null);
         toast.success("Turno cargado");
+        if (booking.overlapWarning)
+          toast.warning(
+            "La visita se superpone con otro turno o un horario bloqueado. Se guardó igual.",
+          );
         await refresh();
       },
     }),

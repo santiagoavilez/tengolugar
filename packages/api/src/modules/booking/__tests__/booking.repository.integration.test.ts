@@ -159,6 +159,42 @@ describe("booking repository (real Postgres)", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("returns the confirmed visit when a retry arrives after it ended, without a duplicate", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const startsAt = new Date(Date.now() - 2 * 3_600_000);
+    let clock = new Date(startsAt.getTime() + 29 * 60_000);
+    const service = createBookingService({
+      repository: repo(),
+      now: () => clock,
+    });
+    const input = { serviceId: svc.id, startsAt, clientName: "Walk-in" };
+
+    // Saved at 10:29 of a 10:00-10:30 visit: still in progress, so confirmed.
+    const first = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+    // The response is lost and the barber saves again at 10:31: now historical.
+    clock = new Date(startsAt.getTime() + 31 * 60_000);
+    const retry = await service.createAppointment(
+      accA.id,
+      proA.id,
+      "user_a",
+      input,
+    );
+
+    expect(first).toMatchObject({ status: "confirmed" });
+    expect(retry).toMatchObject({ id: first.id, overlapWarning: false });
+    const rows = await testDb()
+      .select()
+      .from(Booking)
+      .where(eq(Booking.accountId, accA.id));
+    expect(rows).toHaveLength(1);
+  });
+
   it("serializes a concurrent booking and schedule exception: exactly one commits", async () => {
     const { accA, proA } = await seedTwoBarbers();
     const schedule = createScheduleRepository(
