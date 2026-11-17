@@ -179,7 +179,9 @@ export const createBookingRepository = (db: DbType) => {
           ),
         )
         .limit(1);
-      if (!historical && exceptions.length > 0)
+      // Only client bookings (createdBy null) are kept out of exceptions; the
+      // barber may squeeze someone into their own break, as before BOOK-003.
+      if (!data.createdBy && !historical && exceptions.length > 0)
         throw new ScheduleConflictError();
       if (historical) {
         // Completed rows bypass the exclusion constraint, so a retried save

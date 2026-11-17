@@ -252,6 +252,39 @@ describe("booking repository (real Postgres)", () => {
     );
   });
 
+  it("lets the barber squeeze an appointment or a block into their own exception", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const schedule = createScheduleRepository(
+      testDb() as unknown as Parameters<typeof createScheduleRepository>[0],
+    );
+    const current = new Date();
+    const startsAt = new Date(current.getTime() + 86_400_000);
+    await schedule.insertException(accA.id, proA.id, {
+      kind: "break",
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 2 * 60 * 60_000),
+    });
+    const service = createBookingService({
+      repository: repo(),
+      now: () => current,
+    });
+
+    await expect(
+      service.createAppointment(accA.id, proA.id, "user_a", {
+        serviceId: svc.id,
+        startsAt,
+        clientName: "Walk-in",
+      }),
+    ).resolves.toMatchObject({ status: "confirmed" });
+    await expect(
+      service.createBlock(accA.id, proA.id, "user_a", {
+        startsAt: new Date(startsAt.getTime() + 60 * 60_000),
+        endsAt: new Date(startsAt.getTime() + 90 * 60_000),
+      }),
+    ).resolves.toMatchObject({ kind: "block" });
+  });
+
   it("rejects an exception after an active booking commits, but allows it after attendance is completed", async () => {
     const { accA, proA } = await seedTwoBarbers();
     const schedule = createScheduleRepository(
