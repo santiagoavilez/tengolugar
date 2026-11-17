@@ -13,7 +13,8 @@ export function usePhoneCodePort(): PhoneCodePort {
   const verify = useMutation(trpc.account.verifyPhoneCode.mutationOptions());
   return {
     required: config.data,
-    unavailable: config.isError,
+    // A failed background refetch keeps the last known answer usable.
+    unavailable: config.isError && config.data === undefined,
     request: (whatsapp) => request.mutateAsync({ whatsapp }),
     verify: (whatsapp, code) => verify.mutateAsync({ whatsapp, code }),
   };
