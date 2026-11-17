@@ -8,6 +8,7 @@ const SIGNED: SignedUpload = {
   apiKey: "key_1",
   timestamp: 1700000000,
   allowedFormats: "jpg,png",
+  transformation: "c_limit,h_2000,w_2000",
   assetFolder: "dev/professionals/u/gallery",
   publicId: "dev/professionals/u/gallery/abc",
   signature: "sig",
@@ -56,6 +57,7 @@ describe("uploadSigned", () => {
       signature: "sig",
       public_id: SIGNED.publicId,
       allowed_formats: "jpg,png",
+      transformation: "c_limit,h_2000,w_2000",
       asset_folder: SIGNED.assetFolder,
     });
   });

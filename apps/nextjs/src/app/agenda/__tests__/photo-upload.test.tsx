@@ -11,6 +11,7 @@ const signed = {
   apiKey: "key_1",
   timestamp: 1700000000,
   allowedFormats: "jpg,png",
+  transformation: "c_limit,h_2000,w_2000",
   assetFolder: "dev/professionals/user_1",
   publicId: "dev/professionals/user_1/abc",
   signature: "sig",

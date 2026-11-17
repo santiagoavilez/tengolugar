@@ -10,12 +10,13 @@ export interface SignedUpload {
   apiKey: string;
   timestamp: number;
   allowedFormats: string;
+  transformation: string;
   assetFolder: string;
   publicId: string;
   signature: string;
 }
 
-// Signed params cannot cap the size, so the limit lives here (and in Cloudinary's plan).
+// An early, friendly answer: the server signs a resize Cloudinary applies before storing.
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** Why a picked file cannot be uploaded, in Spanish, or null when it can. */
@@ -40,6 +41,7 @@ export const uploadSigned = async (
   body.append("signature", signed.signature);
   body.append("public_id", signed.publicId);
   body.append("allowed_formats", signed.allowedFormats);
+  body.append("transformation", signed.transformation);
   body.append("asset_folder", signed.assetFolder);
   const res = await fetchImpl(
     `https://api.cloudinary.com/v1_1/${signed.cloudName}/image/upload`,
