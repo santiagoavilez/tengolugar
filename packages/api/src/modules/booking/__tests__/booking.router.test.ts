@@ -195,4 +195,29 @@ describe("booking router", () => {
     });
     expect(mockService.cancel).not.toHaveBeenCalled();
   });
+
+  it("keeps an expired account read-only but lets it cancel a booking", async () => {
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: {
+        ...professionalContext.account,
+        accessStatus: "suspended",
+      },
+    });
+    const caller = as("user_1");
+
+    await expect(
+      caller.createBlock({
+        startsAt: new Date("2026-11-09T13:00:00Z"),
+        endsAt: new Date("2026-11-09T14:00:00Z"),
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mockService.createBlock).not.toHaveBeenCalled();
+
+    await caller.cancel({ id: uuid });
+    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
+
+    await caller.day({ date: "2026-11-09" });
+    expect(mockService.day).toHaveBeenCalled();
+  });
 });

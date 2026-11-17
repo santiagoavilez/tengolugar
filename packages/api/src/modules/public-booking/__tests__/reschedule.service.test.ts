@@ -39,7 +39,12 @@ const setup = (hours = 0, startsAt = start) => {
     listActiveSlugs: vi.fn(),
     findProfile: vi.fn().mockResolvedValue({
       professional: { id: "p", accountId: "a", minLeadMinutes: 30 },
-      account: { timezone: row.timezone, slotStepMin: 30 },
+      account: {
+        timezone: row.timezone,
+        slotStepMin: 30,
+        accessStatus: "active",
+        accessUntil: new Date("2999-01-01T00:00:00Z"),
+      },
     }),
     findService: vi
       .fn()
@@ -115,6 +120,27 @@ describe("client cancellation window and reschedule", () => {
       });
     }
     expect(repository.markCancelledByClient).not.toHaveBeenCalled();
+    expect(repository.replaceBooking).not.toHaveBeenCalled();
+  });
+
+  it("an expired account offers no new time and refuses to move the booking", async () => {
+    const { service, repository } = setup();
+    repository.findProfile.mockResolvedValue({
+      professional: { id: "p", accountId: "a", minLeadMinutes: 30 },
+      account: {
+        timezone: "America/Argentina/Buenos_Aires",
+        slotStepMin: 30,
+        accessStatus: "suspended",
+        accessUntil: new Date("2999-01-01T00:00:00Z"),
+      },
+    });
+
+    expect((await service.rescheduleSlots(token, "2026-11-09")).slots).toEqual(
+      [],
+    );
+    await expect(
+      service.reschedule({ token, startsAt: next }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(repository.replaceBooking).not.toHaveBeenCalled();
   });
 

@@ -91,6 +91,8 @@ export const createBookingReminderRepository = (db: DbType) => {
         startsAt: Booking.startsAt,
         accessToken: Booking.accessToken,
         timezone: Account.timezone,
+        accessStatus: Account.accessStatus,
+        accessUntil: Account.accessUntil,
         professionalName: Professional.name,
         serviceName: Service.name,
       })
@@ -181,6 +183,8 @@ export const createBookingReminderRepository = (db: DbType) => {
         clientName: Booking.clientName,
         clientPhone: Booking.clientPhone,
         timezone: Account.timezone,
+        accessStatus: Account.accessStatus,
+        accessUntil: Account.accessUntil,
         professionalName: Professional.name,
         professionalClerkUserId: Professional.clerkUserId,
       })

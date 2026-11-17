@@ -32,7 +32,14 @@ const PROFILE = {
     locationAddress: "Roca 123",
     city: "General Roca",
     province: "Río Negro",
+    accessStatus: "active",
+    accessUntil: new Date("2026-12-31T00:00:00Z"),
   },
+};
+// Suspended: expired whatever `accessUntil` says.
+const EXPIRED_PROFILE = {
+  ...PROFILE,
+  account: { ...PROFILE.account, accessStatus: "suspended" },
 };
 const SERVICE = {
   id: "svc_1",
@@ -182,6 +189,7 @@ describe("public booking service: profile", () => {
       province: "Río Negro",
       timezone: "America/Argentina/Buenos_Aires",
       isDemo: false,
+      available: true,
       phoneCodeRequired: true,
       services: [{ id: "svc_1", name: "Corte", durationMin: 30, price: 8000 }],
       hours: [SHIFT],
@@ -1057,5 +1065,56 @@ describe("public booking service: waitlist", () => {
     });
     await service.cancel("token");
     expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
+  });
+});
+
+describe("an expired account (S4)", () => {
+  const unavailable = {
+    code: "FORBIDDEN",
+    message: "Agenda no disponible por el momento, contactá al negocio",
+  };
+  const input = {
+    slug: "manuel",
+    serviceId: "svc_1",
+    startsAt: z("13:00"),
+    clientName: "Juan",
+    clientPhone: "5492984111222",
+    proofToken: "proof-proof-proof-proof",
+  };
+
+  it("tells the page it is unavailable", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue(EXPIRED_PROFILE);
+
+    expect((await service.profile("manuel")).available).toBe(false);
+    repository.findProfile.mockResolvedValue(PROFILE);
+    expect((await service.profile("manuel")).available).toBe(true);
+  });
+
+  it("offers no slots", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue(EXPIRED_PROFILE);
+
+    const result = await service.slots("manuel", "svc_1", MONDAY);
+
+    expect(result.slots).toEqual([]);
+  });
+
+  it("refuses a new booking before any write", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue(EXPIRED_PROFILE);
+
+    await expect(service.create(input)).rejects.toMatchObject(unavailable);
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+  });
+
+  it("sends no paid WhatsApp code", async () => {
+    const { service, repository, phoneVerification } = createTestService();
+    repository.findProfile.mockResolvedValue(EXPIRED_PROFILE);
+
+    await expect(
+      service.requestCode({ slug: "manuel", clientPhone: input.clientPhone }),
+    ).rejects.toMatchObject(unavailable);
+    expect(phoneVerification.requestCode).not.toHaveBeenCalled();
   });
 });

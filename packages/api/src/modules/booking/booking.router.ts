@@ -12,7 +12,10 @@ import {
 import { db } from "@acme/db/client";
 
 import type { ClientRecordsPort } from "../clients/clients.service";
-import { professionalProcedure } from "../../trpc";
+import {
+  anyAccessProfessionalProcedure,
+  professionalProcedure,
+} from "../../trpc";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
@@ -58,7 +61,8 @@ export const createBookingRouter = () =>
           input,
         ),
       ),
-    cancel: professionalProcedure
+    // Read-only accounts can still cancel, so a client is never left waiting.
+    cancel: anyAccessProfessionalProcedure
       .input(CancelBookingSchema)
       .mutation(({ ctx, input }) =>
         booking.cancel(ctx.accountId, ctx.professionalId, input.id),

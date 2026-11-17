@@ -123,6 +123,9 @@ const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   kind: true,
   clerkOrgId: true,
   ownerClerkUserId: true,
+  // Paid access is set only from /admin; a barber must never extend their own.
+  accessStatus: true,
+  accessUntil: true,
 });
 export const UpdateAccountSettingsSchema = AccountSettingsBase.partial();
 
@@ -519,4 +522,10 @@ export const SaveClientNoteSchema = createInsertSchema(ClientNote, {
 }).pick({ clientKey: true, note: true });
 export const ClientRecordSchema = SaveClientNoteSchema.pick({
   clientKey: true,
+});
+
+/** /admin actions on one account (the back office, `adminProcedure`). */
+export const AdminAccountSchema = z.object({ accountId: z.string().uuid() });
+export const AdminSetAccessUntilSchema = AdminAccountSchema.extend({
+  accessUntil: z.date(),
 });

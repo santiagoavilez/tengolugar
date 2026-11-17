@@ -5,7 +5,12 @@ import { createCallerFactory, createTRPCRouter } from "../trpc";
 
 /** What the mocked account repository resolves for a signed-in professional. */
 export const professionalContext = {
-  account: { id: "acc_1" },
+  // Far-future access: the read-only gate never fires unless a test says so.
+  account: {
+    id: "acc_1",
+    accessStatus: "active",
+    accessUntil: new Date("2999-01-01T00:00:00Z"),
+  },
   professional: { id: "pro_1" },
 };
 

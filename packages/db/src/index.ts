@@ -9,3 +9,4 @@ export * from "./schema";
 export * from "./schemas";
 export * from "./schedule-conflict";
 export * from "./onboarding-rules";
+export * from "./access-rules";

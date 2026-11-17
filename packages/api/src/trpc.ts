@@ -10,10 +10,13 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
 
+import type { AccountAccess } from "@acme/db/access-rules";
 import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
+import { AccessExpiredError, assertAccess } from "./auth/access";
 import { hasCapability } from "./auth/capabilities";
+import { isAdminUser } from "./lib/admin";
 import { isDemoUser } from "./lib/demo";
 import { createAccountRepository } from "./modules/account/account.repository";
 import { clientIp } from "./modules/rate-limit/rate-limit.service";
@@ -58,6 +61,8 @@ const t = initTRPC.context<TRPCContext>().create({
     data: {
       ...shape.data,
       zodError: error.cause instanceof ZodError ? error.cause.flatten() : null,
+      reason:
+        error.cause instanceof AccessExpiredError ? error.cause.reason : null,
     },
   }),
 });
@@ -151,21 +156,44 @@ export const orgProcedure = (capability: Capability) =>
   protectedProcedure.use(orgCapabilityMiddleware(capability));
 
 /**
+ * The product owner's back office (/admin). Anyone else gets NOT_FOUND, so
+ * the route does not even admit it exists. The check is injectable for tests.
+ */
+export const createAdminProcedure = (
+  isAdmin: (clerkUserId: string) => boolean,
+) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    if (!isAdmin(ctx.auth.userId)) throw new TRPCError({ code: "NOT_FOUND" });
+    return next();
+  });
+
+export const adminProcedure = createAdminProcedure(isAdminUser);
+
+/**
  * Resolves the caller's individual account and barber from the Clerk user id.
  * `null` = not onboarded yet.
  */
 type ResolveProfessional = (
   clerkUserId: string,
   db: TRPCContext["db"],
-) => Promise<{ accountId: string; professionalId: string } | null>;
+) => Promise<{
+  accountId: string;
+  professionalId: string;
+  access: AccountAccess;
+} | null>;
 
 /**
  * Procedure for the signed-in individual barber: adds `ctx.accountId` and
  * `ctx.professionalId`, resolved server-side (never from input). The resolver
  * is injectable so the middleware is unit-testable.
+ * An expired account is read-only (`assertAccess`): its mutations are refused
+ * unless the procedure opts out with `allowExpired` (see `anyAccessProfessionalProcedure`).
  */
-export const createProfessionalProcedure = (resolve: ResolveProfessional) =>
-  protectedProcedure.use(async ({ ctx, next }) => {
+export const createProfessionalProcedure = (
+  resolve: ResolveProfessional,
+  { allowExpired = false }: { allowExpired?: boolean } = {},
+) =>
+  protectedProcedure.use(async ({ ctx, next, type }) => {
     const found = await resolve(ctx.auth.userId, ctx.db);
     if (!found) {
       throw new TRPCError({
@@ -174,19 +202,44 @@ export const createProfessionalProcedure = (resolve: ResolveProfessional) =>
       });
     }
     if (ctx.errorTags) ctx.errorTags.accountId = found.accountId;
-    return next({ ctx: { ...ctx, ...found } });
+    if (!allowExpired) assertAccess(found.access, type, new Date());
+    return next({
+      ctx: {
+        ...ctx,
+        accountId: found.accountId,
+        professionalId: found.professionalId,
+      },
+    });
   });
 
-export const professionalProcedure = createProfessionalProcedure(
-  async (clerkUserId, database) => {
-    const found =
-      await createAccountRepository(database).findContextByClerkUserId(
-        clerkUserId,
-      );
-    return found
-      ? { accountId: found.account.id, professionalId: found.professional.id }
-      : null;
-  },
+const resolveIndividual: ResolveProfessional = async (
+  clerkUserId,
+  database,
+) => {
+  const found =
+    await createAccountRepository(database).findContextByClerkUserId(
+      clerkUserId,
+    );
+  return found
+    ? {
+        accountId: found.account.id,
+        professionalId: found.professional.id,
+        access: found.account,
+      }
+    : null;
+};
+
+export const professionalProcedure =
+  createProfessionalProcedure(resolveIndividual);
+
+/**
+ * `professionalProcedure` whose mutations still run on an expired account:
+ * only for what a read-only panel must keep (cancelling a client's booking,
+ * reading notices, turning a device off).
+ */
+export const anyAccessProfessionalProcedure = createProfessionalProcedure(
+  resolveIndividual,
+  { allowExpired: true },
 );
 
 /** `professionalProcedure` that the demo barber cannot call. */

@@ -1,6 +1,7 @@
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
+import { isAdminUser } from "./lib/admin";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
@@ -32,6 +33,7 @@ export {
   createCaller,
   createTRPCClerkContext,
   expireWaitlist,
+  isAdminUser,
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,

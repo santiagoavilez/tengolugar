@@ -28,6 +28,8 @@ const due = (overrides: { id?: string } & Record<string, unknown> = {}) => ({
   timezone: TZ,
   professionalName: "Juan",
   serviceName: "Corte",
+  accessStatus: "active",
+  accessUntil: at("2026-12-31T00:00:00Z"),
   ...overrides,
 });
 
@@ -175,6 +177,20 @@ describe("booking reminder service: daily send", () => {
     });
     expect(sender.send).not.toHaveBeenCalled();
     expect(repository.claim).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing for an expired account (S5): it stays in the barber's list", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.listUnsent.mockResolvedValue([
+      due({ accessStatus: "suspended" }),
+    ]);
+
+    const result = await service.sendDue();
+
+    expect(repository.claim).not.toHaveBeenCalled();
+    expect(repository.drop).not.toHaveBeenCalled();
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ sent: 0, failed: 0, dropped: 0 });
   });
 
   it("sends nothing for a booking already reminded (another run, or WhatsApp)", async () => {

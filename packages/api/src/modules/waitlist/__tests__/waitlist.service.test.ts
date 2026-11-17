@@ -17,8 +17,16 @@ const PROFILE = {
   slug: "santi",
   timezone: BA,
   clerkUserId: "user_1",
+  accessStatus: "active",
+  accessUntil: new Date("2999-01-01T00:00:00Z"),
 };
-const PRO = { name: "Santi", slug: "santi", timezone: BA };
+const PRO = {
+  name: "Santi",
+  slug: "santi",
+  timezone: BA,
+  accessStatus: "active",
+  accessUntil: new Date("2999-01-01T00:00:00Z"),
+};
 
 const createTestService = (withSender = true) => {
   const repository = {
@@ -114,6 +122,22 @@ describe("waitlist service: join", () => {
     expect(repository.upsertEntry).not.toHaveBeenCalled();
   });
 
+  it("refuses to join the list of an expired account (S4)", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue({
+      ...PROFILE,
+      accessStatus: "suspended",
+    });
+
+    await expect(
+      service.join({ ...join, preferredDate: null }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Agenda no disponible por el momento, contactá al negocio",
+    });
+    expect(repository.upsertEntry).not.toHaveBeenCalled();
+  });
+
   it("refuses a push device when push is not configured", async () => {
     const { service, repository } = createTestService(false);
     repository.findProfile.mockResolvedValue(PROFILE);
@@ -179,6 +203,21 @@ describe("waitlist service: onSlotFreed", () => {
     preferredBand: "any",
     ...DEVICE,
     ...over,
+  });
+
+  it("tells nobody when the account is expired: the slot cannot be booked", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.findProfessional.mockResolvedValue({
+      ...PRO,
+      accessStatus: "suspended",
+    });
+    repository.listOpen.mockResolvedValue([entry("e1")]);
+
+    await service.onSlotFreed(slot);
+
+    expect(repository.listOpen).not.toHaveBeenCalled();
+    expect(repository.claimNotice).not.toHaveBeenCalled();
+    expect(sender.send).not.toHaveBeenCalled();
   });
 
   it("pushes the matching clients once, with the day, time and a link to book it", async () => {
@@ -276,6 +315,36 @@ describe("waitlist service: onSlotFreed", () => {
 describe("waitlist service: pending", () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => vi.unstubAllEnvs());
+
+  it("offers no invitations for an expired account: the slot cannot be booked", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfessional.mockResolvedValue({
+      ...PRO,
+      accessStatus: "suspended",
+    });
+    repository.listFreedSlots.mockResolvedValue([
+      { startsAt: new Date("2026-11-10T13:00:00Z") },
+    ]);
+    repository.listOpenWithoutPush.mockResolvedValue([
+      {
+        id: "e1",
+        clientName: "Ana",
+        clientPhone: "549",
+        preferredDate: null,
+        preferredBand: "any",
+      },
+    ]);
+    repository.listNotices.mockResolvedValue([]);
+
+    const result = await service.pending("acc_1", "pro_1");
+
+    expect(result).toEqual({
+      timezone: BA,
+      professionalName: "Santi",
+      items: [],
+    });
+    expect(repository.listFreedSlots).not.toHaveBeenCalled();
+  });
 
   it("pairs each still-free slot with the matching clients without push not yet told", async () => {
     const { service, repository } = createTestService();

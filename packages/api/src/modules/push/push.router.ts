@@ -7,6 +7,7 @@ import type { BarberNotifier } from "./push.service";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
 import {
+  anyAccessProfessionalProcedure,
   nonDemoProfessionalProcedure,
   professionalProcedure,
 } from "../../trpc";
@@ -39,7 +40,7 @@ export const createPushRouter = () =>
       .mutation(({ ctx, input }) =>
         push.subscribe(ctx.accountId, ctx.professionalId, input),
       ),
-    unsubscribe: professionalProcedure
+    unsubscribe: anyAccessProfessionalProcedure
       .input(PushUnsubscribeSchema)
       .mutation(({ ctx, input }) =>
         push.unsubscribe(ctx.accountId, ctx.professionalId, input.endpoint),

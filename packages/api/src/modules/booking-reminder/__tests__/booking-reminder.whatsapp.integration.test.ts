@@ -100,6 +100,8 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
         clientName: "Ana",
         clientPhone: "5492984123456",
         timezone: "America/Argentina/Buenos_Aires",
+        accessStatus: "trial",
+        accessUntil: expect.any(Date),
         professionalName: expect.any(String),
         professionalClerkUserId: pro.clerkUserId,
       },

@@ -126,6 +126,16 @@ Visitors share the demo panel, so service creation/editing/activation is disable
 
 Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar` says the demo is not available. The reset refuses to run if the `demo` link belongs to a real barber.
 
+## Access control and /admin
+
+Every account starts a 30-day trial (`account.access_until`, migration `0023`). Payments are cash or transfer, outside the app; you set the access by hand in `/admin`.
+
+1. Put your Clerk user id (Clerk Dashboard -> Users) in `.env`: `ADMIN_USER_IDS="user_..."` (comma separated for more than one). Unset = `/admin` is a 404 for everyone.
+2. Optional: `NEXT_PUBLIC_ACCESS_WHATSAPP="549..."`, the number the panel's banner links to (unset = `SITE.whatsapp`).
+3. `pnpm dev:local`, sign in and open `/admin`: one row per account with "+30 días", "Suspender"/"Reactivar" and a date field.
+
+To see the read-only state: "Suspender" your own test account, then open `/agenda` (red banner; saving anything answers "Tu cuenta está en solo lectura") and its public page `/{slug}` ("Agenda no disponible por el momento"). "Reactivar" undoes it. The rules and the list of what stays allowed are in `packages/api/CLAUDE.md`, "Access control". In production, set `ADMIN_USER_IDS` in Vercel too.
+
 ## Pending on the project owner (cannot be done from code)
 
 - Obtain WhatsApp Business API approval for automatic reminders and the MVP-required booking confirmation code; see [ADR 0006](docs/adr/0006-mvp-for-independent-barbers.md).
