@@ -316,6 +316,36 @@ describe("waitlist service: pending", () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => vi.unstubAllEnvs());
 
+  it("offers no invitations for an expired account: the slot cannot be booked", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfessional.mockResolvedValue({
+      ...PRO,
+      accessStatus: "suspended",
+    });
+    repository.listFreedSlots.mockResolvedValue([
+      { startsAt: new Date("2026-11-10T13:00:00Z") },
+    ]);
+    repository.listOpenWithoutPush.mockResolvedValue([
+      {
+        id: "e1",
+        clientName: "Ana",
+        clientPhone: "549",
+        preferredDate: null,
+        preferredBand: "any",
+      },
+    ]);
+    repository.listNotices.mockResolvedValue([]);
+
+    const result = await service.pending("acc_1", "pro_1");
+
+    expect(result).toEqual({
+      timezone: BA,
+      professionalName: "Santi",
+      items: [],
+    });
+    expect(repository.listFreedSlots).not.toHaveBeenCalled();
+  });
+
   it("pairs each still-free slot with the matching clients without push not yet told", async () => {
     const { service, repository } = createTestService();
     repository.findProfessional.mockResolvedValue(PRO);

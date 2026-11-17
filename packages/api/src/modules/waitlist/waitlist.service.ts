@@ -286,6 +286,9 @@ export const createWaitlistService = ({
         message: "Cuenta no encontrada",
       });
     const current = now();
+    // An expired account takes no bookings: inviting clients to a slot would mislead.
+    if (isAccessExpired(pro, current))
+      return { timezone: pro.timezone, professionalName: pro.name, items: [] };
     const [slots, entries] = await Promise.all([
       repository.listFreedSlots(
         accountId,
