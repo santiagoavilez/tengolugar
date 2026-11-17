@@ -5,7 +5,7 @@ const DAY_MS = 86_400_000;
 const EXPIRING_DAYS = 5;
 /** Everything keeps working this many days after `accessUntil`. */
 const GRACE_DAYS = 3;
-/** What "+30 días" in /admin adds. */
+/** What "+30 días" in /admin adds (`admin.repository` `extendAccess`, in SQL). */
 export const ACCESS_PERIOD_DAYS = 30;
 
 export type AccessStatus = "trial" | "active" | "suspended";
@@ -37,10 +37,3 @@ export const getAccessState = (
 
 export const isAccessExpired = (account: AccountAccess, now: Date) =>
   getAccessState(account, now).state === "expired";
-
-/** "+30 días": from the later of now and `accessUntil`, so paid days are never lost. */
-export const extendAccessUntil = (accessUntil: Date, now: Date) =>
-  new Date(
-    Math.max(now.getTime(), accessUntil.getTime()) +
-      ACCESS_PERIOD_DAYS * DAY_MS,
-  );

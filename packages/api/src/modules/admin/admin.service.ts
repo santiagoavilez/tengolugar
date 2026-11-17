@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import type { AccessStatus } from "@acme/db/access-rules";
-import { extendAccessUntil, getAccessState } from "@acme/db/access-rules";
+import { ACCESS_PERIOD_DAYS, getAccessState } from "@acme/db/access-rules";
 
 import type { AdminRepository } from "./admin.repository";
 
@@ -22,7 +22,7 @@ export type ClerkUsersPort = (
 export interface AdminServiceDeps {
   repository: Pick<
     AdminRepository,
-    "listAccounts" | "findAccess" | "updateAccess"
+    "listAccounts" | "extendAccess" | "updateAccess"
   >;
   users: ClerkUsersPort;
   now?: () => Date;
@@ -72,14 +72,11 @@ export const createAdminService = ({
     return row;
   };
 
-  /** "+30 días": from the later of now and the current end, and paying. */
+  /** "+30 días": atomic in the repository, so concurrent clicks never lose days. */
   const extend = async (accountId: string) => {
-    const access = await repository.findAccess(accountId);
-    if (!access) throw notFound();
-    return update(accountId, {
-      accessStatus: "active",
-      accessUntil: extendAccessUntil(access.accessUntil, now()),
-    });
+    const row = await repository.extendAccess(accountId, ACCESS_PERIOD_DAYS);
+    if (!row) throw notFound();
+    return row;
   };
 
   return {

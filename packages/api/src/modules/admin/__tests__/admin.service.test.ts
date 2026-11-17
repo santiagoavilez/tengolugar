@@ -24,7 +24,7 @@ const ROW = {
 const createTestService = () => {
   const repository = {
     listAccounts: vi.fn(),
-    findAccess: vi.fn(),
+    extendAccess: vi.fn(),
     updateAccess: vi.fn(),
   };
   const users = vi.fn();
@@ -82,30 +82,13 @@ describe("admin service: actions", () => {
     vi.resetAllMocks();
   });
 
-  it("+30 días extends from the current end while it is still ahead, and activates", async () => {
+  it("+30 días extends by the access period in one atomic repository update", async () => {
     const { service, repository } = createTestService();
-    repository.findAccess.mockResolvedValue(ROW);
-    repository.updateAccess.mockResolvedValue({ id: "acc_1" });
+    repository.extendAccess.mockResolvedValue({ id: "acc_1" });
 
     await service.extend("acc_1");
 
-    expect(repository.updateAccess).toHaveBeenCalledWith("acc_1", {
-      accessStatus: "active",
-      accessUntil: until(33),
-    });
-  });
-
-  it("+30 días extends from now once the end has passed", async () => {
-    const { service, repository } = createTestService();
-    repository.findAccess.mockResolvedValue({ ...ROW, accessUntil: until(-9) });
-    repository.updateAccess.mockResolvedValue({ id: "acc_1" });
-
-    await service.extend("acc_1");
-
-    expect(repository.updateAccess).toHaveBeenCalledWith("acc_1", {
-      accessStatus: "active",
-      accessUntil: until(30),
-    });
+    expect(repository.extendAccess).toHaveBeenCalledWith("acc_1", 30);
   });
 
   it("suspends, reactivates and sets the date by hand", async () => {
@@ -126,7 +109,7 @@ describe("admin service: actions", () => {
 
   it("answers NOT_FOUND for an unknown account", async () => {
     const { service, repository } = createTestService();
-    repository.findAccess.mockResolvedValue(null);
+    repository.extendAccess.mockResolvedValue(null);
     repository.updateAccess.mockResolvedValue(null);
 
     await expect(service.extend("nope")).rejects.toMatchObject({

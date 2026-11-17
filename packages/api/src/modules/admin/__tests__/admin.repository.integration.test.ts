@@ -70,14 +70,49 @@ describe("admin repository", () => {
   it("new accounts get a 30-day trial from the database default", async () => {
     const a = await seedAccount("ana");
 
-    const access = await repo().findAccess(a.id);
-
-    if (!access) throw new Error("account not found");
-    const days = (access.accessUntil.getTime() - Date.now()) / DAY;
+    const days = (a.accessUntil.getTime() - Date.now()) / DAY;
     // Postgres and the host have separate clocks: allow a minute either way.
     const minute = 1 / (24 * 60);
     expect(days).toBeGreaterThan(30 - minute);
     expect(days).toBeLessThan(30 + minute);
+  });
+
+  it("+30 días adds from the current end and activates, even when two run at once", async () => {
+    const a = await seedAccount("ana");
+    const end = new Date(Date.now() + 10 * DAY);
+    await repo().updateAccess(a.id, { accessUntil: end });
+
+    // Two admin tabs at the same moment: both extensions must count.
+    await Promise.all([
+      repo().extendAccess(a.id, 30),
+      repo().extendAccess(a.id, 30),
+    ]);
+
+    const [row] = await testDb()
+      .select()
+      .from(Account)
+      .where(eq(Account.id, a.id));
+    expect(row?.accessStatus).toBe("active");
+    expect(row?.accessUntil).toEqual(new Date(end.getTime() + 60 * DAY));
+  });
+
+  it("+30 días counts from now once the end has passed, and is null for an unknown account", async () => {
+    const a = await seedAccount("ana");
+    await repo().updateAccess(a.id, {
+      accessStatus: "suspended",
+      accessUntil: new Date(Date.now() - 20 * DAY),
+    });
+
+    const row = await repo().extendAccess(a.id, 30);
+
+    const days = ((row?.accessUntil.getTime() ?? 0) - Date.now()) / DAY;
+    const minute = 1 / (24 * 60); // separate Postgres and host clocks
+    expect(row?.accessStatus).toBe("active");
+    expect(days).toBeGreaterThan(30 - minute);
+    expect(days).toBeLessThan(30 + minute);
+    expect(
+      await repo().extendAccess("123e4567-e89b-42d3-a456-426614174000", 30),
+    ).toBeNull();
   });
 
   it("updates the access of that account only", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extendAccessUntil, getAccessState } from "../access-rules";
+import { getAccessState } from "../access-rules";
 
 const DAY = 86_400_000;
 const now = new Date("2026-03-10T12:00:00Z");
@@ -32,15 +32,5 @@ describe("getAccessState", () => {
       getAccessState({ accessStatus: "suspended", accessUntil: until(20) }, now)
         .state,
     ).toBe("expired");
-  });
-});
-
-describe("extendAccessUntil", () => {
-  it("adds 30 days to a date still in the future", () => {
-    expect(extendAccessUntil(until(4), now)).toEqual(until(34));
-  });
-
-  it("adds 30 days from now when the date already passed", () => {
-    expect(extendAccessUntil(until(-10), now)).toEqual(until(30));
   });
 });

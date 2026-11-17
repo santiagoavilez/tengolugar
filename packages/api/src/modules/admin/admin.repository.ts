@@ -42,12 +42,24 @@ export const createAdminRepository = (db: DbType) => {
       .groupBy(Account.id)
       .orderBy(sql`${Account.createdAt} desc`);
 
-  const findAccess = async (accountId: string) => {
+  /**
+   * "+30 días": `days` from the later of now and the current end, and paying.
+   * One UPDATE, so two extensions at once both count (the row lock orders them).
+   */
+  const extendAccess = async (accountId: string, days: number) => {
     const [row] = await db
-      .select({ accessUntil: Account.accessUntil })
-      .from(Account)
+      .update(Account)
+      .set({
+        accessStatus: "active",
+        accessUntil: sql`greatest(now(), ${Account.accessUntil}) + make_interval(days => ${days}::int)`,
+        updatedAt: new Date(),
+      })
       .where(eq(Account.id, accountId))
-      .limit(1);
+      .returning({
+        id: Account.id,
+        accessStatus: Account.accessStatus,
+        accessUntil: Account.accessUntil,
+      });
     return row ?? null;
   };
 
@@ -69,7 +81,7 @@ export const createAdminRepository = (db: DbType) => {
     return row ?? null;
   };
 
-  return { listAccounts, findAccess, updateAccess };
+  return { listAccounts, extendAccess, updateAccess };
 };
 
 export type AdminRepository = ReturnType<typeof createAdminRepository>;
