@@ -75,6 +75,18 @@ describe("account router", () => {
     });
   });
 
+  it("updateSettings cannot extend or reactivate the barber's own access", async () => {
+    await as("user_1").updateSettings({
+      slotStepMin: 15,
+      accessStatus: "active",
+      accessUntil: new Date("2999-01-01T00:00:00Z"),
+    } as any);
+
+    expect(mockService.updateSettings).toHaveBeenCalledWith("acc_1", {
+      slotStepMin: 15,
+    });
+  });
+
   it("editProfile and updatePhoto use the ids from context, never from input", async () => {
     await as("user_1").editProfile({
       name: "Juan",
