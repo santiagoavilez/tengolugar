@@ -72,6 +72,7 @@
     "VAPID_PRIVATE_KEY",
     "VAPID_SUBJECT",
     "DEMO_CLERK_USER_ID",
+    "NEXT_PUBLIC_ACCESS_WHATSAPP",
     "PORT"
   ],
   "globalPassThroughEnv": [

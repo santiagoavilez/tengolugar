@@ -72,6 +72,8 @@ export const env = createEnv({
     NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
     // Set by Vercel (production, preview); tags Sentry events.
     NEXT_PUBLIC_VERCEL_ENV: z.string().optional(),
+    // WhatsApp (digits, `wa.me` form) of the access banner; unset = SITE.whatsapp.
+    NEXT_PUBLIC_ACCESS_WHATSAPP: z.string().regex(/^\d+$/).optional(),
   },
   /**
    * Destructure client/shared variables so they are not tree-shaken away.
@@ -88,6 +90,7 @@ export const env = createEnv({
       process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
     NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
+    NEXT_PUBLIC_ACCESS_WHATSAPP: process.env.NEXT_PUBLIC_ACCESS_WHATSAPP,
   },
   // CI builds run with placeholder values; `lint` must not need a real env.
   skipValidation:

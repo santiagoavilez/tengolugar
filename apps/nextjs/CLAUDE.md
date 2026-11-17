@@ -132,3 +132,9 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - In the panel, `account.me.isDemo` makes `AgendaTopBar` show `DemoStrip where="panel"` and a "Salir" button instead of the push controls (push is refused for the demo). "Crear mi agenda" signs out first, or sign-in would land back in the shared demo session.
 - Demo visitors cannot create, edit, or activate/deactivate services; visitor-entered booking and waitlist phone numbers are masked in the shared panel, while seeded contacts remain readable. The API owns this policy (`packages/api/src/modules/demo/demo-phone.ts`); `agenda-day.ts` recognizes its mask marker to suppress WhatsApp links.
 - The landing links both: "Ver la demo" (`/demo`) and "Probar el panel" (`/probar`).
+
+## Access control (`odd/tasks/access-control.md`)
+
+- `app/agenda/layout.tsx` mounts `AccessBannerContainer` (`agenda/_components/access/`, `account.me`, nothing for the demo) under the top bar. `AccessBanner` reads `getAccessState` from `@acme/db/access-rules`: nothing while `ok`; "Tu prueba vence el {fecha}. Escribime por WhatsApp para seguir." ("Tu acceso" for a paying account, "venció" during the 3 grace days); "Tu cuenta está en solo lectura." once expired. Dates in `America/Argentina/Buenos_Aires`. The link is `wa.me/{NEXT_PUBLIC_ACCESS_WHATSAPP}` (falls back to `SITE.whatsapp`).
+- Read-only is enforced by the API: a refused change shows the server's message ("Tu cuenta está en solo lectura...", `error.data.reason === "ACCESS_EXPIRED"`) wherever the screen already shows mutation errors.
+- `/{slug}`: when `publicBooking.profile.available` is false the page shows "Agenda no disponible por el momento, contactá al negocio." instead of `BookingFlow` (and its waitlist); `MyBookings` stays, so existing bookings can still be opened and cancelled.

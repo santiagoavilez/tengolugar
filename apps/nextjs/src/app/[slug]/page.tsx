@@ -96,11 +96,18 @@ export default async function BarberPage(props: {
         />
         <div id="reservar" className="scroll-mt-4">
           <MyBookings slug={profile.slug} />
-          <BookingFlow
-            profile={profile}
-            today={todayIn(now, profile.timezone)}
-            preselect={preselect}
-          />
+          {profile.available ? (
+            <BookingFlow
+              profile={profile}
+              today={todayIn(now, profile.timezone)}
+              preselect={preselect}
+            />
+          ) : (
+            // The account stopped paying: existing bookings above still work.
+            <p role="status" className="rounded-xl border p-4 text-center">
+              Agenda no disponible por el momento, contactá al negocio.
+            </p>
+          )}
         </div>
         <PlaceSection
           locationName={profile.locationName}

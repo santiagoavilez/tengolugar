@@ -59,6 +59,7 @@ const profile = {
   name: "Manuel Pérez",
   slug: "manuel",
   isDemo: false,
+  available: true,
   phoneCodeRequired: true,
   photoPublicId: null,
   bio: null,
