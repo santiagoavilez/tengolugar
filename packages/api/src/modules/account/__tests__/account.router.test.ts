@@ -14,6 +14,9 @@ const mockService = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
   editProfile: vi.fn(),
+  phoneCodeRequired: vi.fn(),
+  requestPhoneCode: vi.fn(),
+  verifyPhoneCode: vi.fn(),
   updatePhoto: vi.fn(),
 }));
 const mockRepo = vi.hoisted(() => ({ findContextByClerkUserId: vi.fn() }));
@@ -30,6 +33,14 @@ vi.mock("../account.service", () => ({
 const as = callerAs("account", createAccountRouter());
 
 describe("account router", () => {
+  it("strips WhatsApp from the legacy update procedure so it cannot bypass verification", async () => {
+    await as("user_1").updateProfile({ whatsapp: "5491112345678" } as any);
+    expect(mockService.updateProfile).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      {},
+    );
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockRepo.findContextByClerkUserId.mockResolvedValue(professionalContext);
@@ -103,13 +114,18 @@ describe("account router", () => {
     } as any);
 
     // The slug is not editable: it never reaches the service.
-    expect(mockService.editProfile).toHaveBeenCalledWith("acc_1", "pro_1", {
-      name: "Juan",
-      whatsapp: "5492984123456",
-      locationAddress: "Roca 123",
-      city: "General Roca",
-      province: "Río Negro",
-    });
+    expect(mockService.editProfile).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      {
+        name: "Juan",
+        whatsapp: "5492984123456",
+        locationAddress: "Roca 123",
+        city: "General Roca",
+        province: "Río Negro",
+      },
+      "user_1",
+    );
     expect(mockService.updatePhoto).toHaveBeenCalledWith(
       "user_1",
       "acc_1",

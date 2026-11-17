@@ -1,6 +1,6 @@
 // Every table except Account MUST carry an `accountId` column (FK to Account.id)
-// so data is isolated per account (an individual barber or a shop). The one
-// exception is `rate_limit`: per-IP abuse counters with no tenant data.
+// so data is isolated per account (an individual barber or a shop). Exceptions:
+// rate_limit and trial_phone are global abuse data; signup tables predate accounts.
 export * from "./account";
 export * from "./catalog";
 export * from "./schedule";
@@ -15,3 +15,4 @@ export * from "./photo-deletion";
 export * from "./client-note";
 export * from "./phone-verification";
 export * from "./relations";
+export * from "./signup-phone";

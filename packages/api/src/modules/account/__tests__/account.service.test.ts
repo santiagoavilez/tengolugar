@@ -11,6 +11,7 @@ const createTestService = () => {
     isSlugTaken: vi.fn(),
     editProfile: vi.fn(),
     replacePhoto: vi.fn(),
+    isTrialPhoneClaimed: vi.fn(),
   };
   const photos = {
     prefixFor: vi.fn((id: string) => `dev/professionals/${id}/`),
@@ -72,7 +73,7 @@ describe("account service", () => {
 
     await service.onboard("user_1", input);
 
-    expect(repository.onboard).toHaveBeenCalledWith("user_1", input);
+    expect(repository.onboard).toHaveBeenCalledWith("user_1", input, false);
   });
 
   it.each(["agenda", "sign-in", "api"])(
@@ -233,11 +234,12 @@ describe("account service", () => {
 
       await service.editProfile("a", "p", edit);
 
-      expect(repository.editProfile).toHaveBeenCalledWith("a", "p", {
-        ...edit,
-        locationName: null,
-        bio: null,
-      });
+      expect(repository.editProfile).toHaveBeenCalledWith(
+        "a",
+        "p",
+        { ...edit, locationName: null, bio: null },
+        false,
+      );
     });
 
     it("throws NOT_FOUND when the row no longer exists", async () => {

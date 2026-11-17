@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 export interface RateLimitRule {
   /** Names the counter: rules with different names never share hits. */
   name: string;
-  /** Hits allowed per IP in one window. */
+  /** Hits allowed per IP (or per user) in one window. */
   limit: number;
 }
 
@@ -24,6 +24,10 @@ export const RATE_LIMITS = {
   waitlistJoin: { name: "waitlistJoin", limit: 20 },
   reminderDevice: { name: "reminderDevice", limit: 30 },
   demoSession: { name: "demoSession", limit: 20 },
+  // Per signed-in user (`userRateLimitedProcedure`): a barber needs one or two
+  // codes to sign up; each send is a paid WhatsApp message.
+  signupCodeRequest: { name: "signupCodeRequest", limit: 5 },
+  signupCodeVerify: { name: "signupCodeVerify", limit: 20 },
 } satisfies Record<string, RateLimitRule>;
 
 export interface RateLimitRepository {

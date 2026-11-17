@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { PageLoader } from "~/app/_components/page-loader";
+import { usePhoneCodePort } from "~/components/use-phone-code-port";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
@@ -21,6 +22,7 @@ export function AgendaContainer() {
     }),
   );
 
+  const phoneCode = usePhoneCodePort();
   const signPhoto = useMutation(trpc.account.signPhotoUpload.mutationOptions());
   // The form reports the slug once typing pauses; only then do we ask the server.
   const [slug, setSlug] = useState("");
@@ -55,6 +57,7 @@ export function AgendaContainer() {
           </p>
         </div>
         <OnboardingForm
+          phoneCode={phoneCode}
           linkHost={linkHost}
           cloudName={cloudName}
           signUpload={() => signPhoto.mutateAsync()}
