@@ -109,32 +109,50 @@ const createTestService = () => {
 };
 
 describe("BOOK-002: public past-date guard", () => {
-  it.each([30 * 60_000, 86_400_000])(
-    "rejects a client start %i ms in the past on the server",
-    async (ago) => {
-      const { service, repository } = createTestService();
-      repository.findProfile.mockResolvedValue({
-        ...PROFILE,
-        professional: { ...PROFILE.professional, minLeadMinutes: 0 },
-      });
-      repository.listWeekly.mockResolvedValue([
-        { dayOfWeek: 4, startMinute: 0, endMinute: 1440 },
-      ]);
-      await expect(
-        service.create({
-          slug: "manuel",
-          serviceId: SERVICE.id,
-          startsAt: new Date(NOW.getTime() - ago),
-          clientName: "Juan",
-          clientPhone: "5492984123456",
-          proofToken: "proof",
-        }),
-      ).rejects.toMatchObject({
-        code: expect.stringMatching(/BAD_REQUEST|CONFLICT/),
-      });
-      expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
-    },
-  );
+  // Open all day with no lead time, so the clock is the only thing that can
+  // refuse a start: the control case below books the same grid 30 min ahead.
+  const setup = () => {
+    const t = createTestService();
+    t.repository.findProfile.mockResolvedValue({
+      ...PROFILE,
+      professional: { ...PROFILE.professional, minLeadMinutes: 0 },
+    });
+    t.repository.listWeekly.mockResolvedValue([
+      { dayOfWeek: 4, startMinute: 0, endMinute: 1440 },
+      { dayOfWeek: 3, startMinute: 0, endMinute: 1440 },
+    ]);
+    return t;
+  };
+  const create = (service: ReturnType<typeof setup>["service"], ms: number) =>
+    service.create({
+      slug: "manuel",
+      serviceId: SERVICE.id,
+      startsAt: new Date(NOW.getTime() + ms),
+      clientName: "Juan",
+      clientPhone: "5492984123456",
+      proofToken: "proof",
+    });
+
+  it("refuses a start on a past day with the date-range error", async () => {
+    const { service, repository } = setup();
+    await expect(create(service, -86_400_000)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Elegí una fecha entre hoy y los próximos 60 días",
+    });
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a start earlier today that the same grid would offer later", async () => {
+    const { service, repository } = setup();
+    await expect(create(service, -30 * 60_000)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario ya no está disponible. Elegí otro.",
+    });
+    expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+
+    await create(service, 30 * 60_000);
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalledOnce();
+  });
 });
 
 describe("public booking service: profile", () => {

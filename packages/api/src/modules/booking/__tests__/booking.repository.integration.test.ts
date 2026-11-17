@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -89,6 +89,12 @@ describe("booking repository (real Postgres)", () => {
       startsAt,
       clientName: "Historical client",
     };
+    // createdAt is the database's default, so compare with the database clock,
+    // never the runner's (they can drift apart).
+    const dbClock = await testDb().execute<{ now: Date | string }>(
+      sql`select now() as now`,
+    );
+    const insertedAfter = new Date(dbClock.rows[0]?.now ?? 0);
     const first = await service.createAppointment(
       accA.id,
       proA.id,
@@ -116,7 +122,7 @@ describe("booking repository (real Postgres)", () => {
     expect(
       rows.every(
         (row) =>
-          row.createdAt >= current &&
+          row.createdAt >= insertedAfter &&
           row.startsAt.getTime() === startsAt.getTime(),
       ),
     ).toBe(true);
