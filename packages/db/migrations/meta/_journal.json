@@ -169,6 +169,13 @@
       "when": 1794920809047,
       "tag": "0023_account_access",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794936567258,
+      "tag": "0024_signup_phone_verification",
+      "breakpoints": true
     }
   ]
 }
