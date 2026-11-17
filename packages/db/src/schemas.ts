@@ -324,6 +324,12 @@ const CALENDAR_DAY = z
 
 export const BookingDaySchema = z.object({ date: CALENDAR_DAY });
 
+/** Actual elapsed duration of a manual appointment or block, in minutes. */
+export const BookingDurationSchema = z
+  .number()
+  .min(5, "La duración mínima es de 5 minutos")
+  .max(720, "La duración máxima es de 720 minutos");
+
 /** Manual block of time. Status, kind and owner ids are set by the server. */
 export const CreateBlockSchema = z
   .object({
@@ -331,7 +337,17 @@ export const CreateBlockSchema = z
     endsAt: z.date(),
     note: optionalText(500),
   })
-  .refine((v) => v.endsAt > v.startsAt, endsAfterStarts);
+  .refine((v) => v.endsAt > v.startsAt, endsAfterStarts)
+  .refine(
+    (v) =>
+      BookingDurationSchema.safeParse(
+        (v.endsAt.getTime() - v.startsAt.getTime()) / 60_000,
+      ).success,
+    {
+      message: "La duración debe ser de entre 5 y 720 minutos",
+      path: ["endsAt"],
+    },
+  );
 
 /** Appointment the barber enters by hand; the end comes from the service duration. */
 export const CreateAppointmentSchema = z.object({

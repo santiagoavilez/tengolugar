@@ -2,10 +2,17 @@ import type { db as DbClient } from "@acme/db";
 import {
   and,
   asc,
+  Booking,
   eq,
   gt,
+  inArray,
+  isNull,
   lt,
+  ne,
+  or,
+  ScheduleConflictError,
   ScheduleException,
+  sql,
   WeeklySchedule,
 } from "@acme/db";
 
@@ -78,14 +85,37 @@ export const createScheduleRepository = (db: DbType) => {
     accountId: string,
     professionalId: string,
     data: ExceptionData,
-  ) => {
-    const [row] = await db
-      .insert(ScheduleException)
-      .values({ ...data, accountId, professionalId })
-      .returning();
-    if (!row) throw new Error("ScheduleException insert returned no row");
-    return row;
-  };
+  ) =>
+    db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`schedule:${accountId}:${professionalId}`}))`,
+      );
+      const conflicts = await tx
+        .select({ id: Booking.id })
+        .from(Booking)
+        .where(
+          and(
+            eq(Booking.accountId, accountId),
+            eq(Booking.professionalId, professionalId),
+            inArray(Booking.status, ["confirmed", "pending_deposit"]),
+            or(
+              ne(Booking.status, "pending_deposit"),
+              isNull(Booking.holdExpiresAt),
+              sql`${Booking.holdExpiresAt} > now()`,
+            ),
+            lt(Booking.startsAt, data.endsAt),
+            gt(Booking.endsAt, data.startsAt),
+          ),
+        )
+        .limit(1);
+      if (conflicts.length > 0) throw new ScheduleConflictError();
+      const [row] = await tx
+        .insert(ScheduleException)
+        .values({ ...data, accountId, professionalId })
+        .returning();
+      if (!row) throw new Error("ScheduleException insert returned no row");
+      return row;
+    });
 
   const deleteException = async (
     accountId: string,

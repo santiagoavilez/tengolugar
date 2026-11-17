@@ -503,6 +503,24 @@ describe("booking schemas", () => {
   const start = new Date("2026-11-09T13:00:00Z");
   const end = new Date("2026-11-09T14:00:00Z");
 
+  it.each([4, 721])("rejects a manual block lasting %i minutes", (minutes) => {
+    expect(
+      CreateBlockSchema.safeParse({
+        startsAt: start,
+        endsAt: new Date(start.getTime() + minutes * 60_000),
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([5, 720])("accepts a manual block lasting %i minutes", (minutes) => {
+    expect(
+      CreateBlockSchema.safeParse({
+        startsAt: start,
+        endsAt: new Date(start.getTime() + minutes * 60_000),
+      }).success,
+    ).toBe(true);
+  });
+
   it("BookingDaySchema accepts a real calendar date and rejects the rest in Spanish", () => {
     expect(BookingDaySchema.safeParse({ date: "2026-11-09" }).success).toBe(
       true,

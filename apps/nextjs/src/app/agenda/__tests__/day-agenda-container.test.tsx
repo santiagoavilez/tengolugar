@@ -41,7 +41,7 @@ const api = vi.hoisted(() => ({
   me: vi.fn(),
   push: vi.fn(),
   search: new URLSearchParams(),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
@@ -155,6 +155,40 @@ describe("day agenda container", () => {
     api.weekly.mockResolvedValue([
       { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
     ]);
+  });
+
+  it("saves an overlapping historical visit and shows the non-blocking server warning", async () => {
+    const date = addDays(todayIn(new Date(), BA), -10);
+    api.search = new URLSearchParams(`fecha=${date}`);
+    api.day.mockResolvedValue({
+      timezone: BA,
+      date,
+      openRanges: [],
+      exceptions: [],
+      summary: NO_SUMMARY,
+      bookings: [],
+    });
+    api.createAppointment.mockResolvedValue({
+      status: "completed",
+      overlapWarning: true,
+    });
+    wrap();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Agregar a las 10:00" }),
+    );
+    fireEvent.change(screen.getByLabelText("Nombre del cliente"), {
+      target: { value: "Juan" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar turno" }));
+    await waitFor(() =>
+      expect(api.toast.warning).toHaveBeenCalledWith(
+        "La visita se superpone con otro turno o un horario bloqueado. Se guardó igual.",
+      ),
+    );
+    expect(api.toast.success).toHaveBeenCalledWith("Turno cargado");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("loads the day of ?fecha= and titles it in Spanish", async () => {

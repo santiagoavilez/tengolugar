@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { PhoneLimitError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
@@ -105,6 +107,35 @@ const createTestService = () => {
     phoneVerification,
   };
 };
+
+describe("BOOK-002: public past-date guard", () => {
+  it.each([30 * 60_000, 86_400_000])(
+    "rejects a client start %i ms in the past on the server",
+    async (ago) => {
+      const { service, repository } = createTestService();
+      repository.findProfile.mockResolvedValue({
+        ...PROFILE,
+        professional: { ...PROFILE.professional, minLeadMinutes: 0 },
+      });
+      repository.listWeekly.mockResolvedValue([
+        { dayOfWeek: 4, startMinute: 0, endMinute: 1440 },
+      ]);
+      await expect(
+        service.create({
+          slug: "manuel",
+          serviceId: SERVICE.id,
+          startsAt: new Date(NOW.getTime() - ago),
+          clientName: "Juan",
+          clientPhone: "5492984123456",
+          proofToken: "proof",
+        }),
+      ).rejects.toMatchObject({
+        code: expect.stringMatching(/BAD_REQUEST|CONFLICT/),
+      });
+      expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("public booking service: profile", () => {
   beforeEach(() => vi.resetAllMocks());
@@ -292,6 +323,18 @@ describe("public booking service: create", () => {
     clientName: "Juan",
     clientPhone: "5492984111222",
   };
+
+  it("maps an exception committed after the availability read to a Spanish conflict", async () => {
+    const { service, repository, notifyBarber } = createTestService();
+    repository.insertWithPhoneLimit.mockRejectedValue(
+      new ScheduleConflictError(),
+    );
+    await expect(service.create(input)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Ese horario se acaba de ocupar. Elegí otro.",
+    });
+    expect(notifyBarber).not.toHaveBeenCalled();
+  });
 
   it("returns the existing token for a proven phone retry without repeating side effects", async () => {
     const { service, repository, notifyBarber, recordNotice, waitlist } =

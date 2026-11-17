@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ScheduleConflictError } from "@acme/db";
+
 import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { BookingChangedError } from "../public-booking.repository";
 import { createPublicBookingService } from "../public-booking.service";
@@ -228,20 +230,21 @@ describe("client cancellation window and reschedule", () => {
     expect(repository.replaceBooking).not.toHaveBeenCalled();
   });
 
-  it.each([{ code: "23P01" }, new BookingChangedError()])(
-    "maps a lost race without side effects",
-    async (error) => {
-      const { service, repository, recordNotice, notifyBarber, waitlist } =
-        setup();
-      repository.replaceBooking.mockRejectedValue(error);
-      await expect(
-        service.reschedule({ token, startsAt: next }),
-      ).rejects.toMatchObject({ code: "CONFLICT" });
-      expect(recordNotice).not.toHaveBeenCalled();
-      expect(notifyBarber).not.toHaveBeenCalled();
-      expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    { code: "23P01" },
+    new BookingChangedError(),
+    new ScheduleConflictError(),
+  ])("maps a lost race without side effects", async (error) => {
+    const { service, repository, recordNotice, notifyBarber, waitlist } =
+      setup();
+    repository.replaceBooking.mockRejectedValue(error);
+    await expect(
+      service.reschedule({ token, startsAt: next }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(recordNotice).not.toHaveBeenCalled();
+    expect(notifyBarber).not.toHaveBeenCalled();
+    expect(waitlist.onSlotFreed).not.toHaveBeenCalled();
+  });
 
   it("does not offer the old time to the waitlist when the new booking still covers part of it", async () => {
     const { service, repository, row, waitlist } = setup();
