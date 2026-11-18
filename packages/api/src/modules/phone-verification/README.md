@@ -4,6 +4,30 @@ Reusable WhatsApp code/proof service. Public client booking uses account-owned s
 
 Read [API conventions](../../../CLAUDE.md), [client verification guide](../../../../../docs/features/phone-verification.md) and [signup guide](../../../../../docs/features/onboarding.md).
 
+## Component wiring
+
+One verification service works with two alternative stores. Public booking selects account-owned rows; account signup selects Clerk-user-owned rows before a business exists. Neither consumer can exchange proofs with the other store. The module has no router of its own.
+
+```mermaid
+flowchart TB
+  Public["Public booking router"] --> S["Phone verification service instance"]
+  Account["Account router"] --> SignupS["Phone verification service instance for signup"]
+  S --> RPort["PhoneVerificationRepository and transaction-scoped PhoneVerificationStore"]
+  SignupS --> RPort
+  RPort --> PublicRepo["Phone verification repository: account and phone"]
+  RPort --> SignupRepo["Signup phone repository: Clerk user and phone"]
+  PublicRepo --> DB["Postgres"]
+  SignupRepo --> DB
+  S --> SendPort["WhatsAppCodeSender"]
+  SignupS --> SendPort
+  SendPort --> Adapter["whatsAppCodeSender adapter"]
+  Adapter --> Meta["Meta WhatsApp; development console fallback without credentials"]
+  Inputs["Injected now, generateCode and generateToken; clock and crypto defaults"] --> S
+  Inputs --> SignupS
+```
+
+The two outgoing repository arrows represent alternatives chosen at construction, not fallback queries. Evidence: `packages/api/src/modules/phone-verification/phone-verification.service.ts`, `packages/api/src/modules/phone-verification/phone-verification.repository.ts`, `packages/api/src/modules/signup-phone/signup-phone.repository.ts`, `packages/api/src/modules/account/account.router.ts`, `packages/api/src/modules/public-booking/public-booking.router.ts`, `packages/api/src/lib/whatsapp-code-sender.ts`.
+
 ## Service public API
 
 Factory: `createPhoneVerificationService` in `packages/api/src/modules/phone-verification/phone-verification.service.ts`. Inputs are normalized/validated at the consuming router boundary.

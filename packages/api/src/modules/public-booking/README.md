@@ -4,6 +4,36 @@ Public, unauthenticated barber discovery and appointment management. The slug se
 
 Read [API conventions](../../../CLAUDE.md) and [the feature guide](../../../../../docs/features/public-booking.md) before changing behavior. [Manage-link guide](../../../../../docs/features/manage-booking.md) covers client lifecycle changes.
 
+## Component wiring
+
+The service coordinates the booking experience. A port is a small contract it needs; the router supplies a concrete implementation. Dashed edges show internal repository reuse or pure calculations, not network services. Optional hooks have no-op defaults, but the real router wires providers.
+
+```mermaid
+flowchart LR
+  Router["Public booking router: composition root"] --> S["Public booking service"]
+  S --> RPort["PublicBookingRepository"]
+  RPort --> Repo["Public booking repository"]
+  Repo -.-> BRepo["Booking repository: locks and insertion"]
+  Repo -.-> GRepo["Gallery repository: photos"]
+  Repo --> DB["Postgres"]
+  BRepo --> DB
+  GRepo --> DB
+  S --> VPort["PhoneVerificationPort"]
+  VPort --> V["Phone verification service and account-owned repository"]
+  V --> DB
+  V --> Meta["WhatsApp code sender"]
+  S --> NPort["BarberNotifier"]
+  NPort --> Push["Push service: notifyBarber"]
+  S --> HPort["NoticeRecorder"]
+  HPort --> History["Notification service: recordNotice"]
+  S --> WPort["WaitlistHooks"]
+  WPort --> Wait["Waitlist router adapters and service"]
+  S -.-> Engine["Pure availability functions"]
+  Config["Injected clock, token generator, demo policy and verification flag"] --> S
+```
+
+Evidence: `packages/api/src/modules/public-booking/public-booking.router.ts`, `packages/api/src/modules/public-booking/public-booking.service.ts`, `packages/api/src/modules/public-booking/public-booking.repository.ts`. The push, notification and waitlist providers own their own persistence and external delivery; the public service does not query their tables directly.
+
 ## Service public API
 
 Factory: `createPublicBookingService` in `packages/api/src/modules/public-booking/public-booking.service.ts`. Router validates inputs with shared DB schemas; service methods expect those parsed inputs.

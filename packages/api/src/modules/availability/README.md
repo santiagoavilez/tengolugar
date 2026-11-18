@@ -9,6 +9,25 @@ computeAnyProfessionalSlots(inputs): { startsAt: Date; candidates: { professiona
 openStatus(input): { open: true; closesAt: Date } | { open: false; opensAt: Date | null }
 ```
 
+## Component wiring
+
+This module is the deliberate exception to the service/port/repository shape: it is a pure calculation with **no service factory, ports, repository or external provider**. Its caller supplies ordinary data and the current time. Persistence belongs to the public booking module outside this boundary.
+
+```mermaid
+flowchart LR
+  UI["Client slot request"] --> Router["Public booking router"]
+  Router --> S["Public booking service: caller"]
+  S --> Repo["Public booking repository"]
+  Repo --> DB["Postgres: hours, exceptions, bookings and service"]
+  DB -->|Rows through repository| S
+  S -->|Plain inputs and now| Engine["Availability domain: slot and open-status functions"]
+  Engine -->|Computed times or validation error| S
+  Time["Injected caller clock"] --> S
+  Engine -.-> TZ["Installed timezone library and standard date functions"]
+```
+
+The time library implements wall-clock conversion, not a provider port. The calculation does not reserve anything; the booking repository and database constrain the later write. Evidence: `packages/api/src/modules/availability/domain/professional-slots.ts`, `packages/api/src/modules/availability/domain/open-status.ts`, `packages/api/src/modules/public-booking/public-booking.service.ts`.
+
 ## Rules (each has a test)
 
 1. Candidate starts sit on a grid aligned to **local midnight** every `slotStepMin`

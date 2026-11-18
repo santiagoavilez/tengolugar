@@ -4,6 +4,29 @@ Owns the barber's appointments, blocks, attendance, income summaries and appoint
 
 Conventions: [API guidance](../../../CLAUDE.md). User flows: [agenda](../../../../../docs/features/agenda.md), [clients](../../../../../docs/features/clients.md), [reminders](../../../../../docs/features/reminders-notifications.md).
 
+## Component wiring
+
+The booking service owns barber actions and depends on one repository plus a small waitlist contract. The public booking module reuses the repository, not the barber router. Client history is exposed as a consumer-owned port so the clients module does not import booking internals.
+
+```mermaid
+flowchart LR
+  Router["Booking router: composition root"] --> S["Booking service"]
+  S --> RPort["BookingRepository"]
+  RPort --> Repo["Booking repository"]
+  Repo --> DB["Postgres: booking, service, schedule and reminders"]
+  S --> WPort["WaitlistHooks"]
+  WPort --> Wait["Waitlist router adapters and service"]
+  Wait --> WRepo["Waitlist repository"]
+  WRepo --> DB
+  Clock["Injected now: system clock default"] --> S
+  Clients["Clients service"] --> CPort["ClientRecordsPort: findClient"]
+  CPort --> Adapter["Booking router: clientRecords adapter"]
+  Adapter --> S
+  Public["Public booking repository"] -.->|Shared insertion protocol| Repo
+```
+
+Evidence: `packages/api/src/modules/booking/booking.router.ts`, `packages/api/src/modules/booking/booking.service.ts`, `packages/api/src/modules/booking/booking.repository.ts`, `packages/api/src/modules/clients/clients.service.ts`. The clock is an injected function, not a persistence dependency. No WhatsApp or push sender is called by ordinary barber booking actions.
+
 ## Service public API
 
 Factory: `createBookingService` in `packages/api/src/modules/booking/booking.service.ts`. Router inputs are parsed with `packages/db/src/schemas.ts`.
