@@ -94,7 +94,7 @@ Status: PASS / FAIL / PARTIAL / UNVERIFIED / BLOCKED. Priority P0–P2.
 | BOOK-006..010 | Server-side price/duration/window; atomic reschedule; idempotent cancel; transitions in WHERE clauses; `timestamptz` + per-account tz, DST test | see backlog source notes |
 | DB-005/006 | `accountId` + composite FKs on every table; pooler `prepare:false`, statement/lock timeouts | `packages/db/src/client.ts:44-56` |
 | MSG-003..007 | Reminder claim before send (no duplicates on parallel cron); skips cancelled/past; notifications never break a booking; masked phones in logs | `booking-reminder.repository.ts:445-463`; `public-booking.service.ts:109-147` |
-| PRIV-002 | No analytics or third-party scripts → no consent banner needed today | `app/layout.tsx` |
+| PRIV-002 | Only cookieless Vercel Web Analytics and Speed Insights (2026-11-18), no session replay → no consent banner needed today | `app/layout.tsx` |
 | CI-006 | E2E covers book → view → cancel, slot conflict, reschedule, auth redirect (local only) | `apps/nextjs/e2e/*.spec.ts` |
 
 ## Not covered

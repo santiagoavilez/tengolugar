@@ -8,6 +8,7 @@ import { Toaster } from "@acme/ui/toast";
 
 import { TRPCReactProvider } from "~/trpc/react";
 import { Navbar } from "./_components/navbar";
+import { VercelInsights } from "./_components/vercel-insights";
 import { appOrigin } from "./agenda/_components/public-config";
 
 import "@acme/ui/theme.css";
@@ -68,6 +69,7 @@ export default function RootLayout(props: { children: React.ReactNode }) {
           <Navbar />
           <TRPCReactProvider>{props.children}</TRPCReactProvider>
           <Toaster richColors />
+          <VercelInsights />
         </body>
       </html>
     </ClerkProvider>

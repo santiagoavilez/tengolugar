@@ -34,7 +34,7 @@ const contentSecurityPolicy = ({
   const directives = [
     "default-src 'self'",
     // 'unsafe-inline': Next's inline bootstrap scripts carry no nonce.
-    `script-src 'self' 'unsafe-inline' ${dev ? "'unsafe-eval' " : ""}${clerk} https://challenges.cloudflare.com https://*.protect.clerk.com https://maps.googleapis.com`,
+    `script-src 'self' 'unsafe-inline' ${dev ? "'unsafe-eval' " : ""}${clerk} https://challenges.cloudflare.com https://*.protect.clerk.com https://maps.googleapis.com https://va.vercel-scripts.com`,
     `connect-src 'self' ${clerk} https://*.protect.clerk.com:* https://clerk-telemetry.com https://*.clerk-telemetry.com https://api.cloudinary.com https://maps.googleapis.com ${sentry}`.trim(),
     "img-src 'self' data: blob: https://img.clerk.com https://res.cloudinary.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
