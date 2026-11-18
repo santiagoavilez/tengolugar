@@ -30,7 +30,7 @@
     "@clerk/nextjs": "^6.19.4",
     "@date-fns/tz": "^1.5.0",
     "@trpc/server": "catalog:",
-    "superjson": "2.2.2",
+    "superjson": "2.2.6",
     "web-push": "^3.6.7",
     "zod": "catalog:"
   },
