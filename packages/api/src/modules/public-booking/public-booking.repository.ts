@@ -198,6 +198,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     startsAt: Date,
     serviceId: string,
     clientPhone: string,
+    now: Date,
   ) => {
     const [row] = await db
       .select({
@@ -214,7 +215,13 @@ export const createPublicBookingRepository = (db: DbType) => {
           eq(Booking.serviceId, serviceId),
           eq(Booking.clientPhone, clientPhone),
           eq(Booking.kind, "appointment"),
-          inArray(Booking.status, ["confirmed", "pending_deposit"]),
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
         ),
       )
       .limit(1);

@@ -134,6 +134,7 @@ describe("public booking (real Postgres)", () => {
         startsAt,
         serviceId,
         clientPhone,
+        at("12:00"),
       );
 
     expect(await find()).toEqual({
@@ -178,6 +179,49 @@ describe("public booking (real Postgres)", () => {
           : null,
       );
     }
+  });
+
+  it("finds a pending_deposit hold only while it is live", async () => {
+    const a = await seedBarber("a");
+    const phone = "5492984111222";
+    const now = new Date("2026-11-09T12:00:00Z");
+    const existing = await seedBooking(a.account.id, a.professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      serviceId: a.svc.id,
+      clientPhone: phone,
+      accessToken: "hold-token",
+      status: "pending_deposit",
+    });
+    const repository = createPublicBookingRepository(
+      testDb() as unknown as Parameters<
+        typeof createPublicBookingRepository
+      >[0],
+    );
+    const findWithHold = async (holdExpiresAt: Date | null) => {
+      await testDb()
+        .update(Booking)
+        .set({ holdExpiresAt })
+        .where(eq(Booking.id, existing.id));
+      return repository.findActiveSlotBooking(
+        a.account.id,
+        a.professional.id,
+        existing.startsAt,
+        a.svc.id,
+        phone,
+        now,
+      );
+    };
+    const found = {
+      accessToken: "hold-token",
+      startsAt: existing.startsAt,
+      endsAt: existing.endsAt,
+    };
+
+    expect(await findWithHold(null)).toEqual(found);
+    expect(await findWithHold(new Date(now.getTime() + 60_000))).toEqual(found);
+    expect(await findWithHold(now)).toBeNull();
+    expect(await findWithHold(new Date(now.getTime() - 60_000))).toBeNull();
   });
 
   describe("reschedule and cancellation window", () => {
