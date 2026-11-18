@@ -58,6 +58,10 @@ export default defineConfig({
       CLOUDINARY_API_SECRET: "e2e-secret",
       CLOUDINARY_FOLDER: "e2e",
       NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: "e2e-cloud",
+      // A .env with the code on (and real Meta credentials) would make onboarding,
+      // profile and waitlist wait for a paid WhatsApp code. Booking specs seed a
+      // phone proof instead; the code step itself is covered by unit tests.
+      WHATSAPP_BOOKING_CODE: "false",
     },
   },
 });

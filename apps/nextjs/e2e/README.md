@@ -51,6 +51,8 @@ The dev DB (5434) holds your local data and must never be wiped. The integration
 ## Gotchas
 
 - Port: the app runs on **3100** (`E2E_PORT` in `test-config.ts`, used by both `webServer` and `baseURL`), never 3000. A server that is already on 3100 is reused, so stop it if it runs against another database. The dev server gets `POSTGRES_URL` forced to the e2e DB, so the `.env` URL is never used.
+- WhatsApp codes are forced off (`WHATSAPP_BOOKING_CODE=false` in the `webServer` env), whatever the `.env` says: with them on, onboarding, profile edit and the waitlist wait for a code (and real Meta credentials would send paid messages). Booking specs seed a phone proof (`seedPublicPhoneProof`) instead.
+- CI does not run e2e on pull requests: run the full suite locally before a PR that touches what the specs cover, or copy changes (landing H1, cron response) rot them silently.
 - First visit to each route compiles it (turbopack cold start); timeouts are generous on purpose.
 - Clerk dev instance must be reachable; on networks with TLS interception Clerk calls can fail with certificate errors.
 
