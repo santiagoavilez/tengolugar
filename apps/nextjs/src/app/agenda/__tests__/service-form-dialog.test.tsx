@@ -39,12 +39,61 @@ describe("service form dialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("has no free-typed duration or price, only buttons", () => {
-    setup();
+  it("accepts exact typed values the schema allows", async () => {
+    const { onSubmit } = setup();
 
-    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
-    expect(duration()).toHaveTextContent("30 min");
-    expect(price()).toHaveTextContent("Elegí un precio");
+    fill(/nombre/i, "Barba");
+    fill(/^duración$/i, "20");
+    fill(/^precio$/i, "7900");
+    expect(screen.getByText("20 min")).toBeInTheDocument();
+    click("Guardar");
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "Barba",
+        durationMin: 20,
+        price: 7900,
+      }),
+    );
+  });
+
+  it("can go back to an exact value after using the steppers", async () => {
+    const { onSubmit } = setup({
+      service: { id: "s1", name: "Corte", durationMin: 104, price: 7900 },
+    });
+
+    click("Sumar 15 minutos");
+    click("Sumar $500");
+    expect(duration()).toHaveValue(105);
+    expect(price()).toHaveValue(8000);
+    fill(/^duración$/i, "104");
+    fill(/^precio$/i, "7900");
+    click("Guardar");
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "Corte",
+        durationMin: 104,
+        price: 7900,
+      }),
+    );
+  });
+
+  it("shows the schema caps for typed values over them", async () => {
+    const { onSubmit } = setup();
+
+    fill(/nombre/i, "Corte");
+    fill(/^duración$/i, "481");
+    fill(/^precio$/i, "200000000");
+    click("Guardar");
+
+    expect(
+      await screen.findByText("La duración no puede superar las 8 horas"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("El precio no puede superar $ 1.000.000"),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("submits name, duration and a suggested price as numbers", async () => {
@@ -68,7 +117,7 @@ describe("service form dialog", () => {
     setup();
 
     click("1 h 30 min");
-    expect(duration()).toHaveTextContent("1 h 30 min");
+    expect(duration()).toHaveValue(90);
     expect(screen.getByRole("button", { name: "1 h 30 min" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -83,10 +132,10 @@ describe("service form dialog", () => {
     setup();
 
     click("Sumar 15 minutos");
-    expect(duration()).toHaveTextContent("45 min");
+    expect(duration()).toHaveValue(45);
     click("Restar 15 minutos");
     click("Restar 15 minutos");
-    expect(duration()).toHaveTextContent("15 min");
+    expect(duration()).toHaveValue(15);
     expect(
       screen.getByRole("button", { name: "Restar 15 minutos" }),
     ).toBeDisabled();
@@ -98,10 +147,10 @@ describe("service form dialog", () => {
     });
 
     click("Sumar 15 minutos");
-    expect(duration()).toHaveTextContent("1 h 45 min");
+    expect(duration()).toHaveValue(105);
     click("Restar 15 minutos");
     click("Restar 15 minutos");
-    expect(duration()).toHaveTextContent("1 h 15 min");
+    expect(duration()).toHaveValue(75);
   });
 
   it("caps the duration at 8 h", () => {
@@ -110,7 +159,7 @@ describe("service form dialog", () => {
     });
 
     click("Sumar 15 minutos");
-    expect(duration()).toHaveTextContent("8 h");
+    expect(duration()).toHaveValue(480);
     expect(
       screen.getByRole("button", { name: "Sumar 15 minutos" }),
     ).toBeDisabled();
@@ -121,9 +170,9 @@ describe("service form dialog", () => {
 
     fill(/nombre/i, "Corte");
     click("Sumar $500");
-    expect(price()).toHaveTextContent("$ 500");
+    expect(price()).toHaveValue(500);
     click("Restar $500");
-    expect(price()).toHaveTextContent("$ 0");
+    expect(price()).toHaveValue(0);
     expect(screen.getByRole("button", { name: "Restar $500" })).toBeDisabled();
     click("Guardar");
 
@@ -142,7 +191,7 @@ describe("service form dialog", () => {
     });
 
     click("Restar $500");
-    expect(price()).toHaveTextContent("$ 1.000.000");
+    expect(price()).toHaveValue(1_000_000);
     expect(screen.getByRole("button", { name: "Sumar $500" })).toBeDisabled();
   });
 
@@ -155,7 +204,7 @@ describe("service form dialog", () => {
       screen.getByRole("heading", { name: "Editar servicio" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/nombre/i)).toHaveValue("Corte");
-    expect(duration()).toHaveTextContent("1 h");
-    expect(price()).toHaveTextContent("$ 9.000");
+    expect(duration()).toHaveValue(60);
+    expect(price()).toHaveValue(9000);
   });
 });

@@ -1,15 +1,23 @@
 import { MinusIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
+import { Input } from "@acme/ui/input";
 
-/** A read-only value between minus and plus buttons; the caller decides the step and the limits. */
+/**
+ * A number field between minus and plus buttons. The buttons are shortcuts;
+ * any exact value can still be typed (the schema decides what is valid).
+ * An empty field reports NaN, which the schema turns into its own message.
+ */
 export function Stepper(props: {
   id: string;
-  display: string;
+  value: number | undefined;
+  placeholder?: string;
+  invalid: boolean;
   lessLabel: string;
   moreLabel: string;
   canLess: boolean;
   canMore: boolean;
+  onChange: (value: number) => void;
   onLess: () => void;
   onMore: () => void;
 }) {
@@ -26,13 +34,16 @@ export function Stepper(props: {
       >
         <MinusIcon />
       </Button>
-      <output
+      <Input
         id={props.id}
-        aria-live="polite"
-        className="flex h-11 flex-1 items-center justify-center rounded-md border border-input text-base font-semibold tabular-nums"
-      >
-        {props.display}
-      </output>
+        type="number"
+        inputMode="numeric"
+        placeholder={props.placeholder}
+        aria-invalid={props.invalid}
+        value={Number.isFinite(props.value) ? props.value : ""}
+        onChange={(event) => props.onChange(event.target.valueAsNumber)}
+        className="h-11 flex-1 text-center text-base font-semibold tabular-nums"
+      />
       <Button
         type="button"
         variant="outline"

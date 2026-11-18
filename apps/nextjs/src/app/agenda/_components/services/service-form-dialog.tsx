@@ -30,8 +30,8 @@ const ServiceFormSchema = CreateServiceSchema.pick({
 });
 export type ServiceFormValues = z.infer<typeof ServiceFormSchema>;
 
-// No free typing: duration and price move only by chips and steppers, so typos like
-// 104 min or $200.000.000 cannot happen. The schema caps the same values on the server.
+// Chips and steppers are the easy path; exact values can still be typed, and the
+// schema caps them (8 h, $1.000.000) here and on the server.
 const QUICK_DURATIONS = [30, 45, 60, 90];
 const DURATION_STEP = 15;
 const SUGGESTED_PRICES = [5000, 8000, 10000, 12000, 15000, 20000];
@@ -93,6 +93,9 @@ function ServiceForm(props: {
   const { errors } = form.formState;
   const duration = form.watch("durationMin");
   const price = form.watch("price") as number | undefined;
+  // Steps start from 0 while a field is empty or being retyped (NaN).
+  const durationOr0 = Number.isFinite(duration) ? duration : 0;
+  const priceOr0 = price !== undefined && Number.isFinite(price) ? price : 0;
   const set = (field: "durationMin" | "price", value: number) =>
     form.setValue(field, value, { shouldValidate: true, shouldDirty: true });
 
@@ -117,6 +120,11 @@ function ServiceForm(props: {
         label="Duración"
         id="service-duration"
         error={errors.durationMin?.message}
+        hint={
+          Number.isFinite(duration) && duration > 0
+            ? formatDuration(duration)
+            : undefined
+        }
       >
         <Chips
           label="Duraciones comunes"
@@ -127,16 +135,19 @@ function ServiceForm(props: {
         />
         <Stepper
           id="service-duration"
-          display={formatDuration(duration)}
+          value={duration}
+          placeholder="Minutos"
+          invalid={!!errors.durationMin}
           lessLabel="Restar 15 minutos"
           moreLabel="Sumar 15 minutos"
-          canLess={duration > DURATION_STEP}
-          canMore={duration < SERVICE_MAX_DURATION_MIN}
+          canLess={durationOr0 > DURATION_STEP}
+          canMore={durationOr0 < SERVICE_MAX_DURATION_MIN}
+          onChange={(minutes) => set("durationMin", minutes)}
           onLess={() =>
             set(
               "durationMin",
               stepDown(
-                duration,
+                durationOr0,
                 DURATION_STEP,
                 DURATION_STEP,
                 SERVICE_MAX_DURATION_MIN,
@@ -146,7 +157,7 @@ function ServiceForm(props: {
           onMore={() =>
             set(
               "durationMin",
-              stepUp(duration, DURATION_STEP, SERVICE_MAX_DURATION_MIN),
+              stepUp(durationOr0, DURATION_STEP, SERVICE_MAX_DURATION_MIN),
             )
           }
         />
@@ -162,16 +173,19 @@ function ServiceForm(props: {
         />
         <Stepper
           id="service-price"
-          display={price === undefined ? "Elegí un precio" : formatPrice(price)}
+          value={price}
+          placeholder="Pesos"
+          invalid={!!errors.price}
           lessLabel="Restar $500"
           moreLabel="Sumar $500"
-          canLess={(price ?? 0) > 0}
-          canMore={(price ?? 0) < SERVICE_MAX_PRICE}
+          canLess={priceOr0 > 0}
+          canMore={priceOr0 < SERVICE_MAX_PRICE}
+          onChange={(pesos) => set("price", pesos)}
           onLess={() =>
-            set("price", stepDown(price ?? 0, PRICE_STEP, 0, SERVICE_MAX_PRICE))
+            set("price", stepDown(priceOr0, PRICE_STEP, 0, SERVICE_MAX_PRICE))
           }
           onMore={() =>
-            set("price", stepUp(price ?? 0, PRICE_STEP, SERVICE_MAX_PRICE))
+            set("price", stepUp(priceOr0, PRICE_STEP, SERVICE_MAX_PRICE))
           }
         />
       </Field>
