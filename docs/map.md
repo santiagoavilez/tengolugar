@@ -7,6 +7,59 @@ The architecture document contains historical phase/status notes. The code now i
 
 ## Screens
 
+### Screen navigation by role
+
+Read the [ten-minute tour](start-here.md) first if the product is new to you. Arrows below mean an on-screen link or a successful action, not a guarantee of authorization. The barber's four bottom tabs are reachable from each main tab; detail screens return to their owning area.
+
+```mermaid
+flowchart TD
+  subgraph Visitors["Client and visitor"]
+    Home["Landing: /"] --> Signin["Sign in or sign up: /sign-in"]
+    Home --> Demo["Shared panel entry: /probar"]
+    Home --> PublicDemo["Fictional public page: /demo"]
+    Shared["Shared barber link"] --> Public["Public page: /[slug]"]
+    PublicDemo --> Demo
+    Public -->|Successful booking or remembered visit| Reservation["Private visit: /reserva/[token]"]
+    Reservation -->|Move visit within same screen| Reservation
+    Public -->|Waitlist notice returns here| Public
+    Home --> Terms["Terms: /terminos"]
+    Home --> Privacy["Privacy: /privacidad"]
+    Network["Failed network navigation"] --> Offline["Offline: /offline"]
+    Offline -->|Reload current page| Offline
+  end
+```
+
+```mermaid
+flowchart TD
+  Signin["Sign in: /sign-in"] --> Agenda["Agenda and first-time onboarding: /agenda"]
+  Demo["Demo entry: /probar"] --> Agenda
+  Tabs["Bottom navigation on main barber screens"] <--> Agenda
+  Tabs <--> Clients["Clients and records: /agenda/clientes"]
+  Tabs <--> Page["My public page: /agenda/pagina"]
+  Tabs <--> Settings["Settings: /agenda/ajustes"]
+  Page --> Profile["Edit profile: /agenda/perfil"]
+  Page --> Gallery["Work photos: /agenda/fotos"]
+  Page --> Share["Download share images: /agenda/compartir"]
+  Page --> Public["Open public link: /[slug]"]
+  Settings --> Services["Services: /agenda/servicios"]
+  Settings --> Hours["Hours and cutoff: /agenda/horarios"]
+  Settings --> Help["Help and installation: /agenda/ayuda"]
+  Settings -->|Sign out| Home["Landing: /"]
+  Bell["Notification bell in agenda header"] --> Notices["History and push settings: /agenda/notificaciones"]
+  Notices -->|Open notice| Agenda
+```
+
+```mermaid
+flowchart LR
+  Login["Sign in: /sign-in"] --> Default["Default redirect: /agenda"]
+  Address["Open /admin directly"] --> Gate{"Signed in and allow-listed?"}
+  Gate -->|Yes| Admin["Accounts and access actions: /admin"]
+  Gate -->|No| Deny["Denied: not found or authentication middleware"]
+  Admin -->|Extend, suspend, reactivate or set date| Admin
+```
+
+Navigation sources: `apps/nextjs/src/app/agenda/_components/agenda-nav.tsx`, `apps/nextjs/src/app/agenda/_components/page-hub/page-sections.ts`, `apps/nextjs/src/app/agenda/_components/settings/settings-sections.ts`, `apps/nextjs/src/app/agenda/_components/notifications/notification-bell.tsx`, `apps/nextjs/src/app/admin/layout.tsx`, and the screen files below. The admin screen is a direct route, not a bottom-tab destination.
+
 Routes come from every `page.tsx` under `apps/nextjs/src/app`. Component names below are searchable in that directory. Calls include mounted child components, not just the page shell.
 
 All `/agenda` screens also mount the shared layout: `account.me`, `push.publicKey`, `push.subscribe` (device resync), and `notification.unreadCount`. Push settings can call `push.unsubscribe`. These belong to account, push, and notification. See `apps/nextjs/src/app/agenda/layout.tsx` and the notifications guide.
@@ -38,6 +91,44 @@ All `/agenda` screens also mount the shared layout: `account.me`, `push.publicKe
 
 ## API modules
 
+### How modules collaborate
+
+A solid arrow points from a consumer to the provider it calls through an injected contract (a port). Dashed arrows are direct pure calculations or repository composition, not service-to-service ports. Authentication and rate limiting wrap the routes; they are not extra booking states.
+
+```mermaid
+flowchart LR
+  Public["public-booking"] -->|PhoneVerificationPort| Verify["phone-verification"]
+  Public -->|BarberNotifier| Push["push"]
+  Public -->|NoticeRecorder| Notices["notification"]
+  Public -->|WaitlistHooks| Wait["waitlist"]
+  Public -.->|Pure functions| Availability["availability"]
+  Public -.->|Repository composition| Booking["booking"]
+  Public -.->|Repository composition| Gallery["gallery"]
+  Booking -->|WaitlistHooks| Wait
+  Booking -.->|Working-range subtraction| Availability
+  Schedule["schedule: independent service and repository"]
+  Clients["clients"] -->|ClientRecordsPort| Booking
+  Account["account"] -->|PhoneVerificationPort| Verify
+  Verify -->|Repository port used for signup| Signup["signup-phone"]
+  Account -->|PhotoDeletionsPort| Deletion["photo-deletion"]
+  Gallery -->|PhotoDeletionsPort| Deletion
+  Wait -->|isPhoneProven callback| Verify
+  Push -->|PushSenderPort| WebPush["Web Push adapter"]
+  Wait -->|PushSenderPort| WebPush
+  Reminders["booking-reminder"] -->|PushSenderPort| WebPush
+  Reminders -->|WhatsAppReminderPort| Meta["Meta adapter"]
+  Verify -->|WhatsAppCodeSender| Meta
+  Deletion -->|PhotoUploadsPort destroy| Cloud["Cloudinary adapter"]
+  Account -->|PhotoUploadsPort| Cloud
+  Gallery -->|PhotoUploadsPort| Cloud
+  Admin["admin"] -->|ClerkUsersPort| Clerk["Clerk adapter"]
+  Demo["demo"] -->|Injected token factory| Clerk
+  Rate["rate-limit middleware"] -.->|Wraps public and signup mutations| Public
+  Health["health: no module dependencies"]
+```
+
+Wiring evidence: the router files in `packages/api/src/modules/` build the real providers; `public-booking.repository.ts` composes the two repositories; `public-booking.service.ts` imports availability calculations. Signup storage is selected only for the account consumer; public verification uses the verification module's own repository. The demo has its own reset repository, not a call into the account service. All 19 module directories are represented here.
+
 Router registration: `packages/api/src/root.ts`. Each row cites a directory containing its router/service/repository. Procedure access builders are defined in `packages/api/src/trpc.ts`.
 
 **Access legend:** public = no Clerk login; limited = public plus per-IP counter; protected = Clerk login; professional = protected plus server-resolved individual account/barber and access gate; non-demo = additionally refuses demo; any-access = allows expired access; admin = protected plus ADMIN_USER_IDS. No current module router uses orgProcedure. Internal modules do not have an HTTP router merely because they have a folder.
@@ -68,6 +159,206 @@ Repository and service sources: `packages/api/src/modules/`. See the [public boo
 
 ## Database tables
 
+### Complete table relationships
+
+This diagram includes every table declared in the schema directory. Entity names are SQL table names; attributes use the TypeScript column names from the schema. Only key and behavior-defining columns are shown, not every timestamp or payload. Lines are actual foreign keys, not inferred relationships by matching a phone or image name. A booking may have no service because blocks do not need one. The four unconnected tables are intentionally pre-account or global.
+
+```mermaid
+erDiagram
+  account {
+    uuid id PK
+    accountKind kind
+    text clerkOrgId UK
+    text ownerClerkUserId
+    text timezone
+    smallint slotStepMin
+    smallint holdMinutes
+    smallint cancellationWindowHours
+    accessStatus accessStatus
+    timestamp accessUntil
+  }
+  booking {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    uuid serviceId FK
+    bookingKind kind
+    timestamp startsAt
+    timestamp endsAt
+    bookingStatus status
+    integer price
+    timestamp holdExpiresAt
+    text clientName
+    text clientPhone
+    text accessToken UK
+    integer depositAmount
+    timestamp reminderSentAt
+    reminderChannel reminderChannel
+    text createdBy
+  }
+  professional {
+    uuid id PK
+    uuid accountId FK
+    text clerkUserId
+    text slug UK
+    text whatsapp
+    integer depositAmount
+    smallint minLeadMinutes
+    boolean isActive
+  }
+  service {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    smallint durationMin
+    integer price
+    boolean isActive
+  }
+  client_note {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    text clientKey
+  }
+  professional_photo {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    text publicId UK
+  }
+  notification {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    notificationKind kind
+    text url
+    timestamp readAt
+  }
+  phone_verification_code {
+    uuid id PK
+    uuid accountId FK
+    text phone
+    text codeHash
+    integer attempts
+    timestamp expiresAt
+    timestamp usedAt
+  }
+  phone_verification_proof {
+    uuid id PK
+    uuid accountId FK
+    text phone
+    text tokenHash
+    timestamp expiresAt
+  }
+  photo_deletion {
+    text publicId PK
+    uuid accountId FK
+  }
+  push_subscription {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    text endpoint UK
+    boolean isActive
+  }
+  rate_limit {
+    text key PK
+    timestamp windowStart PK
+    integer count
+  }
+  booking_reminder {
+    uuid id PK
+    uuid accountId FK
+    uuid bookingId FK
+    text endpoint
+    timestamp sentAt
+  }
+  weekly_schedule {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    smallint dayOfWeek
+    smallint startMinute
+    smallint endMinute
+  }
+  schedule_exception {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    timestamp startsAt
+    timestamp endsAt
+    scheduleExceptionKind kind
+  }
+  signup_phone_code {
+    uuid id PK
+    text clerkUserId
+    text phone
+    text codeHash
+    integer attempts
+    timestamp expiresAt
+    timestamp usedAt
+  }
+  signup_phone_proof {
+    uuid id PK
+    text clerkUserId
+    text phone
+    text tokenHash
+    timestamp expiresAt
+  }
+  trial_phone {
+    text phone PK
+  }
+  waitlist_entry {
+    uuid id PK
+    uuid accountId FK
+    uuid professionalId FK
+    text clientName
+    text clientPhone
+    date preferredDate
+    waitlistBand preferredBand
+    waitlistStatus status
+    text endpoint
+    timestamp expiresAt
+    timestamp notifiedAt
+  }
+  waitlist_notice {
+    uuid id PK
+    uuid accountId FK
+    uuid entryId FK
+    timestamp startsAt
+    reminderChannel channel
+  }
+  account ||--o{ booking : owns
+  professional ||--o{ booking : scopes
+  account ||--o{ professional : owns
+  account ||--o{ service : owns
+  professional ||--o{ service : scopes
+  account ||--o{ client_note : owns
+  professional ||--o{ client_note : scopes
+  account ||--o{ professional_photo : owns
+  professional ||--o{ professional_photo : scopes
+  account ||--o{ notification : owns
+  professional ||--o{ notification : scopes
+  account ||--o{ phone_verification_code : owns
+  account ||--o{ phone_verification_proof : owns
+  account ||--o{ photo_deletion : owns
+  account ||--o{ push_subscription : owns
+  professional ||--o{ push_subscription : scopes
+  account ||--o{ booking_reminder : owns
+  account ||--o{ weekly_schedule : owns
+  professional ||--o{ weekly_schedule : scopes
+  account ||--o{ schedule_exception : owns
+  professional ||--o{ schedule_exception : scopes
+  account ||--o{ waitlist_entry : owns
+  professional ||--o{ waitlist_entry : scopes
+  account ||--o{ waitlist_notice : owns
+  service |o--o{ booking : selected_service
+  booking ||--o| booking_reminder : client_device
+  waitlist_entry ||--o{ waitlist_notice : offered_time
+```
+
+Foreign-key sources: `packages/db/src/schema/account.ts`, `packages/db/src/schema/booking.ts`, `packages/db/src/schema/catalog.ts`, `packages/db/src/schema/client-note.ts`, `packages/db/src/schema/gallery.ts`, `packages/db/src/schema/notification.ts`, `packages/db/src/schema/phone-verification.ts`, `packages/db/src/schema/photo-deletion.ts`, `packages/db/src/schema/push.ts`, `packages/db/src/schema/rate-limit.ts`, `packages/db/src/schema/reminder.ts`, `packages/db/src/schema/schedule.ts`, `packages/db/src/schema/signup-phone.ts`, `packages/db/src/schema/waitlist.ts`. Composite professional keys carry account ownership; the booking service key also carries the professional. Neither client notes nor phone proofs have a customer-table foreign key: no such table exists.
+
 Names below are SQL table names, not TypeScript exports. Definitions: `packages/db/src/schema/index.ts` and the domain files beside it. Ownership means responsibility for behavior, not exclusive access.
 
 | Table                                                                       | Purpose                                                                       | Owning module                              |
@@ -96,6 +387,28 @@ Names below are SQL table names, not TypeScript exports. Definitions: `packages/
 Do not apply the blanket tenant rule to pre-account/global abuse tables: signup_phone_code/proof use Clerk user ownership; trial_phone and rate_limit deliberately have no accountId. See [database guidance](../packages/db/CLAUDE.md).
 
 ## Background jobs and external services
+
+### Daily job order
+
+Schedules below are configured UTC times, with Buenos Aires equivalents for the current UTC-03:00 zone. The first job resets only the shared demo. The second runs its maintenance steps in order: photo cleanup deliberately goes last so slow image storage does not delay reminders.
+
+```mermaid
+flowchart TD
+  V["Vercel daily scheduler"] --> Reset["07:00 UTC: reset-demo; 04:00 Buenos Aires"]
+  V --> Reminder["13:00 UTC: booking-reminders; 10:00 Buenos Aires"]
+  Reset --> Auth1{"Cron bearer secret valid?"}
+  Auth1 -->|No| Reject1["401; no work"]
+  Auth1 -->|Yes| Demo["Replace demo account and owned seed rows in one transaction"]
+  Reminder --> Auth2{"Cron bearer secret valid?"}
+  Auth2 -->|No| Reject2["401; no work"]
+  Auth2 -->|Yes| Purge["1. Purge old rate_limit counters; wait at most 5 seconds"]
+  Purge --> Send["2. Claim tomorrow booking reminders; Web Push then optional WhatsApp"]
+  Send --> Expire["3. Mark due waitlist_entry rows expired"]
+  Expire --> Photos["4. Retry up to 20 photo_deletion files; stop on first failure"]
+  Photos --> Summary["Return counts; errors and production cron health go to Sentry"]
+```
+
+Schedule: `apps/nextjs/vercel.json:4`. Authorization and sequencing: `apps/nextjs/src/app/api/cron/booking-reminders/route.ts:40`, `apps/nextjs/src/app/api/cron/reset-demo/route.ts:1`. Reminder claims touch booking and booking_reminder; selection joins account, professional and service. Photo retry touches Cloudinary and the deletion queue. Rate purge failure/timeout, waitlist failure and photo failure are reported without undoing successful reminders; if the reminder step itself rejects, later steps are not reached. The five-second purge race bounds waiting, not cancellation of the underlying query. This is not a periodic hold-expiry job: overlapping expired holds are cleaned during booking insertion.
 
 | Job/service                       | What it is used for                                                                               | Wiring                                                                                                                                                                                                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

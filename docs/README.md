@@ -2,6 +2,7 @@
 
 | Document                                                                                   | What it covers                                                                                                                       |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [start-here.md](start-here.md)                                                             | Ten-minute plain-language product tour, roles, journeys and glossary                                                                 |
 | [map.md](map.md)                                                                           | Current screen, API module, database and background-service map                                                                      |
 | [features/](features/)                                                                     | Code-grounded user flows, rules, failure handling, security and test references; start with [the guide index](map.md#feature-guides) |
 | [google-maps-setup.md](google-maps-setup.md)                                               | Interactive public map: JavaScript + Geocoding APIs, cloud style/map ID, keys, quotas and budget alerts                              |
