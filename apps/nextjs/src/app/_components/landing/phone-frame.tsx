@@ -28,6 +28,7 @@ export function PhoneFrame(props: {
         alt={props.alt}
         width={390}
         height={844}
+        sizes="(min-width: 768px) 15rem, 13rem"
         className="absolute left-[6.5%] top-[2.9%] h-[94.2%] w-[87%] rounded-[14%/6.5%] object-cover object-top"
       />
       <svg

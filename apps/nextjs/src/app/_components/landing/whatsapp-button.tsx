@@ -9,10 +9,12 @@ export function WhatsAppButton({ floating = false }: { floating?: boolean }) {
   return (
     <Button
       asChild
-      size={floating ? "icon" : "default"}
+      size={floating ? "icon" : "lg"}
+      variant={floating ? "default" : "outline"}
       className={cn(
-        floating &&
-          "fixed bottom-4 right-4 z-50 size-12 rounded-full shadow-lg",
+        floating
+          ? "fixed bottom-4 right-4 z-50 size-12 rounded-full shadow-lg"
+          : "h-12 text-base",
       )}
     >
       <a

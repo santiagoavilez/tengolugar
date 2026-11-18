@@ -11,9 +11,14 @@ import { isPublicBookingPath } from "~/lib/public-routes";
 
 export function Navbar() {
   // The client's booking pages are full-bleed (the barber's photo is the top),
-  // and the agenda has its own top bar with the push state.
+  // the agenda has its own top bar with the push state, and the landing has
+  // its own header with the sections and the trial.
   const pathname = usePathname();
-  if (isPublicBookingPath(pathname) || pathname.startsWith("/agenda"))
+  if (
+    pathname === "/" ||
+    isPublicBookingPath(pathname) ||
+    pathname.startsWith("/agenda")
+  )
     return null;
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
