@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TRIAL_HREF } from "~/app/_components/landing/create-agenda";
+
 const env = vi.hoisted(() => {
   const value: { WHATSAPP_BOOKING_CODE?: string } = {};
   return value;
@@ -31,10 +33,10 @@ describe("landing page", () => {
       name: "Probar 30 días gratis",
     });
     expect(trials.length).toBeGreaterThan(0);
-    for (const cta of trials) expect(cta).toHaveAttribute("href", "/sign-in");
+    for (const cta of trials) expect(cta).toHaveAttribute("href", TRIAL_HREF);
   });
 
-  it("goes from pain to fix: pains, the math, how it works, ownership, pricing, FAQ", async () => {
+  it("goes from pain to proof: pains, the demo, how it works, ownership, the math, pricing, FAQ", async () => {
     const { default: HomePage } = await loadPage("true");
     render(<HomePage />);
 
@@ -44,10 +46,10 @@ describe("landing page", () => {
         .map((heading) => heading.textContent),
     ).toEqual([
       "Lo que te pasa entre corte y corte",
-      "Hacé la cuenta",
+      "Probalo como si fueras tu cliente",
       "Cómo funciona",
       "Tus clientes son tuyos",
-      "Probalo como si fueras tu cliente",
+      "Hacé la cuenta",
       "Precio",
       "Preguntas frecuentes",
       "Quién está detrás",
@@ -102,20 +104,19 @@ describe("landing page", () => {
     );
   });
 
-  it("invites to try the demo as a client and as the barber", async () => {
+  it("invites to try the demo as a client and as the barber, with one label per destination", async () => {
     const { default: HomePage } = await loadPage("true");
     render(<HomePage />);
 
+    const demos = screen.getAllByRole("link", {
+      name: "Ver cómo reserva un cliente",
+    });
+    expect(demos.length).toBeGreaterThan(1);
+    for (const link of demos) expect(link).toHaveAttribute("href", "/demo");
     expect(
-      screen.getByRole("link", { name: "Ver cómo reserva un cliente" }),
-    ).toHaveAttribute("href", "/demo");
-    expect(screen.getByRole("link", { name: "Ver la demo" })).toHaveAttribute(
-      "href",
-      "/demo",
-    );
-    expect(
-      screen.getByRole("link", { name: "Probar el panel" }),
+      screen.getByRole("link", { name: "Ver la agenda de Nico" }),
     ).toHaveAttribute("href", "/probar");
+    expect(screen.queryByRole("link", { name: "Ver la demo" })).toBeNull();
   });
 
   it("shows real demo screenshots in the phone mockups, each with alt text", async () => {

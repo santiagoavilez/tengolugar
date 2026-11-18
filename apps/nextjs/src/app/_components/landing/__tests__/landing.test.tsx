@@ -1,10 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SITE } from "~/lib/site";
 import { About } from "../about";
+import { CostCalculator } from "../cost-calculator";
+import { TRIAL_HREF } from "../create-agenda";
 import { Faq } from "../faq";
 import { Hero } from "../hero";
+import { LandingHeader } from "../landing-header";
 import { Pains } from "../pains";
 import { PhoneFrame } from "../phone-frame";
 import { Pricing } from "../pricing";
@@ -38,6 +41,16 @@ describe("landing", () => {
       "href",
       "/privacidad",
     );
+  });
+
+  it("groups the questions by the barber's clients and by price and trial", () => {
+    render(<Faq whatsappReminders />);
+
+    for (const group of ["Vos y tus clientes", "Precio y prueba"]) {
+      expect(
+        screen.getByRole("heading", { level: 3, name: group }),
+      ).toBeInTheDocument();
+    }
   });
 
   it("says the WhatsApp comes from the Tengo Lugar number only while the reminders are on", () => {
@@ -82,13 +95,10 @@ describe("landing", () => {
     expect(screen.queryByText(/%/)).toBeNull();
   });
 
-  it("offers the founder spots left from SITE and the referral month", () => {
+  it("offers the founder price and the referral month, and the trial", () => {
     render(<Pricing features={["Tu link de reservas"]} />);
 
     const pricing = screen.getByRole("region", { name: "Precio" });
-    expect(pricing).toHaveTextContent(
-      `Quedan ${SITE.founder.spotsLeft} lugares`,
-    );
     expect(pricing).toHaveTextContent(
       `precio congelado por ${SITE.founder.frozenMonths} meses`,
     );
@@ -99,7 +109,7 @@ describe("landing", () => {
     expect(screen.getByText("Tu link de reservas")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Probar 30 días gratis" }),
-    ).toHaveAttribute("href", "/sign-in");
+    ).toHaveAttribute("href", TRIAL_HREF);
   });
 
   it.each([false, true])(
@@ -129,6 +139,9 @@ describe("landing", () => {
         /Si estás en Roca o Neuquén, paso por tu barbería y te lo dejo andando\./,
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Probar 30 días gratis" }),
+    ).toHaveAttribute("href", TRIAL_HREF);
   });
 
   it("describes every phone screenshot to assistive technology", () => {
@@ -153,34 +166,97 @@ describe("landing", () => {
 
 describe("hero", () => {
   it("speaks to the barber who rents a chair, with the trial as the main action", () => {
-    render(<Hero whatsappReminders />);
+    render(<Hero />);
 
     expect(
-      screen.getByText("Para barberos que alquilan box o atienden solos"),
+      screen.getByText(/^Para barberos que alquilan box o atienden solos\./),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Llená tus huecos sin contestar WhatsApp mientras cortás.",
     );
     expect(
       screen.getByRole("link", { name: "Probar 30 días gratis" }),
-    ).toHaveAttribute("href", "/sign-in");
+    ).toHaveAttribute("href", TRIAL_HREF);
     expect(
       screen.getByRole("link", { name: "Ver cómo reserva un cliente" }),
     ).toHaveAttribute("href", "/demo");
   });
 
-  it("shows the real WhatsApp reminder only while the reminders are on", () => {
-    const { unmount } = render(<Hero whatsappReminders />);
-    expect(
-      screen.getByText(
-        /Hola Lucas, te recordamos tu turno de mañana a las 10:00 con Nico\./,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/¿Confirmás\?/)).toBeNull();
-    unmount();
+  it("shows a morning of the agenda, labelled as an example, with the slot booked from the link", () => {
+    render(<Hero />);
 
-    render(<Hero whatsappReminders={false} />);
-    expect(screen.queryByText(/te recordamos tu turno/)).toBeNull();
+    expect(screen.getByText("Nuevo turno")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Ejemplo de una mañana en tu agenda/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the in-person setup in Roca or Neuquén by WhatsApp", () => {
+    render(<Hero />);
+
+    const link = screen.getByRole("link", {
+      name: "Te lo dejo andando en tu barbería",
+    });
+    expect(new URL(link.getAttribute("href") ?? "").pathname).toBe(
+      `/${SITE.whatsapp}`,
+    );
+  });
+});
+
+describe("landing header", () => {
+  it("links the sections and the trial", () => {
+    render(<LandingHeader />);
+
+    expect(screen.getByRole("link", { name: "Probar gratis" })).toHaveAttribute(
+      "href",
+      TRIAL_HREF,
+    );
+    for (const [name, href] of [
+      ["Cómo funciona", "#como-funciona"],
+      ["Precio", "#precios"],
+      ["Preguntas", "#preguntas"],
+    ] as const) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+  });
+});
+
+describe("cost calculator", () => {
+  const field = (name: string) => screen.getByRole("textbox", { name });
+
+  it("starts from example numbers and shows the monthly loss and the turns that pay the plan", () => {
+    render(<CostCalculator />);
+
+    // 3 gaps × $20.000 × 4 weeks.
+    expect(screen.getByText("$240.000")).toBeInTheDocument();
+    expect(
+      screen.getByText(/con un turno extra ya se pagó/),
+    ).toBeInTheDocument();
+  });
+
+  it("recomputes with the barber's own numbers", () => {
+    render(<CostCalculator />);
+
+    fireEvent.change(field("Huecos por semana"), { target: { value: "5" } });
+    fireEvent.change(field("Lo que cobrás el corte"), {
+      target: { value: "15000" },
+    });
+
+    expect(screen.getByText("$300.000")).toBeInTheDocument();
+    expect(
+      screen.getByText(/con 2 turnos extra ya se pagó/),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores what is not a number and hides the payback without a price", () => {
+    render(<CostCalculator />);
+
+    fireEvent.change(field("Lo que cobrás el corte"), {
+      target: { value: "abc" },
+    });
+
+    expect(screen.getByText("$0")).toBeInTheDocument();
+    expect(screen.queryByText(/ya se pagó/)).toBeNull();
   });
 });
 
@@ -196,6 +272,20 @@ describe("pains", () => {
     ]) {
       expect(screen.getByRole("heading", { name: scene })).toBeInTheDocument();
     }
+  });
+
+  it("shows the client's reminder: the WhatsApp message while it is on, the phone notice otherwise", () => {
+    const { unmount } = render(<Pains whatsappReminders />);
+    expect(
+      screen.getByText(
+        "Hola Lucas, te recordamos tu turno de mañana a las 10:00 con Nico.",
+      ),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(<Pains whatsappReminders={false} />);
+    expect(screen.queryByText(/te recordamos tu turno/)).toBeNull();
+    expect(screen.getByText("Mañana tenés turno")).toBeInTheDocument();
   });
 
   it("promises the WhatsApp reminder only while it is on", () => {

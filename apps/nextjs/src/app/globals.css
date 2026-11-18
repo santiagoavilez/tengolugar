@@ -3,3 +3,69 @@
 @tailwind utilities;
 
 /* Theme tokens live in @acme/ui/theme.css, imported from the root layout. */
+
+/* Landing only: the night green of the hero and the price board, its mint
+   accent, and browser surfaces (selection, caret) in the brand colors. */
+.landing {
+  --night: 154 33% 8%; /* #0E1C16 */
+  --mint: 149 44% 69%; /* #8FD3B0, 11:1 on night */
+  caret-color: hsl(var(--primary));
+}
+.landing ::selection {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+/* Pains: each card sticks a little lower than the one before, so the next
+   one slides over it while scrolling. Not motion, so reduced motion keeps it. */
+.pains-card {
+  position: sticky;
+  top: calc(5rem + var(--stack-index, 0) * 0.75rem);
+  box-shadow: 0 -12px 32px -16px rgb(14 28 22 / 0.25);
+}
+
+/* The free slot that the hero's example morning shows before a client books
+   it. Hidden by default: without motion the page shows the booked state. */
+.day-rail-free {
+  display: none;
+}
+
+/* Landing motion: one hero sequence (text, the morning, the gap filling).
+   Every element is visible by default; only these keyframes start it hidden. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-rise {
+    animation: landing-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: var(--rise-delay, 0ms);
+  }
+  .day-rail-free {
+    display: flex;
+    animation: day-rail-wipe 650ms cubic-bezier(0.16, 1, 0.3, 1) 1500ms both;
+  }
+  .day-rail-notice {
+    animation: day-rail-notice 450ms cubic-bezier(0.16, 1, 0.3, 1) 2000ms both;
+  }
+}
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* The free slot wipes away left to right, uncovering the booked one. */
+@keyframes day-rail-wipe {
+  from {
+    clip-path: inset(0 0 0 0 round 0.75rem);
+  }
+  to {
+    clip-path: inset(0 0 0 100% round 0.75rem);
+  }
+}
+
+@keyframes day-rail-notice {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import SignInPage, { metadata } from "../[[...sign-in]]/page";
@@ -19,8 +19,8 @@ describe("SignInPage", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 
-  it("lets a new Google user sign up from the sign-in page and land in the agenda", () => {
-    render(<SignInPage />);
+  it("lets a new Google user sign up from the sign-in page and land in the agenda", async () => {
+    render(await SignInPage({ searchParams: Promise.resolve({}) }));
 
     // Without withSignUp, an OAuth sign-in for an unknown account ends in
     // "The External Account was not found." instead of creating the user.
@@ -33,5 +33,27 @@ describe("SignInPage", () => {
         signUpFallbackRedirectUrl: "/agenda",
       }),
     );
+  });
+
+  it("reads as signing in when reached from elsewhere", async () => {
+    render(await SignInPage({ searchParams: Promise.resolve({}) }));
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Iniciá sesión" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/30 días gratis/)).toBeNull();
+  });
+
+  it("reads as starting the free trial when reached from the landing's trial", async () => {
+    render(
+      await SignInPage({ searchParams: Promise.resolve({ prueba: "1" }) }),
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Creá tu agenda" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("30 días gratis, sin tarjeta y sin permanencia."),
+    ).toBeInTheDocument();
   });
 });
