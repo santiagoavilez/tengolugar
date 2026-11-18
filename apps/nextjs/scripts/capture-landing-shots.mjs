@@ -4,7 +4,7 @@
 // up and the demo seeded (README "Live demo"), then commit the PNGs:
 //   node scripts/capture-landing-shots.mjs [baseUrl] [--shots-only]
 import { fileURLToPath } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 
 const base =
   process.argv.find((a) => a.startsWith("http")) ?? "http://localhost:3000";
@@ -28,7 +28,8 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
-// The demo banner and the Next dev badge are not part of a barber's real page.
+// The demo banner, the Next dev badge and the floating "Instalar app" button
+// are not part of a barber's real screens (the button covers the bookings).
 /** @param {string} name */
 const shot = async (name) => {
   await page.addStyleTag({
@@ -36,15 +37,21 @@ const shot = async (name) => {
   });
   const strip = page.getByText(/de demostración/).first();
   if (await strip.count()) await strip.evaluate((el) => el.remove());
+  const install = page.getByText("Instalar app");
+  if (await install.count())
+    await install.evaluate((el) => (el.closest("a,button") ?? el).remove());
   await page.screenshot({ path: out(name) });
 };
 
-await page.goto(`${base}/demo`, { waitUntil: "networkidle" });
+// Not "networkidle": the map's workers keep blob requests open forever, so
+// each step waits for the content it needs instead.
+await page.goto(`${base}/demo`);
+await page.getByText(/Abierto ahora/).waitFor();
 await shot("page");
 
 /** @param {number} service @param {number} slot */
 const pickSlot = async (service, slot) => {
-  await page.goto(`${base}/demo`, { waitUntil: "networkidle" });
+  await page.goto(`${base}/demo`);
   await page.getByRole("radio").nth(service).click();
   await page
     .getByRole("group", { name: "Día" })
@@ -77,9 +84,12 @@ const tomorrow = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Argentina/Buenos_Aires",
 }).format(Date.now() + 24 * 60 * 60 * 1000);
 
-await page.goto(`${base}/probar`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Entrar al panel" }).click();
-await page.waitForURL("**/agenda**");
+await page.goto(`${base}/probar`);
+// A click before hydration does nothing in dev: retry until it navigates.
+await expect(async () => {
+  await page.getByRole("button", { name: "Entrar al panel" }).click();
+  await page.waitForURL("**/agenda**", { timeout: 5_000 });
+}).toPass({ timeout: 60_000 });
 await page.goto(`${base}/agenda?fecha=${tomorrow}`);
 await page.getByText("Lucas Pérez").first().waitFor();
 await shot("agenda");

@@ -1,36 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  BellIcon,
-  CalendarIcon,
-  CircleCheckIcon,
-  ClockIcon,
-  LinkIcon,
-  ShieldCheckIcon,
-  UserIcon,
-} from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
-import type { Feature } from "./_components/landing/feature-cards";
+import type { Testimonial } from "./_components/landing/testimonials";
+import { env } from "~/env";
 import { SITE } from "~/lib/site";
 import { About } from "./_components/landing/about";
 import { Faq } from "./_components/landing/faq";
-import { FeatureCards } from "./_components/landing/feature-cards";
 import { Hero } from "./_components/landing/hero";
+import { Pains } from "./_components/landing/pains";
 import { Pricing } from "./_components/landing/pricing";
+import { Testimonials } from "./_components/landing/testimonials";
 import { WhatsAppButton } from "./_components/landing/whatsapp-button";
 
-const TITLE = `${SITE.name}: la agenda de turnos para barberos independientes`;
-const DESCRIPTION =
-  "Compartí tu link y tus clientes reservan solos. Avisos en tu celular, recordatorio automático por WhatsApp y lista de espera.";
+// The same switch that sends the reminders and the booking code: the copy only
+// promises WhatsApp while it is on. Read at build time, like every Vercel env
+// change, so flipping it needs a redeploy.
+const WHATSAPP_REMINDERS = env.WHATSAPP_BOOKING_CODE === "true";
+
+const TITLE = `Agenda de turnos para barberos | ${SITE.name}`;
+const DESCRIPTION = WHATSAPP_REMINDERS
+  ? "Agenda de turnos para barberos que alquilan box o atienden solos. Tus clientes reservan desde tu link a cualquier hora, con recordatorio por WhatsApp y lista de espera. 30 días gratis."
+  : "Agenda de turnos para barberos que alquilan box o atienden solos. Tus clientes reservan desde tu link a cualquier hora, con recordatorio y lista de espera. 30 días gratis.";
 
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
+  alternates: { canonical: "/" },
   // The layout's openGraph is replaced whole, so the landing words its own.
   openGraph: {
     type: "website",
+    url: "/",
     siteName: SITE.name,
     locale: "es_AR",
     title: TITLE,
@@ -54,53 +55,45 @@ const STEPS = [
   },
 ];
 
-const FEATURES: readonly Feature[] = [
-  {
-    icon: LinkIcon,
-    title: "Tu link de reservas",
-    body: "Una página con tu foto, tus servicios y tus horarios libres. Tus clientes no necesitan crear una cuenta.",
-    shot: "page",
-  },
-  {
-    icon: BellIcon,
-    title: "Avisos en tu celular",
-    body: "Te enterás al instante cuando alguien reserva o cancela.",
-    shot: "notifications",
-  },
-  {
-    icon: CalendarIcon,
-    title: "Agenda del día y de la semana",
-    body: "Bloqueás un horario con un toque y ves de un vistazo los huecos libres.",
-    shot: "agenda",
-  },
-  {
-    icon: ClockIcon,
-    title: "Recordatorio automático por WhatsApp",
-    body: "El día anterior le llega solo a tu cliente, sin que tengas que escribirle.",
-  },
-  {
-    icon: ShieldCheckIcon,
-    title: "Código de confirmación por WhatsApp",
-    body: "Tu cliente confirma el turno con un código que le llega por WhatsApp.",
-  },
-  {
-    icon: UserIcon,
-    title: "Lista de espera",
-    body: "Si no encuentra horario, el cliente se anota. Si alguien cancela, le ofrecemos el lugar.",
-  },
-  {
-    icon: CircleCheckIcon,
-    title: "Ausencias a la vista",
-    body: "Marcás quién vino y quién no, y ves cuántos faltaron en el mes.",
-  },
+/** Every feature once, without descriptions: the pains section explains them. */
+const FEATURES = [
+  "Tu link de reservas, sin que el cliente cree cuenta",
+  "Avisos en tu celular cuando reservan o cancelan",
+  "Agenda del día y de la semana",
+  "Bloqueos de horario con un toque",
+  WHATSAPP_REMINDERS
+    ? "Recordatorio por WhatsApp el día anterior"
+    : "Recordatorio el día anterior",
+  "Lista de espera",
+  "Cancelación y cambio de turno desde el link del cliente",
+  "Ausencias e historial de cada cliente",
 ];
+
+// The section stays hidden while this is empty: add only real quotes, with the
+// barber's permission, to show it.
+const TESTIMONIALS: readonly Testimonial[] = [];
 
 export default function HomePage() {
   return (
     <main>
-      <Hero />
+      <Hero whatsappReminders={WHATSAPP_REMINDERS} />
+      <Pains whatsappReminders={WHATSAPP_REMINDERS} />
 
-      <section id="como-funciona" className="mx-auto max-w-5xl px-4 py-14">
+      <section className="mx-auto max-w-5xl px-4 pb-14">
+        <div className="rounded-sheet border p-6 md:p-10">
+          <h2 className="text-2xl font-bold tracking-tight">Hacé la cuenta</h2>
+          <p className="mt-3 max-w-2xl text-lg">
+            Tus huecos de la semana × lo que cobrás el corte = lo que dejás de
+            ganar.
+          </p>
+          <p className="mt-3 max-w-2xl text-muted-foreground">
+            {SITE.name} cuesta un corte por mes: con un solo turno extra ya se
+            pagó.
+          </p>
+        </div>
+      </section>
+
+      <section id="como-funciona" className="mx-auto max-w-5xl px-4 pb-14">
         <h2 className="text-2xl font-bold tracking-tight">Cómo funciona</h2>
         <ol className="mt-6 grid gap-4 md:grid-cols-3">
           {STEPS.map((step, i) => (
@@ -113,6 +106,23 @@ export default function HomePage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="mx-auto max-w-5xl px-4 pb-14">
+        <div className="rounded-sheet bg-primary px-6 py-10 text-primary-foreground md:px-10">
+          <h2 className="text-2xl font-bold tracking-tight">
+            Tus clientes son tuyos
+          </h2>
+          <p className="mt-3 max-w-2xl text-primary-foreground/85">
+            Si te cambiás de barbería, actualizás la dirección y tu link sigue
+            siendo el mismo, con todos tus clientes. La agenda es tuya, no de la
+            barbería.
+          </p>
+          <p className="mt-3 max-w-2xl text-primary-foreground/85">
+            No les escribimos para que vuelvan ni les mandamos publicidad: solo
+            les llegan avisos de los turnos que ellos mismos reservaron.
+          </p>
+        </div>
       </section>
 
       <section className="mx-auto max-w-5xl px-4 pb-14">
@@ -139,27 +149,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <FeatureCards features={FEATURES} />
-
-      <section className="mx-auto max-w-5xl px-4 pb-14">
-        <div className="rounded-sheet bg-primary px-6 py-10 text-primary-foreground md:px-10">
-          <h2 className="text-2xl font-bold tracking-tight">
-            Si te cambiás de barbería, tus clientes te siguen
-          </h2>
-          <p className="mt-3 max-w-2xl text-primary-foreground/85">
-            La agenda es tuya, no de la barbería. Actualizás la dirección y tu
-            link sigue siendo el mismo, con todos tus clientes.
-          </p>
-          <div className="mt-6">
-            <Button asChild size="lg" variant="secondary">
-              <Link href="/sign-in">Crear mi agenda</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-
       <Pricing features={FEATURES} />
-      <Faq />
+      {TESTIMONIALS.length > 0 && <Testimonials items={TESTIMONIALS} />}
+      <Faq whatsappReminders={WHATSAPP_REMINDERS} />
       <About />
 
       <footer className="border-t">

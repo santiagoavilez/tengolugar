@@ -9,10 +9,14 @@ export type PhoneShot = "page" | "booking" | "agenda" | "notifications";
  * (`public/landing/`, re-captured with `scripts/capture-landing-shots.mjs`).
  * Frame paths adapted from the 21st.dev "iPhone 16 Pro" component.
  */
-export function PhoneFrame(props: { shot: PhoneShot; className?: string }) {
+export function PhoneFrame(props: {
+  shot: PhoneShot;
+  /** What the screenshot shows, for screen readers and failed loads. */
+  alt: string;
+  className?: string;
+}) {
   return (
     <div
-      aria-hidden="true"
       className={cn(
         "relative aspect-[1/2] w-60 shrink-0 drop-shadow-2xl",
         props.className,
@@ -21,12 +25,17 @@ export function PhoneFrame(props: { shot: PhoneShot; className?: string }) {
       {/* A hair larger than the frame's opening, so no gap shows at its edge. */}
       <Image
         src={`/landing/${props.shot}.png`}
-        alt=""
+        alt={props.alt}
         width={390}
         height={844}
         className="absolute left-[6.5%] top-[2.9%] h-[94.2%] w-[87%] rounded-[14%/6.5%] object-cover object-top"
       />
-      <svg viewBox="0 0 200 400" fill="none" className="absolute inset-0">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 400"
+        fill="none"
+        className="absolute inset-0"
+      >
         <path
           fill="#3a3d3d"
           fillRule="evenodd"
