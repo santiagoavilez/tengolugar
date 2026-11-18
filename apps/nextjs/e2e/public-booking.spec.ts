@@ -371,6 +371,8 @@ test.describe("public routes (anonymous)", () => {
       headers: { authorization: `Bearer ${E2E_CRON_SECRET}` },
     });
     expect(run.status()).toBe(200);
+    // WhatsApp codes are off in e2e (playwright.config.ts), so the summary has
+    // no whatsappSent/whatsappFailed/whatsappUnconfirmed counters.
     expect(await run.json()).toEqual({
       sent: expect.any(Number),
       dropped: expect.any(Number),

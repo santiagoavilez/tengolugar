@@ -7,11 +7,11 @@ test("a visitor reads the landing, the terms and the privacy policy", async ({
 }) => {
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Tu agenda",
+    "Llená tus huecos",
   );
 
   await expect(
-    page.getByRole("heading", { name: "Precios", exact: true }),
+    page.getByRole("heading", { name: "Precio", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#precios")).toContainText("20.000");
   const accountQuestion = page.locator("#preguntas details").filter({
