@@ -106,4 +106,4 @@ Rules for every change; reviews check them. Each has the one example to copy.
 
 ## Where to look
 
-Each package and app has its own `CLAUDE.md` (purpose, structure, commands, conventions, testing, what not to do). Architecture overview: `docs/architecture.md`. Decisions: `docs/adr/`. Feature tracking: `odd/tasks/`.
+Each package and app has its own `CLAUDE.md` (purpose, structure, commands, conventions, testing, what not to do). Architecture overview: `docs/architecture.md`. System map and feature guides: `docs/map.md`. Decisions: `docs/adr/`. Feature tracking: `odd/tasks/`.
