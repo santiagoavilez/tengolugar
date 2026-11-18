@@ -3,11 +3,8 @@ import { CircleCheckIcon } from "lucide-react";
 import { SITE } from "~/lib/site";
 import { CreateAgenda } from "./create-agenda";
 
-interface PricingProps {
-  features: readonly { title: string; body: string }[];
-}
-
-export function Pricing({ features }: PricingProps) {
+export function Pricing(props: { features: readonly string[] }) {
+  const { founder } = SITE;
   return (
     <section
       id="precios"
@@ -17,39 +14,43 @@ export function Pricing({ features }: PricingProps) {
       <div className="grid gap-8 rounded-sheet border bg-secondary p-6 md:grid-cols-2 md:p-10">
         <div>
           <h2 id="precios-titulo" className="text-2xl font-bold tracking-tight">
-            Precios
+            Precio
           </h2>
-          <p className="mt-3 text-muted-foreground">
-            Un solo plan, para tu silla.
-          </p>
           <p className="mt-5 text-4xl font-extrabold tracking-tight">
-            <span className="text-base font-semibold">ARS</span>{" "}
-            {SITE.monthlyPrice}
+            ${SITE.monthlyPrice} por mes
           </p>
-          <p className="mt-1 text-muted-foreground">por mes por barbero</p>
-          <p className="mt-4 rounded-md border border-primary/30 bg-background px-3 py-2 text-sm">
-            <span className="font-semibold text-primary">Precio fundador:</span>{" "}
-            {SITE.founder.discountPercent}% de descuento sobre el precio de
-            lista para los primeros {SITE.founder.spots} barberos, mientras
-            sigas suscripto.
+          <p className="mt-1 text-muted-foreground">Lo mismo que un corte.</p>
+          <ul className="mt-5 flex flex-col gap-1 text-sm">
+            <li>30 días gratis, sin tarjeta, sin permanencia.</li>
+            <li>Pagás en efectivo o por transferencia.</li>
+          </ul>
+          <p className="mt-5 rounded-md border border-primary/30 bg-background px-3 py-2 text-sm">
+            <span className="font-semibold text-primary">
+              Fundador (primeros {founder.spots} barberos):
+            </span>{" "}
+            precio congelado por {founder.frozenMonths} meses y te lo configuro
+            en persona.{" "}
+            <span className="font-semibold">
+              Quedan {founder.spotsLeft} lugares.
+            </span>
+          </p>
+          <p className="mt-4 text-sm text-muted-foreground">
+            ¿Conocés a otro barbero? Si se suma y paga, tenés un mes gratis.
           </p>
           <div className="mt-6">
             <CreateAgenda />
           </div>
         </div>
         <div>
-          <h3 className="font-semibold">Todo esto está incluido</h3>
-          <ul className="mt-4 flex flex-col gap-4">
-            {features.map(({ title, body }) => (
-              <li key={title} className="flex gap-3">
+          <h3 className="font-semibold">Incluye</h3>
+          <ul className="mt-4 flex flex-col gap-3">
+            {props.features.map((feature) => (
+              <li key={feature} className="flex gap-3 text-sm">
                 <CircleCheckIcon
                   aria-hidden
-                  className="mt-0.5 size-5 shrink-0 text-primary"
+                  className="size-5 shrink-0 text-primary"
                 />
-                <div>
-                  <p className="text-sm font-semibold">{title}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-                </div>
+                {feature}
               </li>
             ))}
           </ul>

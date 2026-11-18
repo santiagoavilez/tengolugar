@@ -15,6 +15,9 @@ export function About() {
           Si tenés una duda o algo de tu día a día que la agenda todavía no
           resuelve, hablá conmigo directamente. Me sirve escucharte.
         </p>
+        <p className="mt-3 max-w-2xl font-semibold">
+          Si estás en Roca o Neuquén, paso por tu barbería y te lo dejo andando.
+        </p>
         <div className="mt-6 flex flex-col items-start gap-4">
           <a
             href={`mailto:${SITE.contactEmail}`}

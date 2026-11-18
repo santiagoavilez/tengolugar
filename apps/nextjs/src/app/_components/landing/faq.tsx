@@ -2,21 +2,22 @@ import Link from "next/link";
 
 import { SITE } from "~/lib/site";
 
-const QUESTIONS = [
+const questionsFor = (whatsappReminders: boolean) => [
   {
     question: "¿Mi cliente necesita una cuenta?",
     answer:
       "No necesita crear una cuenta. Entra a tu link, elige el servicio y un horario libre, y deja sus datos para reservar.",
   },
   {
-    question: "¿Qué pasa si cambio de barbería?",
-    answer:
-      "Actualizás la dirección donde atendés y seguís compartiendo el mismo link. Tu agenda y tus clientes siguen con vos, no con la barbería.",
+    question: "¿De qué número les llega el WhatsApp a mis clientes?",
+    answer: whatsappReminders
+      ? `Del número de ${SITE.name}, no del tuyo. Les llega el código para confirmar su número cuando reservan y el recordatorio el día anterior, sin que tengas que escribirles. Si activaron las notificaciones, el recordatorio les llega como aviso en el celular.`
+      : "Por ahora no les llega nada automático por WhatsApp. El recordatorio del día anterior les llega como aviso en el celular si lo activaron; si no, tu agenda te marca a quién recordarle y abre tu WhatsApp con el mensaje listo.",
   },
   {
-    question: "¿Cómo funcionan los recordatorios?",
+    question: "¿Les escribe a mis clientes para que vuelvan?",
     answer:
-      "El día anterior, tu cliente recibe el recordatorio por WhatsApp de forma automática, sin que tengas que escribirle. Si activó las notificaciones, también le llega un aviso en el celular.",
+      "No. No les mandamos publicidad ni mensajes para que vuelvan. Solo les llegan avisos de los turnos que ellos mismos reservaron.",
   },
   {
     question: "¿Puedo bloquear horarios?",
@@ -30,7 +31,21 @@ const QUESTIONS = [
   },
   {
     question: "¿Cuánto cuesta?",
-    answer: `ARS ${SITE.monthlyPrice} por mes por barbero. Hay un solo plan, con todo lo que ves en la sección de precios. Precio fundador: ${SITE.founder.discountPercent}% de descuento sobre el precio de lista para los primeros ${SITE.founder.spots} barberos, mientras sigas suscripto.`,
+    answer: `$${SITE.monthlyPrice} por mes, lo mismo que un corte. Hay un solo plan, con todo incluido. Los primeros ${SITE.founder.spots} barberos tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
+  },
+  {
+    question: "¿Qué pasa cuando termina la prueba?",
+    answer:
+      "Tus datos quedan. Tenés 3 días de gracia; después el panel pasa a solo lectura y tu link no toma turnos nuevos. Los turnos que ya tenías se mantienen y tus clientes los pueden cancelar. Cuando pagás, sigue todo como estaba.",
+  },
+  {
+    question: "¿Tengo que pagar con tarjeta?",
+    answer: "No. Pagás en efectivo o por transferencia.",
+  },
+  {
+    question: "¿Me ayudás a configurarlo?",
+    answer:
+      "Sí. Escribime por WhatsApp y lo dejamos andando juntos: tus servicios, tus horarios y tu link.",
   },
   {
     question: "¿Los datos de mis clientes son privados?",
@@ -51,14 +66,17 @@ const QUESTIONS = [
   },
 ];
 
-export function Faq() {
+export function Faq(props: {
+  /** WhatsApp reminders are live (`WHATSAPP_BOOKING_CODE`). */
+  whatsappReminders: boolean;
+}) {
   return (
     <section id="preguntas" className="mx-auto max-w-5xl px-4 pb-14">
       <h2 className="text-2xl font-bold tracking-tight">
         Preguntas frecuentes
       </h2>
       <div className="mt-6 divide-y rounded-sheet border px-5">
-        {QUESTIONS.map(({ question, answer }) => (
+        {questionsFor(props.whatsappReminders).map(({ question, answer }) => (
           <details key={question} className="py-4">
             <summary className="cursor-pointer rounded-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
               {question}

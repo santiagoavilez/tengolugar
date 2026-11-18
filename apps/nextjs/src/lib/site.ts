@@ -11,8 +11,12 @@ export const SITE = {
   whatsapp: "5492984648765",
   /** The one plan's monthly price per barber in ARS, as shown on the landing. */
   monthlyPrice: "20.000",
-  /** Launch offer: a percentage off the list price, kept while subscribed. Remove it once the spots are taken. */
-  founder: { discountPercent: 50, spots: 10 },
+  /**
+   * Launch offer for the first `spots` barbers: price frozen for `frozenMonths`
+   * plus an in-person setup. `spotsLeft` is updated by hand (the app does not
+   * count sign-ups); remove the offer once it reaches 0.
+   */
+  founder: { spots: 10, spotsLeft: 10, frozenMonths: 12 },
   /** Date of the current terms and privacy texts. */
   legalUpdatedAt: "10 de noviembre de 2026",
 } as const;
