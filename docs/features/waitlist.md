@@ -1,32 +1,123 @@
 # Waitlist
 
+## In plain words
+
+A client can ask to hear about freed time, optionally choosing a day and morning or afternoon. They prove their phone number when required and may allow device notifications. A cancellation can send a matching offer; clients without a usable device appear in the barber's manual contact list. The offer does not reserve the time, and the entry closes when that phone books or the request expires.
+
 ## What it does
 
 Clients ask to hear about a freed time with a barber, optionally for a day and part of the day. A cancellation can send push immediately. Clients without a working push device appear in the barber's manual WhatsApp list. It does not reserve the slot for them.
 
 ## Flow
 
-1. On `/{slug}`, WaitlistJoin collects name, normalized phone, preferredDate/band and optional push device. It reuses public phone-code endpoints/proofs when required, then calls `waitlist.join`.
-2. The waitlist service resolves the barber/account, checks access/date/phone proof, then repository.upsertEntry writes waitlist_entry.
-3. After a cancellation, or a fully non-overlapping reschedule, booking/public-booking calls onSlotFreed. It loads matching open entries, claims waitlist_notice per entry/start, and sends push with `/{slug}?fecha=...&hora=...`.
-4. `/agenda/clientes` mounts WaitlistSummary -> `waitlist.pending`. The repository finds cancelled appointments whose original range has no live overlap, open entries without push, and prior notices. The service pairs matching dates/bands.
-5. The barber opens a manual WhatsApp contact and marks `waitlist.markNotified`; the repository records the pair. A successful booking invokes onBooked to close that phone's open entry. Daily cron expires old entries.
+### What the person sees
 
 ```mermaid
 flowchart TD
-  Client[WaitlistJoin] --> Join[waitlist.join]
-  Join --> Entry[(waitlist_entry)]
-  Cancel[Booking cancelled / moved away] --> Hook[onSlotFreed]
-  Entry --> Hook
-  Hook --> Claim[(waitlist_notice)]
-  Claim --> Push[Push to matching clients]
-  Fail[Definite push failure] --> Manual[waitlist.pending]
-  Push --> Fail
-  Manual --> Barber[Manual WhatsApp and markNotified]
-  Push --> Page[Public page with time preselected]
-  Page --> Book[Normal booking flow wins the slot]
-  Book --> Closed[onBooked]
+A["Join waitlist"] --> B["Enter contact and optional day or band"]
+B --> C["Verify phone if required; optionally enable push"]
+C --> D{"Join accepted?"}
+D -->|No| B
+D -->|Yes| E["Wait for matching freed time"]
+E --> F{"How is offer sent?"}
+F -->|Usable push| G["Open device notice"]
+F -->|No usable push| H["Barber contacts client manually"]
+G --> I["Open public page with proposed time"]
+H --> I
+I --> J{"Time still free and suitable?"}
+J -->|No| E
+J -->|Yes| K["Book normally; waiting entry closes"]
+E --> L["Request expires without booking"]
 ```
+
+### Implementation trace
+
+1. The public waiting form collects a name, normalized phone, optional desired day and time band, and optional device. It reuses public phone verification when required before the join action, `waitlist.join`.
+
+2. The service resolves the barber and account, validates access, dates and phone proof, then inserts or replaces the open entry. It does not reserve any slot.
+
+3. After cancellation or a fully non-overlapping move, the freed-slot hook loads matching entries, claims a unique entry/start notice and sends a device offer with the day and time preselected in the public link.
+
+4. The barber's pending query, `waitlist.pending`, pairs still-free cancelled appointment ranges with open entries lacking push. The manual-contact action, `waitlist.markNotified`, records the contact pair.
+
+5. Successful booking closes the matching phone's open entry. The daily job marks overdue entries expired; failed hooks are logged without rolling back the booking or cancellation.
+
+### Technical sequence
+
+The UI is the screen; the router validates requests and identity; the service applies business rules; the repository performs scoped reads and writes; the database stores and constrains them. Extra participants are explicitly wired collaborators, not necessarily separate deployments.
+
+```mermaid
+sequenceDiagram
+  participant UI as Waitlist form or barber list
+  participant Router as Waitlist router
+  participant Service as Waitlist service
+  participant Repository as Waitlist repository
+  participant DB as Postgres
+  participant Verify as Phone verification port
+  participant Push as Web Push
+  participant Hook as Booking freed-slot hook
+
+UI->>Router: Join with preferences and optional device
+Router->>Service: Validated slug and contact
+Service->>Repository: Resolve account and barber
+Repository->>DB: Read profile and access
+Service->>Verify: Check proof if required
+alt Invalid proof, expired access or invalid date
+  Service-->>UI: Refuse before write
+else Eligible
+  Service->>Repository: Upsert open entry by phone and barber
+  Repository->>DB: Preferences and expiry
+  Service-->>UI: Joined without holding time
+end
+Hook->>Service: Slot freed by cancellation or non-overlapping move
+Service->>Repository: Match entries and claim entry-start pair
+Repository->>DB: Deduplicate notice and mark notified
+opt Matching entry has device
+  Service->>Push: Public link with proposed time
+  alt Definite failure
+    Service->>Repository: Release notice and drop device
+    Repository->>DB: Atomic cleanup for manual fallback
+  else Unconfirmed or successful
+    Note over Service,DB: Keep notice claim
+  end
+end
+UI->>Router: Barber reads pending or marks manual contact
+Router->>Service: Scoped professional action
+Service->>Repository: Find matches or record notice
+Repository->>DB: Scoped reads and writes
+Note over Service,DB: Booking closes open entry, daily cron expires overdue entries
+```
+
+Source trace: `packages/api/src/modules/waitlist/waitlist.router.ts`, `packages/api/src/modules/waitlist/waitlist.service.ts`, `packages/api/src/modules/waitlist/waitlist.repository.ts`.
+
+## Waitlist entry lifecycle
+
+Notified is still open: another matching time may be offered later. Rejoining an open entry resets its status and preferences but does not erase prior notice pairs. After booked or expired, joining creates a new row rather than reopening that closed row. A failed push removes its notice and device, not the notified status.
+
+```mermaid
+stateDiagram-v2
+state "Active waiting entry" as Active
+state "Notified but still waiting" as Notified
+state "Booked" as Booked
+state "Expired" as Expired
+[*] --> Active: Accepted join
+Active --> Active: Rejoin replaces preferences
+Notified --> Active: Rejoin replaces preferences
+Active --> Notified: Claim an offer
+Notified --> Notified: Claim another offer or release failed push
+Active --> Booked: Matching phone books
+Notified --> Booked: Matching phone books
+Active --> Expired: Daily expiry after deadline
+Notified --> Expired: Daily expiry after deadline
+```
+
+| Transition                                               | Source evidence                                                |
+| -------------------------------------------------------- | -------------------------------------------------------------- |
+| Join and rejoin to active                                | `packages/api/src/modules/waitlist/waitlist.repository.ts:82`  |
+| Open to notified; later offers keep notified             | `packages/api/src/modules/waitlist/waitlist.repository.ts:138` |
+| Failed push keeps status while dropping claim and device | `packages/api/src/modules/waitlist/waitlist.repository.ts:168` |
+| Active or notified to booked                             | `packages/api/src/modules/waitlist/waitlist.repository.ts:291` |
+| Active or notified to expired                            | `packages/api/src/modules/waitlist/waitlist.repository.ts:305` |
 
 ## Key files
 
@@ -52,13 +143,13 @@ Rule anchors: `packages/api/src/modules/waitlist/waitlist.service.ts:63`, `packa
 
 ## Edge cases and failure handling
 
-Missing/invalid phone proof is FORBIDDEN before writing; PRECONDITION_FAILED means push is unavailable. Unknown slug is NOT_FOUND. Unlike public-booking.findProfile, waitlist.findProfile does not filter professional.isActive: the normal public page is hidden for inactive barbers, but the direct join lookup checks existence/access, not that flag. Expired accounts reject join and produce no notices/pending items.
+Missing/invalid phone proof is permission error (`FORBIDDEN`) before writing; unmet-prerequisite error (`PRECONDITION_FAILED`) means push is unavailable. Unknown slug is not-found error (`NOT_FOUND`). Unlike public-booking.findProfile, waitlist.findProfile does not filter public barber active flag (`professional.isActive`): the normal public page is hidden for inactive barbers, but the direct join lookup checks existence/access, not that flag. Expired accounts reject join and produce no notices/pending items.
 
-A definite push failure releases the notice and drops device keys together, making the manual list eligible. An unconfirmed timeout keeps the claim/device because push may arrive. Hook failures are logged and never undo cancellation/booking. Manual markNotified validates an open entry but does not rerun the full slot matcher. The freed-slot query checks active-booking overlap, not current weekly hours/exceptions or service fit; the booking flow remains authoritative when the client opens the notice.
+A definite push failure releases the notice and drops device keys together, making the manual list eligible. An unconfirmed timeout keeps the claim/device because push may arrive. Hook failures are logged and never undo cancellation/booking. Manual manual-contact action (`markNotified`) validates an open entry but does not rerun the full slot matcher. The freed-slot query checks active-booking overlap, not current weekly hours/exceptions or service fit; the booking flow remains authoritative when the client opens the notice.
 
 ## Security and tenant isolation notes
 
-The public slug resolves ownership; professional queries use context accountId/professionalId. Some internal operations use globally unique entry/professional ids resolved upstream (`releasePush`, `markBooked`), rather than repeating accountId. Cron expiry is intentionally cross-account. With phone verification enabled, proof protects the replace-by-phone behavior from another visitor. Demo visitor phones are masked in pending responses. No client reservation tokens are needed or returned for a waitlist entry.
+The public slug resolves ownership; professional queries use context business and barber ownership ids. Some internal operations use globally unique entry/professional ids resolved upstream (failed-offer cleanup (`releasePush`), waitlist closure write (`markBooked`)), rather than repeating business ownership id (`accountId`). Cron expiry is intentionally cross-account. With phone verification enabled, proof protects the replace-by-phone behavior from another visitor. Demo visitor phones are masked in pending responses. No client reservation tokens are needed or returned for a waitlist entry.
 
 ## Tests that cover it
 

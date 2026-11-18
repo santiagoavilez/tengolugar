@@ -1,33 +1,231 @@
 # Reminders and barber notifications
 
+## In plain words
+
+A barber can receive device alerts about public bookings and find the same events later in the notice history. A client can request a next-day reminder on one device for a reservation. The daily job tries device push first and, when configured and eligible, WhatsApp; other eligible visits appear in the barber's manual contact list. A recorded send is not a delivery receipt: uncertain sends keep their claim to avoid potentially sending duplicates.
+
 ## What it does
 
 Barbers receive public-booking event notices and can read them later in the bell/history screen. Clients may subscribe one device to a next-day reminder from their private booking link. Eligible clients without push can receive a WhatsApp template or appear in the barber's manual reminder list.
 
 ## Flow
 
-1. After public create/cancel/reschedule commits, public booking calls recordNotice -> notification service/repository -> notification, then notifyBarber -> push service/repository -> active push_subscription devices.
-2. AgendaTopBar mounts NotificationBell. It polls `notification.unreadCount`; `/agenda/notificaciones` loads paginated `notification.list`. Clicking calls markRead then opens the notice URL; markAllRead updates unread rows.
-3. Push controls call `push.publicKey`, subscribe and unsubscribe. PushSync on the agenda layout re-registers an existing browser subscription. Browser subscription keys go to push_subscription.
-4. Confirmation/ReservationContainer mounts BookingReminder. `bookingReminder.status`/publicKey use the booking token. Subscribe upserts booking_reminder for the token-resolved booking. Unsubscribe removes only that row, not the shared browser subscription.
-5. Daily `/api/cron/booking-reminders` calls sendDueReminders. The reminder service selects tomorrow in each account zone, claims booking.reminderSentAt/reminderChannel, then sends push. If the WhatsApp flag is on, a second pass claims eligible bookings without push and sends Meta's booking_reminder template.
-6. ReminderSummary and BookingSheet show reminder state. `booking.reminderList` lists tomorrow's eligible manual contacts; `markReminderSent` records whatsapp_manual on booking without overriding a pending push device.
+### What the person sees
 
 ```mermaid
 flowchart TD
-  Event[Public booking event committed] --> History[(notification)]
-  Event --> Devices[(push_subscription)]
-  Devices --> Barber[Barber push]
-  History --> Bell[NotificationBell / history]
-  Link[Client reservation link] --> Subscribe[bookingReminder.subscribe]
-  Subscribe --> Device[(booking_reminder)]
-  Cron[Daily cron] --> Claim[(booking reminder claim)]
-  Device --> Claim
-  Claim --> Push[Client push]
-  Push --> Failure[Definite failure releases claim and device]
-  Failure --> WhatsApp[WhatsApp API pass if enabled]
-  WhatsApp --> Manual[Definite failure returns to manual list]
+A["Client opens visit or barber opens notices"] --> B{"Enable device notifications?"}
+B -->|Yes| C{"Browser supported, permitted and server configured?"}
+C -->|No| D["Show explanation; use available manual contact"]
+C -->|Yes| E["Register device"]
+B -->|No| F["Keep reading without push"]
+E --> G["Tomorrow reminder job or new booking event"]
+G --> H{"Send result?"}
+H -->|Success| I["Notification may arrive on device"]
+H -->|Uncertain| J["Keep claim; no duplicate fallback"]
+H -->|Definite reminder failure| K["Release claim and device; eligible WhatsApp fallback"]
+F --> L["Barber reads and marks notice history"]
 ```
+
+### Implementation trace
+
+1. The notification history and unread bell use the notice API, `notification.list` and `notification.unreadCount`. Reading history is separate from enabling the barber's browser devices through the push API.
+
+2. A client enables a next-day device reminder from the private reservation page. Reminder actions resolve the booking from its private token, store one device and do not turn that client into a signed-in user.
+
+3. The daily job reads candidate visits, keeps those occurring tomorrow in each business timezone, and atomically claims before sending. It attempts push first; eligible visits without a push device may then use configured automatic WhatsApp.
+
+4. Manual reminder lists are part of the barber's booking API. Marking a manual reminder records a send claim but does not send WhatsApp itself. Read flags, barber devices and client send claims are different records with different lifecycle rules.
+
+### Technical sequence
+
+The UI is the screen; the router validates requests and identity; the service applies business rules; the repository performs scoped reads and writes; the database stores and constrains them. Extra participants are explicitly wired collaborators, not necessarily separate deployments.
+
+```mermaid
+sequenceDiagram
+  participant UI as Reminder toggle or notices
+  participant Router as Reminder router
+  participant Service as Reminder service
+  participant Repository as Reminder repository
+  participant DB as Postgres
+  participant Cron as Authenticated daily cron
+  participant Push as Web Push
+  participant Meta as Meta WhatsApp
+
+UI->>Router: Subscribe reservation device with private token
+Router->>Service: Validate device and token
+Service->>Repository: Resolve booking
+Repository->>DB: Token lookup
+alt Not upcoming active appointment or push unavailable
+  Service-->>UI: Refuse subscription
+else Eligible
+  Service->>Repository: Upsert one device
+  Repository->>DB: Persist without resetting send claim
+  Service-->>UI: Reminder on
+end
+Cron->>Service: Send due reminders
+Service->>Repository: Read local-tomorrow visits and claim each
+Repository->>DB: Guard reminder claim on booking
+Service->>Push: Send claimed push
+alt Definite failure
+  Service->>Repository: Release claim and delete device
+  Repository->>DB: Atomic cleanup
+else Unconfirmed send
+  Note over Service,DB: Keep claim and device
+else Successful send
+  Note over Service,DB: Keep claim, not proof of reading
+end
+opt WhatsApp configured and eligible without push
+  Service->>Repository: Claim WhatsApp
+  Repository->>DB: Guard unclaimed booking and channel
+  Service->>Meta: Send template
+  alt Definite rejection
+    Service->>Repository: Release WhatsApp claim
+    Repository->>DB: Clear matching channel claim
+  else Success or uncertainty
+    Note over Service,DB: Keep claim
+  end
+end
+Note over UI,Router: Barber history uses its own notice service and repository
+```
+
+Source trace: `packages/api/src/modules/booking-reminder/booking-reminder.service.ts`, `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts`, `packages/api/src/modules/push/push.service.ts`, `packages/api/src/modules/notification/notification.service.ts`.
+
+### Barber event history and device delivery
+
+This second sequence is independent of the client reminder job. A stored unread event can exist even if no device receives a push.
+
+```mermaid
+sequenceDiagram
+  participant UI as Barber notice screen
+  participant Router as Notification or push router
+  participant Service as Notice and push services
+  participant Repository as Notice and device repositories
+  participant DB as Postgres
+  participant Event as Committed public booking action
+  participant Push as Web Push
+  Event->>Service: Record booking event before push
+  Service->>Repository: Insert durable unread notice
+  Repository->>DB: Scoped insert
+  alt History insert fails
+    Service-->>Event: Log failure without undoing booking
+  else Saved
+    DB-->>Service: Notice persisted
+  end
+  Event->>Service: Notify barber devices
+  Service->>Repository: Read active devices
+  Repository->>DB: Scoped lookup
+  Service->>Push: Send to each registered device
+  alt Device gone
+    Service->>Repository: Deactivate device
+    Repository->>DB: Set active flag false
+  else Timeout or nongone failure
+    Note over Service,DB: Log and retain device, booking stays saved
+  else Success
+    Note over Service,UI: Device may display the message
+  end
+  UI->>Router: List history and unread count
+  Router->>Service: Resolved business and barber
+  Service->>Repository: Read scoped notices
+  Repository->>DB: Newest-first query
+  Service-->>UI: History and unread count
+  UI->>Router: Mark one or all read
+  Router->>Service: Scoped read action
+  Service->>Repository: Set first-read timestamp only when unread
+  Repository->>DB: Guarded update
+```
+
+Source trace: `packages/api/src/modules/public-booking/public-booking.service.ts`, `packages/api/src/modules/notification/notification.service.ts`, `packages/api/src/modules/notification/notification.repository.ts`, `packages/api/src/modules/push/push.service.ts`, `packages/api/src/modules/push/push.repository.ts`.
+
+## Reminder sending lifecycle
+
+The stored state is the booking send timestamp and channel; successful delivery and uncertainty are explanatory outcomes, not separate database statuses. Claims precede network calls, so a crash after claiming can lose a reminder. A definite failed push drops its device and releases its claim; a definite WhatsApp rejection releases only its matching channel claim. Rescheduling creates a different booking with a fresh claim while moving the device.
+
+```mermaid
+stateDiagram-v2
+state "Unclaimed reminder" as Unclaimed
+state "Claim retained as sent or uncertain" as Claimed
+[*] --> Unclaimed: Booking created
+Unclaimed --> Claimed: Cron claims push or automatic WhatsApp
+Unclaimed --> Claimed: Barber marks manual WhatsApp sent
+Claimed --> Claimed: Provider succeeds or outcome uncertain
+Claimed --> Unclaimed: Definite push failure releases claim and device
+Claimed --> Unclaimed: Definite Meta rejection releases WhatsApp claim
+```
+
+| Transition                                      | Source evidence                                                                                                                                                |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New booking has no claim                        | `packages/db/src/schema/booking.ts:80`                                                                                                                         |
+| Cron claim before sending                       | `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:125`; `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:227` |
+| Manual claim                                    | `packages/api/src/modules/booking/booking.repository.ts:466`                                                                                                   |
+| Success or uncertainty retains claim            | `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:200`; `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:188`       |
+| Definite push failure releases claim and device | `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:149`                                                                                 |
+| Definite Meta failure releases matching claim   | `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:270`; `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:243`    |
+
+## Barber push subscription lifecycle
+
+This is the server device registration, not browser permission state. A device URL is globally unique; moving it to another barber requires the same encryption keys. Other send errors and uncertain timeouts retain the registration. No automatic reactivation happens merely because the browser permission remains granted.
+
+```mermaid
+stateDiagram-v2
+state "No registration yet" as Absent
+state "Active device registration" as Active
+state "Inactive device registration" as Inactive
+[*] --> Absent: Before first registration
+Absent --> Active: Subscribe with configured sender
+Active --> Active: Resubscribe with matching keys
+Active --> Inactive: Unsubscribe or provider says device gone
+Inactive --> Active: Subscribe again with matching keys
+Active --> Active: Timeout or other nongone failure
+```
+
+| Transition                                       | Source evidence                                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Creation, resubscription and reactivation        | `packages/api/src/modules/push/push.repository.ts:25`                                                     |
+| Explicit unsubscribe                             | `packages/api/src/modules/push/push.service.ts:53`; `packages/api/src/modules/push/push.repository.ts:54` |
+| Gone device deactivation; uncertainty retains it | `packages/api/src/modules/push/push.service.ts:72`                                                        |
+
+## Client reminder device lifecycle
+
+Unlike the barber device flag, this is a row attached to one booking and physically deleted on unsubscribe or failure. Replacing the device does not reset a booking send claim. Moving the booking carries this row to the replacement. Browser push subscription can still exist after the reminder row is removed.
+
+```mermaid
+stateDiagram-v2
+state "No reminder device row" as Off
+state "One device attached" as On
+[*] --> Off: Before opt-in
+Off --> On: Subscribe for active future appointment
+On --> On: Replace device or move booking
+On --> Off: Unsubscribe
+On --> Off: Definite push failure or invalid timezone
+On --> On: Send success or uncertainty
+```
+
+| Transition                          | Source evidence                                                                                                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Opt-in and replacement              | `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:100`; `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:57`  |
+| Device moves on reschedule          | `packages/api/src/modules/public-booking/public-booking.repository.ts:363`                                                                                  |
+| Opt-out                             | `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:115`                                                                                 |
+| Failure cleanup or invalid timezone | `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:149`; `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:163` |
+| Success or uncertainty keeps device | `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:200`; `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:188`    |
+
+## Barber notice lifecycle
+
+Notice history is independent of push delivery and reminder claims. Reading a notice preserves the first read timestamp; there is no mark-unread action or retention cleanup in this module.
+
+```mermaid
+stateDiagram-v2
+state "Unread notice" as Unread
+state "Read notice" as Read
+[*] --> Unread: Record public booking event
+Unread --> Read: Mark read or mark all read
+Read --> Read: Repeat marking preserves first timestamp
+```
+
+| Transition                        | Source evidence                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| New unread notice                 | `packages/api/src/modules/notification/notification.repository.ts:13`; `packages/db/src/schema/notification.ts:28`                           |
+| Read and idempotent repeated read | `packages/api/src/modules/notification/notification.repository.ts:68`; `packages/api/src/modules/notification/notification.repository.ts:86` |
 
 ## Key files
 
@@ -52,26 +250,26 @@ flowchart TD
 
 Rule anchors: `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:125`, `packages/api/src/modules/booking-reminder/booking-reminder.repository.ts:149`, `packages/api/src/modules/booking-reminder/booking-reminder.service.ts:296`.
 
-- VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must all be configured. Otherwise publicKey is null and subscriptions fail PRECONDITION_FAILED.
+- VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must all be configured. Otherwise public push-key query (`publicKey`) is null and subscriptions fail unmet-prerequisite error (`PRECONDITION_FAILED`).
 - Barber notices cover client create, cancel and reschedule, not the barber's own panel edits. URL targets `/agenda?fecha=YYYY-MM-DD`. History is written before push; its failure is logged and push still runs.
-- One browser endpoint is unique globally for barber push. Moving it to another signed-in barber requires matching p256dh/auth keys. A URL alone cannot transfer it.
+- One browser endpoint is unique globally for barber push. Moving it to another signed-in barber requires matching device encryption keys. A URL alone cannot transfer it.
 - One client device per booking; replacing that device preserves the booking's reminder claim. Rescheduling instead inserts a new booking without copying the old claim and moves the device row. Reminder subscription accepts active-status appointments not yet started; it does not separately check hold expiry in subscribe.
 - Cron is 13:00 UTC daily (10:00 Buenos Aires). Candidate query covers the next 48 hours; service keeps local tomorrow. Push candidates have no 48-hour booking-lead requirement; WhatsApp/manual candidates require at least 48 hours between creation and start.
 - WhatsApp pass also requires phone, token, no push device, live active booking and no prior reminder. Manual appointments have no token and stay manual. Demo clients and expired accounts are skipped by the WhatsApp pass. Push also skips expired accounts, but has no explicit demo-user check.
-- WhatsApp sends in batches of 20, push fan-out uses Promise.all. Client device mutations share 30/IP/fixed hour. Bell polls every 30000 ms while visible. History page defaults to 20, max 50; there is no retention deletion yet.
-- Day reminder projection is an object: state sent/push/pending/short_lead, with channel/sentAt for sent. The claim is on booking, not the legacy sentAt column on booking_reminder.
+- WhatsApp sends in batches of 20, push fan-out uses parallel task fan-out (`Promise.all`). Client device mutations share 30/IP/fixed hour. Bell polls every 30000 ms while visible. History page defaults to 20, max 50; there is no retention deletion yet.
+- Day reminder projection is an object: state sent/push/pending/short_lead, with channel/sentAt for sent. The claim is on booking, not the legacy device send timestamp (`sentAt`) column on client reminder device table (`booking_reminder`).
 
 ## Edge cases and failure handling
 
 Claims precede sends: concurrent cron runs cannot claim the same reminder twice. Crash after claim can lose a reminder; exactly-once delivery is not promised. A definite failed client push releases its booking claim and deletes its device in one transaction, enabling WhatsApp in the same run or manual contact. Invalid time zone drops a client reminder device and logs it. Unconfirmed timeout keeps the claim/device, avoiding a potentially duplicate fallback.
 
-A definite Meta rejection releases only a whatsapp_api claim; release retries once. Fetch uncertainty keeps it and increments whatsappUnconfirmed. With WhatsApp enabled a failed push lookup does not prevent the WhatsApp pass; with it disabled a push-pass lookup failure can propagate. Missing production WhatsApp credentials fail closed; development logs a nonsensitive reminder marker. Sender logs exclude phone/token/provider free text.
+A definite Meta rejection releases only a automatic WhatsApp claim channel (`whatsapp_api`) claim; release retries once. Fetch uncertainty keeps it and increments uncertain WhatsApp send counter (`whatsappUnconfirmed`). With WhatsApp enabled a failed push lookup does not prevent the WhatsApp pass; with it disabled a push-pass lookup failure can propagate. Missing production WhatsApp credentials fail closed; development logs a nonsensitive reminder marker. Sender logs exclude phone/token/provider free text.
 
-Barber push 404/410 deactivates that device; timeout keeps it. Client unsubscribe leaves the browser subscription usable for other bookings/barber notices. Notification mark-read preserves its first timestamp. Missing/foreign cursors return no rows. Browser iPhone push requires home-screen installation; denied/unsupported/config-off states have UI explanations.
+Barber push 404/410 deactivates that device; timeout keeps it. Client unsubscribe leaves the browser subscription usable for other bookings/barber notices. Notice mark-read preserves its first timestamp. Missing/foreign cursors return no rows. Browser iPhone push requires home-screen installation; denied/unsupported/config-off states have UI explanations.
 
 ## Security and tenant isolation notes
 
-Barber history/devices use server-resolved accountId/professionalId. Public reminders derive booking id/accountId from a bearer token; follow-up reminder queries use that derived globally unique booking id rather than client ownership input. Daily jobs deliberately scan accounts. Endpoint schemas allow known browser push-provider hosts, not arbitrary server-request URLs. Private VAPID/Meta keys stay server-side. The service worker refuses external navigation URLs. Expired accounts may still mark notices read and unsubscribe barber push.
+Barber history/devices use server-resolved business and barber ownership ids. Public reminders derive booking id and derived business ownership id from a bearer token; follow-up reminder queries use that derived globally unique booking id rather than client ownership input. Daily jobs deliberately scan accounts. Endpoint schemas allow known browser push-provider hosts, not arbitrary server-request URLs. Private VAPID/Meta keys stay server-side. The service worker refuses external navigation URLs. Expired accounts may still mark notices read and unsubscribe barber push.
 
 Unverified: production delivery, device permission behavior and Meta template approval need live-provider/device checks; source code alone cannot prove them.
 

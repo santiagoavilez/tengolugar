@@ -1,32 +1,80 @@
 # Landing, help, installation and static pages
 
+## In plain words
+
+The landing explains the product and leads visitors to signup or the shared demo. A signed-in barber navigates between the agenda, clients, public-page settings and operating settings. Help explains sharing, notifications and installing the app; unsupported browsers receive instructions instead of an installation prompt. Legal pages are static, and the offline screen offers a way back after failed navigation rather than offline appointment editing.
+
 ## What it does
 
 The landing explains the product and leads to signup or demo. The signed-in shell links agenda, clients, public-page settings and operational settings. Help explains sharing, notices and installation; offline and legal pages need no business API data.
 
 ## Flow
 
-1. RootLayout wraps pages in ClerkProvider and TRPCReactProvider, plus Navbar, Toaster and VercelInsights. HomePage composes LandingHeader, Hero, Pains, example screenshots, CostCalculator, Pricing, Faq and About.
-2. Trial CTA goes to `/sign-in?prueba=1`; Clerk SignIn supports signup and redirects to agenda. Demo links open `/demo` and `/probar`.
-3. `/agenda/ajustes` -> SettingsContainer -> useOnboardedAccount -> `account.me` -> account service/repository -> account/professional. SettingsHub links services, schedule and help; sign-out returns home.
-4. `/agenda/ayuda` -> HelpContainer -> the same account lookup, then HelpContent receives slug/public link. The content itself only renders instructions and links, not API mutations.
-5. Agenda layout mounts InstallButton and InstallNoticeContainer. InstallButton invokes an available browser install prompt or links to help. Browser push helpers register sw.js and wait for activation. Failed network navigation uses the cached offline page.
-6. `/terminos` and `/privacidad` render LegalPage from static text and SITE contact values. No service/repository/table operation exists for these pages.
+### What the person sees
 
 ```mermaid
 flowchart TD
-  Landing[HomePage] --> Signup[Clerk sign-in / signup]
-  Landing --> Demo[Public and panel demo]
-  Signup --> Agenda[Agenda shell]
-  Agenda --> Tabs[Agenda / Clients / My page / Settings]
-  Tabs --> Help[HelpContainer]
-  Help --> Me[account.me]
-  Me --> DB[(account / professional)]
-  Agenda --> Install[InstallButton / InstallNotice]
-  Install --> SW[Service worker]
-  SW --> Offline[Offline fallback on failed navigation]
-  Landing --> Legal[Static legal pages]
+A["Open landing"] --> B{"Learn, try demo or sign up?"}
+B -->|Learn| C["Read pricing, questions and legal pages"]
+B -->|Demo| D["Enter shared demo"]
+B -->|Sign up| E["Sign in and open agenda"]
+E --> F["Tabs for clients, public page and settings"]
+F --> G["Read help or install app"]
+G --> H{"Browser offers installation?"}
+H -->|Yes| I["Accept or dismiss browser prompt"]
+H -->|No| J["Follow device-specific help"]
+K["Network navigation fails"] --> L["See offline page and retry"]
 ```
+
+### Implementation trace
+
+1. The shared page frame installs the identity and API providers, toast messages and redacted analytics. The landing itself composes static product sections and links rather than loading business records.
+
+2. The trial signup link opens Clerk sign-in with signup enabled and then redirects to the agenda. Public and panel demo links enter the shared fictional business.
+
+3. Settings and help screens load the signed-in account through the account query, `account.me`. Settings links to services, hours and help; help receives the public link and renders instructions without business mutations.
+
+4. Installation actions use an available browser prompt or link to help. Browser notification helpers activate the service worker; a failed network navigation can show its cached offline screen, whose retry reloads the current page.
+
+5. Terms and privacy render static legal text and configured contact details without a service, repository or database query.
+
+### Technical sequence
+
+The UI is the screen; the router validates requests and identity; the service applies business rules; the repository performs scoped reads and writes; the database stores and constrains them. Extra participants are explicitly wired collaborators, not necessarily separate deployments.
+
+```mermaid
+sequenceDiagram
+  participant UI as Settings or help screen
+  participant Router as Account router
+  participant Service as Account service
+  participant Repository as Account repository
+  participant DB as Postgres
+  participant Clerk as Clerk session
+  participant Browser as Browser install and service worker
+
+UI->>Clerk: Use signed-in session
+UI->>Router: Read current account for settings or help
+Router->>Service: Signed-in user
+Service->>Repository: Find account and professional
+Repository->>DB: Scoped context lookup
+alt Loading fails
+  Router-->>UI: Account load error
+else No onboarded account
+  Service-->>UI: Setup required
+else Account found
+  Service-->>UI: Settings or help with public link
+end
+UI->>Browser: Request installation if prompt available
+alt Supported prompt
+  Browser-->>UI: Accepted or dismissed
+else No prompt or unsupported
+  UI->>UI: Link to help
+end
+Note over UI,DB: Landing and legal pages need no business API call
+Note over UI,Browser: Offline fallback is not an offline booking writer
+```
+
+Source trace: `packages/api/src/modules/account/account.router.ts`, `packages/api/src/modules/account/account.service.ts`, `packages/api/src/modules/account/account.repository.ts`.
 
 ## Key files
 
@@ -52,15 +100,15 @@ flowchart TD
 Rule anchors: `apps/nextjs/src/lib/install-notice.ts:2`, `apps/nextjs/src/lib/push.ts:8`.
 
 - Manifest starts at `/agenda`. The worker caches only `/offline`, not client/agenda data. It is not an offline booking system.
-- iPhone/iPad browser tabs report needs-install for push. Other support depends on ServiceWorker, PushManager and Notification APIs. Worker readiness waits at most 10000 ms after registration.
-- Install-notice dismissal uses localStorage key turno:install-notice for 7 x 24 hours. Missing/broken storage can show it again. The notice targets non-demo onboarded accounts in an iOS browser tab.
-- Install prompt is one-use; unavailable/dismissed prompt routes to `/agenda/ayuda#help-install`. Installed state hides InstallButton.
+- iPhone/iPad browser tabs report needs-install for push. Other support depends on browser background-worker API (`ServiceWorker`), browser push-registration API (`PushManager`) and browser notification API (`Notification`) APIs. Worker readiness waits at most 10000 ms after registration.
+- Install-notice dismissal uses browser local storage (`localStorage`) key turno:install-notice for 7 x 24 hours. Missing/broken storage can show it again. The notice targets non-demo onboarded accounts in an iOS browser tab.
+- Install prompt is one-use; unavailable/dismissed prompt routes to `/agenda/ayuda#help-install`. Installed state hides installation control (`InstallButton`).
 - Landing WhatsApp promises follow the server WHATSAPP_BOOKING_CODE flag at build time. Changing it requires a rebuild/redeploy to change static copy. Testimonials render only when the explicit entries array is nonempty.
 - Privacy/terms content describes policy; it is not proof of an automated account-deletion endpoint. The terms tell users to request deletion by contact email.
 
 ## Edge cases and failure handling
 
-PageLoader handles account waits; inline error messages handle failed account queries. PublicLinkActions has copy/open controls. Offline Retry reloads the page; it does not replay writes. Malformed push payloads are ignored. Push click uses only same-origin URLs, otherwise agenda. If focus/navigation fails it opens a new window. Missing install APIs fall back to human instructions.
+Loading indicator (`PageLoader`) handles account waits; inline error messages handle failed account queries. Public-link copy and open controls (`PublicLinkActions`) has copy/open controls. Offline Retry reloads the page; it does not replay writes. Malformed push payloads are ignored. Push click uses only same-origin URLs, otherwise agenda. If focus/navigation fails it opens a new window. Missing install APIs fall back to human instructions.
 
 ## Security and tenant isolation notes
 
@@ -80,5 +128,7 @@ Unverified: legal text is documented as source content, not legally reviewed; li
 - `apps/nextjs/src/lib/__tests__/analytics-url.test.ts`
 
 ## Related ADRs/docs
+
+Installation and offline navigation do not add a business entity lifecycle. Notification registrations have their own [device lifecycles](reminders-notifications.md#barber-push-subscription-lifecycle).
 
 [Map](../map.md), [web guidance](../../apps/nextjs/CLAUDE.md), [profile/share kit](profile-gallery.md), [notifications](reminders-notifications.md), [demo](demo.md), [MVP ADR](../adr/0006-mvp-for-independent-barbers.md).
