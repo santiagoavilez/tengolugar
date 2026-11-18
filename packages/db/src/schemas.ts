@@ -84,7 +84,10 @@ const SLUG = z
   .regex(SLUG_PATTERN, "Slug may only contain a-z, 0-9 and hyphens");
 const moneyField = (messages: { type?: string; int?: string; min?: string }) =>
   z
-    .number({ invalid_type_error: messages.type })
+    .number({
+      invalid_type_error: messages.type,
+      required_error: messages.type,
+    })
     .int(messages.int)
     .min(0, messages.min);
 const MONEY = moneyField({});
@@ -149,6 +152,10 @@ const ProfessionalBase = createInsertSchema(
 ).omit({ ...OMIT, clerkUserId: true });
 export const UpdateProfessionalSchema = ProfessionalBase.partial();
 
+// Caps that keep typos like $200.000.000 or a 24 h haircut out; the form's steppers share them.
+export const SERVICE_MAX_DURATION_MIN = 480;
+export const SERVICE_MAX_PRICE = 1_000_000;
+
 // Spanish messages: the service form shows them as-is.
 const serviceRefine = {
   name: nameField("Ingresá el nombre del servicio", "Máximo 255 caracteres"),
@@ -156,12 +163,12 @@ const serviceRefine = {
     .number({ invalid_type_error: "Ingresá la duración en minutos" })
     .int("Ingresá la duración en minutos")
     .min(1, "La duración debe ser de al menos 1 minuto")
-    .max(1440, "La duración no puede superar las 24 horas"),
+    .max(SERVICE_MAX_DURATION_MIN, "La duración no puede superar las 8 horas"),
   price: moneyField({
     type: "Ingresá el precio",
     int: "Ingresá el precio en pesos, sin centavos",
     min: "El precio no puede ser negativo",
-  }),
+  }).max(SERVICE_MAX_PRICE, "El precio no puede superar $ 1.000.000"),
 };
 const ServiceBase = createInsertSchema(Service, serviceRefine).omit(OMIT_OWNED);
 export const CreateServiceSchema = ServiceBase;

@@ -205,8 +205,11 @@ describe("CreateServiceSchema", () => {
     expect(messages({ durationMin: 0 })).toEqual([
       "La duración debe ser de al menos 1 minuto",
     ]);
-    expect(messages({ durationMin: 1441 })).toEqual([
-      "La duración no puede superar las 24 horas",
+    expect(messages({ durationMin: 481 })).toEqual([
+      "La duración no puede superar las 8 horas",
+    ]);
+    expect(messages({ price: 1_000_001 })).toEqual([
+      "El precio no puede superar $ 1.000.000",
     ]);
     expect(messages({ durationMin: NaN })).toEqual([
       "Ingresá la duración en minutos",
@@ -228,6 +231,8 @@ describe("CreateServiceSchema", () => {
     expect(ok({ name: "" })).toBe(false);
     expect(ok({ name: "   " })).toBe(false);
     expect(ok({ price: 0 })).toBe(true);
+    expect(ok({ price: 1_000_000 })).toBe(true);
+    expect(ok({ durationMin: 480 })).toBe(true);
     expect(ok({ price: -1 })).toBe(false);
     expect(ok({ price: 1.5 })).toBe(false);
     expect(CreateServiceSchema.parse({ ...base, name: "  Corte  " }).name).toBe(

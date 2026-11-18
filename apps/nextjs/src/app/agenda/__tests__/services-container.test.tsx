@@ -127,9 +127,7 @@ describe("services container", () => {
     fireEvent.change(screen.getByLabelText(/nombre/i), {
       target: { value: "Corte" },
     });
-    fireEvent.change(screen.getByLabelText(/precio/i), {
-      target: { value: "8000" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^\$\s8\.000$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() =>
@@ -167,9 +165,8 @@ describe("services container", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Editar Corte" }),
     );
-    fireEvent.change(screen.getByLabelText(/precio/i), {
-      target: { value: "9000" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Sumar $500" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sumar $500" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() =>
