@@ -69,7 +69,7 @@ for (const { name, size } of VIEWPORTS) {
       await expect(dialog.getByText("Ingresá el precio")).toBeVisible();
       await dialog.getByLabel("Nombre").fill("Corte");
       await dialog.getByRole("button", { name: "30 min", exact: true }).click();
-      await dialog.getByLabel("Precio (pesos)").fill("8000");
+      await dialog.getByRole("button", { name: /^\$\s8\.000$/ }).click();
       await shot(page, testInfo, name, "2-form");
       await dialog.getByRole("button", { name: "Guardar" }).click();
 
@@ -78,11 +78,15 @@ for (const { name, size } of VIEWPORTS) {
       await expect(corte).toContainText("30 min");
       await expect(corte).toContainText(/\$\s8\.000/);
 
-      // Edit the price.
+      // Edit the price: two steps of $500.
       await page
         .getByRole("button", { name: "Editar Corte", exact: true })
         .click();
-      await page.getByRole("dialog").getByLabel("Precio (pesos)").fill("9000");
+      const more = page.getByRole("dialog").getByRole("button", {
+        name: "Sumar $500",
+      });
+      await more.click();
+      await more.click();
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Guardar" })
@@ -96,7 +100,10 @@ for (const { name, size } of VIEWPORTS) {
         .getByRole("dialog")
         .getByRole("button", { name: "1 h 30 min", exact: true })
         .click();
-      await page.getByRole("dialog").getByLabel("Precio (pesos)").fill("5000");
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: /^\$\s5\.000$/ })
+        .click();
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Guardar" })
