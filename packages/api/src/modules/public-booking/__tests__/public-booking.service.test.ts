@@ -384,6 +384,7 @@ describe("public booking service: create", () => {
       input.startsAt,
       input.serviceId,
       input.clientPhone,
+      NOW,
     );
     expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
     expect(notifyBarber).not.toHaveBeenCalled();
@@ -476,6 +477,7 @@ describe("public booking service: create", () => {
       input.startsAt,
       input.serviceId,
       input.clientPhone,
+      NOW,
     );
     expect(repository.insertWithPhoneLimit).not.toHaveBeenCalled();
   });
@@ -501,6 +503,7 @@ describe("public booking service: create", () => {
       input.startsAt,
       input.serviceId,
       input.clientPhone,
+      NOW,
     );
     expect(notifyBarber).not.toHaveBeenCalled();
     expect(recordNotice).not.toHaveBeenCalled();

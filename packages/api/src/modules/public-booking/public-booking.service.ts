@@ -350,6 +350,7 @@ export const createPublicBookingService = ({
         input.startsAt,
         input.serviceId,
         input.clientPhone,
+        now(),
       );
       if (!existing?.accessToken) return null;
       return {
