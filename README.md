@@ -81,6 +81,28 @@ Profile photos are uploaded from the browser straight to Cloudinary with paramet
 
 Without these variables the app still builds and runs, but uploading a photo fails with "La subida de fotos no está configurada". The browser shrinks every photo to a JPEG of at most 2000 px before uploading it; one it cannot read (HEIC on desktop Chrome) goes as is, up to the 10 MB of Cloudinary's free plan. Cloudinary stores them resized to at most 2000 px either way (signed by the server).
 
+## App updates (installed PWA)
+
+The agenda checks `/api/version` on opening, when it returns to the foreground,
+and every five minutes while visible. A different deployment shows an update
+notice; **Actualizar** performs a full page reload only when the barber chooses
+it. Save unfinished changes first. No reinstall is needed on iPhone or Android.
+
+In Vercel, keep **Automatically expose System Environment Variables** enabled.
+The endpoint reads `VERCEL_DEPLOYMENT_ID`; the client compares it with
+`NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID`, embedded at build time. Deployment IDs also
+detect rebuilds of the same commit and rollbacks. The endpoint and requests are
+uncached and use the current origin, not an immutable deployment URL. Missing
+IDs (local development), offline errors and invalid responses are ignored.
+
+To check locally, set both IDs to `dpl_local` in the root `.env`, start
+`pnpm dev:local`, and open `/api/version` (it returns `{ "v": "dpl_local" }`).
+To verify a real update, leave the installed agenda open, deploy a new version,
+then return to the app: the notice should appear without losing entered data.
+Tap **Actualizar** after saving and confirm the notice disappears. Existing
+installations need one full load of this feature before they can detect later
+deployments. No service-worker caching or automatic reload was added.
+
 ## Push notifications
 
 Barbers get a push on their phone when a client books or cancels from the public page (`packages/api/CLAUDE.md`, "Push module"). It needs a VAPID key pair, the same for every environment that shares a database:

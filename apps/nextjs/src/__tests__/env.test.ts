@@ -40,6 +40,16 @@ describe("env validation", () => {
     await expect(loadEnv(PRODUCTION)).resolves.toBeDefined();
   });
 
+  it("exposes the server and build-time client deployment IDs", async () => {
+    const { env } = await loadEnv({
+      ...BASE,
+      VERCEL_DEPLOYMENT_ID: "dpl_current",
+      NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID: "dpl_current",
+    });
+    expect(env.VERCEL_DEPLOYMENT_ID).toBe("dpl_current");
+    expect(env.NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID).toBe("dpl_current");
+  });
+
   it("exposes the deployment's own Vercel hosts to the origin check", async () => {
     const { env } = await loadEnv({
       ...BASE,

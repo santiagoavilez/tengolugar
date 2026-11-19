@@ -18,6 +18,8 @@ const isPublicRoute = createRouteMatcher([
   "/sitemap.xml",
   // Link-preview images: social crawlers carry no session.
   "/api/og(.*)",
+  // Public deployment metadata only; clients can check without a session.
+  "/api/version",
   "/sw.js",
   // tRPC enforces auth per procedure (publicProcedure / protectedProcedure / orgProcedure).
   "/api/trpc(.*)",

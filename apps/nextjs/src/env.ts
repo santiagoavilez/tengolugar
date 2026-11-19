@@ -26,6 +26,7 @@ export const env = createEnv({
    * misconfigured deployment is caught before it serves traffic.
    */
   server: {
+    VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),
     WHATSAPP_PHONE_NUMBER_ID: whatsAppCredential,
@@ -63,6 +64,7 @@ export const env = createEnv({
    * Client-side variables (must be prefixed with `NEXT_PUBLIC_`).
    */
   client: {
+    NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
     // Required in production: without it every tRPC POST fails the origin check (403).
     NEXT_PUBLIC_APP_URL: inProduction(z.string().url()),
@@ -82,6 +84,8 @@ export const env = createEnv({
    * Destructure client/shared variables so they are not tree-shaken away.
    */
   experimental__runtimeEnv: {
+    NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID:
+      process.env.NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID,
     NODE_ENV: process.env.NODE_ENV,
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
       process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
