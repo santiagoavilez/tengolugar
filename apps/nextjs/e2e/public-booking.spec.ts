@@ -386,11 +386,13 @@ test.describe("public routes (anonymous)", () => {
       },
     });
 
-    // Reserved words are not barber pages: the middleware still sends them to sign-in.
+    // Reserved words are not barber pages: the middleware still sends them to
+    // the app's own sign-in, never Clerk's hosted page (its URL has /sign-in too).
+    const ownSignIn = new RegExp(`^${BASE_URL}/sign-in`);
     await page.goto("/agenda", { waitUntil: "commit" });
-    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page).toHaveURL(ownSignIn);
     await page.goto("/agenda/perfil", { waitUntil: "commit" });
-    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page).toHaveURL(ownSignIn);
 
     // Expected noise: the dev tRPC logger prints the NOT_FOUND we provoked, and
     // the browser reports the two 404s, and Clerk's sign-in page a CSP note.

@@ -16,7 +16,7 @@ src/
     page.tsx             # public landing composition + data (ADR 0006); sections in _components/landing/, CTA -> /sign-in
     probar/              # PUBLIC demo panel entry: DemoEntry signs in as the demo barber with a Clerk ticket (`demo.startSession`), never replacing an open session
     terminos/, privacidad/  # PUBLIC terms and privacy (Ley 25.326 notices), shell in _components/legal-page.tsx
-    sign-in/[[...sign-in]]/page.tsx  # <SignIn withSignUp>: the only auth page; a new user (Google or email) signs up here, no /sign-up route
+    sign-in/[[...sign-in]]/page.tsx  # <SignIn withSignUp>: the only auth page; a new user (Google or email) signs up here, no /sign-up route. `signInUrl="/sign-in"` is set in code on both `ClerkProvider` (layout) and `clerkMiddleware` (no env var): without it the middleware sends signed-out users to Clerk's hosted page and Google sign-up hangs on `sso-callback`
     agenda/              # signed-in barber area (private via middleware)
       page.tsx           # server shell, renders the container
       _components/       # agenda-container (data), onboarding-form (stepper shell), photo-upload, profile-summary (presentational)

@@ -59,7 +59,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout(props: { children: React.ReactNode }) {
   return (
-    <ClerkProvider localization={esES}>
+    // Without signInUrl Clerk falls back to its hosted pages, and the
+    // <SignIn withSignUp> Google sign-up hangs on its sso-callback.
+    <ClerkProvider localization={esES} signInUrl="/sign-in">
       <html lang="es" className={sans.variable} suppressHydrationWarning>
         <body
           className={cn(
