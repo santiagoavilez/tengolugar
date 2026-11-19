@@ -1,12 +1,32 @@
 # availability
 
 Pure slot engine in `domain/`. No database, no `Date.now()`, no tRPC: the caller
-(the Phase 2 service) maps DB rows into plain inputs and injects `now`.
+(`public-booking.service.ts`) maps DB rows into plain inputs and injects `now`.
 
 ```ts
 computeProfessionalSlots(input): { startsAt: Date; endsAt: Date }[]
 computeAnyProfessionalSlots(inputs): { startsAt: Date; candidates: { professionalId; endsAt; price }[] }[]
+openStatus(input): { open: true; closesAt: Date } | { open: false; opensAt: Date | null }
 ```
+
+## Component wiring
+
+This module is the deliberate exception to the service/port/repository shape: it is a pure calculation with **no service factory, ports, repository or external provider**. Its caller supplies ordinary data and the current time. Persistence belongs to the public booking module outside this boundary.
+
+```mermaid
+flowchart LR
+  UI["Client slot request"] --> Router["Public booking router"]
+  Router --> S["Public booking service: caller"]
+  S --> Repo["Public booking repository"]
+  Repo --> DB["Postgres: hours, exceptions, bookings and service"]
+  DB -->|Rows through repository| S
+  S -->|Plain inputs and now| Engine["Availability domain: slot and open-status functions"]
+  Engine -->|Computed times or validation error| S
+  Time["Injected caller clock"] --> S
+  Engine -.-> TZ["Installed timezone library and standard date functions"]
+```
+
+The time library implements wall-clock conversion, not a provider port. The calculation does not reserve anything; the booking repository and database constrain the later write. Evidence: `packages/api/src/modules/availability/domain/professional-slots.ts`, `packages/api/src/modules/availability/domain/open-status.ts`, `packages/api/src/modules/public-booking/public-booking.service.ts`.
 
 ## Rules (each has a test)
 
@@ -48,6 +68,23 @@ keeps its own `endsAt` and `price`.
 
 The engine is advisory: it is computed from a snapshot and can be stale by the
 time the customer confirms. The real guarantee against double booking is the
-`booking_no_overlap` EXCLUDE constraint in Postgres. In Phase 2 the booking insert
-tries the candidates in order; on `23P01` (exclusion violation) it moves to the
-next candidate for the same start, and only reports "slot taken" once all are exhausted.
+`booking_no_overlap` EXCLUDE constraint in Postgres. The current public flow books one selected barber and maps `23P01` (exclusion
+violation) to a slot conflict. The any-barber union helper exists, but the
+public-booking service does not call it or implement candidate fallback.
+
+## Working status is not slot availability
+
+`openStatus` subtracts exceptions from weekly shifts, merges touching open
+ranges, and returns the current closing time or the next opening within 7 days.
+It does not inspect bookings. A barber can be open with no free appointments.
+The public profile reads exceptions through the next 8 days for this calculation.
+
+## Where it connects
+
+- `packages/api/src/modules/public-booking/public-booking.service.ts` maps
+  persisted data into computeProfessionalSlots and revalidates selected starts.
+- `packages/api/src/modules/booking/booking.service.ts` uses subtractRanges
+  for the barber agenda's working ranges.
+- [Schedule and availability guide](../../../../../docs/features/schedule-availability.md)
+  explains the editor, exception locks, time-zone defaults and input caps.
+- [API conventions](../../../CLAUDE.md) describe repository/service boundaries.

@@ -18,6 +18,48 @@ describe("terms page", () => {
   });
 });
 
+describe("terms page sections (2026-11-19 update)", () => {
+  it("adds the signup age, the barber plan, client notices and content rules", () => {
+    render(<TermsPage />);
+
+    for (const name of [
+      "Requisitos para registrarse",
+      "Plan y pagos del profesional",
+      "Avisos a clientes",
+      "Contenido que publica el profesional",
+    ])
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    expect(screen.getByText(/mayor de 18 años/)).toBeInTheDocument();
+    expect(screen.getByText(/se atrasa más de 10 días/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/al menos 30 días de anticipación/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`costo de $${SITE.monthlyPrice} por mes`, {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/pagos entre el profesional y su cliente/),
+    ).toBeInTheDocument();
+  });
+
+  it("warns before important changes and caps liability at three months paid", () => {
+    render(<TermsPage />);
+
+    expect(
+      screen.getByText(/te avisamos antes por WhatsApp o mail/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/monto que haya pagado en los últimos 3 meses/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`El servicio lo presta ${SITE.owner}.`),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\[CUIT\]|\[DOMICILIO\]/);
+  });
+});
+
 describe("privacy page", () => {
   it("lists the data kept for barbers and their clients", () => {
     render(<PrivacyPage />);
@@ -48,6 +90,18 @@ describe("privacy page", () => {
       ).toBeInTheDocument();
   });
 
+  it("separates the controller of barber data from that of client data", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.getByText(/el responsable es cada profesional/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Seguridad" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Las conexiones van cifradas/)).toBeInTheDocument();
+  });
+
   it("carries the notice Ley 25.326 requires", () => {
     render(<PrivacyPage />);
 
@@ -57,5 +111,11 @@ describe("privacy page", () => {
     expect(
       screen.getByText(/intervalos no inferiores a seis meses/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe("legal texts date", () => {
+  it("shows the 2026-11-19 update", () => {
+    expect(SITE.legalUpdatedAt).toBe("19 de noviembre de 2026");
   });
 });

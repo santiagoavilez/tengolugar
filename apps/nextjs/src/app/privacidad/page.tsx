@@ -10,10 +10,16 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <LegalPage title="Política de privacidad">
+      <h2>Responsable y contacto</h2>
       <p>
-        El responsable de los datos que se guardan en {SITE.name} es{" "}
-        {SITE.owner}. Podés escribir a <ContactEmail /> para cualquier consulta
-        sobre tus datos.
+        {SITE.owner} es responsable de los datos de las cuentas de
+        profesionales. En el caso de los datos de los clientes (nombre,
+        teléfono, turnos), el responsable es cada profesional, y {SITE.name} los
+        trata por cuenta de él, solo para prestar el servicio.
+      </p>
+      <p>
+        Podés escribir a <ContactEmail /> para cualquier consulta sobre tus
+        datos.
       </p>
 
       <h2>Qué datos guardamos</h2>
@@ -51,6 +57,13 @@ export default function PrivacyPage() {
           Cada profesional ve solamente los datos de sus propios clientes.
         </li>
       </ul>
+
+      <h2>Seguridad</h2>
+      <p>
+        El acceso a los datos está restringido: cada profesional ve solo los de
+        sus clientes. Las conexiones van cifradas y usamos proveedores con
+        estándares de seguridad reconocidos.
+      </p>
 
       <h2>Proveedores</h2>
       <p>
