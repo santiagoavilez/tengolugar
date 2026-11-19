@@ -24,6 +24,14 @@ export default function TermsPage() {
         sin crear una cuenta, y pueden cancelar desde el link de su reserva.
       </p>
 
+      <h2>Requisitos para registrarse</h2>
+      <p>
+        Para crear una cuenta de profesional tenés que ser mayor de 18 años. Al
+        registrarte declarás que lo sos y que los datos que cargás son reales.
+        Si detectamos una cuenta que no cumple este requisito, podemos darla de
+        baja.
+      </p>
+
       <h2>Cuentas de profesionales</h2>
       <ul>
         <li>Para crear una cuenta hay que ingresar con Google.</li>
@@ -40,8 +48,34 @@ export default function TermsPage() {
       <h2>Turnos y pagos</h2>
       <p>
         Cada turno es un acuerdo entre el profesional y su cliente. {SITE.name}{" "}
-        no cobra ni procesa pagos entre ellos, no fija precios y no interviene
-        en devoluciones. La política de cancelación la define cada profesional.
+        no cobra ni procesa pagos entre el profesional y su cliente, no fija
+        precios y no interviene en devoluciones. La política de cancelación la
+        define cada profesional.
+      </p>
+
+      <h2>Plan y pagos del profesional</h2>
+      <p>
+        El uso de {SITE.name} por parte de los profesionales tiene un costo de $
+        {SITE.monthlyPrice} por mes, que se paga por transferencia o en
+        efectivo. Si un pago se atrasa más de 10 días, podemos suspender la
+        cuenta hasta que se regularice. Podemos actualizar el precio avisándote
+        con al menos 30 días de anticipación por WhatsApp o mail.
+      </p>
+
+      <h2>Avisos a clientes</h2>
+      <p>
+        Al usar {SITE.name}, el profesional nos autoriza a enviar a sus
+        clientes, en su nombre, confirmaciones, recordatorios, cancelaciones y
+        avisos de lugares libres por WhatsApp y por notificaciones del
+        navegador.
+      </p>
+
+      <h2>Contenido que publica el profesional</h2>
+      <p>
+        El profesional garantiza que tiene derecho a usar las fotos, textos y
+        demás contenido que sube, y nos permite mostrarlo en su página pública
+        mientras la cuenta esté activa. Podemos quitar contenido ilegal,
+        ofensivo o engañoso.
       </p>
 
       <h2>Uso aceptable</h2>
@@ -59,6 +93,11 @@ export default function TermsPage() {
         responsabiliza por turnos perdidos, ausencias ni por la relación entre
         el profesional y sus clientes.
       </p>
+      <p>
+        En la medida permitida por la ley, la responsabilidad total de{" "}
+        {SITE.name} frente a un profesional se limita al monto que haya pagado
+        en los últimos 3 meses.
+      </p>
 
       <h2>Baja de la cuenta</h2>
       <p>
@@ -68,11 +107,15 @@ export default function TermsPage() {
 
       <h2>Cambios</h2>
       <p>
-        Si cambiamos estos términos, publicamos la versión nueva en esta página
-        con su fecha. Seguir usando el servicio implica aceptarla.
+        Publicamos los cambios en esta página con su fecha. Si un cambio es
+        importante (por ejemplo, de precio o de condiciones del servicio), te
+        avisamos antes por WhatsApp o mail. Si seguís usando el servicio después
+        de ese aviso, se entiende que aceptás los cambios.
       </p>
 
       <h2>Ley aplicable y contacto</h2>
+      <p>El servicio lo presta {SITE.owner}.</p>
+      {/* TODO(legal): add the ARCA "Data Fiscal" QR (form F.960) here; it shows the CUIT and fiscal address. Its image host must be allowed in the CSP (lib/security-headers.ts). */}
       <p>
         Estos términos se rigen por las leyes de la República Argentina. Para
         cualquier consulta, escribinos a <ContactEmail />.

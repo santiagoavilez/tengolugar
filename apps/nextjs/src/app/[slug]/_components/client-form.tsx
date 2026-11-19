@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
@@ -86,6 +87,27 @@ export function ClientForm(props: {
       >
         {props.isPending ? "Reservando…" : "Confirmar turno"}
       </Button>
+      <p className="text-center text-xs text-muted-foreground">
+        Al reservar aceptás los{" "}
+        <Link
+          href="/terminos"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
+          Términos
+        </Link>{" "}
+        y la{" "}
+        <Link
+          href="/privacidad"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
+          Política de Privacidad
+        </Link>
+        .
+      </p>
     </form>
   );
 }
