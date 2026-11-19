@@ -135,7 +135,7 @@ export function OnboardingForm(props: {
           <StepProgress steps={ONBOARDING_STEPS} index={wizard.index} />
         </CardHeader>
 
-        <CardContent className="space-y-6 px-0 pb-28 sm:px-6 sm:pb-6">
+        <CardContent className="space-y-6 px-0 pb-6 sm:px-6">
           <header className="space-y-1">
             <h2
               ref={headingRef}
@@ -170,7 +170,7 @@ export function OnboardingForm(props: {
           )}
         </CardContent>
 
-        <CardFooter className="sticky bottom-0 -mx-4 justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-6 sm:backdrop-blur-none">
+        <CardFooter className="sticky bottom-0 -mx-4 justify-between gap-3 border-t bg-background/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-6 sm:backdrop-blur-none">
           {!wizard.isFirst && (
             <Button
               type="button"

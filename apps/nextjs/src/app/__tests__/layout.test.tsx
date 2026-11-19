@@ -6,8 +6,17 @@ import RootLayout from "../layout";
 vi.mock("next/font/google", () => ({
   Plus_Jakarta_Sans: () => ({ variable: "" }),
 }));
+const clerkProps = vi.hoisted((): { current: Record<string, unknown> } => ({
+  current: {},
+}));
 vi.mock("@clerk/nextjs", () => ({
-  ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
+  ClerkProvider: ({
+    children,
+    ...props
+  }: { children: React.ReactNode } & Record<string, unknown>) => {
+    clerkProps.current = props;
+    return children;
+  },
 }));
 vi.mock("~/trpc/react", () => ({
   TRPCReactProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -35,5 +44,15 @@ describe("RootLayout", () => {
     expect(html).toContain("vercel-analytics");
     expect(html).toContain("vercel-speed-insights");
     expect(html).toContain("<p>page</p>");
+  });
+
+  it("points Clerk to the app's own sign-in page, not its hosted one", () => {
+    renderToStaticMarkup(
+      <RootLayout>
+        <p>page</p>
+      </RootLayout>,
+    );
+
+    expect(clerkProps.current.signInUrl).toBe("/sign-in");
   });
 });

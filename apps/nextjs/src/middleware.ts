@@ -27,10 +27,14 @@ const isPublicRoute = createRouteMatcher([
   "/api/cron(.*)",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req) && !isPublicBookingPath(req.nextUrl.pathname))
-    await auth.protect();
-});
+export default clerkMiddleware(
+  async (auth, req) => {
+    if (!isPublicRoute(req) && !isPublicBookingPath(req.nextUrl.pathname))
+      await auth.protect();
+  },
+  // auth.protect() sends signed-out users here, not to Clerk's hosted page.
+  { signInUrl: "/sign-in" },
+);
 
 export const config = {
   matcher: [

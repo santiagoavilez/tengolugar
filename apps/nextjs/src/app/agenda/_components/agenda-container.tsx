@@ -74,10 +74,13 @@ export function AgendaContainer() {
     <>
       <h1 className="text-[1.75rem] font-extrabold">Tu agenda</h1>
       <AgendaNav current="agenda" />
-      <AgendaViews
-        timeZone={me.data.account.timezone}
-        slotStepMin={me.data.account.slotStepMin}
-      />
+      {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding. */}
+      <div className="pb-28">
+        <AgendaViews
+          timeZone={me.data.account.timezone}
+          slotStepMin={me.data.account.slotStepMin}
+        />
+      </div>
     </>
   );
 }
