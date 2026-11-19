@@ -94,6 +94,9 @@ The endpoint reads `VERCEL_DEPLOYMENT_ID`; the client compares it with
 detect rebuilds of the same commit and rollbacks. The endpoint and requests are
 uncached and use the current origin, not an immutable deployment URL. Missing
 IDs (local development), offline errors and invalid responses are ignored.
+Only one check runs at a time and it gives up after 10 seconds; once an update
+is found, checks stop. Only the Next.js `build` task lists the IDs
+(`apps/nextjs/turbo.json`), so other Turbo tasks keep their cache across deploys.
 
 To check locally, set both IDs to `dpl_local` in the root `.env`, start
 `pnpm dev:local`, and open `/api/version` (it returns `{ "v": "dpl_local" }`).

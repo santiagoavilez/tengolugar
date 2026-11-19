@@ -82,11 +82,32 @@ describe("useDeploymentUpdate", () => {
     expect(fetchVersion).toHaveBeenCalledOnce();
   });
 
-  it("keeps a detected update available after a failed later check", async () => {
+  it("stops polling and foreground checks once an update is found", async () => {
     const { result } = renderHook(() => useDeploymentUpdate("dpl_current"));
     await act(() => Promise.resolve());
-    fetchVersion.mockRejectedValue(new Error("offline"));
     await act(() => vi.advanceTimersByTimeAsync(300_000));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(result.current).toBe(true);
+    expect(fetchVersion).toHaveBeenCalledOnce();
+  });
+
+  it("skips checks while one is pending and gives up on it after ten seconds", async () => {
+    fetchVersion.mockImplementationOnce(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) =>
+          init.signal.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          ),
+        ),
+    );
+    const { result } = renderHook(() => useDeploymentUpdate("dpl_current"));
+    const signal = fetchVersion.mock.calls[0]?.[1].signal as AbortSignal;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(fetchVersion).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(signal.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(290_000));
+    expect(fetchVersion).toHaveBeenCalledTimes(2);
     expect(result.current).toBe(true);
   });
 
