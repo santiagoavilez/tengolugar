@@ -13,15 +13,16 @@ describe("getAccessState", () => {
     ["day 0", 0, "expiring", 0],
     ["1 day after", -1, "grace", -1],
     ["3 days after", -3, "grace", -3],
-    ["4 days after", -4, "expired", -4],
+    ["10 days after", -10, "grace", -10],
+    ["11 days after", -11, "expired", -11],
   ] as const)("%s → %s", (_, days, state, daysLeft) => {
     expect(
       getAccessState({ accessStatus: "trial", accessUntil: until(days) }, now),
     ).toEqual({ state, daysLeft });
   });
 
-  it("is expired one millisecond after the 3 grace days", () => {
-    const accessUntil = new Date(now.getTime() - 3 * DAY - 1);
+  it("is expired one millisecond after the 10 grace days", () => {
+    const accessUntil = new Date(now.getTime() - 10 * DAY - 1);
     expect(
       getAccessState({ accessStatus: "active", accessUntil }, now).state,
     ).toBe("expired");

@@ -82,7 +82,7 @@ describe("professionalProcedure", () => {
 
   describe("access (read-only once expired)", () => {
     it("refuses a mutation of an expired account with ACCESS_EXPIRED", async () => {
-      resolve.mockResolvedValue(resolved(-4));
+      resolve.mockResolvedValue(resolved(-11));
 
       const error = await as("user_1")
         .save()
@@ -107,7 +107,7 @@ describe("professionalProcedure", () => {
     });
 
     it("still answers queries of an expired account", async () => {
-      resolve.mockResolvedValue(resolved(-4));
+      resolve.mockResolvedValue(resolved(-11));
 
       await expect(as("user_1").whoami()).resolves.toEqual({
         accountId: "acc_1",
@@ -122,7 +122,7 @@ describe("professionalProcedure", () => {
     });
 
     it("lets an allowExpired mutation through when expired", async () => {
-      resolve.mockResolvedValue(resolved(-4));
+      resolve.mockResolvedValue(resolved(-11));
 
       await expect(as("user_1").saveAnyway()).resolves.toBe("saved");
     });

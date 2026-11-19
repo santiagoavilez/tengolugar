@@ -44,7 +44,7 @@ const questionsFor = (whatsappReminders: boolean) => [
     group: "Precio y prueba",
     question: "¿Qué pasa cuando termina la prueba?",
     answer:
-      "Tus datos quedan. Tenés 3 días de gracia; después el panel pasa a solo lectura y tu link no toma turnos nuevos. Los turnos que ya tenías se mantienen y tus clientes los pueden cancelar. Cuando pagás, sigue todo como estaba.",
+      "Tus datos quedan. Tenés 10 días de gracia; después el panel pasa a solo lectura y tu link no toma turnos nuevos. Los turnos que ya tenías se mantienen y tus clientes los pueden cancelar. Cuando pagás, sigue todo como estaba.",
   },
   {
     group: "Precio y prueba",

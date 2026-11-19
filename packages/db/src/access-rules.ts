@@ -4,7 +4,7 @@ const DAY_MS = 86_400_000;
 /** The panel warns this many days before `accessUntil`. */
 const EXPIRING_DAYS = 5;
 /** Everything keeps working this many days after `accessUntil`. */
-const GRACE_DAYS = 3;
+const GRACE_DAYS = 10;
 /** What "+30 días" in /admin adds (`admin.repository` `extendAccess`, in SQL). */
 export const ACCESS_PERIOD_DAYS = 30;
 
