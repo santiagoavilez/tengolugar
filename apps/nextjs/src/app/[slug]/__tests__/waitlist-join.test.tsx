@@ -107,7 +107,7 @@ describe("waitlist form", () => {
 describe("waitlist join", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("joins without push where the browser cannot receive it, and says the barber writes", async () => {
+  it("joins without push where the browser cannot receive it, and says the professional writes", async () => {
     api.publicKey.mockResolvedValue("key");
     api.join.mockResolvedValue({ ok: true });
     render(
@@ -123,7 +123,7 @@ describe("waitlist join", () => {
     fireEvent.click(screen.getByRole("button", { name: "Anotarme" }));
 
     expect(
-      await screen.findByText(/el barbero te escribe por WhatsApp/),
+      await screen.findByText(/el profesional te escribe por WhatsApp/),
     ).toBeVisible();
     expect(api.join).toHaveBeenCalledWith(
       {

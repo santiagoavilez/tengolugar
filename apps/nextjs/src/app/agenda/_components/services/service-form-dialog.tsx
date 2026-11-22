@@ -110,7 +110,7 @@ function ServiceForm(props: {
       <Field label="Nombre" id="service-name" error={errors.name?.message}>
         <Input
           id="service-name"
-          placeholder="Corte"
+          placeholder="Manicura"
           aria-invalid={!!errors.name}
           {...form.register("name")}
         />

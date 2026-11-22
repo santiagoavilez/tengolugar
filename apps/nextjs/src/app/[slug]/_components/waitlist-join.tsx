@@ -336,7 +336,7 @@ export function WaitlistJoin(props: {
                 Listo, te anotamos.{" "}
                 {joined.withPush
                   ? "Te llega una notificación si se libera un turno."
-                  : "Si se libera un turno, el barbero te escribe por WhatsApp."}
+                  : "Si se libera un turno, el profesional te escribe por WhatsApp."}
               </p>
               <Button
                 variant="ghost"

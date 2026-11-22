@@ -155,7 +155,7 @@ export const createPublicBookingService = ({
 
   const requireProfile = async (slug: string) => {
     const profile = await repository.findProfile(slug);
-    if (!profile) throw notFound("No encontramos a este barbero");
+    if (!profile) throw notFound("No encontramos a este profesional");
     return profile;
   };
 
@@ -400,7 +400,7 @@ export const createPublicBookingService = ({
       );
     } catch (error) {
       if (error instanceof PhoneLimitError)
-        throw badRequest("Ya tenés turnos reservados con este barbero");
+        throw badRequest("Ya tenés turnos reservados con este profesional");
       if (exclusionViolation(error) || error instanceof ScheduleConflictError) {
         const existing = await recoverSlotBooking();
         if (existing) return existing;
@@ -475,7 +475,7 @@ export const createPublicBookingService = ({
     if (current.canCancel) return;
     if (current.isUpcoming && current.cancellationWindowHours > 0)
       throw badRequest(
-        `Podés cancelar o reprogramar hasta ${current.cancellationWindowHours} h antes del turno. El plazo ya pasó; escribile al barbero.`,
+        `Podés cancelar o reprogramar hasta ${current.cancellationWindowHours} h antes del turno. El plazo ya pasó; escribile al profesional.`,
       );
     throw badRequest("Este turno ya no se puede cancelar");
   };

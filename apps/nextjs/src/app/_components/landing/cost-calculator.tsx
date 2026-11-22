@@ -52,7 +52,7 @@ export function CostCalculator() {
             />
           </label>
           <label className="grid gap-2 text-sm font-semibold">
-            Lo que cobrás el corte
+            Lo que cobrás un turno
             <Input
               inputMode="numeric"
               value={price}
@@ -63,7 +63,8 @@ export function CostCalculator() {
         </div>
         <div aria-live="polite" className="border-t-2 border-foreground pt-4">
           <p className="text-muted-foreground">
-            Por mes dejás de cobrar (huecos × corte × {WEEKS_PER_MONTH} semanas)
+            Por mes dejás de cobrar (huecos × precio × {WEEKS_PER_MONTH}{" "}
+            semanas)
           </p>
           <p className="text-5xl font-extrabold tabular-nums tracking-[-0.03em] md:text-6xl">
             {pesos(lost)}

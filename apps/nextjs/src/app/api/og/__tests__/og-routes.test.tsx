@@ -49,7 +49,7 @@ describe("og image routes", () => {
     expect(options.headers["Cache-Control"]).toContain("public");
     render(element);
     expect(
-      screen.getByText("La agenda de turnos para barberos independientes"),
+      screen.getByText("Agenda online para profesionales independientes"),
     ).toBeInTheDocument();
     expect(screen.getByAltText("Tengo Lugar")).toHaveAttribute(
       "src",

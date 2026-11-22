@@ -491,9 +491,12 @@ describe("booking flow", () => {
 
   it("keeps the form and shows the server's message for other refusals", async () => {
     api.create.mockRejectedValue(
-      Object.assign(new Error("Ya tenés turnos reservados con este barbero"), {
-        data: { code: "BAD_REQUEST" },
-      }),
+      Object.assign(
+        new Error("Ya tenés turnos reservados con este profesional"),
+        {
+          data: { code: "BAD_REQUEST" },
+        },
+      ),
     );
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
@@ -508,7 +511,9 @@ describe("booking flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
 
     expect(
-      await screen.findByText("Ya tenés turnos reservados con este barbero"),
+      await screen.findByText(
+        "Ya tenés turnos reservados con este profesional",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
   });

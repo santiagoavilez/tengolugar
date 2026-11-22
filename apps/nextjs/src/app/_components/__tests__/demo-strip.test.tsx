@@ -14,7 +14,7 @@ describe("DemoStrip", () => {
     expect(screen.getByText(/nada de lo que reserves es real/i)).toBeVisible();
     expect(screen.getByText(/no uses tu número/i)).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Ver el panel del barbero" }),
+      screen.getByRole("link", { name: "Ver el panel del profesional" }),
     ).toHaveAttribute("href", "/probar");
     expect(
       screen.getByRole("link", { name: "Crear mi agenda" }),

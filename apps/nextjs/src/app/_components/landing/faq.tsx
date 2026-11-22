@@ -38,7 +38,7 @@ const questionsFor = (whatsappReminders: boolean) => [
   {
     group: "Precio y prueba",
     question: "¿Cuánto cuesta?",
-    answer: `$${SITE.monthlyPrice} por mes, lo mismo que un corte. Hay un solo plan, con todo incluido. Los primeros ${SITE.founder.spots} barberos tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
+    answer: `$${SITE.monthlyPrice} por mes, más o menos lo que cobrás un turno. Hay un solo plan, con todo incluido. Los primeros ${SITE.founder.spots} profesionales tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
   },
   {
     group: "Precio y prueba",
@@ -62,9 +62,9 @@ const questionsFor = (whatsappReminders: boolean) => [
     question: "¿Los datos de mis clientes son privados?",
     answer: (
       <>
-        Cada barbero ve solamente los datos de sus propios clientes. No vendemos
-        datos ni los usamos para publicidad. Podés consultar cómo los cuidamos y
-        cómo pedir acceso, corrección o eliminación en la{" "}
+        Cada profesional ve solamente los datos de sus propios clientes. No
+        vendemos datos ni los usamos para publicidad. Podés consultar cómo los
+        cuidamos y cómo pedir acceso, corrección o eliminación en la{" "}
         <Link
           href="/privacidad"
           className="text-primary underline underline-offset-4"

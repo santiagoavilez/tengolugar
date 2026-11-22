@@ -12,9 +12,8 @@ export default function TermsPage() {
     <LegalPage title="Términos y condiciones">
       <p>
         Estos términos rigen el uso de {SITE.name}, un servicio que presta{" "}
-        {SITE.owner} para que barberos y otros profesionales independientes
-        reciban reservas de turnos. Al crear una cuenta o reservar un turno,
-        aceptás estos términos.
+        {SITE.owner} para que profesionales independientes reciban reservas de
+        turnos. Al crear una cuenta o reservar un turno, aceptás estos términos.
       </p>
 
       <h2>El servicio</h2>

@@ -21,7 +21,7 @@ export function GalleryGrid(props: {
   if (props.photos.length === 0)
     return (
       <p className="text-center text-sm text-muted-foreground">
-        Todavía no subiste fotos. Mostrá tus mejores cortes.
+        Todavía no subiste fotos. Mostrá tus mejores trabajos.
       </p>
     );
 

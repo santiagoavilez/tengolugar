@@ -9,24 +9,49 @@ import { DayRail } from "./day-rail";
 
 const SETUP_MESSAGE = `Hola, estoy en Roca o Neuquén y quiero que me ayudes a configurar ${SITE.name}.`;
 
-/** The offer, the trial and the barber's day filling itself. */
-export function Hero() {
+/** The offer, the trial and a day of the agenda filling itself. */
+export function Hero(props: {
+  /** WhatsApp reminders are live (`WHATSAPP_BOOKING_CODE`). */
+  whatsappReminders: boolean;
+}) {
+  const benefits = [
+    {
+      title: "Reservas las 24 horas.",
+      body: "Tus clientes reservan desde tu link aunque estés trabajando.",
+    },
+    props.whatsappReminders
+      ? {
+          title: "Recordatorio por WhatsApp.",
+          body: "Les llega automático antes del turno.",
+        }
+      : {
+          title: "Recordatorio el día anterior.",
+          body: "Les llega un aviso al celu antes del turno.",
+        },
+    {
+      title: "Tu agenda en el celular.",
+      body: "Todos tus turnos en un solo lugar.",
+    },
+  ];
   return (
     <section className="overflow-hidden bg-[hsl(var(--night))] text-white">
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-12 md:pb-24 md:pt-20">
         <h1 className="landing-rise max-w-4xl text-balance text-[2.5rem] font-extrabold leading-[1.02] tracking-[-0.03em] md:text-7xl">
-          Llená tus huecos{" "}
-          <span className="text-[hsl(var(--mint))]">
-            sin contestar WhatsApp mientras cortás.
-          </span>
+          Dejá de agendar turnos{" "}
+          <span className="text-[hsl(var(--mint))]">por WhatsApp</span>
         </h1>
         <p
           style={{ "--rise-delay": "80ms" } as CSSProperties}
           className="landing-rise mt-6 max-w-xl text-lg text-white/80"
         >
-          Para barberos que alquilan box o atienden solos. Tus clientes reservan
-          desde tu link a cualquier hora. Si alguien cancela, se le avisa a tu
-          lista de espera.
+          Compartí tu link, tus clientes eligen día y horario, y les llega el
+          recordatorio solo. Menos mensajes, menos ausencias.
+        </p>
+        <p
+          style={{ "--rise-delay": "120ms" } as CSSProperties}
+          className="landing-rise mt-3 max-w-xl font-semibold text-white"
+        >
+          Para uñas, pestañas, cejas, peluquería, estética y más.
         </p>
         <div
           style={{ "--rise-delay": "160ms" } as CSSProperties}
@@ -43,7 +68,24 @@ export function Hero() {
           </Button>
         </div>
         <p
-          style={{ "--rise-delay": "220ms" } as CSSProperties}
+          style={{ "--rise-delay": "190ms" } as CSSProperties}
+          className="landing-rise mt-3 text-sm text-white/75"
+        >
+          30 días gratis · Sin tarjeta
+        </p>
+        <ul
+          style={{ "--rise-delay": "210ms" } as CSSProperties}
+          className="landing-rise mt-8 grid max-w-4xl gap-4 md:grid-cols-3"
+        >
+          {benefits.map((benefit) => (
+            <li key={benefit.title} className="text-white/80">
+              <strong className="text-white">{benefit.title}</strong>{" "}
+              {benefit.body}
+            </li>
+          ))}
+        </ul>
+        <p
+          style={{ "--rise-delay": "230ms" } as CSSProperties}
           className="landing-rise mt-5 text-sm text-white/75"
         >
           ¿Estás en Roca o Neuquén?{" "}
@@ -53,7 +95,7 @@ export function Hero() {
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4"
           >
-            Te lo dejo andando en tu barbería
+            Te lo dejo andando en tu local
           </a>
         </p>
         <DayRail className="mt-12 md:mt-16" />

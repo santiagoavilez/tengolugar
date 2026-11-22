@@ -220,8 +220,8 @@ export function BookingFlow(props: {
   if (profile.services.length === 0)
     return (
       <p className="rounded-2xl bg-secondary px-4 py-6 text-center text-muted-foreground">
-        Este barbero todavía no cargó sus servicios. Escribile por WhatsApp para
-        sacar turno.
+        Este profesional todavía no cargó sus servicios. Escribile por WhatsApp
+        para sacar turno.
       </p>
     );
 

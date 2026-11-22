@@ -22,10 +22,12 @@ import { WhatsAppButton } from "./_components/landing/whatsapp-button";
 // change, so flipping it needs a redeploy.
 const WHATSAPP_REMINDERS = env.WHATSAPP_BOOKING_CODE === "true";
 
-const TITLE = `Agenda de turnos para barberos | ${SITE.name}`;
+const TITLE = WHATSAPP_REMINDERS
+  ? `${SITE.name} · Agenda online con recordatorios por WhatsApp`
+  : `${SITE.name} · Agenda online con recordatorios`;
 const DESCRIPTION = WHATSAPP_REMINDERS
-  ? "Agenda de turnos para barberos que alquilan box o atienden solos. Tus clientes reservan desde tu link a cualquier hora, con recordatorio por WhatsApp y lista de espera. 30 días gratis."
-  : "Agenda de turnos para barberos que alquilan box o atienden solos. Tus clientes reservan desde tu link a cualquier hora, con recordatorio y lista de espera. 30 días gratis.";
+  ? "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 30 días gratis."
+  : "Tus clientes reservan solos desde tu link y reciben un recordatorio el día anterior. Para uñas, pestañas, peluquería y estética. 30 días gratis.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -46,7 +48,7 @@ export const metadata: Metadata = {
 const STEPS = [
   {
     title: "Cargá tus servicios y horarios",
-    body: "Precio y duración de cada corte, los días que atendés y los que no.",
+    body: "Precio y duración de cada servicio, los días que atendés y los que no.",
   },
   {
     title: "Compartí tu link",
@@ -73,7 +75,7 @@ const FEATURES = [
 ];
 
 // The section stays hidden while this is empty: add only real quotes, with the
-// barber's permission, to show it.
+// professional's permission, to show it.
 const TESTIMONIALS: readonly Testimonial[] = [];
 
 export default function HomePage() {
@@ -81,7 +83,7 @@ export default function HomePage() {
     <div className="landing">
       <LandingHeader />
       <main>
-        <Hero />
+        <Hero whatsappReminders={WHATSAPP_REMINDERS} />
         <Pains whatsappReminders={WHATSAPP_REMINDERS} />
 
         <section id="demo" className="border-y bg-secondary">
@@ -91,7 +93,7 @@ export default function HomePage() {
                 Probalo como si fueras tu cliente
               </h2>
               <p className="mt-4 max-w-xl text-lg text-muted-foreground">
-                Reservá un turno en la página de Nico, un barbero de
+                Reservá un turno en la página de Nico, un profesional de
                 demostración, y después entrá a su agenda para verlo anotado.
                 Sin registrarte y sin datos reales.
               </p>
@@ -146,9 +148,9 @@ export default function HomePage() {
               Tus clientes son tuyos
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-primary-foreground/85">
-              Si te cambiás de barbería, actualizás la dirección y tu link sigue
-              siendo el mismo, con todos tus clientes. La agenda es tuya, no de
-              la barbería.
+              Si te cambiás de local, actualizás la dirección y tu link sigue
+              siendo el mismo, con todos tus clientes. La agenda es tuya, no del
+              local.
             </p>
             <p className="mt-3 max-w-2xl text-lg text-primary-foreground/85">
               No les escribimos para que vuelvan ni les mandamos publicidad:

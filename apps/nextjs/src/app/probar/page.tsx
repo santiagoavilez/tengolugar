@@ -6,7 +6,8 @@ import { DemoEntry } from "./_components/demo-entry";
 
 export const metadata: Metadata = {
   title: `Probá el panel · ${SITE.name}`,
-  description: "Entrá al panel de un barbero de demostración, sin registrarte.",
+  description:
+    "Entrá al panel de un profesional de demostración, sin registrarte.",
 };
 
 export default function DemoPage() {
@@ -15,12 +16,12 @@ export default function DemoPage() {
       <div className="space-y-2">
         <p className="text-sm font-semibold text-primary">Demostración</p>
         <h1 className="text-3xl font-extrabold tracking-tight">
-          Probá el panel del barbero
+          Probá el panel del profesional
         </h1>
         <p className="text-muted-foreground">
-          Entrás a la agenda de Nico, un barbero de mentira, sin registrarte.
-          Tocá lo que quieras: los datos se reinician todas las noches. Si
-          reservás en{" "}
+          Entrás a la agenda de Nico, un profesional de mentira, sin
+          registrarte. Tocá lo que quieras: los datos se reinician todas las
+          noches. Si reservás en{" "}
           <Link href="/demo" className="font-medium text-primary underline">
             su página
           </Link>

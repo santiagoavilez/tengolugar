@@ -268,7 +268,7 @@ describe("reservation container", () => {
     wrap({ fresh: true });
 
     expect(
-      await screen.findByRole("link", { name: "Ver el panel del barbero" }),
+      await screen.findByRole("link", { name: "Ver el panel del profesional" }),
     ).toHaveAttribute("href", "/probar");
   });
 
@@ -278,7 +278,7 @@ describe("reservation container", () => {
 
     await screen.findByText("Tu turno está confirmado");
     expect(
-      screen.queryByRole("link", { name: "Ver el panel del barbero" }),
+      screen.queryByRole("link", { name: "Ver el panel del profesional" }),
     ).toBeNull();
   });
 

@@ -13,10 +13,10 @@ export function DemoStrip(props: { where: "public" | "panel" }) {
     <div className="bg-foreground px-4 py-2 text-center text-xs text-background">
       {props.where === "public" ? (
         <>
-          Barbería de demostración: nada de lo que reserves es real, y lo que
+          Página de demostración: nada de lo que reserves es real, y lo que
           escribas lo ven otros visitantes (no uses tu número).{" "}
           <Link href="/probar" className={linkClass}>
-            Ver el panel del barbero
+            Ver el panel del profesional
           </Link>{" "}
           ·{" "}
           <Link href="/sign-in" className={linkClass}>
