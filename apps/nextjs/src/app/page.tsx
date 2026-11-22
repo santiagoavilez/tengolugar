@@ -148,9 +148,9 @@ export default function HomePage() {
               Tus clientes son tuyos
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-primary-foreground/85">
-              Si te cambiás de local, actualizás la dirección y tu link sigue
-              siendo el mismo, con todos tus clientes. La agenda es tuya, no del
-              local.
+              Si cambiás de lugar de trabajo, actualizás la dirección y tu link
+              sigue siendo el mismo, con todos tus clientes. La agenda es tuya,
+              no del lugar donde atendés.
             </p>
             <p className="mt-3 max-w-2xl text-lg text-primary-foreground/85">
               No les escribimos para que vuelvan ni les mandamos publicidad:

@@ -67,7 +67,7 @@ export function Pricing(props: { features: readonly string[] }) {
             un mes gratis.
           </p>
           <div className="mt-8">
-            <CreateAgenda variant="secondary" />
+            <CreateAgenda variant="secondary" className="font-bold" />
           </div>
         </div>
         <div>

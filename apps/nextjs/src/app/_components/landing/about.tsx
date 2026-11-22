@@ -20,7 +20,8 @@ export function About() {
           resuelve, hablá conmigo directamente. Me sirve escucharte.
         </p>
         <p className="mt-6 text-2xl font-extrabold tracking-[-0.02em]">
-          Si estás en Roca o Neuquén, paso por tu local y te lo dejo andando.
+          Si estás en Roca o Neuquén, te lo dejo andando en persona, donde
+          atiendas.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
           <CreateAgenda />

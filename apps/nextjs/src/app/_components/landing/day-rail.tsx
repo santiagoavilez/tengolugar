@@ -7,7 +7,7 @@ interface Slot {
   time: string;
   service: string;
   client?: string;
-  /** The empty slot a client just took from the barber's link. */
+  /** The empty slot a client just took from the professional's link. */
   justBooked?: boolean;
   kind?: "free" | "blocked";
 }
@@ -27,7 +27,7 @@ const SLOTS: Slot[] = [
   { time: "12:00", service: "Libre", kind: "free" },
 ];
 
-/** The barber's morning as agenda slots, with the gap that filled itself. */
+/** A professional's morning as agenda slots, with the gap that filled itself. */
 export function DayRail(props: { className?: string }) {
   return (
     <figure className={props.className}>

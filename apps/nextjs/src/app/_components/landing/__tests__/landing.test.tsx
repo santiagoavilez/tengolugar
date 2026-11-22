@@ -140,7 +140,7 @@ describe("landing", () => {
 
     expect(
       screen.getByText(
-        /Si estás en Roca o Neuquén, paso por tu local y te lo dejo andando\./,
+        /Si estás en Roca o Neuquén, te lo dejo andando en persona, donde atiendas\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -225,11 +225,22 @@ describe("hero", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the example morning right after the offer, before the benefits", () => {
+    render(<Hero whatsappReminders />);
+
+    const morning = screen.getByText(/^Ejemplo de una mañana en tu agenda/);
+    const benefit = screen.getByText("Reservas las 24 horas.");
+    expect(
+      morning.compareDocumentPosition(benefit) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("offers the in-person setup in Roca or Neuquén by WhatsApp", () => {
     render(<Hero whatsappReminders />);
 
     const link = screen.getByRole("link", {
-      name: "Te lo dejo andando en tu local",
+      name: "Te lo dejo andando en persona",
     });
     expect(new URL(link.getAttribute("href") ?? "").pathname).toBe(
       `/${SITE.whatsapp}`,
@@ -241,10 +252,9 @@ describe("landing header", () => {
   it("links the sections and the trial", () => {
     render(<LandingHeader />);
 
-    expect(screen.getByRole("link", { name: "Probar gratis" })).toHaveAttribute(
-      "href",
-      TRIAL_HREF,
-    );
+    expect(
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
+    ).toHaveAttribute("href", TRIAL_HREF);
     for (const [name, href] of [
       ["Cómo funciona", "#como-funciona"],
       ["Precio", "#precios"],

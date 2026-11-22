@@ -57,7 +57,7 @@ export function Hero(props: {
           style={{ "--rise-delay": "160ms" } as CSSProperties}
           className="landing-rise mt-8 flex flex-col gap-3 sm:flex-row"
         >
-          <CreateAgenda variant="secondary" />
+          <CreateAgenda variant="secondary" className="font-bold" />
           <Button
             asChild
             size="lg"
@@ -73,9 +73,12 @@ export function Hero(props: {
         >
           30 días gratis · Sin tarjeta
         </p>
+        {/* The proof right after the offer: a morning filling itself. */}
+        <DayRail className="mt-10 md:mt-14" />
         <ul
-          style={{ "--rise-delay": "210ms" } as CSSProperties}
-          className="landing-rise mt-8 grid max-w-4xl gap-4 md:grid-cols-3"
+          // After the day rail's slots, which arrive from 400 to 750 ms.
+          style={{ "--rise-delay": "800ms" } as CSSProperties}
+          className="landing-rise mt-10 grid max-w-4xl gap-4 md:mt-12 md:grid-cols-3"
         >
           {benefits.map((benefit) => (
             <li key={benefit.title} className="text-white/80">
@@ -85,8 +88,8 @@ export function Hero(props: {
           ))}
         </ul>
         <p
-          style={{ "--rise-delay": "230ms" } as CSSProperties}
-          className="landing-rise mt-5 text-sm text-white/75"
+          style={{ "--rise-delay": "850ms" } as CSSProperties}
+          className="landing-rise mt-6 text-sm text-white/75"
         >
           ¿Estás en Roca o Neuquén?{" "}
           <a
@@ -95,10 +98,9 @@ export function Hero(props: {
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4"
           >
-            Te lo dejo andando en tu local
+            Te lo dejo andando en persona
           </a>
         </p>
-        <DayRail className="mt-12 md:mt-16" />
       </div>
     </section>
   );

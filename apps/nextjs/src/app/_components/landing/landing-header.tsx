@@ -41,7 +41,7 @@ export function LandingHeader() {
           ))}
         </nav>
         <Button asChild className="h-11 px-4">
-          <Link href={TRIAL_HREF}>Probar gratis</Link>
+          <Link href={TRIAL_HREF}>Crear mi agenda gratis</Link>
         </Button>
       </div>
     </header>

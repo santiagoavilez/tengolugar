@@ -1,10 +1,10 @@
 export interface Testimonial {
   quote: string;
-  /** Name and city, as the barber agreed to be shown. */
+  /** Name and city, as the professional agreed to be shown. */
   author: string;
 }
 
-/** Real quotes from barbers who use it. Never fill it with invented ones. */
+/** Real quotes from professionals who use it. Never fill it with invented ones. */
 export function Testimonials(props: { items: readonly Testimonial[] }) {
   return (
     <section className="mx-auto max-w-5xl px-4 pb-14">
