@@ -128,7 +128,7 @@ describe("landing page", () => {
     expect(demos.length).toBeGreaterThan(1);
     for (const link of demos) expect(link).toHaveAttribute("href", "/demo");
     expect(
-      screen.getByRole("link", { name: "Ver la agenda de Nico" }),
+      screen.getByRole("link", { name: "Ver la agenda de Vicky" }),
     ).toHaveAttribute("href", "/probar");
     expect(screen.queryByRole("link", { name: "Ver la demo" })).toBeNull();
   });

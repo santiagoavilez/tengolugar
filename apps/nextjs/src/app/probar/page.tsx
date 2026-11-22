@@ -19,7 +19,7 @@ export default function DemoPage() {
           Probá el panel del profesional
         </h1>
         <p className="text-muted-foreground">
-          Entrás a la agenda de Nico, un profesional de mentira, sin
+          Entrás a la agenda de Vicky, una profesional de mentira, sin
           registrarte. Tocá lo que quieras: los datos se reinician todas las
           noches. Si reservás en{" "}
           <Link href="/demo" className="font-medium text-primary underline">

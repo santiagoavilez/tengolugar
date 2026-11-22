@@ -93,7 +93,7 @@ export default function HomePage() {
                 Probalo como si fueras tu cliente
               </h2>
               <p className="mt-4 max-w-xl text-lg text-muted-foreground">
-                Reservá un turno en la página de Nico, un profesional de
+                Reservá un turno en la página de Vicky, una profesional de
                 demostración, y después entrá a su agenda para verlo anotado.
                 Sin registrarte y sin datos reales.
               </p>
@@ -107,7 +107,7 @@ export default function HomePage() {
                   variant="outline"
                   className="h-12 bg-background text-base"
                 >
-                  <Link href="/probar">Ver la agenda de Nico</Link>
+                  <Link href="/probar">Ver la agenda de Vicky</Link>
                 </Button>
               </div>
             </div>

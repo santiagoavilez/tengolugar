@@ -322,7 +322,7 @@ describe("pains", () => {
     const { unmount } = render(<Pains whatsappReminders />);
     expect(
       screen.getByText(
-        "Hola Lucía, te recordamos tu turno de mañana a las 10:00 con Nico.",
+        "Hola Lucía, te recordamos tu turno de mañana a las 10:00 con Vicky.",
       ),
     ).toBeInTheDocument();
     unmount();

@@ -197,7 +197,7 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
 
   return {
     account: {
-      name: "Nico Ferreyra",
+      name: "Vicky Ferreyra",
       timezone: DEMO_TIMEZONE,
       locationName: LOCATION.name,
       locationAddress: LOCATION.address,
@@ -206,7 +206,7 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
     },
     professional: {
       slug: DEMO_SLUG,
-      name: "Nico Ferreyra",
+      name: "Vicky Ferreyra",
       bio: "Cejas, pestañas y limpieza facial. Este es un estudio de demostración: reservá lo que quieras, nada es real.",
       minLeadMinutes: 30,
     },
