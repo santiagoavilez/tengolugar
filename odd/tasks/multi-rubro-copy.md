@@ -12,9 +12,10 @@ Objective: user-facing copy, metadata and SEO speak to any professional who work
 ## Tasks
 
 - T1 S1-S4 copy, tests and docs: inline, done.
-- T2 Demo account seed (`packages/api/src/modules/demo/demo-seed.ts`: "Barbería del Centro", Corte/Barba services, bio) and the landing screenshots (`public/landing/*.png`, captured from that demo) still show barber content: pending a product decision on the demo's trade.
+- T2 Demo account as a beauty studio (`packages/api/src/modules/demo/demo-seed.ts`: "Estudio de estética Centro", brow, lash and facial services, bio, client names) and the landing screenshots re-captured from it (`public/landing/*.png`): inline.
 
 ## Log
 
 - L1 2026-11-22 user request: "sacar toda referencia a barberos del frontend (Tengo Lugar pasa a multi rubro)" with the copy above; "Si hay mejores copys avísame, en todas las secciones la idea es que la app convierta a cualquier rubro".
 - L2 2026-11-22 Off-flag variants kept for the title, description and the hero's reminder benefit, so the page never promises WhatsApp while the sender is off.
+- L3 2026-11-22 user: "Que la demo sea de un estudio de estetica. Vuelve a correr los e2e si se acaba la memoria ram cierra chrome". Demo keeps the name Nico Ferreyra (landing links "Ver la agenda de Nico") and the durations of the old services, so the seed's non-overlap invariants hold.

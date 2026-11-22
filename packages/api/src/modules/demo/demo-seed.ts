@@ -7,16 +7,16 @@ import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 export const DEMO_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 const LOCATION = {
-  name: "Barbería del Centro",
+  name: "Estudio de estética Centro",
   address: "Av. Roca 1234, General Roca",
 };
 
 export const DEMO_SERVICES = [
-  { name: "Corte", durationMin: 30, price: 15000 },
-  { name: "Corte y barba", durationMin: 45, price: 20000 },
-  { name: "Degradado", durationMin: 45, price: 18000 },
-  { name: "Barba", durationMin: 30, price: 9000 },
-  { name: "Corte infantil", durationMin: 30, price: 12000 },
+  { name: "Perfilado de cejas", durationMin: 30, price: 10000 },
+  { name: "Limpieza facial", durationMin: 45, price: 22000 },
+  { name: "Lifting de pestañas", durationMin: 45, price: 20000 },
+  { name: "Laminado de cejas", durationMin: 30, price: 15000 },
+  { name: "Depilación de rostro", durationMin: 30, price: 8000 },
 ] as const;
 
 /** Monday to Friday split shift, Saturday morning, Sunday closed. */
@@ -31,18 +31,18 @@ const WEEKLY = [
 // Fake numbers (area code 11, 555 exchange): nobody real gets a message.
 export const DEMO_WAITLIST_PHONES = ["5491155500190", "5491155500191"] as const;
 const CLIENTS = [
-  "Lucas Romero",
-  "Mati Fernández",
-  "Joaquín Paz",
-  "Tomás Gil",
-  "Bruno Sosa",
-  "Facu Medina",
+  "Sofi Romero",
+  "Caro Fernández",
+  "Lucía Paz",
+  "Vale Gil",
+  "Mica Sosa",
+  "Flor Medina",
   "Agus Ríos",
-  "Nacho Vera",
+  "Juli Vera",
   "Santi Luna",
-  "Fede Ortiz",
-  "Leo Castro",
-  "Juampi Díaz",
+  "Meli Ortiz",
+  "Cami Castro",
+  "Belu Díaz",
 ].map((name, i) => ({
   name,
   phone: `54911555001${String(i).padStart(2, "0")}`,
@@ -133,7 +133,7 @@ const shortWhen = (date: string, hhmm: string) => {
 };
 
 /**
- * Everything the demo barber shows, relative to `now`: three weeks of history
+ * Everything the demo professional shows, relative to `now`: three weeks of history
  * (attended, a few no-shows), today and the next five days booked, a manual
  * block today, a day off next week, two clients waiting and recent notices.
  * Pure: the repository writes it, the tests check its invariants.
@@ -207,7 +207,7 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
     professional: {
       slug: DEMO_SLUG,
       name: "Nico Ferreyra",
-      bio: "Cortes clásicos y degradados. Esta es una barbería de demostración: reservá lo que quieras, nada es real.",
+      bio: "Cejas, pestañas y limpieza facial. Este es un estudio de demostración: reservá lo que quieras, nada es real.",
       minLeadMinutes: 30,
     },
     services: [...DEMO_SERVICES],
@@ -217,20 +217,20 @@ export const buildDemoSeed = (now: Date): DemoSeed => {
         startsAt: localMidnight(dayOff, DEMO_TIMEZONE),
         endsAt: localMidnight(addDays(dayOff, 1), DEMO_TIMEZONE),
         kind: "day_off",
-        note: "Curso de barbería",
+        note: "Curso de lifting",
       },
     ],
     bookings,
     waitlist: [
       {
-        clientName: "Gonza Pérez",
+        clientName: "Pili Pérez",
         clientPhone: DEMO_WAITLIST_PHONES[0],
         preferredDate: tomorrow,
         preferredBand: "afternoon",
         expiresAt: localMidnight(addDays(tomorrow, 1), DEMO_TIMEZONE),
       },
       {
-        clientName: "Rama Torres",
+        clientName: "Rocío Torres",
         clientPhone: DEMO_WAITLIST_PHONES[1],
         preferredDate: null,
         preferredBand: "any",

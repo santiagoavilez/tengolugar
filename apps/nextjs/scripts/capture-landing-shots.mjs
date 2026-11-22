@@ -13,9 +13,9 @@ const out = (name) =>
   fileURLToPath(new URL(`../public/landing/${name}.png`, import.meta.url));
 
 const CLIENTS = [
-  { name: "Joaquín Ruiz", phone: "1155550103", service: 0, slot: 5 },
-  { name: "Matías Gómez", phone: "1155550102", service: 1, slot: 3 },
-  { name: "Lucas Pérez", phone: "1155550101", service: 1, slot: 1 },
+  { name: "Juli Ruiz", phone: "1155550103", service: 0, slot: 5 },
+  { name: "Mica Gómez", phone: "1155550102", service: 1, slot: 3 },
+  { name: "Lucía Pérez", phone: "1155550101", service: 1, slot: 1 },
 ];
 
 const browser = await chromium.launch();
@@ -29,7 +29,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 
 // The demo banner, the Next dev badge and the floating "Instalar app" button
-// are not part of a barber's real screens (the button covers the bookings).
+// are not part of a professional's real screens (the button covers the bookings).
 /** @param {string} name */
 const shot = async (name) => {
   await page.addStyleTag({
@@ -91,12 +91,12 @@ await expect(async () => {
   await page.waitForURL("**/agenda**", { timeout: 5_000 });
 }).toPass({ timeout: 60_000 });
 await page.goto(`${base}/agenda?fecha=${tomorrow}`);
-await page.getByText("Lucas Pérez").first().waitFor();
+await page.getByText("Lucía Pérez").first().waitFor();
 await shot("agenda");
 
 await page.goto(`${base}/agenda/notificaciones`);
 await page
-  .getByText(/Lucas Pérez/)
+  .getByText(/Lucía Pérez/)
   .first()
   .waitFor();
 // Headless Chromium always reports notifications as blocked: drop that notice.

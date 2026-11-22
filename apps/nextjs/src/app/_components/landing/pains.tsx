@@ -49,7 +49,7 @@ function Reminder(props: { whatsapp: boolean }) {
   if (props.whatsapp)
     return (
       <div className="w-64 rounded-2xl rounded-tl-sm bg-[#DCF8C6] p-4 text-sm text-foreground shadow-lg">
-        Hola Lucas, te recordamos tu turno de mañana a las 10:00 con Nico.
+        Hola Lucía, te recordamos tu turno de mañana a las 10:00 con Nico.
       </div>
     );
   return (
@@ -57,7 +57,9 @@ function Reminder(props: { whatsapp: boolean }) {
       <BellIcon aria-hidden="true" className="mt-0.5 size-5 text-primary" />
       <div className="text-sm">
         <p className="font-bold">Mañana tenés turno</p>
-        <p className="text-muted-foreground">Manicura con Nico a las 10:00</p>
+        <p className="text-muted-foreground">
+          Lifting de pestañas con Nico a las 10:00
+        </p>
       </div>
     </div>
   );
