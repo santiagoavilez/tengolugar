@@ -35,9 +35,13 @@ const shot = async (
 
 // "YYYY-MM-DD" of the next Monday after today (Buenos Aires is UTC-3, no DST),
 // so the data never depends on the real clock or on today's weekday.
+// A Monday at least three days away: the reminder state shown in the dialog
+// needs the booking more than 48 h ahead, so tomorrow's Monday (on a Sunday)
+// would read "No aplica" instead of the pending WhatsApp reminder.
 const nextMonday = () => {
   const now = new Date(Date.now() - 3 * 3_600_000);
-  const toMonday = (8 - now.getUTCDay()) % 7 || 7;
+  const soonest = (8 - now.getUTCDay()) % 7 || 7;
+  const toMonday = soonest < 3 ? soonest + 7 : soonest;
   return new Date(now.getTime() + toMonday * 86_400_000)
     .toISOString()
     .slice(0, 10);
