@@ -30,7 +30,7 @@ export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const profile = await getProfile((await props.params).slug);
-  if (!profile) return { title: "Barbero no encontrado" };
+  if (!profile) return { title: "Profesional no encontrado" };
   const title = `${profile.name} | Sacá tu turno`;
   const description = `Reservá tu turno con ${profile.name}${profile.bio ? `. ${profile.bio}` : "."}`;
   // A page's openGraph replaces the layout's whole object, so it repeats the shared fields.

@@ -349,7 +349,7 @@ test.describe("public routes (anonymous)", () => {
     });
     expect(response?.status()).toBe(404);
     await expect(
-      page.getByRole("heading", { name: "No encontramos a este barbero" }),
+      page.getByRole("heading", { name: "No encontramos a este profesional" }),
     ).toBeVisible();
     await shot(page, testInfo, "mobile", "10-not-found");
 

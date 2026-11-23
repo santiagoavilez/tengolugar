@@ -20,7 +20,7 @@ describe("pricing founder spots", () => {
     render(<Pricing features={[]} />);
 
     expect(screen.getByRole("region", { name: "Precio" })).toHaveTextContent(
-      "Fundador (primeros 10 barberos)",
+      "Fundador (primeros 10 profesionales)",
     );
     expect(screen.queryByText(/Quedan/)).toBeNull();
   });

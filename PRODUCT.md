@@ -8,43 +8,43 @@ web
 
 ## Users
 
-Barbers who rent a chair (box) or work alone, in Argentina, starting in General Roca and Neuquén. They cut with the clippers in hand and answer WhatsApp between clients. Shop owners are a later audience, not the primary one.
+Independent professionals who work by appointment, in Argentina, starting in General Roca and Neuquén: nails, lashes, brows, hair, beauty and aesthetics (barbers too). They work with their hands busy and answer WhatsApp between clients. Shop owners are a later audience, not the primary one. User-facing copy never names a single trade: "profesional", "tu local", "servicio", "turno".
 
 ## Product Purpose
 
-Tengo Lugar is the barber's booking agenda. Clients book from the barber's public link at any hour, without creating an account; the barber gets a notice on the phone; when someone cancels, the waitlist is notified. Success means fewer empty slots and no-shows, and less time spent answering messages.
+Tengo Lugar is the professional's booking agenda. Clients book from the professional's public link at any hour, without creating an account; the professional gets a notice on the phone; when someone cancels, the waitlist is notified. Success means fewer empty slots and no-shows, and less time spent answering messages.
 
 ## Positioning
 
-The link and the clients belong to the barber: they can leave with them, and the product never messages their clients to bring them back. Founders get the setup in person. The price is the same as one haircut.
+The link and the clients belong to the professional: they can leave with them, and the product never messages their clients to bring them back. Founders get the setup in person. The price is about what one appointment costs.
 
 ## Operating Context
 
-Mobile first: mid-range Android phones on mobile data. The barber opens it between cuts, often one-handed. The client opens the barber's link from WhatsApp or Instagram.
+Mobile first: mid-range Android phones on mobile data. The professional opens it between clients, often one-handed. The client opens the professional's link from WhatsApp or Instagram.
 
 ## Capabilities and Constraints
 
-- Public booking link, agenda by day and week, time blocks, waitlist, client cancellation and rescheduling from their link, no-show history per client, push notices to the barber.
+- Public booking link, agenda by day and week, time blocks, waitlist, client cancellation and rescheduling from their link, no-show history per client, push notices to the professional.
 - WhatsApp reminders and booking codes come from the Tengo Lugar number and exist only while `WHATSAPP_BOOKING_CODE` is on; copy promises them only then.
-- Pricing: $20.000 per month, 30 days free, no card, no lock-in, cash or transfer. Founder offer for the first 10 barbers: price frozen 12 months and in-person setup; spots left are updated by hand (`SITE.founder`).
+- Pricing: $20.000 per month, 30 days free, no card, no lock-in, cash or transfer. Founder offer for the first 10 professionals: price frozen 12 months and in-person setup; spots left are updated by hand (`SITE.founder`).
 - Access: after the trial or a lapsed payment the panel becomes read-only and the link stops taking new bookings.
 
 ## Brand Commitments
 
 - Name: Tengo Lugar. Deep green `#1F5640` primary, Plus Jakarta Sans.
-- Voice: Argentine voseo, short sentences, plain words a barber uses.
+- Voice: Argentine voseo, short sentences, plain words of someone who works with clients all day. No tech jargon ("plataforma", "SaaS", "optimizá tu gestión").
 - Never name competitors.
 
 ## Evidence on Hand
 
-- The demo account (`/demo`, `/probar`) and real screenshots of it in `apps/nextjs/public/landing/`.
+- The demo account (`/demo`, `/probar`, a beauty studio: brows, lashes, facials) and real screenshots of it in `apps/nextjs/public/landing/`.
 - No testimonials, customer logos, figures or counters exist yet. Never invent them; the testimonials component stays hidden until real ones arrive.
 
 ## Product Principles
 
-1. The barber keeps cutting: every flow must work in seconds, one-handed.
+1. The professional keeps working: every flow must work in seconds, one-handed.
 2. Say only what the product does today.
-3. The barber owns the link and the clients.
+3. The professional owns the link and the clients.
 4. Cheap to run on a weak phone and a weak connection.
 
 ## Accessibility & Inclusion

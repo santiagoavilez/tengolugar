@@ -17,7 +17,7 @@ export function CreateAgenda(props: {
       variant={props.variant}
       className={cn("h-12 w-full text-base sm:w-auto", props.className)}
     >
-      <Link href={TRIAL_HREF}>Probar 30 días gratis</Link>
+      <Link href={TRIAL_HREF}>Crear mi agenda gratis</Link>
     </Button>
   );
 }

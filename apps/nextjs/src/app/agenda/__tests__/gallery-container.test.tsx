@@ -120,7 +120,7 @@ describe("gallery container", () => {
 
     expect(
       await screen.findByText(
-        "Todavía no subiste fotos. Mostrá tus mejores cortes.",
+        "Todavía no subiste fotos. Mostrá tus mejores trabajos.",
       ),
     ).toBeInTheDocument();
   });

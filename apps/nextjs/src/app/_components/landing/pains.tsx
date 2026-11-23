@@ -16,16 +16,16 @@ const painsFor = (whatsappReminders: boolean): Pain[] => [
     fix: "Tu link está abierto las 24 h. Si alguien cancela, se le avisa a tu lista de espera.",
     shot: {
       name: "page",
-      alt: "La página del barbero, abierta para reservar a cualquier hora",
+      alt: "Tu página, abierta para reservar a cualquier hora",
     },
   },
   {
     scene:
-      "Contestar con la máquina en la mano, o tarde, y que el cliente se vaya con otro.",
+      "Contestar con las manos ocupadas, o tarde, y que el cliente se vaya con otro.",
     fix: "El cliente reserva solo y a vos te llega el aviso al celu.",
     shot: {
       name: "notifications",
-      alt: "Los avisos del barbero: nuevos turnos y cancelaciones",
+      alt: "Los avisos que te llegan: nuevos turnos y cancelaciones",
     },
   },
   {
@@ -49,7 +49,7 @@ function Reminder(props: { whatsapp: boolean }) {
   if (props.whatsapp)
     return (
       <div className="w-64 rounded-2xl rounded-tl-sm bg-[#DCF8C6] p-4 text-sm text-foreground shadow-lg">
-        Hola Lucas, te recordamos tu turno de mañana a las 10:00 con Nico.
+        Hola Lucía, te recordamos tu turno de mañana a las 10:00 con Vicky.
       </div>
     );
   return (
@@ -57,18 +57,20 @@ function Reminder(props: { whatsapp: boolean }) {
       <BellIcon aria-hidden="true" className="mt-0.5 size-5 text-primary" />
       <div className="text-sm">
         <p className="font-bold">Mañana tenés turno</p>
-        <p className="text-muted-foreground">Corte con Nico a las 10:00</p>
+        <p className="text-muted-foreground">
+          Lifting de pestañas con Vicky a las 10:00
+        </p>
       </div>
     </div>
   );
 }
 
-/** Each everyday problem of a barber who works alone, and its fix. */
+/** Each everyday problem of a professional who works alone, and its fix. */
 export function Pains(props: { whatsappReminders: boolean }) {
   return (
     <section className="mx-auto max-w-5xl px-4 py-16 md:py-24">
       <h2 className="max-w-2xl text-balance text-3xl font-extrabold tracking-[-0.02em] md:text-5xl">
-        Lo que te pasa entre corte y corte
+        Lo que te pasa entre turno y turno
       </h2>
       <ul className="mt-10 flex flex-col gap-6">
         {painsFor(props.whatsappReminders).map(({ scene, fix, shot }, i) => (

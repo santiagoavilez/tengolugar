@@ -640,7 +640,7 @@ describe("public booking (real Postgres)", () => {
         .where(eq(Professional.id, b.professional.id));
       await expect(starts("b", b.svc.id)).rejects.toMatchObject({
         code: "NOT_FOUND",
-        message: "No encontramos a este barbero",
+        message: "No encontramos a este profesional",
       });
     });
   });
@@ -789,7 +789,7 @@ describe("public booking (real Postgres)", () => {
       await book("a", a.svc.id, at("13:00"));
       await expect(book("a", a.svc.id, at("14:00"))).rejects.toMatchObject({
         code: "BAD_REQUEST",
-        message: "Ya tenés turnos reservados con este barbero",
+        message: "Ya tenés turnos reservados con este profesional",
       });
       await expect(book("b", b.svc.id, at("14:00"))).resolves.toBeDefined();
 

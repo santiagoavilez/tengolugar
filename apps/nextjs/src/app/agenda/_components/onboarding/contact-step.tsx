@@ -75,7 +75,7 @@ export function ContactStep({ form, phoneVerification }: StepProps) {
       >
         <Input
           id="locationName"
-          placeholder="Barbería Centro"
+          placeholder="Estudio Centro"
           {...form.register("locationName")}
         />
       </Field>

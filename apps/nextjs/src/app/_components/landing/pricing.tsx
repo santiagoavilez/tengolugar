@@ -19,7 +19,7 @@ function BoardLine(props: { name: string; price: string }) {
   );
 }
 
-/** The price, set like the price board on a barbershop wall. */
+/** The price, set like the price board on a shop wall. */
 export function Pricing(props: { features: readonly string[] }) {
   const { founder } = SITE;
   // "Quedan 10 de 10" says nobody joined yet: the count shows once one did.
@@ -43,7 +43,7 @@ export function Pricing(props: { features: readonly string[] }) {
               name={SITE.name}
               price={`$${SITE.monthlyPrice} por mes`}
             />
-            <BoardLine name="Un corte" price="lo mismo" />
+            <BoardLine name="Un turno de tu agenda" price="lo mismo" />
           </div>
           <ul className="mt-8 flex flex-col gap-1 text-white/80">
             <li>30 días gratis, sin tarjeta, sin permanencia.</li>
@@ -51,7 +51,7 @@ export function Pricing(props: { features: readonly string[] }) {
           </ul>
           <p className="mt-6 rounded-xl border border-white/20 px-4 py-3">
             <span className="font-bold text-[hsl(var(--mint))]">
-              Fundador (primeros {founder.spots} barberos):
+              Fundador (primeros {founder.spots} profesionales):
             </span>{" "}
             precio congelado por {founder.frozenMonths} meses y te lo configuro
             en persona.
@@ -63,10 +63,11 @@ export function Pricing(props: { features: readonly string[] }) {
             )}
           </p>
           <p className="mt-4 text-sm text-white/75">
-            ¿Conocés a otro barbero? Si se suma y paga, tenés un mes gratis.
+            ¿Conocés a alguien que trabaje con turnos? Si se suma y paga, tenés
+            un mes gratis.
           </p>
           <div className="mt-8">
-            <CreateAgenda variant="secondary" />
+            <CreateAgenda variant="secondary" className="font-bold" />
           </div>
         </div>
         <div>

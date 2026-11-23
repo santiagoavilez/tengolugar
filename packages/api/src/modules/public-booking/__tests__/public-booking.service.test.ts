@@ -245,7 +245,7 @@ describe("public booking service: profile", () => {
     repository.findProfile.mockResolvedValue(null);
     const error = await rejects(service.profile("nadie"));
     expect(error.code).toBe("NOT_FOUND");
-    expect(error.message).toBe("No encontramos a este barbero");
+    expect(error.message).toBe("No encontramos a este profesional");
   });
 });
 
@@ -780,7 +780,9 @@ describe("public booking service: create", () => {
     repository.insertWithPhoneLimit.mockRejectedValue(new PhoneLimitError());
     const error = await rejects(service.create(input));
     expect(error.code).toBe("BAD_REQUEST");
-    expect(error.message).toBe("Ya tenés turnos reservados con este barbero");
+    expect(error.message).toBe(
+      "Ya tenés turnos reservados con este profesional",
+    );
   });
 
   it("rejects an unknown barber and an inactive service", async () => {

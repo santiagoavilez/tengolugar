@@ -1,15 +1,15 @@
 export interface Testimonial {
   quote: string;
-  /** Name and city, as the barber agreed to be shown. */
+  /** Name and city, as the professional agreed to be shown. */
   author: string;
 }
 
-/** Real quotes from barbers who use it. Never fill it with invented ones. */
+/** Real quotes from professionals who use it. Never fill it with invented ones. */
 export function Testimonials(props: { items: readonly Testimonial[] }) {
   return (
     <section className="mx-auto max-w-5xl px-4 pb-14">
       <h2 className="text-2xl font-bold tracking-tight">
-        Lo que dicen los barberos
+        Lo que dicen quienes lo usan
       </h2>
       <ul className="mt-6 grid gap-5 md:grid-cols-2">
         {props.items.map(({ quote, author }) => (

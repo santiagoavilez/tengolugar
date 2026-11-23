@@ -22,15 +22,18 @@ describe("landing page", () => {
     env.WHATSAPP_BOOKING_CODE = "true";
   });
 
-  it("speaks to barbers who work alone and sends them to the free trial", async () => {
+  it("speaks to any professional who works with appointments and sends them to the free trial", async () => {
     const { default: HomePage } = await loadPage("true");
     render(<HomePage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Llená tus huecos/ }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Dejá de agendar turnos por WhatsApp",
+      }),
     ).toBeInTheDocument();
     const trials = screen.getAllByRole("link", {
-      name: "Probar 30 días gratis",
+      name: "Crear mi agenda gratis",
     });
     expect(trials.length).toBeGreaterThan(0);
     for (const cta of trials) expect(cta).toHaveAttribute("href", TRIAL_HREF);
@@ -45,7 +48,7 @@ describe("landing page", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
     ).toEqual([
-      "Lo que te pasa entre corte y corte",
+      "Lo que te pasa entre turno y turno",
       "Probalo como si fueras tu cliente",
       "Cómo funciona",
       "Tus clientes son tuyos",
@@ -74,11 +77,22 @@ describe("landing page", () => {
     expect(off.metadata.description).not.toMatch(/WhatsApp/);
   });
 
-  it("targets the barber's search in the title", async () => {
+  it("targets an online agenda with WhatsApp reminders in the title, for every trade", async () => {
     const { metadata } = await loadPage("true");
 
-    expect(metadata.title).toBe("Agenda de turnos para barberos | Tengo Lugar");
+    expect(metadata.title).toBe(
+      "Tengo Lugar · Agenda online con recordatorios por WhatsApp",
+    );
+    expect(metadata.description).toBe(
+      "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 30 días gratis.",
+    );
     expect(metadata.openGraph?.title).toBe(metadata.title);
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+
+    const off = await loadPage(undefined);
+    expect(off.metadata.title).toBe(
+      "Tengo Lugar · Agenda online con recordatorios",
+    );
   });
 
   it("hides the testimonials while there are none", async () => {
@@ -86,7 +100,7 @@ describe("landing page", () => {
     render(<HomePage />);
 
     expect(
-      screen.queryByRole("heading", { name: "Lo que dicen los barberos" }),
+      screen.queryByRole("heading", { name: "Lo que dicen quienes lo usan" }),
     ).toBeNull();
   });
 
@@ -114,7 +128,7 @@ describe("landing page", () => {
     expect(demos.length).toBeGreaterThan(1);
     for (const link of demos) expect(link).toHaveAttribute("href", "/demo");
     expect(
-      screen.getByRole("link", { name: "Ver la agenda de Nico" }),
+      screen.getByRole("link", { name: "Ver la agenda de Vicky" }),
     ).toHaveAttribute("href", "/probar");
     expect(screen.queryByRole("link", { name: "Ver la demo" })).toBeNull();
   });

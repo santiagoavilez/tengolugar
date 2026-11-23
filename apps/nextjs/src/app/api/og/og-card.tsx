@@ -62,7 +62,7 @@ export function OgCard(props: {
           height={LOGO.height * 2}
         />
         <div style={{ display: "flex", fontSize: 44 }}>
-          La agenda de turnos para barberos independientes
+          Agenda online para profesionales independientes
         </div>
       </div>
     );

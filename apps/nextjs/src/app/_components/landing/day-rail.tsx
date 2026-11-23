@@ -7,22 +7,27 @@ interface Slot {
   time: string;
   service: string;
   client?: string;
-  /** The empty slot a client just took from the barber's link. */
+  /** The empty slot a client just took from the professional's link. */
   justBooked?: boolean;
   kind?: "free" | "blocked";
 }
 
 // Example names and times, labelled as an example in the caption.
 const SLOTS: Slot[] = [
-  { time: "9:00", service: "Corte", client: "Mati" },
-  { time: "9:30", service: "Barba", client: "Joaco" },
-  { time: "10:00", service: "Corte", client: "Lucas", justBooked: true },
-  { time: "10:30", service: "Corte y barba", client: "Franco" },
+  { time: "9:00", service: "Semipermanente", client: "Sofi" },
+  { time: "9:30", service: "Perfilado de cejas", client: "Caro" },
+  {
+    time: "10:00",
+    service: "Lifting de pestañas",
+    client: "Lucía",
+    justBooked: true,
+  },
+  { time: "10:30", service: "Color y brushing", client: "Vale" },
   { time: "11:15", service: "Bloqueado", kind: "blocked" },
   { time: "12:00", service: "Libre", kind: "free" },
 ];
 
-/** The barber's morning as agenda slots, with the gap that filled itself. */
+/** A professional's morning as agenda slots, with the gap that filled itself. */
 export function DayRail(props: { className?: string }) {
   return (
     <figure className={props.className}>
@@ -77,7 +82,7 @@ export function DayRail(props: { className?: string }) {
       </ol>
       <figcaption className="mt-4 text-sm text-white/70">
         Ejemplo de una mañana en tu agenda: el turno de las 10:00 lo reservó un
-        cliente desde tu link, mientras cortabas.
+        cliente desde tu link, mientras atendías.
       </figcaption>
     </figure>
   );

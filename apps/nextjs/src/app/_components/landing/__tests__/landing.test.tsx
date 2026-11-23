@@ -89,7 +89,11 @@ describe("landing", () => {
       `$${SITE.monthlyPrice} por mes`,
     );
     expect(
-      screen.getByText(new RegExp(`\\$${SITE.monthlyPrice} por mes, lo mismo`)),
+      screen.getByText(
+        new RegExp(
+          `\\$${SITE.monthlyPrice} por mes, más o menos lo que cobrás un turno`,
+        ),
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/precio de lista/)).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
@@ -103,12 +107,12 @@ describe("landing", () => {
       `precio congelado por ${SITE.founder.frozenMonths} meses`,
     );
     expect(pricing).toHaveTextContent(
-      "¿Conocés a otro barbero? Si se suma y paga, tenés un mes gratis.",
+      "¿Conocés a alguien que trabaje con turnos? Si se suma y paga, tenés un mes gratis.",
     );
     expect(pricing).toHaveTextContent("Pagás en efectivo o por transferencia.");
     expect(screen.getByText("Tu link de reservas")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Probar 30 días gratis" }),
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
     ).toHaveAttribute("href", TRIAL_HREF);
   });
 
@@ -136,11 +140,11 @@ describe("landing", () => {
 
     expect(
       screen.getByText(
-        /Si estás en Roca o Neuquén, paso por tu barbería y te lo dejo andando\./,
+        /Si estás en Roca o Neuquén, te lo dejo andando en persona, donde atiendas\./,
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Probar 30 días gratis" }),
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
     ).toHaveAttribute("href", TRIAL_HREF);
   });
 
@@ -165,25 +169,55 @@ describe("landing", () => {
 });
 
 describe("hero", () => {
-  it("speaks to the barber who rents a chair, with the trial as the main action", () => {
-    render(<Hero />);
+  it("speaks to every trade, with the trial as the main action", () => {
+    render(<Hero whatsappReminders />);
 
-    expect(
-      screen.getByText(/^Para barberos que alquilan box o atienden solos\./),
-    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Llená tus huecos sin contestar WhatsApp mientras cortás.",
+      "Dejá de agendar turnos por WhatsApp",
     );
     expect(
-      screen.getByRole("link", { name: "Probar 30 días gratis" }),
+      screen.getByText(
+        "Compartí tu link, tus clientes eligen día y horario, y les llega el recordatorio solo. Menos mensajes, menos ausencias.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Para uñas, pestañas, cejas, peluquería, estética y más.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("30 días gratis · Sin tarjeta"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
     ).toHaveAttribute("href", TRIAL_HREF);
     expect(
       screen.getByRole("link", { name: "Ver cómo reserva un cliente" }),
     ).toHaveAttribute("href", "/demo");
   });
 
+  it("lists the three benefits, and promises WhatsApp only while the reminders are on", () => {
+    const { unmount } = render(<Hero whatsappReminders />);
+    const items = () =>
+      screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items()).toEqual(
+      expect.arrayContaining([
+        "Reservas las 24 horas. Tus clientes reservan desde tu link aunque estés trabajando.",
+        "Recordatorio por WhatsApp. Les llega automático antes del turno.",
+        "Tu agenda en el celular. Todos tus turnos en un solo lugar.",
+      ]),
+    );
+    unmount();
+
+    render(<Hero whatsappReminders={false} />);
+    expect(screen.queryByText(/Recordatorio por WhatsApp/)).toBeNull();
+    expect(items()).toContain(
+      "Recordatorio el día anterior. Les llega un aviso al celu antes del turno.",
+    );
+  });
+
   it("shows a morning of the agenda, labelled as an example, with the slot booked from the link", () => {
-    render(<Hero />);
+    render(<Hero whatsappReminders />);
 
     expect(screen.getByText("Nuevo turno")).toBeInTheDocument();
     expect(
@@ -191,11 +225,22 @@ describe("hero", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the example morning right after the offer, before the benefits", () => {
+    render(<Hero whatsappReminders />);
+
+    const morning = screen.getByText(/^Ejemplo de una mañana en tu agenda/);
+    const benefit = screen.getByText("Reservas las 24 horas.");
+    expect(
+      morning.compareDocumentPosition(benefit) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("offers the in-person setup in Roca or Neuquén by WhatsApp", () => {
-    render(<Hero />);
+    render(<Hero whatsappReminders />);
 
     const link = screen.getByRole("link", {
-      name: "Te lo dejo andando en tu barbería",
+      name: "Te lo dejo andando en persona",
     });
     expect(new URL(link.getAttribute("href") ?? "").pathname).toBe(
       `/${SITE.whatsapp}`,
@@ -207,10 +252,9 @@ describe("landing header", () => {
   it("links the sections and the trial", () => {
     render(<LandingHeader />);
 
-    expect(screen.getByRole("link", { name: "Probar gratis" })).toHaveAttribute(
-      "href",
-      TRIAL_HREF,
-    );
+    expect(
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
+    ).toHaveAttribute("href", TRIAL_HREF);
     for (const [name, href] of [
       ["Cómo funciona", "#como-funciona"],
       ["Precio", "#precios"],
@@ -234,11 +278,11 @@ describe("cost calculator", () => {
     ).toBeInTheDocument();
   });
 
-  it("recomputes with the barber's own numbers", () => {
+  it("recomputes with the professional's own numbers", () => {
     render(<CostCalculator />);
 
     fireEvent.change(field("Huecos por semana"), { target: { value: "5" } });
-    fireEvent.change(field("Lo que cobrás el corte"), {
+    fireEvent.change(field("Lo que cobrás un turno"), {
       target: { value: "15000" },
     });
 
@@ -251,7 +295,7 @@ describe("cost calculator", () => {
   it("ignores what is not a number and hides the payback without a price", () => {
     render(<CostCalculator />);
 
-    fireEvent.change(field("Lo que cobrás el corte"), {
+    fireEvent.change(field("Lo que cobrás un turno"), {
       target: { value: "abc" },
     });
 
@@ -266,7 +310,7 @@ describe("pains", () => {
 
     for (const scene of [
       "El hueco de la mañana que nadie llena.",
-      "Contestar con la máquina en la mano, o tarde, y que el cliente se vaya con otro.",
+      "Contestar con las manos ocupadas, o tarde, y que el cliente se vaya con otro.",
       "La agenda en la cabeza y turnos que se pisan.",
       "El que no viene y no avisa.",
     ]) {
@@ -278,7 +322,7 @@ describe("pains", () => {
     const { unmount } = render(<Pains whatsappReminders />);
     expect(
       screen.getByText(
-        "Hola Lucas, te recordamos tu turno de mañana a las 10:00 con Nico.",
+        "Hola Lucía, te recordamos tu turno de mañana a las 10:00 con Vicky.",
       ),
     ).toBeInTheDocument();
     unmount();

@@ -47,7 +47,7 @@ export function ServiceList(props: {
         <p className="text-sm text-muted-foreground">
           {props.isDemo
             ? DEMO_SERVICES_NOTE
-            : "Agregá tu primer servicio: corte, barba, corte + barba… Tus clientes van a elegirlo al reservar."}
+            : "Agregá tu primer servicio: manicura, perfilado de cejas, color… Tus clientes van a elegirlo al reservar."}
         </p>
         {!props.isDemo && (
           <Button onClick={props.onAdd}>

@@ -139,7 +139,7 @@ export const createWaitlistService = ({
     if (!profile)
       throw new TRPCError({
         code: "NOT_FOUND",
-        message: "No encontramos a este barbero",
+        message: "No encontramos a este profesional",
       });
     const current = now();
     if (isAccessExpired(profile, current)) throw agendaUnavailableError();
