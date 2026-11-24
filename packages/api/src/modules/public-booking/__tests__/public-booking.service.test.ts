@@ -1123,3 +1123,97 @@ describe("an expired account (S4)", () => {
     expect(phoneVerification.requestCode).not.toHaveBeenCalled();
   });
 });
+
+describe("public booking service: weekSlots", () => {
+  it("returns Monday to Sunday and the same free starts as the daily query", async () => {
+    const { service, repository } = createTestService();
+    repository.listWeekly.mockImplementation((_a, _p, weekday) =>
+      Promise.resolve(weekday === 1 ? [SHIFT] : []),
+    );
+    const week = await service.weekSlots("manuel", SERVICE.id, MONDAY);
+    expect(week.timezone).toBe(PROFILE.account.timezone);
+    expect(week.days.map(({ date }) => date)).toEqual([
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+    ]);
+    expect(week.days[0]).toEqual({
+      date: MONDAY,
+      status: "open",
+      slots: (await service.slots("manuel", SERVICE.id, MONDAY)).slots,
+    });
+    expect(
+      week.days
+        .slice(1)
+        .every((day) => day.status === "closed" && day.slots.length === 0),
+    ).toBe(true);
+  });
+
+  it("marks a working day without free times as full", async () => {
+    const { service, repository } = createTestService();
+    repository.listWeekly.mockImplementation((_a, _p, weekday) =>
+      Promise.resolve(weekday === 1 ? [SHIFT] : []),
+    );
+    repository.listExceptions.mockResolvedValue([
+      {
+        startsAt: new Date("2026-11-09T12:00:00Z"),
+        endsAt: new Date("2026-11-09T16:00:00Z"),
+      },
+    ]);
+    const week = await service.weekSlots("manuel", SERVICE.id, MONDAY);
+    expect(week.days[0]).toEqual({ date: MONDAY, status: "full", slots: [] });
+  });
+
+  it("marks days before today and past the horizon as unavailable", async () => {
+    const { service } = createTestService();
+    // NOW is Thursday 2026-11-05: Monday to Wednesday of its week are past.
+    const current = await service.weekSlots("manuel", SERVICE.id, "2026-11-02");
+    expect(current.days.slice(0, 3).map((d) => d.status)).toEqual([
+      "unavailable",
+      "unavailable",
+      "unavailable",
+    ]);
+    expect(current.days[3]?.status).not.toBe("unavailable");
+    // The horizon is 60 days after today: 2027-01-04, a Monday.
+    const last = await service.weekSlots("manuel", SERVICE.id, "2027-01-04");
+    expect(last.days[0]?.status).not.toBe("unavailable");
+    expect(
+      last.days
+        .slice(1)
+        .every((d) => d.status === "unavailable" && !d.slots.length),
+    ).toBe(true);
+  });
+
+  it("marks every day unavailable when the account is closed", async () => {
+    const { service, repository } = createTestService();
+    repository.findProfile.mockResolvedValue(EXPIRED_PROFILE);
+    const week = await service.weekSlots("manuel", SERVICE.id, MONDAY);
+    expect(week.days.every((d) => d.status === "unavailable")).toBe(true);
+  });
+
+  it("refuses a week that does not start on Monday", async () => {
+    const { service } = createTestService();
+    const error = await rejects(
+      service.weekSlots("manuel", SERVICE.id, "2026-11-10"),
+    );
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toBe("La semana tiene que empezar un lunes");
+  });
+
+  it("refuses a week entirely before this week or after the horizon", async () => {
+    const { service } = createTestService();
+    for (const weekStart of ["2026-10-26", "2027-01-11"]) {
+      const error = await rejects(
+        service.weekSlots("manuel", SERVICE.id, weekStart),
+      );
+      expect(error.code).toBe("BAD_REQUEST");
+      expect(error.message).toBe(
+        "Elegí una fecha entre hoy y los próximos 60 días",
+      );
+    }
+  });
+});

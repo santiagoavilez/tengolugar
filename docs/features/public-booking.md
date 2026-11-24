@@ -30,7 +30,7 @@ H -->|Yes| I["Keep private reservation link"]
 
 1. The barber's public page loads active services, working hours, location and photos through the profile query, `publicBooking.profile`.
 
-2. The client chooses a service and day; the available-times query, `publicBooking.slots`, reads schedule and bookings and calculates fitting starts without reserving them.
+2. The client chooses a service and day; the available-times query reads schedule and bookings and calculates fitting starts without reserving them: `publicBooking.weekSlots` returns a whole week (Monday to Sunday, each day `open`, `full` "Sin turnos", `closed` "No atiende" or `unavailable`) for the public page, and `publicBooking.slots` one day (reschedule).
 
 3. The create-booking action, `publicBooking.create`, checks business access, any required phone proof and the current slot again. Its repository locks the phone cap and shares the booking insertion transaction for expired-hold cleanup and overlap protection.
 

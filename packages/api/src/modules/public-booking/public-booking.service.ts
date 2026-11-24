@@ -187,7 +187,8 @@ export const createPublicBookingService = ({
       );
   };
 
-  const freeSlots = async (
+  /** One local day: whether it has a shift, and its free starts. */
+  const dayAvailability = async (
     profile: Profile,
     durationMin: number,
     date: string,
@@ -221,7 +222,7 @@ export const createPublicBookingService = ({
       ),
     ]);
 
-    return computeProfessionalSlots({
+    const slots = computeProfessionalSlots({
       date,
       timezone: account.timezone,
       slotStepMin: account.slotStepMin,
@@ -234,7 +235,16 @@ export const createPublicBookingService = ({
         .filter((r) => r.booking.id !== excludeBookingId || !excludeBookingId)
         .map((r) => r.booking),
     });
+    return { works: weeklySchedule.length > 0, slots };
   };
+
+  const freeSlots = async (
+    profile: Profile,
+    durationMin: number,
+    date: string,
+    excludeBookingId?: string,
+  ) =>
+    (await dayAvailability(profile, durationMin, date, excludeBookingId)).slots;
 
   /** Everything a client sees about a barber. Explicit shape: no ids, no settings. */
   const profile = async (slug: string) => {
@@ -293,6 +303,49 @@ export const createPublicBookingService = ({
         ? []
         : await freeSlots(found, service.durationMin, date),
     };
+  };
+
+  /**
+   * Monday to Sunday of the week starting at `weekStart`, in the account zone.
+   * Each day reuses the daily rule; days before today or past the horizon
+   * are `unavailable` (so is every day of a closed account).
+   */
+  const weekSlots = async (
+    slug: string,
+    serviceId: string,
+    weekStart: string,
+  ) => {
+    const found = await requireProfile(slug);
+    const service = await requireService(found, serviceId);
+    const [y = 0, m = 1, d = 1] = weekStart.split("-").map(Number);
+    if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== 1)
+      throw badRequest("La semana tiene que empezar un lunes");
+    const today = localDate(now(), found.account.timezone);
+    const horizon = addDays(today, MAX_DAYS_AHEAD);
+    if (addDays(weekStart, 6) < today || weekStart > horizon)
+      throw badRequest(
+        `Elegí una fecha entre hoy y los próximos ${MAX_DAYS_AHEAD} días`,
+      );
+    const closed = isClosed(found);
+    const days = await Promise.all(
+      Array.from({ length: 7 }, async (_, i) => {
+        const date = addDays(weekStart, i);
+        if (closed || date < today || date > horizon)
+          return { date, status: "unavailable" as const, slots: [] };
+        const { works, slots } = await dayAvailability(
+          found,
+          service.durationMin,
+          date,
+        );
+        if (!works) return { date, status: "closed" as const, slots };
+        return {
+          date,
+          status: slots.length ? ("open" as const) : ("full" as const),
+          slots,
+        };
+      }),
+    );
+    return { timezone: found.account.timezone, days };
   };
 
   const requestCode = async (input: { slug: string; clientPhone: string }) => {
@@ -632,6 +685,7 @@ export const createPublicBookingService = ({
     activeSlugs,
     profile,
     slots,
+    weekSlots,
     requestCode,
     verifyCode,
     create,

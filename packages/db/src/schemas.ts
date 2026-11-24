@@ -405,6 +405,12 @@ export const PublicSlotsSchema = PublicProfileSchema.extend({
   date: CALENDAR_DAY,
 });
 
+/** A week of free times; `weekStart` must be a Monday (checked by the service). */
+export const PublicWeekSlotsSchema = PublicProfileSchema.extend({
+  serviceId: z.string().uuid(),
+  weekStart: CALENDAR_DAY,
+});
+
 export const PublicCreateBookingSchema = PublicProfileSchema.extend({
   proofToken: z.string().min(20).max(200).optional(),
   serviceId: z.string().uuid(),

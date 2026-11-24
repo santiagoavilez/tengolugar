@@ -9,6 +9,7 @@ import {
   PublicRescheduleSlotsSchema,
   PublicSlotsSchema,
   PublicVerifyCodeSchema,
+  PublicWeekSlotsSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
@@ -56,6 +57,11 @@ export const createPublicBookingRouter = () =>
       .input(PublicSlotsSchema)
       .query(({ input }) =>
         publicBooking.slots(input.slug, input.serviceId, input.date),
+      ),
+    weekSlots: publicProcedure
+      .input(PublicWeekSlotsSchema)
+      .query(({ input }) =>
+        publicBooking.weekSlots(input.slug, input.serviceId, input.weekStart),
       ),
     create: rateLimitedProcedure(RATE_LIMITS.bookingCreate)
       .input(PublicCreateBookingSchema)

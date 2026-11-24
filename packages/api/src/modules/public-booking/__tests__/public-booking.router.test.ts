@@ -6,6 +6,7 @@ import { createPublicBookingRouter } from "../public-booking.router";
 const mockService = vi.hoisted(() => ({
   profile: vi.fn(),
   slots: vi.fn(),
+  weekSlots: vi.fn(),
   create: vi.fn(),
   requestCode: vi.fn(),
   verifyCode: vi.fn(),
@@ -220,5 +221,26 @@ describe("public booking router", () => {
     expect(mockService.get).not.toHaveBeenCalled();
     expect(mockService.slots).not.toHaveBeenCalled();
     expect(mockService.create).not.toHaveBeenCalled();
+  });
+
+  it("serves weekSlots without a session and validates the week start", async () => {
+    await visitor.weekSlots({
+      slug: "manuel",
+      serviceId: uuid,
+      weekStart: "2026-11-09",
+    });
+    expect(mockService.weekSlots).toHaveBeenCalledWith(
+      "manuel",
+      uuid,
+      "2026-11-09",
+    );
+    await expect(
+      visitor.weekSlots({
+        slug: "manuel",
+        serviceId: uuid,
+        weekStart: "2026-02-31",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.weekSlots).toHaveBeenCalledTimes(1);
   });
 });
