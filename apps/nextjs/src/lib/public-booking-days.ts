@@ -18,14 +18,58 @@ const short = (date: string) => {
   return `${weekday} ${d}`;
 };
 
+/** "Hoy", "Mañana" or "jue 12", relative to `today`. */
+export const dayLabel = (today: string, date: string) =>
+  date === today ? "Hoy" : date === addDays(today, 1) ? "Mañana" : short(date);
+
 /** `count` consecutive local days starting at `today` ("YYYY-MM-DD"). */
 export const bookingDays = (today: string, count: number): BookingDay[] =>
   Array.from({ length: count }, (_, i) => {
     const date = addDays(today, i);
-    const detail = short(date);
-    const label = i === 0 ? "Hoy" : i === 1 ? "Mañana" : detail;
-    return { date, label, detail };
+    return { date, label: dayLabel(today, date), detail: short(date) };
   });
+
+/** Days ahead a client can book; the API enforces the same horizon. */
+export const BOOKING_HORIZON_DAYS = 60;
+
+const MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+const parts = (date: string) => {
+  const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+  return { m, d, weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
+};
+
+/** The Monday of the week holding `date` (weeks run Monday to Sunday). */
+export const mondayOf = (date: string) =>
+  addDays(date, -((parts(date).weekday + 6) % 7));
+
+/** "Semana del 14 al 20 de diciembre", both months when the week crosses one. */
+export const weekTitle = (weekStart: string) => {
+  const start = parts(weekStart);
+  const end = parts(addDays(weekStart, 6));
+  const from =
+    start.m === end.m ? `${start.d}` : `${start.d} de ${MONTHS[start.m - 1]}`;
+  return `Semana del ${from} al ${end.d} de ${MONTHS[end.m - 1]}`;
+};
+
+/** Column header of the week grid: "Lun" and 14. */
+export const weekdayHeader = (date: string) => {
+  const { d, weekday } = parts(date);
+  const name = WEEKDAYS_SHORT[weekday] ?? "";
+  return { weekday: name.charAt(0).toUpperCase() + name.slice(1), day: d };
+};
 
 export interface SlotGroup {
   label: "Mañana" | "Tarde";

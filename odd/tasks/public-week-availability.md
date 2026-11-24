@@ -47,3 +47,5 @@ Branch: `feat/public-week-availability`. Delivery: one PR to main. Test runner: 
 
 - L1 (2026-11-24, user): "Arranca con la vista semanal de disponibilidad, delegale a codex la implementación". Context: screenshot of a week grid (turnosmedicosonline) and "cuando hay días en los que todo está ocupado es molesto ir día por día viendo qué horario hay disponibles. Eso pasaría mucho con la manicuras."
 - L2 (2026-11-24): decided to show free times only (no struck-through taken times), Monday-start weeks, labels "No atiende" / "Sin turnos".
+- L3 (2026-11-24): Codex was killed for low memory, then blocked by its Windows sandbox (`spawn EPERM`, no Docker); user chose "Implementarlo tu". Implemented inline with TDD.
+- L4 (2026-11-24): checks: format OK, lint OK (3 pre-existing warnings in untouched files), typecheck OK, unit tests OK, TZ=UTC TEST_SHIFT_DAYS=1 and 365 OK, build OK, integration 3+18 files OK, e2e 39 passed, pr-guard OK. Mobile screenshot at 390 px: seven columns fit, no horizontal scroll.

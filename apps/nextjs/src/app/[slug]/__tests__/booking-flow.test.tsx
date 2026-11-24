@@ -11,11 +11,11 @@ import { BookingFlow } from "../_components/booking-flow";
 
 const BA = "America/Argentina/Buenos_Aires";
 const NOW = new Date("2026-11-09T09:00:00Z");
-// Buenos Aires is UTC-3: 12:00Z is 09:00 on the barber's wall clock.
-const z = (hhmm: string) => new Date(`2026-11-09T${hhmm}:00Z`);
+// Buenos Aires is UTC-3: 12:00Z is 09:00 on the professional's wall clock.
+const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00Z`);
 
 const api = vi.hoisted(() => ({
-  slots: vi.fn(),
+  weekSlots: vi.fn(),
   create: vi.fn(),
   requestCode: vi.fn(),
   verifyCode: vi.fn(),
@@ -31,12 +31,15 @@ vi.mock("../_components/waitlist-join", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     publicBooking: {
-      slots: {
+      weekSlots: {
         queryOptions: (input: unknown) =>
           input === skipTokenRef.value
-            ? { queryKey: ["slots", "skip"], queryFn: skipTokenRef.value }
-            : { queryKey: ["slots", input], queryFn: () => api.slots(input) },
-        pathFilter: () => ({ queryKey: ["slots"] }),
+            ? { queryKey: ["weekSlots", "skip"], queryFn: skipTokenRef.value }
+            : {
+                queryKey: ["weekSlots", input],
+                queryFn: () => api.weekSlots(input),
+              },
+        pathFilter: () => ({ queryKey: ["weekSlots"] }),
       },
       create: {
         mutationOptions: (o: object) => ({ mutationFn: api.create, ...o }),
@@ -97,13 +100,35 @@ const wrap = (
     </QueryClientProvider>,
   );
 
-const slotsResult = (starts: string[]) => ({
+const MONDAY = "2026-11-09";
+const DATES = [
+  "2026-11-09",
+  "2026-11-10",
+  "2026-11-11",
+  "2026-11-12",
+  "2026-11-13",
+  "2026-11-14",
+  "2026-11-15",
+];
+/** The week of `today`: the given starts (UTC hh:mm) per date, other days closed. */
+const weekResult = (open: Record<string, string[]>) => ({
   timezone: BA,
-  date: "2026-11-09",
-  slots: starts.map((s) => ({
-    startsAt: z(s),
-    endsAt: new Date(z(s).getTime() + 30 * 60_000),
-  })),
+  days: DATES.map((date) => {
+    const starts = open[date];
+    if (!starts) return { date, status: "closed", slots: [] };
+    return {
+      date,
+      status: starts.length ? "open" : "full",
+      slots: starts.map((s) => ({
+        startsAt: at(date, s),
+        endsAt: new Date(at(date, s).getTime() + 30 * 60_000),
+      })),
+    };
+  }),
+});
+const TWO_DAYS = weekResult({
+  "2026-11-09": ["12:00", "12:30", "17:00"],
+  "2026-11-10": ["12:00", "12:30", "17:00"],
 });
 
 describe("booking flow", () => {
@@ -125,7 +150,7 @@ describe("booking flow", () => {
     });
     // jsdom has no layout: the flow scrolls the form into view.
     Element.prototype.scrollIntoView = vi.fn();
-    api.slots.mockResolvedValue(slotsResult(["12:00", "12:30", "17:00"]));
+    api.weekSlots.mockResolvedValue(TWO_DAYS);
   });
 
   it("starts with the services only; choosing one opens the day and time sheet", async () => {
@@ -134,17 +159,17 @@ describe("booking flow", () => {
     expect(screen.getByRole("radio", { name: /Corte y barba/ })).toBeVisible();
     expect(screen.getByText("$ 8.000")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(api.slots).not.toHaveBeenCalled();
+    expect(api.weekSlots).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("radio", { name: /Corte y barba/ }));
 
     expect(
       await screen.findByRole("dialog", { name: "¿Cuándo venís?" }),
     ).toBeVisible();
-    expect(api.slots).toHaveBeenCalledWith({
+    expect(api.weekSlots).toHaveBeenCalledWith({
       slug: "manuel",
       serviceId: "s2",
-      date: "2026-11-09",
+      weekStart: MONDAY,
     });
   });
 
@@ -152,49 +177,54 @@ describe("booking flow", () => {
     wrap({ services: profile.services.slice(0, 1) });
     expect(screen.getByRole("radio", { name: /Corte/ })).toBeChecked();
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(api.slots).toHaveBeenCalled());
+    await waitFor(() => expect(api.weekSlots).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole("radio", { name: /Corte/ }));
     expect(
       await screen.findByRole("dialog", { name: "¿Cuándo venís?" }),
     ).toBeVisible();
-    expect(api.slots).toHaveBeenCalledWith(
+    expect(api.weekSlots).toHaveBeenCalledWith(
       expect.objectContaining({ serviceId: "s1" }),
     );
   });
 
-  it("shows the free times in the barber's zone, grouped, and reloads for another day", async () => {
+  it("shows the week's free times in the professional's zone and moves between weeks", async () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
 
-    expect(await screen.findByRole("button", { name: "09:00" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "14:00" })).toBeVisible();
-    expect(screen.getByText("Mañana", { selector: "p" })).toBeVisible();
-    expect(screen.getByText("Tarde")).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Hoy 09:00" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Mañana 14:00" })).toBeVisible();
+    expect(screen.getByText("Semana del 9 al 15 de noviembre")).toBeVisible();
+    expect(screen.getAllByText("No atiende")).toHaveLength(5);
+    expect(
+      screen.getByRole("button", { name: "Semana anterior" }),
+    ).toBeDisabled();
 
-    api.slots.mockResolvedValue(slotsResult([]));
-    fireEvent.click(screen.getByRole("button", { name: /^Mañana/ }));
+    api.weekSlots.mockResolvedValue(weekResult({}));
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
 
     expect(
-      await screen.findByText("No quedan horarios este día"),
-    ).toBeInTheDocument();
-    expect(api.slots).toHaveBeenLastCalledWith({
+      await screen.findByText("Semana del 16 al 22 de noviembre"),
+    ).toBeVisible();
+    expect(api.weekSlots).toHaveBeenLastCalledWith({
       slug: "manuel",
       serviceId: "s1",
-      date: "2026-11-10",
+      weekStart: "2026-11-16",
     });
   });
 
   it("books: validates the form, sends the normalized request and opens the booking's own page", async () => {
     api.create.mockResolvedValue({
       accessToken: "tok_123",
-      startsAt: z("12:30"),
-      endsAt: z("13:00"),
+      startsAt: at(MONDAY, "12:30"),
+      endsAt: at(MONDAY, "13:00"),
       serviceName: "Corte",
     });
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:30" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:30" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar · Hoy 09:30" }),
     );
@@ -224,7 +254,7 @@ describe("booking flow", () => {
     expect(api.create.mock.calls[0]?.[0]).toEqual({
       slug: "manuel",
       serviceId: "s1",
-      startsAt: z("12:30"),
+      startsAt: at(MONDAY, "12:30"),
       clientName: "Juan",
       clientPhone: "5492984111222",
       proofToken: "p".repeat(43),
@@ -234,7 +264,7 @@ describe("booking flow", () => {
 
   const submitDetails = async () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
@@ -463,7 +493,7 @@ describe("booking flow", () => {
     );
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
@@ -471,8 +501,8 @@ describe("booking flow", () => {
     fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
       target: { value: "2984111222" },
     });
-    const callsBefore = api.slots.mock.calls.length;
-    api.slots.mockResolvedValue(slotsResult(["12:30"]));
+    const callsBefore = api.weekSlots.mock.calls.length;
+    api.weekSlots.mockResolvedValue(weekResult({ "2026-11-09": ["12:30"] }));
 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
 
@@ -482,10 +512,10 @@ describe("booking flow", () => {
     expect(screen.getByLabelText("Tu nombre")).not.toBeVisible();
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
     await waitFor(() =>
-      expect(api.slots.mock.calls.length).toBeGreaterThan(callsBefore),
+      expect(api.weekSlots.mock.calls.length).toBeGreaterThan(callsBefore),
     );
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "09:00" })).toBeNull(),
+      expect(screen.queryByRole("button", { name: "Hoy 09:00" })).toBeNull(),
     );
   });
 
@@ -500,7 +530,7 @@ describe("booking flow", () => {
     );
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
@@ -529,7 +559,7 @@ describe("booking flow", () => {
     );
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
@@ -547,14 +577,14 @@ describe("booking flow", () => {
   it("keeps what was typed when going back to change the time", async () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Cambiar horario" }));
-    fireEvent.click(screen.getByRole("button", { name: "14:00" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hoy 14:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
 
     expect(screen.getByLabelText("Tu nombre")).toHaveValue("Juan");
@@ -566,15 +596,14 @@ describe("booking flow", () => {
   it("keeps what was typed when going back to pick another day", async () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
     fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
     fireEvent.change(screen.getByLabelText("Tu nombre"), {
       target: { value: "Juan" },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Cambiar horario" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Mañana/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "14:00" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mañana 14:00" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar · Mañana 14:00" }),
     );
@@ -594,27 +623,44 @@ describe("booking flow", () => {
     expect(
       await screen.findByRole("button", { name: "Continuar · Mañana 09:30" }),
     ).toBeVisible();
-    expect(api.slots).toHaveBeenCalledWith({
+    expect(api.weekSlots).toHaveBeenCalledWith({
       slug: "manuel",
       serviceId: "s1",
-      date: "2026-11-10",
+      weekStart: MONDAY,
     });
   });
 
-  it("drops the notice's time when the client moves to another day", async () => {
+  it("drops the notice's time when the client moves to another week", async () => {
     wrap({}, { date: "2026-11-10", time: "09:30" });
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
     await screen.findByRole("dialog", { name: "¿Cuándo venís?" });
 
-    // Before the grid of the freed day answers, the client picks today.
-    fireEvent.click(screen.getByRole("button", { name: /^Hoy/ }));
+    // Before the freed day's week answers, the client moves away and back.
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
 
-    expect(await screen.findByRole("button", { name: "09:30" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Mañana 09:30" }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Continuar/ })).toBeNull();
   });
 
+  it("opens a notice for a later week on that week", async () => {
+    wrap({}, { date: "2026-11-25", time: "09:30" });
+    expect(
+      screen.getByText(/Se liberó un turno: mié 25 a las 09:30/),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    await waitFor(() =>
+      expect(api.weekSlots).toHaveBeenCalledWith(
+        expect.objectContaining({ weekStart: "2026-11-23" }),
+      ),
+    );
+  });
+
   it("ignores a notice for a day outside the bookable range", () => {
-    wrap({}, { date: "2027-01-01", time: "09:30" });
+    // The horizon is 60 days after 2026-11-09: 2027-01-08.
+    wrap({}, { date: "2027-01-09", time: "09:30" });
     expect(screen.queryByText(/Se liberó un turno/)).toBeNull();
   });
 

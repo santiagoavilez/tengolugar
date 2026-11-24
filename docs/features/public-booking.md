@@ -104,7 +104,7 @@ Choosing --> Confirmed: Accepted insertion commits
 | File                                                                   | Role                                                                                                             |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `apps/nextjs/src/app/[slug]/page.tsx`                                  | Server composition: BarberHeader, GalleryStrip, MyBookings, BookingFlow, PlaceSection, HoursSection, BookingBar. |
-| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker, DayPicker and SlotGrid in a sheet; ClientForm and PhoneCodeForm; refresh on conflict.             |
+| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker and WeekGrid (week of free times) in a sheet; ClientForm and PhoneCodeForm; refresh on conflict. |
 | `packages/api/src/modules/public-booking/public-booking.service.ts`    | Profile projection, date checks, slot revalidation, initial state and post-commit hooks.                         |
 | `packages/api/src/modules/public-booking/public-booking.repository.ts` | Slug/token lookup, composed booking/gallery reads, locked phone cap.                                             |
 | `packages/api/src/modules/booking/booking.repository.ts`               | Shared insert transaction and overlap protection.                                                                |
