@@ -108,6 +108,15 @@ describe("WeekGrid", () => {
     ).toBeVisible();
   });
 
+  it("does not suggest the next week when there is none to go to", () => {
+    renderGrid({
+      canNext: false,
+      days: DAYS.map((d) => ({ ...d, status: "full" as const, slots: [] })),
+    });
+    expect(screen.getByText("No quedan turnos esta semana.")).toBeVisible();
+    expect(screen.queryByText(/Probá la semana siguiente/)).toBeNull();
+  });
+
   it("shows a placeholder while loading and an error when the week fails", () => {
     renderGrid({ isLoading: true, days: [] });
     expect(screen.getByRole("status")).toHaveTextContent("Buscando horarios…");

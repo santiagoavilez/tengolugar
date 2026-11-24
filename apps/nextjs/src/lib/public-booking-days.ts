@@ -29,9 +29,6 @@ export const bookingDays = (today: string, count: number): BookingDay[] =>
     return { date, label: dayLabel(today, date), detail: short(date) };
   });
 
-/** Days ahead a client can book; the API enforces the same horizon. */
-export const BOOKING_HORIZON_DAYS = 60;
-
 const MONTHS = [
   "enero",
   "febrero",

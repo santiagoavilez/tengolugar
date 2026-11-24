@@ -630,6 +630,35 @@ describe("booking flow", () => {
     });
   });
 
+  it("walks to the last bookable week and stops there, asking only for weeks the API accepts", async () => {
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    await screen.findByRole("button", { name: "Hoy 09:00" });
+
+    // Today is 2026-11-09: the horizon (today + 60 days) is Friday 2027-01-08,
+    // so the week of Monday 2027-01-04 is the last one.
+    for (let i = 0; i < 8; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
+
+    expect(
+      await screen.findByText("Semana del 4 al 10 de enero"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Semana siguiente" }),
+    ).toBeDisabled();
+    await waitFor(() =>
+      expect(api.weekSlots).toHaveBeenLastCalledWith(
+        expect.objectContaining({ weekStart: "2027-01-04" }),
+      ),
+    );
+    const requested = api.weekSlots.mock.calls.map(
+      ([input]) => (input as { weekStart: string }).weekStart,
+    );
+    expect(requested.every((weekStart) => weekStart <= "2027-01-08")).toBe(
+      true,
+    );
+  });
+
   it("drops the notice's time when the client moves to another week", async () => {
     wrap({}, { date: "2026-11-10", time: "09:30" });
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));

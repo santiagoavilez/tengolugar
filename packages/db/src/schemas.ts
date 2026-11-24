@@ -405,6 +405,9 @@ export const PublicSlotsSchema = PublicProfileSchema.extend({
   date: CALENDAR_DAY,
 });
 
+/** A client can book from today up to this many days ahead (account zone). */
+export const BOOKING_HORIZON_DAYS = 60;
+
 /** A week of free times; `weekStart` must be a Monday (checked by the service). */
 export const PublicWeekSlotsSchema = PublicProfileSchema.extend({
   serviceId: z.string().uuid(),

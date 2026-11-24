@@ -2,7 +2,11 @@ import { randomBytes } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessExpired, ScheduleConflictError } from "@acme/db";
+import {
+  BOOKING_HORIZON_DAYS,
+  isAccessExpired,
+  ScheduleConflictError,
+} from "@acme/db";
 
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
@@ -56,8 +60,6 @@ export interface PublicBookingServiceDeps {
 }
 
 const MS_PER_MIN = 60_000;
-/** A visitor can book from today up to this many days ahead (account zone). */
-const MAX_DAYS_AHEAD = 60;
 /** Anti-abuse: upcoming bookings one phone may hold with the same barber. */
 const MAX_UPCOMING_PER_PHONE = 2;
 const ACTIVE = ["confirmed", "pending_deposit"];
@@ -181,9 +183,9 @@ export const createPublicBookingService = ({
 
   const assertBookableDate = (date: string, profile: Profile) => {
     const today = localDate(now(), profile.account.timezone);
-    if (date < today || date > addDays(today, MAX_DAYS_AHEAD))
+    if (date < today || date > addDays(today, BOOKING_HORIZON_DAYS))
       throw badRequest(
-        `Elegí una fecha entre hoy y los próximos ${MAX_DAYS_AHEAD} días`,
+        `Elegí una fecha entre hoy y los próximos ${BOOKING_HORIZON_DAYS} días`,
       );
   };
 
@@ -321,10 +323,10 @@ export const createPublicBookingService = ({
     if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== 1)
       throw badRequest("La semana tiene que empezar un lunes");
     const today = localDate(now(), found.account.timezone);
-    const horizon = addDays(today, MAX_DAYS_AHEAD);
+    const horizon = addDays(today, BOOKING_HORIZON_DAYS);
     if (addDays(weekStart, 6) < today || weekStart > horizon)
       throw badRequest(
-        `Elegí una fecha entre hoy y los próximos ${MAX_DAYS_AHEAD} días`,
+        `Elegí una fecha entre hoy y los próximos ${BOOKING_HORIZON_DAYS} días`,
       );
     const closed = isClosed(found);
     const days = await Promise.all(

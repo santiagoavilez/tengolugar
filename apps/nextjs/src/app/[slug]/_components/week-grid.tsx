@@ -144,7 +144,8 @@ export function WeekGrid(props: {
           </div>
           {noneFree && (
             <p className="rounded-2xl bg-secondary px-4 py-4 text-center text-sm font-semibold">
-              No quedan turnos esta semana. Probá la semana siguiente.
+              No quedan turnos esta semana.
+              {props.canNext && " Probá la semana siguiente."}
             </p>
           )}
         </>

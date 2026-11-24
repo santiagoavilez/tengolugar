@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "@acme/api";
+import { BOOKING_HORIZON_DAYS } from "@acme/db";
 import { Button } from "@acme/ui/button";
 import {
   Sheet,
@@ -25,11 +26,7 @@ import {
   savedPhoneProof,
   savePhoneProof,
 } from "~/lib/phone-proofs";
-import {
-  BOOKING_HORIZON_DAYS,
-  dayLabel,
-  mondayOf,
-} from "~/lib/public-booking-days";
+import { dayLabel, mondayOf } from "~/lib/public-booking-days";
 import { bookingWhen } from "~/lib/public-booking-links";
 import { addDays, timeOf, todayIn } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
