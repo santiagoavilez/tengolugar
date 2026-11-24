@@ -187,6 +187,10 @@ export const createBookingReminderRepository = (db: DbType) => {
         accessUntil: Account.accessUntil,
         professionalName: Professional.name,
         professionalClerkUserId: Professional.clerkUserId,
+        professionalWhatsapp: Professional.whatsapp,
+        serviceName: Service.name,
+        locationName: Booking.locationName,
+        locationAddress: Booking.locationAddress,
       })
       .from(Booking)
       .innerJoin(Account, eq(Account.id, Booking.accountId))
@@ -197,6 +201,7 @@ export const createBookingReminderRepository = (db: DbType) => {
           eq(Professional.accountId, Booking.accountId),
         ),
       )
+      .leftJoin(Service, eq(Service.id, Booking.serviceId))
       .where(
         and(
           eq(Booking.kind, "appointment"),

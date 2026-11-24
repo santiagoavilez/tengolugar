@@ -19,6 +19,10 @@ const due = (overrides: Record<string, unknown> = {}) => ({
   timezone: TZ,
   professionalName: "Juan",
   professionalClerkUserId: "user_juan",
+  professionalWhatsapp: "5492991234567",
+  serviceName: "Limpieza facial",
+  locationName: "Estudio Centro",
+  locationAddress: "Islas Malvinas 221",
   accessStatus: "active",
   accessUntil: at("2026-12-31T00:00:00Z"),
   ...overrides,
@@ -149,8 +153,12 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     );
     expect(whatsapp.send).toHaveBeenCalledWith("5492984123456", {
       clientName: "Ana María",
+      serviceName: "Limpieza facial",
+      date: "miércoles 11/03",
       time: "10:00",
       professionalName: "Juan",
+      place: "Islas Malvinas 221",
+      helpPhone: "+5492991234567",
       token: "tok_wa",
     });
     expect(repository.claimWhatsApp).toHaveBeenCalledWith("b-wa", NOW);
@@ -187,6 +195,38 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     expect(repository.claimWhatsApp).toHaveBeenCalledWith("taken", NOW);
     expect(whatsapp.send).not.toHaveBeenCalled();
     expect(result).toMatchObject({ whatsappSent: 0, whatsappFailed: 0 });
+  });
+
+  it("falls back on the place name and a generic service; without the professional's WhatsApp it stays in the manual list", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({
+        bookingId: "no-address",
+        locationAddress: null,
+        serviceName: null,
+      }),
+      due({ bookingId: "nothing", locationAddress: null, locationName: null }),
+      due({ bookingId: "no-phone", professionalWhatsapp: null }),
+    ]);
+
+    await service.sendDue();
+
+    // Meta refuses an empty parameter.
+    expect(whatsapp.send).toHaveBeenNthCalledWith(
+      1,
+      "5492984123456",
+      expect.objectContaining({
+        serviceName: "atención",
+        place: "Estudio Centro",
+      }),
+    );
+    expect(whatsapp.send).toHaveBeenNthCalledWith(
+      2,
+      "5492984123456",
+      expect.objectContaining({ place: "el local" }),
+    );
+    expect(whatsapp.send).toHaveBeenCalledTimes(2);
+    expect(repository.claimWhatsApp).not.toHaveBeenCalledWith("no-phone", NOW);
   });
 
   it("releases a failed send so the barber's list gets it, and keeps going", async () => {
