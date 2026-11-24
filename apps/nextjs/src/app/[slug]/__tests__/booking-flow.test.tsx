@@ -630,6 +630,27 @@ describe("booking flow", () => {
     });
   });
 
+  it("forgets the picked time when the client changes week, so it can never book an off-screen week", async () => {
+    wrap();
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
+    expect(screen.getByRole("button", { name: /^Continuar/ })).toBeVisible();
+
+    api.weekSlots.mockResolvedValue(weekResult({}));
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
+    expect(screen.queryByRole("button", { name: /^Continuar/ })).toBeNull();
+    await screen.findByText("Semana del 16 al 22 de noviembre");
+    expect(screen.queryByRole("button", { name: /^Continuar/ })).toBeNull();
+
+    // Back on the first week the time is free again, but not picked.
+    api.weekSlots.mockResolvedValue(TWO_DAYS);
+    fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
+    expect(
+      await screen.findByRole("button", { name: "Hoy 09:00" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: /^Continuar/ })).toBeNull();
+  });
+
   it("walks to the last bookable week and stops there, asking only for weeks the API accepts", async () => {
     wrap();
     fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));

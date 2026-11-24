@@ -147,6 +147,8 @@ export function BookingFlow(props: {
 
   const moveWeek = (days: number) => {
     setWeekStart(addDays(weekStart, days));
+    // A pick from another week is off screen: never let "Continuar" book it.
+    setSlot(null);
     // The notice's time belongs to its own week only.
     setPendingTime(null);
     setError(undefined);
