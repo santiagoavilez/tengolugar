@@ -20,6 +20,7 @@ import {
   PublicCreateBookingSchema,
   PublicProfileSchema,
   PublicSlotsSchema,
+  PublicWeekSlotsSchema,
   PushSubscribeSchema,
   PushUnsubscribeSchema,
   SetServiceActiveSchema,
@@ -614,6 +615,19 @@ describe("public booking schemas", () => {
         date: "2026-11-09",
       }).success,
     ).toBe(false);
+  });
+
+  it("PublicWeekSlotsSchema needs a slug, a service uuid and a real week start", () => {
+    const base = { slug: "manuel", serviceId: uuid };
+    expect(
+      PublicWeekSlotsSchema.safeParse({ ...base, weekStart: "2026-11-09" })
+        .success,
+    ).toBe(true);
+    expect(
+      PublicWeekSlotsSchema.safeParse({ ...base, weekStart: "2026-02-31" })
+        .error?.issues[0]?.message,
+    ).toBe("La fecha no es válida");
+    expect(PublicWeekSlotsSchema.safeParse(base).success).toBe(false);
   });
 
   it("PublicCreateBookingSchema normalizes the phone and strips unknown keys", () => {

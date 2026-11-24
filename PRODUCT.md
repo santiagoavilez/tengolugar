@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Independent professionals who work by appointment, in Argentina, starting in General Roca and Neuquén: nails, lashes, brows, hair, beauty and aesthetics (barbers too). They work with their hands busy and answer WhatsApp between clients. Shop owners are a later audience, not the primary one. User-facing copy never names a single trade: "profesional", "tu local", "servicio", "turno".
+Businesses with staff that already work by appointment, in Argentina, starting in General Roca and Neuquén: nail and manicure studios, hair salons, beauty and aesthetic centers, massage therapists, barbershops. The owner runs services, hours and staff; each professional works with their hands busy and answers WhatsApp between clients. Independent professionals who work strictly by advance appointment, manicurists and nail artists first, are also ideal customers; walk-in trades such as most independent barbers are not the focus (ADR 0007, 2026-11-24). The landing still speaks to independent professionals until it is retargeted after the shops release. User-facing copy never names a single trade: "profesional", "tu local", "servicio", "turno".
 
 ## Product Purpose
 

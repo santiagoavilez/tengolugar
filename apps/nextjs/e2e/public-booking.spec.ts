@@ -12,6 +12,7 @@ import {
   seedService,
   seedWeeklySchedule,
 } from "./helpers/db";
+import { dayColumn, showWeekOf, slotName } from "./helpers/week-grid";
 import { BASE_URL, E2E_CRON_SECRET, requireE2EUserId } from "./test-config";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,9 +46,6 @@ const addDays = (date: string, days: number) =>
 // Today in Buenos Aires (UTC-3, no DST): the barber's zone, not the runner's.
 const todayBA = () =>
   new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
-const WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-const chipName = (date: string) =>
-  `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${Number(date.slice(8))}`;
 // Buenos Aires wall clock -> ISO instant.
 const baInstant = (date: string, hhmm: string) => `${date}T${hhmm}:00-03:00`;
 
@@ -155,12 +153,16 @@ for (const { name, size } of VIEWPORTS) {
       ).toBeVisible();
       await shot(page, testInfo, name, "1-page");
 
-      // 1) service, then the sheet: 2) day, 3) time.
+      // 1) service, then the sheet: 2) the week grid, 3) a time.
       await openService(page);
-      await page.getByRole("button", { name: chipName(date) }).click();
-      await expect(page.getByRole("button", { name: "10:00" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "08:30" })).toHaveCount(0);
-      await page.getByRole("button", { name: "10:00" }).click();
+      await showWeekOf(page, date);
+      await expect(
+        page.getByRole("button", { name: slotName(date, "10:00") }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: slotName(date, "08:30") }),
+      ).toHaveCount(0);
+      await page.getByRole("button", { name: slotName(date, "10:00") }).click();
       await shot(page, testInfo, name, "2-slots");
 
       // 4) name + WhatsApp, on the sheet's second view.
@@ -263,8 +265,10 @@ for (const { name, size } of VIEWPORTS) {
         page.getByRole("heading", { name: "Tus turnos" }),
       ).toHaveCount(0);
       await openService(page);
-      await page.getByRole("button", { name: chipName(date) }).click();
-      await expect(page.getByRole("button", { name: "10:00" })).toBeVisible();
+      await showWeekOf(page, date);
+      await expect(
+        page.getByRole("button", { name: slotName(date, "10:00") }),
+      ).toBeVisible();
 
       await barber.close();
       expect(problems, problems.join("\n")).toEqual([]);
@@ -285,13 +289,19 @@ for (const { name, size } of VIEWPORTS) {
 
       await page.goto(`/${SLUG}`, { waitUntil: "commit" });
       await openService(page);
-      await page.getByRole("button", { name: chipName(date) }).click();
-      await expect(page.getByRole("button", { name: "09:30" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "10:30" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "10:00" })).toHaveCount(0);
+      await showWeekOf(page, date);
+      await expect(
+        page.getByRole("button", { name: slotName(date, "09:30") }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: slotName(date, "10:30") }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: slotName(date, "10:00") }),
+      ).toHaveCount(0);
 
       // Somebody else (here, the barber) takes 11:00 while this visitor types.
-      await page.getByRole("button", { name: "11:00" }).click();
+      await page.getByRole("button", { name: slotName(date, "11:00") }).click();
       await page.getByRole("button", { name: /^Continuar/ }).click();
       await page.getByLabel("Tu nombre").fill("Pedro");
       await page.getByLabel("Tu WhatsApp").fill("2984 333444");
@@ -307,8 +317,12 @@ for (const { name, size } of VIEWPORTS) {
       ).toBeVisible();
       // Back to the times; the typed details stay for the next pick.
       await expect(page.getByLabel("Tu nombre")).toBeHidden();
-      await expect(page.getByRole("button", { name: "11:00" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "11:30" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: slotName(date, "11:00") }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: slotName(date, "11:30") }),
+      ).toBeVisible();
       await shot(page, testInfo, name, "8-conflict");
 
       expect(problems, problems.join("\n")).toEqual([]);
@@ -327,9 +341,9 @@ for (const { name, size } of VIEWPORTS) {
 
       await page.goto(`/${SLUG}`, { waitUntil: "commit" });
       await openService(page);
-      await page.getByRole("button", { name: "Mañana" }).click();
-      await expect(page.getByText("No quedan horarios este día")).toBeVisible();
-      await expect(page.getByText(/Probá con otro día/)).toBeVisible();
+      await showWeekOf(page, date);
+      await expect(dayColumn(page, date)).toContainText("Sin turnos");
+      await expect(dayColumn(page, date).getByRole("button")).toHaveCount(0);
       await shot(page, testInfo, name, "9-empty-day");
 
       expect(problems, problems.join("\n")).toEqual([]);

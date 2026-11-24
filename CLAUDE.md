@@ -17,7 +17,7 @@ Every slice goes DB -> API -> UI and is complete when you can use it. It ships i
 
 ## Product
 
-Appointment scheduling for small service businesses (barbershops first), for the Argentine market. Owners manage staff, services and availability; barbers manage their own agenda; customers book slots. The business case and market evaluation live in `docs/evaluation-2026-11.md`.
+Multi-trade appointment SaaS for the Argentine market. The ideal customer works strictly by advance appointment: businesses with staff (aesthetic centers, hair salons, nail studios, massage, barbershops...), where owners manage staff, services and availability and professionals manage their own agenda, and independent professionals who only work by appointment (manicurists first). Customers book slots. Walk-in trades (most independent barbers) are supported but are not the focus (`docs/adr/0007-target-multi-staff-businesses.md`). Never write docs, comments or copy as if every user were a barber: say professional / business; a barber is one example. The business case and market evaluation live in `docs/evaluation-2026-11.md`.
 
 **Fulbbo is a separate product.** This repository began as a whitelist copy of its skeleton (see `docs/adr/0001-base-from-fulbbo-whitelist-copy.md`). Never import, copy from, or reference Fulbbo code, branding, copy or data. If something looks useful there, re-implement it here.
 
@@ -67,11 +67,11 @@ __tests__/               # router test (vi.hoisted) + service test (createTestSe
 
 ## Multitenancy
 
-The tenant is the **Account** (`kind` = `individual` barber who pays for themselves, or `shop` = an owner's Clerk organization billed per barber; see `docs/adr/0003-accounts-individual-and-shop.md`). Every table except `Account` carries `accountId` and every query is filtered by it. The account is resolved on the server from the Clerk session (`ctx.auth.userId` for individuals, `ctx.auth.orgId` for shops), never from client input. A missing filter is a data leak between businesses: treat it as a blocker in review.
+The tenant is the **Account** (`kind` = `shop` = a business's Clerk organization billed per professional, the primary customer, or `individual` = one professional who pays for themselves; see `docs/adr/0003-accounts-individual-and-shop.md`). Every table except `Account` carries `accountId` and every query is filtered by it. The account is resolved on the server from the Clerk session (`ctx.auth.userId` for individuals, `ctx.auth.orgId` for shops), never from client input. A missing filter is a data leak between businesses: treat it as a blocker in review.
 
 ## Auth and roles
 
-Roles apply to shop accounts only (an individual barber owns their account and needs none). They come from Clerk organizations: `org:admin` = owner, `org:member` = barber. Policy lives in ONE place, `packages/api/src/auth/capabilities.ts` (`hasCapability(role, capability)`), enforced by `orgProcedure(capability)`. Never check roles ad hoc in a procedure.
+Roles apply to shop accounts only (an individual professional owns their account and needs none). They come from Clerk organizations: `org:admin` = owner, `org:member` = professional. Plan and role matrix: `odd/tasks/shops-rbac.md`. Policy lives in ONE place, `packages/api/src/auth/capabilities.ts` (`hasCapability(role, capability)`), enforced by `orgProcedure(capability)`. Never check roles ad hoc in a procedure.
 
 ## Conventions
 

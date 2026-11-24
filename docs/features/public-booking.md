@@ -30,7 +30,7 @@ H -->|Yes| I["Keep private reservation link"]
 
 1. The barber's public page loads active services, working hours, location and photos through the profile query, `publicBooking.profile`.
 
-2. The client chooses a service and day; the available-times query, `publicBooking.slots`, reads schedule and bookings and calculates fitting starts without reserving them.
+2. The client chooses a service and day; the available-times query reads schedule and bookings and calculates fitting starts without reserving them: `publicBooking.weekSlots` returns a whole week (Monday to Sunday, each day `open`, `full` "Sin turnos", `closed` "No atiende" or `unavailable`) for the public page, and `publicBooking.slots` one day (reschedule).
 
 3. The create-booking action, `publicBooking.create`, checks business access, any required phone proof and the current slot again. Its repository locks the phone cap and shares the booking insertion transaction for expired-hold cleanup and overlap protection.
 
@@ -104,7 +104,7 @@ Choosing --> Confirmed: Accepted insertion commits
 | File                                                                   | Role                                                                                                             |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `apps/nextjs/src/app/[slug]/page.tsx`                                  | Server composition: BarberHeader, GalleryStrip, MyBookings, BookingFlow, PlaceSection, HoursSection, BookingBar. |
-| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker, DayPicker and SlotGrid in a sheet; ClientForm and PhoneCodeForm; refresh on conflict.             |
+| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker and WeekGrid (week of free times) in a sheet; ClientForm and PhoneCodeForm; refresh on conflict. |
 | `packages/api/src/modules/public-booking/public-booking.service.ts`    | Profile projection, date checks, slot revalidation, initial state and post-commit hooks.                         |
 | `packages/api/src/modules/public-booking/public-booking.repository.ts` | Slug/token lookup, composed booking/gallery reads, locked phone cap.                                             |
 | `packages/api/src/modules/booking/booking.repository.ts`               | Shared insert transaction and overlap protection.                                                                |

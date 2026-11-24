@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "@acme/api";
+import { BOOKING_HORIZON_DAYS } from "@acme/db";
 import { Button } from "@acme/ui/button";
 import {
   Sheet,
@@ -25,19 +26,19 @@ import {
   savedPhoneProof,
   savePhoneProof,
 } from "~/lib/phone-proofs";
-import { bookingDays, groupSlots } from "~/lib/public-booking-days";
+import { dayLabel, mondayOf } from "~/lib/public-booking-days";
 import { bookingWhen } from "~/lib/public-booking-links";
-import { timeOf } from "~/lib/schedule-exceptions";
+import { addDays, timeOf, todayIn } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
 import { ClientForm } from "./client-form";
 import { PhoneCodeForm } from "./phone-code-form";
-import { DayPicker, ServicePicker, SlotGrid } from "./pickers";
+import { ServicePicker } from "./pickers";
 import { WaitlistJoin } from "./waitlist-join";
+import { WeekGrid } from "./week-grid";
 
 type Profile = RouterOutputs["publicBooking"]["profile"];
 
-const DAYS_SHOWN = 14;
 // Codes whose message the server wrote for the client; anything else is generic.
 const FRIENDLY = [
   "CONFLICT",
@@ -67,7 +68,7 @@ function Step(props: { title: string; children: ReactNode }) {
 }
 
 /**
- * The public booking flow: service -> day -> time -> name + WhatsApp -> done.
+ * The public booking flow: service -> time in a week grid -> name + WhatsApp -> done.
  * `today` comes from the server (account zone) so the first render matches
  * what the server rendered; every time shown is in the barber's zone.
  */
@@ -86,16 +87,18 @@ export function BookingFlow(props: {
   const [serviceId, setServiceId] = useState<string | null>(
     profile.services.length === 1 ? (profile.services[0]?.id ?? null) : null,
   );
-  const days = useMemo(
-    () => bookingDays(props.today, DAYS_SHOWN),
-    [props.today],
-  );
+  const horizon = addDays(props.today, BOOKING_HORIZON_DAYS);
   const preselect =
-    props.preselect && days.some((d) => d.date === props.preselect?.date)
+    props.preselect &&
+    props.preselect.date >= props.today &&
+    props.preselect.date <= horizon
       ? props.preselect
       : null;
-  const [date, setDate] = useState(preselect?.date ?? props.today);
-  // The notice's time, picked once the grid of the chosen service loads.
+  const firstWeek = mondayOf(props.today);
+  const [weekStart, setWeekStart] = useState(
+    mondayOf(preselect?.date ?? props.today),
+  );
+  // The notice's time, picked once the week of the chosen service loads.
   const [pendingTime, setPendingTime] = useState(preselect?.time ?? null);
   const [slot, setSlot] = useState<{ startsAt: Date; endsAt: Date } | null>(
     null,
@@ -121,27 +124,35 @@ export function BookingFlow(props: {
 
   const service = profile.services.find((s) => s.id === serviceId);
 
-  const slots = useQuery({
-    ...trpc.publicBooking.slots.queryOptions(
-      serviceId ? { slug: profile.slug, serviceId, date } : skipToken,
+  const week = useQuery({
+    ...trpc.publicBooking.weekSlots.queryOptions(
+      serviceId ? { slug: profile.slug, serviceId, weekStart } : skipToken,
     ),
-    // Availability changes under us (other clients, the barber): never serve a stale grid.
+    // Availability changes under us (other clients, the professional): never serve a stale grid.
     staleTime: 0,
   });
-  // One shot: cleared on the first loaded grid, so it never fights the client's own pick.
+  const weekStarts = useMemo(
+    () => week.data?.days.flatMap((d) => d.slots) ?? [],
+    [week.data],
+  );
+  // One shot: cleared on the first loaded week, so it never fights the client's own pick.
   useEffect(() => {
-    if (!pendingTime || !slots.data) return;
-    const match = slots.data.slots.find(
-      (s) => timeOf(s.startsAt, profile.timezone) === pendingTime,
-    );
+    if (!pendingTime || !preselect || !week.data) return;
+    const match = week.data.days
+      .find((d) => d.date === preselect.date)
+      ?.slots.find((s) => timeOf(s.startsAt, profile.timezone) === pendingTime);
     if (match) setSlot(match);
     setPendingTime(null);
-  }, [pendingTime, slots.data, profile.timezone]);
+  }, [pendingTime, preselect, week.data, profile.timezone]);
 
-  const groups = useMemo(
-    () => groupSlots(slots.data?.slots ?? [], profile.timezone),
-    [slots.data, profile.timezone],
-  );
+  const moveWeek = (days: number) => {
+    setWeekStart(addDays(weekStart, days));
+    // A pick from another week is off screen: never let "Continuar" book it.
+    setSlot(null);
+    // The notice's time belongs to its own week only.
+    setPendingTime(null);
+    setError(undefined);
+  };
 
   const requestCode = useMutation(
     trpc.publicBooking.requestCode.mutationOptions({
@@ -176,7 +187,7 @@ export function BookingFlow(props: {
         setDetails(false);
         setCodeStep(false);
         void queryClient.invalidateQueries(
-          trpc.publicBooking.slots.pathFilter(),
+          trpc.publicBooking.weekSlots.pathFilter(),
         );
       },
     }),
@@ -237,16 +248,17 @@ export function BookingFlow(props: {
     requestCode.mutate({ slug: profile.slug, clientPhone: values.clientPhone });
   };
 
-  const day = days.find((d) => d.date === date);
   // From the slot itself: a refetch may drop it from the grid meanwhile.
   const time = slot ? timeOf(slot.startsAt, profile.timezone) : "";
+  const slotDay = slot
+    ? dayLabel(props.today, todayIn(slot.startsAt, profile.timezone))
+    : "";
 
   return (
     <>
       {preselect && (
         <p className="mb-4 rounded-2xl bg-secondary px-4 py-3 text-sm font-semibold">
-          Se liberó un turno:{" "}
-          {days.find((d) => d.date === preselect.date)?.label} a las{" "}
+          Se liberó un turno: {dayLabel(props.today, preselect.date)} a las{" "}
           {preselect.time}. Elegí el servicio para reservarlo.
         </p>
       )}
@@ -353,31 +365,27 @@ export function BookingFlow(props: {
             {!(details && slot) && (
               <>
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-2">
-                  <DayPicker
-                    days={days}
-                    selected={date}
-                    onSelect={(next) => {
-                      setDate(next);
-                      // The notice's time belongs to its own day only.
-                      setPendingTime(null);
-                      setSlot(null);
-                      setError(undefined);
-                    }}
-                  />
                   {error && !slot && (
                     <p role="alert" className="text-sm text-destructive">
                       {error}
                     </p>
                   )}
-                  <SlotGrid
-                    groups={groups}
+                  <WeekGrid
+                    weekStart={weekStart}
+                    days={week.data?.days ?? []}
+                    today={props.today}
+                    timeZone={profile.timezone}
                     selected={slot?.startsAt ?? null}
-                    isLoading={slots.isPending}
-                    isError={slots.isError}
+                    canPrev={weekStart > firstWeek}
+                    canNext={addDays(weekStart, 7) <= horizon}
+                    onPrev={() => moveWeek(-7)}
+                    onNext={() => moveWeek(7)}
+                    isLoading={week.isPending}
+                    isError={week.isError}
                     onSelect={(startsAt) => {
                       setError(undefined);
                       setSlot(
-                        slots.data?.slots.find(
+                        weekStarts.find(
                           (s) => s.startsAt.getTime() === startsAt.getTime(),
                         ) ?? null,
                       );
@@ -391,7 +399,7 @@ export function BookingFlow(props: {
                       className="h-14 w-full rounded-xl text-base font-bold"
                       onClick={() => setDetails(true)}
                     >
-                      Continuar · {day?.label} {time}
+                      Continuar · {slotDay} {time}
                     </Button>
                   </div>
                 )}

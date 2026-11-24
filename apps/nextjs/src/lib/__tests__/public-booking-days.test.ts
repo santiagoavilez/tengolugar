@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { bookingDays, groupSlots } from "../public-booking-days";
+import {
+  bookingDays,
+  dayLabel,
+  groupSlots,
+  mondayOf,
+  weekdayHeader,
+  weekTitle,
+} from "../public-booking-days";
 
 const BA = "America/Argentina/Buenos_Aires";
 const z = (iso: string) => new Date(iso);
@@ -58,5 +65,35 @@ describe("groupSlots", () => {
     const [group] = groupSlots([{ startsAt: z("2026-11-09T04:00:00Z") }], BA);
     expect(group?.label).toBe("Mañana");
     expect(group?.slots[0]?.time).toBe("01:00");
+  });
+});
+
+describe("week helpers", () => {
+  it("dayLabel says Hoy, Mañana or the short weekday", () => {
+    expect(dayLabel("2026-11-05", "2026-11-05")).toBe("Hoy");
+    expect(dayLabel("2026-11-05", "2026-11-06")).toBe("Mañana");
+    expect(dayLabel("2026-11-05", "2026-11-12")).toBe("jue 12");
+  });
+
+  it("mondayOf returns the Monday of the date's week (Sunday belongs to the week before)", () => {
+    expect(mondayOf("2026-11-09")).toBe("2026-11-09");
+    expect(mondayOf("2026-11-12")).toBe("2026-11-09");
+    expect(mondayOf("2026-11-15")).toBe("2026-11-09");
+    expect(mondayOf("2026-12-01")).toBe("2026-11-30");
+  });
+
+  it("weekTitle names the month once, or both when the week crosses months", () => {
+    expect(weekTitle("2026-12-14")).toBe("Semana del 14 al 20 de diciembre");
+    expect(weekTitle("2026-11-30")).toBe(
+      "Semana del 30 de noviembre al 6 de diciembre",
+    );
+    expect(weekTitle("2026-12-28")).toBe(
+      "Semana del 28 de diciembre al 3 de enero",
+    );
+  });
+
+  it("weekdayHeader gives the capitalized short weekday and the day", () => {
+    expect(weekdayHeader("2026-11-09")).toEqual({ weekday: "Lun", day: 9 });
+    expect(weekdayHeader("2026-11-15")).toEqual({ weekday: "Dom", day: 15 });
   });
 });
