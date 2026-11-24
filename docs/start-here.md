@@ -2,7 +2,7 @@
 
 ## 1. What this product does
 
-This is an appointment book for independent barbers in Argentina. A barber publishes a personal page with services, prices, work photos and available times. Clients book without creating an account; the barber manages visits, attendance and private client notes. The product administrator manages business access after payments arranged outside the app. Shop accounts exist in the data model, but the current screens and account resolver serve individual barbers, not a working multi-staff shop product.
+This is a multi-trade appointment book for businesses in Argentina (nail studios, hair salons, beauty centers, massage, barbershops). The target customer works strictly by appointment: businesses with staff and independent professionals such as manicurists (ADR 0007); today the screens and account resolver serve individual professionals only, and shops are being built (`odd/tasks/shops-rbac.md`). A professional publishes a page with services, prices, work photos and available times. Clients book without creating an account; the professional manages visits, attendance and private client notes. The product administrator manages business access after payments arranged outside the app. Older docs say "barber" for any professional.
 
 ```mermaid
 flowchart LR

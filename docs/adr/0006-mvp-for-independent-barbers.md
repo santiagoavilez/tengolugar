@@ -1,6 +1,6 @@
 # ADR 0006: The MVP targets independent barbers who rent a chair
 
-Status: accepted (2026-11-10). WhatsApp booking code implemented 2026-11-15; parent checks and generated migration pending (`odd/tasks/whatsapp-booking-code.md`). Narrows the launch scope of [ADR 0003](0003-accounts-individual-and-shop.md); the account model is unchanged.
+Status: superseded as the launch focus by [ADR 0007](0007-target-multi-staff-businesses.md) on 2026-11-24 (accepted 2026-11-10). WhatsApp booking code implemented 2026-11-15; parent checks and generated migration pending (`odd/tasks/whatsapp-booking-code.md`). Narrows the launch scope of [ADR 0003](0003-accounts-individual-and-shop.md); the account model is unchanged.
 
 ## Context
 

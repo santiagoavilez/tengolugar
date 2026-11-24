@@ -1,6 +1,6 @@
 # Tengo Lugar
 
-Appointment scheduling for barbershops and similar small service businesses. Owners manage staff, services and availability, barbers manage their own agenda, customers book slots.
+Multi-trade appointment scheduling for businesses with staff (nail studios, hair salons, beauty centers, massage, barbershops...). Owners manage staff, services and availability, professionals manage their own agenda, customers book slots. Independent professionals who work by appointment (manicurists first) too.
 
 Stack: Next.js 15, React 19, tRPC 11, Drizzle + PostgreSQL (Supabase), Clerk, Turbo + pnpm, Vitest. See [CLAUDE.md](CLAUDE.md) and [docs/](docs/README.md).
 
