@@ -198,7 +198,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
   });
 
   it("falls back on the place name and a generic service; without the professional's WhatsApp it stays in the manual list", async () => {
-    const { service, repository, whatsapp } = createTestService();
+    const { service, repository, whatsapp, log } = createTestService();
     repository.listWhatsAppDue.mockResolvedValue([
       due({
         bookingId: "no-address",
@@ -207,6 +207,11 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       }),
       due({ bookingId: "nothing", locationAddress: null, locationName: null }),
       due({ bookingId: "no-phone", professionalWhatsapp: null }),
+      due({ bookingId: "no-digits", professionalWhatsapp: " - " }),
+      due({
+        bookingId: "formatted",
+        professionalWhatsapp: "+54 9 299 123-4567",
+      }),
     ]);
 
     await service.sendDue();
@@ -225,8 +230,41 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       "5492984123456",
       expect.objectContaining({ place: "el local" }),
     );
-    expect(whatsapp.send).toHaveBeenCalledTimes(2);
+    // Only digits reach Meta, whatever the stored format.
+    expect(whatsapp.send).toHaveBeenNthCalledWith(
+      3,
+      "5492984123456",
+      expect.objectContaining({ helpPhone: "+5492991234567" }),
+    );
+    expect(whatsapp.send).toHaveBeenCalledTimes(3);
     expect(repository.claimWhatsApp).not.toHaveBeenCalledWith("no-phone", NOW);
+    expect(repository.claimWhatsApp).not.toHaveBeenCalledWith("no-digits", NOW);
+    // A skip is visible in the logs, not only in the barber's manual list.
+    expect(log).toHaveBeenCalledWith(
+      "reminder: professional without WhatsApp, left in the manual list",
+      "no-phone",
+    );
+    expect(log).toHaveBeenCalledWith(
+      "reminder: professional without WhatsApp, left in the manual list",
+      "no-digits",
+    );
+  });
+
+  it("names the weekday without relying on the runtime's locale data", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([due()]);
+    // A Node build without full ICU answers locale calls in English.
+    const locale = vi
+      .spyOn(Date.prototype, "toLocaleDateString")
+      .mockReturnValue("Wednesday");
+
+    await service.sendDue();
+    locale.mockRestore();
+
+    expect(whatsapp.send).toHaveBeenCalledWith(
+      "5492984123456",
+      expect.objectContaining({ date: "miércoles 11/03" }),
+    );
   });
 
   it("releases a failed send so the barber's list gets it, and keeps going", async () => {
