@@ -18,8 +18,12 @@ export interface WhatsAppReminderPort {
     phone: string,
     reminder: {
       clientName: string;
+      serviceName: string;
+      date: string;
       time: string;
       professionalName: string;
+      place: string;
+      helpPhone: string;
       /** The booking's private token: the button opens `/reserva/{token}`. */
       token: string;
     },
@@ -65,6 +69,22 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const localTime = (instant: Date, timeZone: string) => {
   const t = new TZDate(instant.getTime(), timeZone);
   return `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+};
+
+/** Fixed names: a Node build without full ICU would answer in English. */
+const WEEKDAYS = [
+  "domingo",
+  "lunes",
+  "martes",
+  "miércoles",
+  "jueves",
+  "viernes",
+  "sábado",
+];
+/** "martes 25/11" in the account zone. */
+const localReminderDate = (instant: Date, timeZone: string) => {
+  const t = new TZDate(instant.getTime(), timeZone);
+  return `${WEEKDAYS[t.getDay()]} ${pad(t.getDate())}/${pad(t.getMonth() + 1)}`;
 };
 
 /**
@@ -236,12 +256,21 @@ export const createBookingReminderService = ({
       if (!r.clientPhone || !r.accessToken) return;
       if (isDemoUser(r.professionalClerkUserId)) return;
       if (isAccessExpired(r, current)) return; // each message costs money
+      // Only digits reach Meta, whatever format the number was stored in.
+      const helpPhone = (r.professionalWhatsapp ?? "").replace(/\D/g, "");
       try {
         if (
           localDate(r.startsAt, r.timezone) !==
           addDays(localDate(current, r.timezone), 1)
         )
           return;
+        if (!helpPhone) {
+          log(
+            "reminder: professional without WhatsApp, left in the manual list",
+            r.bookingId,
+          );
+          return;
+        }
         if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
       } catch (error) {
         log("reminder: could not claim a WhatsApp reminder", error);
@@ -252,8 +281,15 @@ export const createBookingReminderService = ({
         await port.send(r.clientPhone, {
           // Meta refuses an empty parameter and one with line breaks or tabs.
           clientName: cleanName(r.clientName) || "cliente",
+          serviceName: cleanName(r.serviceName) || "atención",
+          date: localReminderDate(r.startsAt, r.timezone),
           time: localTime(r.startsAt, r.timezone),
           professionalName: r.professionalName,
+          place:
+            cleanName(r.locationAddress) ||
+            cleanName(r.locationName) ||
+            "el local",
+          helpPhone: `+${helpPhone}`,
           token: r.accessToken,
         });
         result.whatsappSent++;

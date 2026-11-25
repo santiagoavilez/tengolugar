@@ -104,6 +104,10 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
         accessUntil: expect.any(Date),
         professionalName: expect.any(String),
         professionalClerkUserId: pro.clerkUserId,
+        professionalWhatsapp: pro.whatsapp,
+        serviceName: null,
+        locationName: ok.locationName,
+        locationAddress: ok.locationAddress,
       },
     ]);
   });

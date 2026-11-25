@@ -7,12 +7,16 @@ afterEach(() => vi.restoreAllMocks());
 
 const reminder = {
   clientName: "Ana",
+  serviceName: "Limpieza facial",
+  date: "martes 25/11",
   time: "10:00",
   professionalName: "Juan",
+  place: "Islas Malvinas 221",
+  helpPhone: "+5492991234567",
   token: "tok_wa",
 };
 
-it("sends the es_AR booking_reminder template with its body and link button", async () => {
+it("sends the es_AR booking_reminder_v2 template with seven body parameters and its link button", async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValue(new Response("{}", { status: 200 }));
@@ -39,15 +43,19 @@ it("sends the es_AR booking_reminder template with its body and link button", as
         to: "5492984123456",
         type: "template",
         template: {
-          name: "booking_reminder",
+          name: "booking_reminder_v2",
           language: { code: "es_AR" },
           components: [
             {
               type: "body",
               parameters: [
                 { type: "text", text: "Ana" },
+                { type: "text", text: "Limpieza facial" },
+                { type: "text", text: "martes 25/11" },
                 { type: "text", text: "10:00" },
                 { type: "text", text: "Juan" },
+                { type: "text", text: "Islas Malvinas 221" },
+                { type: "text", text: "+5492991234567" },
               ],
             },
             {

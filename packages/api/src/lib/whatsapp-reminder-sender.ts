@@ -14,9 +14,9 @@ export const metaErrorCode = async (
 };
 
 /**
- * Meta Graph adapter for the day-before reminder: the `booking_reminder`
- * utility template (`es_AR`), body "Hola {{1}}, te recordamos tu turno de
- * mañana a las {{2}} con {{3}}…" and a URL button `/reserva/{{1}}`. Throws on
+ * Meta Graph adapter for the day-before reminder: the `booking_reminder_v2`
+ * utility template (`es_AR`), with client, service, date, time, professional,
+ * place and help phone body parameters, and a URL button `/reserva/{{1}}`. Throws on
  * any failure; the message carries the HTTP status and Meta's error code
  * (template not approved and a bad number are both HTTP 400), never the phone
  * nor Meta's free-text message. A fetch that throws (timeout, abort, dropped
@@ -48,15 +48,19 @@ export const createWhatsAppReminderSender = (deps: {
           to: phone,
           type: "template",
           template: {
-            name: "booking_reminder",
+            name: "booking_reminder_v2",
             language: { code: "es_AR" },
             components: [
               {
                 type: "body",
                 parameters: [
                   { type: "text", text: reminder.clientName },
+                  { type: "text", text: reminder.serviceName },
+                  { type: "text", text: reminder.date },
                   { type: "text", text: reminder.time },
                   { type: "text", text: reminder.professionalName },
+                  { type: "text", text: reminder.place },
+                  { type: "text", text: reminder.helpPhone },
                 ],
               },
               {
