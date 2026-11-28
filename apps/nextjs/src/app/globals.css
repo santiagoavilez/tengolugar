@@ -9,6 +9,7 @@
 .landing {
   --night: 154 33% 8%; /* #0E1C16 */
   --mint: 149 44% 69%; /* #8FD3B0, 11:1 on night */
+  --conversion-accent: 30 96% 74%; /* #FCBD7D, 10.7:1 on night */
   caret-color: hsl(var(--primary));
 }
 .landing ::selection {

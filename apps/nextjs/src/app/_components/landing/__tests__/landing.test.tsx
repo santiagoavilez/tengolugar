@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
+import HomePage from "~/app/page";
 import { SITE } from "~/lib/site";
 import { About } from "../about";
 import { CostCalculator } from "../cost-calculator";
@@ -13,6 +14,8 @@ import { PhoneFrame } from "../phone-frame";
 import { Pricing } from "../pricing";
 import { Testimonials } from "../testimonials";
 import { WhatsAppButton } from "../whatsapp-button";
+
+vi.mock("~/env", () => ({ env: { WHATSAPP_BOOKING_CODE: "true" } }));
 
 const FAQ_QUESTIONS = [
   "¿Mi cliente necesita una cuenta?",
@@ -28,6 +31,22 @@ const FAQ_QUESTIONS = [
 ];
 
 describe("landing", () => {
+  it("gives each step in Cómo funciona a heading and a supporting line", () => {
+    render(<HomePage />);
+
+    for (const [name, body] of [
+      ["Cargá servicios y horarios", "Precio, duración y días que atendés."],
+      ["Compartí tu link", "En Instagram, WhatsApp o donde quieras."],
+      [
+        "Reservan solos",
+        "Eligen servicio, día y hora libre. A vos te llega el aviso.",
+      ],
+    ] as const) {
+      const title = screen.getByRole("heading", { level: 3, name });
+      expect(title.nextElementSibling).toHaveTextContent(body);
+    }
+  });
+
   it("renders the FAQ as native disclosures with the privacy link", () => {
     const { container } = render(<Faq whatsappReminders />);
 
@@ -196,24 +215,32 @@ describe("hero", () => {
     ).toHaveAttribute("href", "/demo");
   });
 
-  it("lists the three benefits, and promises WhatsApp only while the reminders are on", () => {
+  it("gives the three benefits a bold title and supporting line", () => {
     const { unmount } = render(<Hero whatsappReminders />);
-    const items = () =>
-      screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(items()).toEqual(
-      expect.arrayContaining([
-        "Reservas las 24 horas. Tus clientes reservan desde tu link aunque estés trabajando.",
-        "Recordatorio por WhatsApp. Les llega automático antes del turno.",
-        "Tu agenda en el celular. Todos tus turnos en un solo lugar.",
-      ]),
-    );
+    const benefits = within(screen.getByRole("list", { name: "Beneficios" }));
+
+    expect(benefits.getAllByRole("listitem")).toHaveLength(3);
+    for (const [name, body] of [
+      ["Reservas las 24 horas", "Reservan desde tu link mientras atendés."],
+      [
+        "Recordatorio por WhatsApp el día anterior",
+        "Les llega antes del turno.",
+      ],
+      ["Tu agenda en el celular", "Todos tus turnos en un solo lugar."],
+    ] as const) {
+      const title = benefits.getByText(name, { selector: "strong" });
+      expect(title.nextElementSibling).toHaveTextContent(body);
+    }
     unmount();
 
     render(<Hero whatsappReminders={false} />);
-    expect(screen.queryByText(/Recordatorio por WhatsApp/)).toBeNull();
-    expect(items()).toContain(
-      "Recordatorio el día anterior. Les llega un aviso al celu antes del turno.",
-    );
+    expect(
+      screen.queryByText(/Recordatorio por WhatsApp/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Recordatorio el día anterior", { selector: "strong" })
+        .nextElementSibling,
+    ).toHaveTextContent("Les llega un aviso al celular.");
   });
 
   it("shows a morning of the agenda, labelled as an example, with the slot booked from the link", () => {
@@ -225,13 +252,18 @@ describe("hero", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the example morning right after the offer, before the benefits", () => {
+  it("puts the trial action and all three benefits before the example morning", () => {
     render(<Hero whatsappReminders />);
 
+    const trial = screen.getByRole("link", { name: "Crear mi agenda gratis" });
+    const benefits = screen.getByRole("list", { name: "Beneficios" });
     const morning = screen.getByText(/^Ejemplo de una mañana en tu agenda/);
-    const benefit = screen.getByText("Reservas las 24 horas.");
     expect(
-      morning.compareDocumentPosition(benefit) &
+      trial.compareDocumentPosition(benefits) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      benefits.compareDocumentPosition(morning) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });

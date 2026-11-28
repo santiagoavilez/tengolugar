@@ -16,77 +16,84 @@ export function Hero(props: {
 }) {
   const benefits = [
     {
-      title: "Reservas las 24 horas.",
-      body: "Tus clientes reservan desde tu link aunque estés trabajando.",
+      title: "Reservas las 24 horas",
+      body: "Reservan desde tu link mientras atendés.",
     },
     props.whatsappReminders
       ? {
-          title: "Recordatorio por WhatsApp.",
-          body: "Les llega automático antes del turno.",
+          title: "Recordatorio por WhatsApp el día anterior",
+          body: "Les llega antes del turno.",
         }
       : {
-          title: "Recordatorio el día anterior.",
-          body: "Les llega un aviso al celu antes del turno.",
+          title: "Recordatorio el día anterior",
+          body: "Les llega un aviso al celular.",
         },
     {
-      title: "Tu agenda en el celular.",
+      title: "Tu agenda en el celular",
       body: "Todos tus turnos en un solo lugar.",
     },
   ];
   return (
     <section className="overflow-hidden bg-[hsl(var(--night))] text-white">
-      <div className="mx-auto max-w-5xl px-4 pb-16 pt-12 md:pb-24 md:pt-20">
-        <h1 className="landing-rise max-w-4xl text-balance text-[2.5rem] font-extrabold leading-[1.02] tracking-[-0.03em] md:text-7xl">
+      <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 md:pb-24 md:pt-20">
+        <h1 className="landing-rise max-w-4xl text-balance text-4xl font-extrabold leading-tight tracking-[-0.03em] md:text-7xl">
           Dejá de agendar turnos{" "}
           <span className="text-[hsl(var(--mint))]">por WhatsApp</span>
         </h1>
         <p
           style={{ "--rise-delay": "80ms" } as CSSProperties}
-          className="landing-rise mt-6 max-w-xl text-lg text-white/80"
+          className="landing-rise mt-3 max-w-xl leading-snug text-white/80 md:mt-6 md:text-lg"
         >
           Compartí tu link, tus clientes eligen día y horario, y les llega el
           recordatorio solo. Menos mensajes, menos ausencias.
         </p>
         <p
           style={{ "--rise-delay": "120ms" } as CSSProperties}
-          className="landing-rise mt-3 max-w-xl font-semibold text-white"
+          className="landing-rise mt-2 max-w-xl text-sm font-semibold text-white md:mt-3 md:text-base"
         >
           Para uñas, pestañas, cejas, peluquería, estética y más.
         </p>
         <div
           style={{ "--rise-delay": "160ms" } as CSSProperties}
-          className="landing-rise mt-8 flex flex-col gap-3 sm:flex-row"
+          className="landing-rise mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3 md:mt-8"
         >
-          <CreateAgenda variant="secondary" className="font-bold" />
+          <CreateAgenda
+            variant="secondary"
+            className="h-14 text-lg font-bold [--ring:var(--conversion-accent)] [--secondary-foreground:var(--night)] [--secondary:var(--conversion-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(var(--night))]"
+          />
           <Button
             asChild
             size="lg"
             variant="outline"
-            className="h-12 border-white/40 bg-transparent text-base text-white hover:bg-white/10 hover:text-white"
+            className="h-11 border-white/40 bg-transparent text-base text-white hover:bg-white/10 hover:text-white md:h-12"
           >
             <Link href="/demo">Ver cómo reserva un cliente</Link>
           </Button>
         </div>
         <p
           style={{ "--rise-delay": "190ms" } as CSSProperties}
-          className="landing-rise mt-3 text-sm text-white/75"
+          className="landing-rise mt-2 text-sm text-white/75 md:mt-3"
         >
           30 días gratis · Sin tarjeta
         </p>
-        {/* The proof right after the offer: a morning filling itself. */}
-        <DayRail className="mt-10 md:mt-14" />
         <ul
-          // After the day rail's slots, which arrive from 400 to 750 ms.
-          style={{ "--rise-delay": "800ms" } as CSSProperties}
-          className="landing-rise mt-10 grid max-w-4xl gap-4 md:mt-12 md:grid-cols-3"
+          role="list"
+          aria-label="Beneficios"
+          style={{ "--rise-delay": "240ms" } as CSSProperties}
+          className="landing-rise mt-5 grid max-w-4xl gap-3 md:mt-10 md:grid-cols-3 md:gap-4"
         >
           {benefits.map((benefit) => (
-            <li key={benefit.title} className="text-white/80">
-              <strong className="text-white">{benefit.title}</strong>{" "}
-              {benefit.body}
+            <li key={benefit.title}>
+              <strong className="block text-xl font-extrabold leading-tight text-[hsl(var(--conversion-accent))]">
+                {benefit.title}
+              </strong>
+              <p className="text-sm text-white/80 md:text-base">
+                {benefit.body}
+              </p>
             </li>
           ))}
         </ul>
+        <DayRail className="mt-8 md:mt-14" />
         <p
           style={{ "--rise-delay": "850ms" } as CSSProperties}
           className="landing-rise mt-6 text-sm text-white/75"
