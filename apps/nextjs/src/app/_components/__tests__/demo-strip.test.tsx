@@ -6,7 +6,12 @@ import { DemoStrip } from "../demo-strip";
 const clerk = vi.hoisted(() => ({ signedIn: false }));
 
 vi.mock("@clerk/nextjs", () => ({
-  SignOutButton: (props: { children: React.ReactNode }) => props.children,
+  SignOutButton: (props: {
+    children: React.ReactNode;
+    redirectUrl?: string;
+  }) => (
+    <span data-sign-out-redirect={props.redirectUrl}>{props.children}</span>
+  ),
   SignedIn: (props: { children: React.ReactNode }) =>
     clerk.signedIn ? props.children : null,
   SignedOut: (props: { children: React.ReactNode }) =>
@@ -45,9 +50,14 @@ describe("DemoStrip", () => {
       expect(
         within(bar).queryByRole("link", { name: "Crear mi agenda gratis" }),
       ).not.toBeInTheDocument();
-      expect(
-        within(bar).getByRole("button", { name: "Crear mi agenda gratis" }),
-      ).toBeVisible();
+      const cta = within(bar).getByRole("button", {
+        name: "Crear mi agenda gratis",
+      });
+      expect(cta).toBeVisible();
+      expect(cta.closest("[data-sign-out-redirect]")).toHaveAttribute(
+        "data-sign-out-redirect",
+        "/sign-in?prueba=1",
+      );
     },
   );
 
