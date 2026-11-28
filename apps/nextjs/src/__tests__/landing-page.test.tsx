@@ -29,7 +29,7 @@ describe("landing page", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Dejá de agendar turnos por WhatsApp",
+        name: "Que te reserven mientras atendés",
       }),
     ).toBeInTheDocument();
     const trials = screen.getAllByRole("link", {

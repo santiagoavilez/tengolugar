@@ -8,6 +8,8 @@ A visitor can try a fictional barber's public page and shared agenda. The panel 
 
 Visitors can book with a fictional barber at `/demo` and open the same real panel from `/probar`. Everyone shares the demo account. Nightly reset replaces the data, so this is not a private sandbox or a place for real customer information.
 
+Both demo entry pages keep a sticky return to the landing's demo section (`/#demo`) and the same free-trial CTA as the landing (`/sign-in?prueba=1`). With an open session (usually the shared demo one) that CTA signs out first, or sign-in would land back in the demo agenda. A fresh, upcoming demo booking shows those exits alongside the normal booking confirmation, including the private management link. Reopened or cancelled bookings and bookings with real businesses never show that closing screen.
+
 ## Flow
 
 ### What the person sees
@@ -28,7 +30,7 @@ K --> G
 
 ### Implementation trace
 
-1. The fictional public page uses the ordinary public booking route. The server recognizes the configured demo identity and shows a demo banner rather than trusting a browser flag.
+1. The fictional public page uses the ordinary public booking route. The server recognizes the configured demo identity and shows the demo navigation rather than trusting the slug. The booking anchor clears the sticky demo navigation, and the booking sheet still opens above it.
 
 2. The demo-entry screen offers the existing agenda to someone already signed in. Otherwise the demo session action, `demo.startSession`, seeds the shared business only if missing and requests a sixty-second Clerk ticket for the fixed demo user.
 
@@ -138,6 +140,8 @@ Unverified: configured demo Clerk user and live nightly reset health require dep
 - `packages/api/src/modules/demo/__tests__/demo.router.test.ts`
 - `apps/nextjs/src/app/probar/__tests__/demo-entry.test.tsx`
 - `apps/nextjs/src/app/_components/__tests__/demo-strip.test.tsx`
+- `apps/nextjs/src/app/[slug]/__tests__/public-booking-page.test.tsx`
+- `apps/nextjs/src/app/reserva/[token]/__tests__/reservation-container.test.tsx`
 
 ## Related ADRs/docs
 

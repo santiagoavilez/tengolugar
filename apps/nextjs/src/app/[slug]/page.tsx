@@ -94,7 +94,10 @@ export default async function BarberPage(props: {
           photos={profile.photos}
           cloudName={cloudName}
         />
-        <div id="reservar" className="scroll-mt-4">
+        <div
+          id="reservar"
+          className={profile.isDemo ? "scroll-mt-24" : "scroll-mt-4"}
+        >
           <MyBookings slug={profile.slug} />
           {profile.available ? (
             <BookingFlow

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth, useSignIn } from "@clerk/nextjs";
+import { SignOutButton, useAuth, useSignIn } from "@clerk/nextjs";
 import { useMutation } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
@@ -33,9 +33,16 @@ export function DemoEntry() {
         <p className="text-muted-foreground">
           Ya tenés una sesión iniciada. Para ver la demo, cerrá sesión primero.
         </p>
-        <Button asChild size="lg">
-          <Link href="/agenda">Ir a tu agenda</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="lg">
+            <Link href="/agenda">Ir a tu agenda</Link>
+          </Button>
+          <SignOutButton redirectUrl="/probar">
+            <Button variant="outline" size="lg">
+              Cerrar sesión
+            </Button>
+          </SignOutButton>
+        </div>
       </div>
     );
 

@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DemoEntry } from "../_components/demo-entry";
+import DemoPage from "../page";
 
 const api = vi.hoisted(() => ({ startSession: vi.fn() }));
 
@@ -26,8 +27,8 @@ const signIn = { create: vi.fn() };
 const setActive = vi.fn();
 const push = vi.fn();
 
-const renderEntry = () =>
-  render(<DemoEntry />, {
+const renderEntry = (content = <DemoEntry />) =>
+  render(content, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={new QueryClient()}>
         {children}
@@ -76,6 +77,15 @@ describe("DemoEntry", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("shows the demo navigation alongside the panel entry", () => {
+    renderEntry(<DemoPage />);
+
+    expect(screen.getByRole("navigation", { name: "Demo" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Entrar al panel" }),
+    ).toBeVisible();
+  });
+
   it("does not replace a session that is already open", () => {
     vi.mocked(useAuth).mockReturnValue({
       isLoaded: true,
@@ -91,5 +101,6 @@ describe("DemoEntry", () => {
     expect(
       screen.getByRole("link", { name: "Ir a tu agenda" }),
     ).toHaveAttribute("href", "/agenda");
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
   });
 });

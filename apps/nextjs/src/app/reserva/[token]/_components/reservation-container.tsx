@@ -21,6 +21,7 @@ import { bookingMessage, bookingWhen } from "~/lib/public-booking-links";
 import { timeOf, todayIn } from "~/lib/schedule-exceptions";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { DemoBookingClosing } from "./demo-booking-closing";
 import { ReschedulePanel } from "./reschedule-panel";
 import { ReservationView } from "./reservation-view";
 
@@ -144,7 +145,7 @@ export function ReservationContainer(props: {
   // The demo's bookings keep the demo banner (the way to the panel).
   const banner = data.isDemo && (
     <div className="-mx-4 -mt-10 mb-6">
-      <DemoStrip where="public" />
+      <DemoStrip where="reservation" />
     </div>
   );
   if (props.fresh && data.isUpcoming && data.status !== "cancelled") {
@@ -152,6 +153,7 @@ export function ReservationContainer(props: {
     return (
       <>
         {banner}
+        {data.isDemo && <DemoBookingClosing />}
         <Confirmation
           clientName={data.clientName ?? ""}
           barberName={data.professional.name}

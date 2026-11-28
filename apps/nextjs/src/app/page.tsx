@@ -47,28 +47,25 @@ export const metadata: Metadata = {
 
 const STEPS = [
   {
-    title: "Cargá tus servicios y horarios",
-    body: "Precio y duración de cada servicio, los días que atendés y los que no.",
+    title: "Cargá servicios y horarios",
+    body: "Precio, duración y días que atendés.",
   },
   {
     title: "Compartí tu link",
-    body: "En tu Instagram, tu estado de WhatsApp o donde quieras.",
+    body: "En Instagram, WhatsApp o donde quieras.",
   },
   {
-    title: "Tus clientes reservan solos",
+    title: "Reservan solos",
     body: "Eligen servicio, día y hora libre. A vos te llega el aviso.",
   },
 ];
 
-/** Every feature once, without descriptions: the pains section explains them. */
+/** Additional features, without repeating the hero's reminder. */
 const FEATURES = [
   "Tu link de reservas, sin que el cliente cree cuenta",
   "Avisos en tu celular cuando reservan o cancelan",
   "Agenda del día y de la semana",
   "Bloqueos de horario con un toque",
-  WHATSAPP_REMINDERS
-    ? "Recordatorio por WhatsApp el día anterior"
-    : "Recordatorio el día anterior",
   "Lista de espera",
   "Cancelación y cambio de turno desde el link del cliente",
   "Ausencias e historial de cada cliente",
@@ -132,10 +129,13 @@ export default function HomePage() {
                 key={step.title}
                 className="border-t-2 border-foreground pt-4"
               >
-                <span className="text-5xl font-extrabold tabular-nums text-primary">
+                <span
+                  aria-hidden="true"
+                  className="text-sm font-bold tabular-nums text-primary"
+                >
                   {i + 1}
                 </span>
-                <h3 className="mt-2 text-xl font-bold">{step.title}</h3>
+                <h3 className="mt-1 text-2xl font-extrabold">{step.title}</h3>
                 <p className="mt-1 text-muted-foreground">{step.body}</p>
               </li>
             ))}
