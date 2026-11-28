@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { SignOutButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, SignOutButton } from "@clerk/nextjs";
 import { ArrowLeftIcon } from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
-import { CreateAgenda } from "./landing/create-agenda";
+import { CreateAgenda, TRIAL_HREF } from "./landing/create-agenda";
 
 export const DEMO_SECTION_HREF = "/#demo";
 
+const ctaClass = "h-11 w-auto px-3 text-sm";
 const linkClass = "font-semibold underline underline-offset-2";
 const noticeClass =
   "bg-foreground px-4 py-2 text-center text-xs text-background";
@@ -51,7 +52,17 @@ export function DemoStrip(props: {
                 Volver
               </Link>
             </Button>
-            <CreateAgenda className="h-11 w-auto px-3 text-sm" />
+            <SignedOut>
+              <CreateAgenda className={ctaClass} />
+            </SignedOut>
+            {/* An open (demo) session would make sign-in land back in the demo. */}
+            <SignedIn>
+              <SignOutButton redirectUrl={TRIAL_HREF}>
+                <Button size="lg" className={ctaClass}>
+                  Crear mi agenda gratis
+                </Button>
+              </SignOutButton>
+            </SignedIn>
           </div>
         </nav>
       )}

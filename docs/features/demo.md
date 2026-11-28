@@ -8,7 +8,7 @@ A visitor can try a fictional barber's public page and shared agenda. The panel 
 
 Visitors can book with a fictional barber at `/demo` and open the same real panel from `/probar`. Everyone shares the demo account. Nightly reset replaces the data, so this is not a private sandbox or a place for real customer information.
 
-Both demo entry pages keep a sticky return to the landing's demo section (`/#demo`) and the same free-trial CTA as the landing (`/sign-in?prueba=1`). A fresh, upcoming demo booking shows those exits alongside the normal booking confirmation, including the private management link. Reopened or cancelled bookings and bookings with real businesses never show that closing screen.
+Both demo entry pages keep a sticky return to the landing's demo section (`/#demo`) and the same free-trial CTA as the landing (`/sign-in?prueba=1`). With an open session (usually the shared demo one) that CTA signs out first, or sign-in would land back in the demo agenda. A fresh, upcoming demo booking shows those exits alongside the normal booking confirmation, including the private management link. Reopened or cancelled bookings and bookings with real businesses never show that closing screen.
 
 ## Flow
 

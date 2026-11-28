@@ -1,11 +1,21 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DemoStrip } from "../demo-strip";
 
+const clerk = vi.hoisted(() => ({ signedIn: false }));
+
 vi.mock("@clerk/nextjs", () => ({
   SignOutButton: (props: { children: React.ReactNode }) => props.children,
+  SignedIn: (props: { children: React.ReactNode }) =>
+    clerk.signedIn ? props.children : null,
+  SignedOut: (props: { children: React.ReactNode }) =>
+    clerk.signedIn ? null : props.children,
 }));
+
+beforeEach(() => {
+  clerk.signedIn = false;
+});
 
 describe("DemoStrip", () => {
   it.each(["public", "entry"] as const)(
@@ -22,6 +32,22 @@ describe("DemoStrip", () => {
       expect(
         within(bar).getByRole("link", { name: "Crear mi agenda gratis" }),
       ).toHaveAttribute("href", "/sign-in?prueba=1");
+    },
+  );
+
+  it.each(["public", "entry"] as const)(
+    "signs out first when the %s demo bar CTA is tapped with an open session, so it reaches the trial and not the demo agenda",
+    (where) => {
+      clerk.signedIn = true;
+      render(<DemoStrip where={where} />);
+
+      const bar = screen.getByRole("navigation", { name: "Demo" });
+      expect(
+        within(bar).queryByRole("link", { name: "Crear mi agenda gratis" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(bar).getByRole("button", { name: "Crear mi agenda gratis" }),
+      ).toBeVisible();
     },
   );
 
