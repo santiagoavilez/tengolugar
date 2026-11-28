@@ -37,15 +37,15 @@ export function Hero(props: {
     <section className="overflow-hidden bg-[hsl(var(--night))] text-white">
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 md:pb-24 md:pt-20">
         <h1 className="landing-rise max-w-4xl text-balance text-4xl font-extrabold leading-tight tracking-[-0.03em] md:text-7xl">
-          Dejá de agendar turnos{" "}
-          <span className="text-[hsl(var(--mint))]">por WhatsApp</span>
+          Que te reserven{" "}
+          <span className="text-[hsl(var(--mint))]">mientras atendés</span>
         </h1>
         <p
           style={{ "--rise-delay": "80ms" } as CSSProperties}
           className="landing-rise mt-3 max-w-xl leading-snug text-white/80 md:mt-6 md:text-lg"
         >
-          Compartí tu link, tus clientes eligen día y horario, y les llega el
-          recordatorio solo. Menos mensajes, menos ausencias.
+          Compartí tu link y tus clientes eligen día y horario solos, a
+          cualquier hora. A vos te llega el aviso al celu.
         </p>
         <p
           style={{ "--rise-delay": "120ms" } as CSSProperties}

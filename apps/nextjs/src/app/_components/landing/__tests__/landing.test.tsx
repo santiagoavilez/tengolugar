@@ -192,11 +192,11 @@ describe("hero", () => {
     render(<Hero whatsappReminders />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Dejá de agendar turnos por WhatsApp",
+      "Que te reserven mientras atendés",
     );
     expect(
       screen.getByText(
-        "Compartí tu link, tus clientes eligen día y horario, y les llega el recordatorio solo. Menos mensajes, menos ausencias.",
+        "Compartí tu link y tus clientes eligen día y horario solos, a cualquier hora. A vos te llega el aviso al celu.",
       ),
     ).toBeInTheDocument();
     expect(

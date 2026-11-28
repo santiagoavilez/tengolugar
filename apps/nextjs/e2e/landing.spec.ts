@@ -7,7 +7,7 @@ test("a visitor reads the landing, the terms and the privacy policy", async ({
 }) => {
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Dejá de agendar turnos por WhatsApp",
+    "Que te reserven mientras atendés",
   );
 
   await expect(
