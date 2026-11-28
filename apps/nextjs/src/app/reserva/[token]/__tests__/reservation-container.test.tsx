@@ -263,23 +263,58 @@ describe("reservation container", () => {
     );
   });
 
-  it("keeps the demo banner, with the way to the panel, on a demo booking", async () => {
+  it("offers the free trial and return link after a demo booking", async () => {
     api.get.mockResolvedValue(view({ isDemo: true }));
     wrap({ fresh: true });
 
     expect(
-      await screen.findByRole("link", { name: "Ver el panel del profesional" }),
+      await screen.findByRole("heading", {
+        name: "Así lo vive tu clienta. ¿Armás la tuya?",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Crear mi agenda gratis" }),
+    ).toHaveAttribute("href", "/sign-in?prueba=1");
+    expect(
+      screen.getByRole("link", { name: "Volver al inicio" }),
+    ).toHaveAttribute("href", "/#demo");
+    expect(
+      screen.getByRole("link", { name: "Ver o cancelar mi turno" }),
+    ).toHaveAttribute("href", "/reserva/tok_123");
+    expect(
+      screen.getByRole("link", { name: "Ver el panel del profesional" }),
     ).toHaveAttribute("href", "/probar");
   });
 
-  it("shows no demo banner on a real booking", async () => {
+  it("shows no demo content on a real confirmation", async () => {
     api.get.mockResolvedValue(view({ isDemo: false }));
-    wrap();
+    wrap({ fresh: true });
 
-    await screen.findByText("Tu turno está confirmado");
+    await screen.findByText("¡Listo, Juan!");
     expect(
       screen.queryByRole("link", { name: "Ver el panel del profesional" }),
     ).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Crear mi agenda gratis" }),
+    ).toBeNull();
+  });
+
+  it("does not show the closing screen when a demo booking is reopened", async () => {
+    api.get.mockResolvedValue(view({ isDemo: true }));
+    wrap();
+
+    await screen.findByText("Tu turno está confirmado");
+    expect(screen.queryByText(/Así lo vive tu clienta/)).toBeNull();
+  });
+
+  it("does not show the closing screen on a cancelled demo booking", async () => {
+    api.get.mockResolvedValue(
+      view({ isDemo: true, status: "cancelled", isUpcoming: false }),
+    );
+    wrap({ fresh: true });
+
+    await screen.findByText("Turno cancelado");
+    expect(screen.queryByText(/Así lo vive tu clienta/)).toBeNull();
   });
 
   it("inside the barber's window keeps the booking confirmed, explains why, and offers no changes", async () => {

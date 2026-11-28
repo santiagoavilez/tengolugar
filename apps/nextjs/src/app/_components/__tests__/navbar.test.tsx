@@ -11,7 +11,14 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 describe("navbar", () => {
-  it.each(["/", "/manuel", "/reserva/tok_123", "/agenda", "/agenda/servicios"])(
+  it.each([
+    "/",
+    "/manuel",
+    "/reserva/tok_123",
+    "/agenda",
+    "/agenda/servicios",
+    "/probar",
+  ])(
     "is hidden on %s (the landing, booking pages and the agenda have their own top)",
     (pathname) => {
       nav.pathname = pathname;

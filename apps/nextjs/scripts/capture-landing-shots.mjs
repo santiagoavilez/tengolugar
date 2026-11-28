@@ -35,8 +35,9 @@ const shot = async (name) => {
   await page.addStyleTag({
     content: "nextjs-portal{display:none!important}",
   });
-  const strip = page.getByText(/de demostración/).first();
-  if (await strip.count()) await strip.evaluate((el) => el.remove());
+  await page
+    .locator("[data-demo-strip]")
+    .evaluateAll((strips) => strips.forEach((strip) => strip.remove()));
   const install = page.getByText("Instalar app");
   if (await install.count())
     await install.evaluate((el) => (el.closest("a,button") ?? el).remove());

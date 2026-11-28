@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DemoStrip } from "../demo-strip";
@@ -8,6 +8,23 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 describe("DemoStrip", () => {
+  it.each(["public", "entry"] as const)(
+    "provides a way back to the landing demo and a trial CTA in the %s demo bar",
+    (where) => {
+      render(<DemoStrip where={where} />);
+
+      const bar = screen.getByRole("navigation", { name: "Demo" });
+      expect(within(bar).getByText("Estás viendo una demo")).toBeVisible();
+      expect(within(bar).getByRole("link", { name: "Volver" })).toHaveAttribute(
+        "href",
+        "/#demo",
+      );
+      expect(
+        within(bar).getByRole("link", { name: "Crear mi agenda gratis" }),
+      ).toHaveAttribute("href", "/sign-in?prueba=1");
+    },
+  );
+
   it("on the demo booking page, says nothing is real and opens the panel", () => {
     render(<DemoStrip where="public" />);
 
@@ -16,9 +33,6 @@ describe("DemoStrip", () => {
     expect(
       screen.getByRole("link", { name: "Ver el panel del profesional" }),
     ).toHaveAttribute("href", "/probar");
-    expect(
-      screen.getByRole("link", { name: "Crear mi agenda" }),
-    ).toHaveAttribute("href", "/sign-in");
   });
 
   it("in the demo panel, links the booking page and signs out to create an agenda", () => {
