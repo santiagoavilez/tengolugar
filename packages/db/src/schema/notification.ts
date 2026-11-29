@@ -8,6 +8,7 @@ export const notificationKind = pgEnum("notification_kind", [
   "booking_created",
   "booking_cancelled",
   "booking_rescheduled",
+  "deposit_proof_uploaded",
 ]);
 
 /**

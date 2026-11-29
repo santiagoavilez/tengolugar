@@ -176,6 +176,13 @@
       "when": 1794936567258,
       "tag": "0024_signup_phone_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795927167794,
+      "tag": "0025_deposit_proof_notice",
+      "breakpoints": true
     }
   ]
 }
