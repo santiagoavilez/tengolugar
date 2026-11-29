@@ -11,6 +11,7 @@ const deposit = {
   startsAt: new Date("2026-11-29T13:00:00Z"),
   uploadedAt: new Date("2026-11-28T13:00:00Z"),
   amount: 2000,
+  lateTaken: false,
 };
 const timeZone = "America/Argentina/Buenos_Aires";
 
@@ -23,6 +24,7 @@ function setup() {
       timeZone={timeZone}
       onApprove={onApprove}
       onReject={onReject}
+      onResolveLate={vi.fn()}
       busy={false}
     />,
   );

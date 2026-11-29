@@ -21,7 +21,11 @@ import {
 } from "../availability/domain";
 import { depositTerms } from "../deposit/deposit-policy";
 import { readDepositProofImage } from "../deposit/deposit-proof-image";
-import { depositState, transitionDeposit } from "../deposit/deposit-transition";
+import {
+  depositState,
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -547,10 +551,25 @@ export const createPublicBookingService = ({
       isUpcoming &&
       b.startsAt.getTime() - current.getTime() >=
         cancellationWindowHours * 3_600_000;
+    const lateDeposit =
+      b.lateProof && b.depositProofUploadedAt && status === "expired"
+        ? "taken"
+        : b.lateProof &&
+            b.depositProofUploadedAt &&
+            status === "pending_deposit"
+          ? "reactivated"
+          : (status === "pending_deposit" || status === "expired") &&
+              lateDepositState(b, current) === "expired"
+            ? b.startsAt > current
+              ? "upload"
+              : "closed"
+            : undefined;
     return {
       status,
+      ...(lateDeposit ? { lateDeposit } : {}),
       deposit:
-        status === "pending_deposit" && b.depositAmount != null
+        (status === "pending_deposit" || lateDeposit === "upload") &&
+        b.depositAmount != null
           ? {
               amount: b.depositAmount,
               alias: row.transferAlias?.trim() ? row.transferAlias : null,
@@ -600,6 +619,11 @@ export const createPublicBookingService = ({
       code: "PRECONDITION_FAILED",
       message: "Este turno ya no admite comprobantes.",
     });
+  const proofAfterStart = () =>
+    new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "El turno ya empezó y no admite comprobantes.",
+    });
 
   const destroyProof = async (
     storage: DepositProofStoragePort,
@@ -624,9 +648,12 @@ export const createPublicBookingService = ({
     const { bytes, mime } = await readDepositProofImage(file);
     const { booking, service, timezone } = await requireByToken(token);
     const { accountId, professionalId, id } = booking;
+    const current = now();
+    if (booking.startsAt <= current) throw proofAfterStart();
+    const late = lateDepositState(booking, current) === "expired";
     if (
-      transitionDeposit(depositState(booking), "upload") !== "proof_uploaded" ||
-      (booking.holdExpiresAt && booking.holdExpiresAt <= now())
+      !late &&
+      transitionDeposit(depositState(booking), "upload") !== "proof_uploaded"
     )
       throw noLongerPending();
 
@@ -635,13 +662,17 @@ export const createPublicBookingService = ({
     await depositProofs.upload(publicId, bytes, mime);
     // Only a definite miss is safe to compensate: an interrupted response
     // from the database does not prove the reference failed to commit.
-    const updated = await repository.recordDepositProof(
-      { accountId, professionalId, id, token },
-      publicId,
-      now(),
-    );
+    const scope = { accountId, professionalId, id, token };
+    const onTime = late
+      ? null
+      : await repository.recordDepositProof(scope, publicId, now());
+    // The deadline may pass while Cloudinary stages the upload.
+    const updated = onTime
+      ? { ...onTime, outcome: undefined }
+      : await repository.recordLateDepositProof(scope, publicId, now);
     if (!updated) {
       await destroyProof(depositProofs, publicId);
+      if (booking.startsAt <= now()) throw proofAfterStart();
       throw noLongerPending();
     }
 
@@ -651,14 +682,21 @@ export const createPublicBookingService = ({
     if (previousPublicId && previousPublicId !== publicId)
       await destroyProof(depositProofs, previousPublicId);
 
+    const client = booking.clientName ?? "Una clienta";
+    const { outcome } = updated;
     await tellBarber(accountId, professionalId, {
       kind: "deposit_proof_uploaded",
-      title: "Nueva seña",
-      body: `Recibiste un comprobante para ${service?.name ?? "un turno"} · ${shortWhen(booking.startsAt, timezone)}`,
+      title: outcome ? "Seña tardía" : "Nueva seña",
+      body:
+        outcome === "reactivated"
+          ? `${client} mandó la seña tarde, el turno sigue en pie, validala`
+          : outcome === "taken"
+            ? `${client} transfirió la seña tarde y el lugar ya estaba ocupado`
+            : `Recibiste un comprobante para ${service?.name ?? "un turno"} · ${shortWhen(booking.startsAt, timezone)}`,
       startsAt: booking.startsAt,
       timeZone: timezone,
     });
-    return { ok: true as const };
+    return outcome ? { ok: true as const, outcome } : { ok: true as const };
   };
 
   const assertChangeable = (row: Row) => {
@@ -734,6 +772,7 @@ export const createPublicBookingService = ({
           depositAmount: booking.depositAmount,
           depositProofPublicId: booking.depositProofPublicId,
           depositProofUploadedAt: booking.depositProofUploadedAt,
+          ...(booking.lateProof ? { lateProof: true } : {}),
           serviceId: service.id,
           // The client keeps the price they booked at.
           price: booking.price ?? service.price,

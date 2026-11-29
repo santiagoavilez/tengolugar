@@ -104,6 +104,82 @@ describe("public booking (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("allows exactly one active booking when late revival races a new public booking", async () => {
+    const { account, professional, svc } = await seedBarber("race");
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      status: "pending_deposit",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-race-token",
+      serviceId: svc.id,
+    });
+    const client = service({
+      depositProofs: {
+        folder: "test",
+        upload: () => Promise.resolve(),
+        destroy: () => Promise.resolve(),
+      },
+    });
+    const receipt = new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]);
+    const [proof, replacement] = await Promise.allSettled([
+      client.uploadDepositProof("late-race-token", receipt),
+      book("race", svc.id, late.startsAt),
+    ]);
+    const rows = await testDb().select().from(Booking);
+    expect(
+      rows.filter(
+        (row) => row.status === "confirmed" || row.status === "pending_deposit",
+      ),
+    ).toHaveLength(1);
+    expect(proof).toMatchObject({ status: "fulfilled" });
+    expect(rows.find((row) => row.id === late.id)).toMatchObject({
+      status:
+        replacement.status === "fulfilled" ? "expired" : "pending_deposit",
+      lateProof: true,
+      depositProofPublicId: expect.any(String),
+    });
+    expect(await client.get("late-race-token")).toMatchObject({
+      lateDeposit: replacement.status === "fulfilled" ? "taken" : "reactivated",
+    });
+  });
+
+  it("keeps a late receipt on the expired row when the overlap constraint rejects revival", async () => {
+    const { account, professional, svc } = await seedBarber("taken");
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      status: "expired",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-taken-token",
+      serviceId: svc.id,
+    });
+    await book("taken", svc.id, late.startsAt);
+    const client = service({
+      depositProofs: {
+        folder: "test",
+        upload: () => Promise.resolve(),
+        destroy: () => Promise.resolve(),
+      },
+    });
+    await expect(
+      client.uploadDepositProof(
+        "late-taken-token",
+        new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]),
+      ),
+    ).resolves.toEqual({ ok: true, outcome: "taken" });
+    const row = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, late.id),
+    });
+    expect(row).toMatchObject({
+      status: "expired",
+      lateProof: true,
+      depositProofPublicId: expect.any(String),
+    });
+  });
+
   it("records proof against only a live scoped booking and returns the previous asset", async () => {
     const a = await seedBarber("receipt-a");
     const b = await seedBarber("receipt-b");
@@ -152,7 +228,8 @@ describe("public booking (real Postgres)", () => {
       depositProofPublicId: publicId,
       depositProofUploadedAt: NOW,
     });
-    const replacementAt = at("12:01");
+    // Before the 12:00 start: a receipt after the start is refused (S8.12).
+    const replacementAt = new Date(NOW.getTime() + 30_000);
     const previousAssets = await Promise.all([
       repository.recordDepositProof(scope, nextId, replacementAt),
       repository.recordDepositProof(scope, thirdId, replacementAt),
@@ -232,6 +309,7 @@ describe("public booking (real Postgres)", () => {
       serviceId: svc.id,
       depositProofPublicId: "test/deposit-proofs/receipt/original",
       depositProofUploadedAt: NOW,
+      lateProof: true,
     });
     const result = await service().reschedule({
       token: "receipt-private-token",
@@ -252,6 +330,7 @@ describe("public booking (real Postgres)", () => {
       depositAmount: 5000,
       depositProofPublicId: original.depositProofPublicId,
       depositProofUploadedAt: NOW,
+      lateProof: true,
     });
     expect(
       (await service().get("receipt-private-token")).deposit,

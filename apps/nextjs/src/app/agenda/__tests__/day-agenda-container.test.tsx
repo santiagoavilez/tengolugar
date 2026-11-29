@@ -101,6 +101,7 @@ vi.mock("~/trpc/react", () => ({
       },
       approveDeposit: { mutationOptions: (o: object) => o },
       rejectDeposit: { mutationOptions: (o: object) => o },
+      resolveLateDeposit: { mutationOptions: (o: object) => o },
     },
     service: {
       list: {

@@ -1,3 +1,5 @@
+import { normalizeArgentineWhatsapp } from "@acme/db";
+
 import { longDate, timeOf, todayIn } from "./schedule-exceptions";
 
 /** "Lunes 9 de noviembre · 10:00–10:30" in the barber's zone. */
@@ -34,6 +36,19 @@ export const barberWhatsappUrl = (
   return text
     ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
     : `https://wa.me/${digits}`;
+};
+
+export const normalizedWhatsappUrl = (phone: string | null, text?: string) =>
+  barberWhatsappUrl(phone ? normalizeArgentineWhatsapp(phone) : null, text);
+
+export const lateDepositClientMessage = (
+  clientName: string,
+  startsAt: Date,
+  timeZone: string,
+) => {
+  const when = `${longDate(todayIn(startsAt, timeZone))} a las ${timeOf(startsAt, timeZone)}`;
+  const greeting = clientName.length ? `Hola ${clientName}` : "Hola";
+  return `${greeting}, vi que transferiste la seña pero el turno del ${when} ya estaba tomado. ¿Te devuelvo la plata o te paso otro horario?`;
 };
 
 export const placeQuery = (

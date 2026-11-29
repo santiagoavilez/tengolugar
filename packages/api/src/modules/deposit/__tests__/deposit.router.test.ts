@@ -11,6 +11,7 @@ const service = vi.hoisted(() => ({
   pendingDeposits: vi.fn(),
   approveDeposit: vi.fn(),
   rejectDeposit: vi.fn(),
+  resolveLateDeposit: vi.fn(),
   openProof: vi.fn(),
 }));
 const findContextByClerkUserId = vi.hoisted(() => vi.fn());
@@ -42,8 +43,14 @@ it("delegates all professional procedures with context IDs, not input", async ()
     professionalId: "foreign",
     reason: "not_received",
   });
+  await caller.resolveLateDeposit({ bookingId, accountId: "foreign" });
   expect(service.pendingDeposits).toHaveBeenCalledWith(scope, access, "owner");
   expect(service.approveDeposit).toHaveBeenCalledWith(scope, access, bookingId);
+  expect(service.resolveLateDeposit).toHaveBeenCalledWith(
+    scope,
+    access,
+    bookingId,
+  );
   expect(service.rejectDeposit).toHaveBeenCalledWith(
     scope,
     access,

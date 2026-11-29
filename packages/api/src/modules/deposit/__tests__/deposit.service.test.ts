@@ -12,6 +12,7 @@ function createTestService() {
   const repository = {
     listPending: vi.fn<DepositRepository["listPending"]>(),
     resolve: vi.fn<DepositRepository["resolve"]>(),
+    resolveLate: vi.fn<DepositRepository["resolveLate"]>(),
     findProof: vi.fn<DepositRepository["findProof"]>(),
   };
   const onCancelled = vi.fn();
@@ -42,6 +43,7 @@ describe("professional deposits", () => {
         startsAt: now,
         amount: 2000,
         uploadedAt: now,
+        lateTaken: false,
       },
     ]);
 
@@ -56,6 +58,7 @@ describe("professional deposits", () => {
         startsAt: now,
         amount: 2000,
         uploadedAt: now,
+        lateTaken: false,
       },
     ]);
     expect(repository.listPending).toHaveBeenCalledWith(scope, now);

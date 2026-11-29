@@ -9,6 +9,7 @@ const countdown = (seconds: number) =>
 
 export function DepositProof(props: {
   amount: number;
+  late?: boolean;
   alias: string | null;
   secondsLeft: number | null;
   received: boolean;
@@ -35,31 +36,37 @@ export function DepositProof(props: {
       aria-label="Seña por transferencia"
       className="flex flex-col gap-4 rounded-xl border p-4"
     >
-      <div>
-        <p className="text-sm text-muted-foreground">Monto de la seña</p>
-        <p className="text-xl font-semibold">{formatPrice(props.amount)}</p>
-      </div>
-      {props.alias ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">Alias de destino</p>
-            <p className="break-all font-medium">{props.alias}</p>
+      {!props.late && (
+        <>
+          <div>
+            <p className="text-sm text-muted-foreground">Monto de la seña</p>
+            <p className="text-xl font-semibold">{formatPrice(props.amount)}</p>
           </div>
-          <Button type="button" variant="outline" onClick={props.onCopy}>
-            Copiar alias
-          </Button>
-        </div>
-      ) : (
-        <p>
-          No transfieras: el alias no está disponible. Si ya transferiste, podés
-          enviar el comprobante.
-        </p>
-      )}
-      {props.copyMessage && <p role="status">{props.copyMessage}</p>}
-      {props.alias && (
-        <p className="text-sm">
-          Transferí ese monto al alias y enviá el comprobante acá.
-        </p>
+          {props.alias ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">
+                  Alias de destino
+                </p>
+                <p className="break-all font-medium">{props.alias}</p>
+              </div>
+              <Button type="button" variant="outline" onClick={props.onCopy}>
+                Copiar alias
+              </Button>
+            </div>
+          ) : (
+            <p>
+              No transfieras: el alias no está disponible. Si ya transferiste,
+              podés enviar el comprobante.
+            </p>
+          )}
+          {props.copyMessage && <p role="status">{props.copyMessage}</p>}
+          {props.alias && (
+            <p className="text-sm">
+              Transferí ese monto al alias y enviá el comprobante acá.
+            </p>
+          )}
+        </>
       )}
       {props.secondsLeft !== null && (
         <p className="text-sm">

@@ -6,6 +6,7 @@ type DepositAction =
   | "upload"
   | "expire"
   | "accept_late_proof"
+  | "record_taken_proof"
   | "approve"
   | "pay_at_venue"
   | "reject"
@@ -30,7 +31,10 @@ const transitions: Record<
     cancel: "cancelled",
   },
   confirmed: { no_show: "no_show", cancel: "cancelled" },
-  expired: { accept_late_proof: "proof_uploaded" },
+  expired: {
+    accept_late_proof: "proof_uploaded",
+    record_taken_proof: "expired",
+  },
   cancelled: {},
   no_show: {},
 };
@@ -52,3 +56,21 @@ export const transitionDeposit = (
   state: DepositState | null,
   action: DepositAction,
 ): DepositState | null => (state ? (transitions[state][action] ?? null) : null);
+
+// Lazy expiry releases the slot even if the cron has not persisted the status.
+export const lateDepositState = (
+  booking: Pick<
+    typeof Booking.$inferSelect,
+    "status" | "depositProofUploadedAt" | "holdExpiresAt"
+  >,
+  at: Date,
+) => {
+  if (booking.depositProofUploadedAt) return null;
+  const state = depositState(booking);
+  if (state === "expired") return state;
+  return state === "pending_deposit" &&
+    booking.holdExpiresAt &&
+    booking.holdExpiresAt <= at
+    ? transitionDeposit(state, "expire")
+    : null;
+};

@@ -31,6 +31,63 @@ type DbType = typeof DbClient;
 const clientKey = sql<string>`coalesce(nullif(regexp_replace(coalesce(${Booking.clientPhone}, ''), '[^0-9]', '', 'g'), ''), 'name:' || lower(btrim(${Booking.clientName})))`;
 export type TxType = Parameters<Parameters<DbType["transaction"]>[0]>[0];
 
+interface Slot {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export const lockBookingSchedule = (
+  tx: TxType,
+  accountId: string,
+  professionalId: string,
+) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`schedule:${accountId}:${professionalId}`}))`,
+  );
+
+export const hasScheduleException = async (
+  tx: TxType,
+  accountId: string,
+  professionalId: string,
+  slot: Slot,
+) => {
+  const [exception] = await tx
+    .select({ id: ScheduleException.id })
+    .from(ScheduleException)
+    .where(
+      and(
+        eq(ScheduleException.accountId, accountId),
+        eq(ScheduleException.professionalId, professionalId),
+        lt(ScheduleException.startsAt, slot.endsAt),
+        gt(ScheduleException.endsAt, slot.startsAt),
+      ),
+    )
+    .limit(1);
+  return !!exception;
+};
+
+export const expireOverlappingHolds = (
+  tx: TxType,
+  accountId: string,
+  professionalId: string,
+  slot: Slot,
+  now: Date,
+) =>
+  tx
+    .update(Booking)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        eq(Booking.accountId, accountId),
+        eq(Booking.professionalId, professionalId),
+        eq(Booking.status, "pending_deposit"),
+        lte(Booking.holdExpiresAt, now),
+        isNull(Booking.depositProofUploadedAt),
+        lt(Booking.startsAt, slot.endsAt),
+        gt(Booking.endsAt, slot.startsAt),
+      ),
+    );
+
 export type BookingData = Omit<
   typeof Booking.$inferInsert,
   "id" | "accountId" | "professionalId" | "createdAt" | "updatedAt"
@@ -159,29 +216,21 @@ export const createBookingRepository = (db: DbType) => {
   ) =>
     db.transaction(async (tx) => {
       // Both inserts lock before reading the other table, including public reschedules.
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`schedule:${accountId}:${professionalId}`}))`,
-      );
+      await lockBookingSchedule(tx, accountId, professionalId);
       await guard?.(tx);
       const historical =
         data.kind === "appointment" &&
         data.status === "completed" &&
         data.startsAt < now;
-      const exceptions = await tx
-        .select({ id: ScheduleException.id })
-        .from(ScheduleException)
-        .where(
-          and(
-            eq(ScheduleException.accountId, accountId),
-            eq(ScheduleException.professionalId, professionalId),
-            lt(ScheduleException.startsAt, data.endsAt),
-            gt(ScheduleException.endsAt, data.startsAt),
-          ),
-        )
-        .limit(1);
+      const hasException = await hasScheduleException(
+        tx,
+        accountId,
+        professionalId,
+        data,
+      );
       // Only client bookings (createdBy null) are kept out of exceptions; the
       // barber may squeeze someone into their own break, as before BOOK-003.
-      if (!data.createdBy && !historical && exceptions.length > 0)
+      if (!data.createdBy && !historical && hasException)
         throw new ScheduleConflictError();
       if (historical) {
         // Completed rows bypass the exclusion constraint, so a retried save
@@ -209,7 +258,7 @@ export const createBookingRepository = (db: DbType) => {
           .limit(1);
         if (same) return { ...same, overlapWarning: false };
       }
-      let overlapWarning = historical && exceptions.length > 0;
+      let overlapWarning = historical && hasException;
       if (historical) {
         const overlaps = await tx
           .select({ id: Booking.id })
@@ -230,20 +279,8 @@ export const createBookingRepository = (db: DbType) => {
           .limit(1);
         overlapWarning ||= overlaps.length > 0;
       }
-      if (!historical) {
-        await tx
-          .update(Booking)
-          .set({ status: "expired", updatedAt: now })
-          .where(
-            and(
-              owned(accountId, professionalId),
-              eq(Booking.status, "pending_deposit"),
-              lte(Booking.holdExpiresAt, now),
-              lt(Booking.startsAt, data.endsAt),
-              gt(Booking.endsAt, data.startsAt),
-            ),
-          );
-      }
+      if (!historical)
+        await expireOverlappingHolds(tx, accountId, professionalId, data, now);
       const [row] = await tx
         .insert(Booking)
         .values({ ...data, accountId, professionalId })
@@ -282,8 +319,14 @@ export const createBookingRepository = (db: DbType) => {
         and(
           owned(accountId, professionalId),
           eq(Booking.id, id),
-          // A concurrent completed/no_show (or cancel) must lose, not be overwritten.
-          inArray(Booking.status, ["confirmed", "pending_deposit"]),
+          // A stale cancellation must not erase the chance to send a late receipt.
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
         ),
       )
       .returning();

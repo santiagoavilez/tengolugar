@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   list: vi.fn(),
   approve: vi.fn(),
   reject: vi.fn(),
+  resolveLate: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock("~/trpc/react", () => ({
@@ -30,6 +31,12 @@ vi.mock("~/trpc/react", () => ({
         mutationOptions: (opts: object) => ({
           ...opts,
           mutationFn: api.reject,
+        }),
+      },
+      resolveLateDeposit: {
+        mutationOptions: (opts: object) => ({
+          ...opts,
+          mutationFn: api.resolveLate,
         }),
       },
     },
@@ -55,7 +62,41 @@ beforeEach(() => {
   api.list.mockResolvedValueOnce([deposit]).mockResolvedValue([]);
   api.approve.mockResolvedValue(undefined);
   api.reject.mockResolvedValue(undefined);
+  api.resolveLate.mockResolvedValue(undefined);
   api.refresh.mockResolvedValue(undefined);
+});
+
+it("shows the late receipt for a taken slot and resolves it without approving", async () => {
+  api.list
+    .mockReset()
+    .mockResolvedValueOnce([
+      { ...deposit, clientPhone: "2984 123456", lateTaken: true },
+    ])
+    .mockResolvedValue([]);
+  setup();
+  const link = await screen.findByRole("link", {
+    name: "Avisarle por WhatsApp",
+  });
+  expect(decodeURIComponent(link.getAttribute("href") ?? "")).toMatch(
+    /^https:\/\/wa.me\/5492984123456\?text=Hola Ana, vi que transferiste la seña pero el turno del .+ ya estaba tomado\. ¿Te devuelvo la plata o te paso otro horario\?$/,
+  );
+  expect(
+    screen.getByRole("link", { name: "Ver comprobante ampliado" }),
+  ).toHaveAttribute("href", "/api/deposit-proof/booking-id");
+  expect(
+    screen.queryByRole("button", { name: "Aprobar" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Marcar como resuelto" }));
+  await waitFor(() =>
+    expect(api.resolveLate.mock.calls[0]?.[0]).toEqual({
+      bookingId: "booking-id",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Marcar como resuelto" }),
+    ).not.toBeInTheDocument(),
+  );
 });
 
 function setup() {

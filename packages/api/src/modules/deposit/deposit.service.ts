@@ -88,6 +88,20 @@ export const createDepositService = ({
       id: string,
       reason: DepositRejectionReason,
     ) => resolve(scope, access, id, { status: "cancelled", reason }),
+    async resolveLateDeposit(
+      scope: DepositScope,
+      access: DepositAccess,
+      id: string,
+    ) {
+      requireAccess(access);
+      const resolved = await repository.resolveLate(scope, id, now());
+      if (!resolved)
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Este comprobante tardío ya no está pendiente.",
+        });
+      return resolved;
+    },
     async openProof(scope: DepositScope, access: DepositAccess, id: string) {
       requireAccess(access);
       const proof = await repository.findProof(scope, id);

@@ -17,6 +17,10 @@ import {
 } from "@acme/ui/card";
 import { Label } from "@acme/ui/label";
 
+import {
+  lateDepositClientMessage,
+  normalizedWhatsappUrl,
+} from "~/lib/public-booking-links";
 import { formatPrice } from "~/lib/service-format";
 
 const REASONS: Record<DepositRejectionReason, string> = {
@@ -32,12 +36,14 @@ export function PendingDepositCard({
   busy,
   onApprove,
   onReject,
+  onResolveLate,
 }: {
   deposit: RouterOutputs["deposit"]["pendingDeposits"][number];
   timeZone: string;
   busy: boolean;
   onApprove: () => void;
   onReject: (reason: DepositRejectionReason) => void;
+  onResolveLate: () => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<DepositRejectionReason | "">("");
@@ -49,11 +55,23 @@ export function PendingDepositCard({
     dateStyle: "medium",
     timeStyle: "short",
   }).format(deposit.startsAt);
+  const clientChat = deposit.lateTaken
+    ? normalizedWhatsappUrl(
+        deposit.clientPhone,
+        lateDepositClientMessage(
+          deposit.clientName ?? "",
+          deposit.startsAt,
+          timeZone,
+        ),
+      )
+    : null;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Nueva seña</CardTitle>
+        <CardTitle>
+          {deposit.lateTaken ? "Seña tardía: lugar tomado" : "Nueva seña"}
+        </CardTitle>
         <CardDescription>{deposit.clientName ?? "Cliente"}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -103,7 +121,27 @@ export function PendingDepositCard({
         )}
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
-        {rejecting ? (
+        {deposit.lateTaken ? (
+          <>
+            {clientChat ? (
+              <Button asChild variant="outline" size="sm">
+                <a href={clientChat} target="_blank" rel="noreferrer">
+                  Avisarle por WhatsApp
+                </a>
+              </Button>
+            ) : deposit.clientPhone ? (
+              <span className="select-all text-sm">{deposit.clientPhone}</span>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={onResolveLate}
+            >
+              Marcar como resuelto
+            </Button>
+          </>
+        ) : rejecting ? (
           <>
             <Button
               type="button"

@@ -11,6 +11,7 @@ import {
 
 import { Button } from "@acme/ui/button";
 
+import type { LateProofOutcome } from "~/app/_components/deposit-proof-container";
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
 import { DemoStrip } from "~/app/_components/demo-strip";
@@ -48,6 +49,10 @@ export function ReservationContainer(props: {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
+  const [lastLateProof, setLastLateProof] = useState<{
+    token: string;
+    outcome: LateProofOutcome;
+  }>();
   // Rescheduling: the picked day, then the picked start (null = closed).
   const [rescheduleDate, setRescheduleDate] = useState<string | null>(null);
   const [newStart, setNewStart] = useState<Date | null>(null);
@@ -60,9 +65,13 @@ export function ReservationContainer(props: {
     refetchInterval: ({ state }) => (state.data ? RESERVATION_POLL_MS : false),
     refetchIntervalInBackground: false,
   });
-  const refreshDeposit = useCallback(() => {
-    void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
-  }, [queryClient, trpc]);
+  const refreshDeposit = useCallback(
+    (outcome?: LateProofOutcome) => {
+      if (outcome) setLastLateProof({ token: props.token, outcome });
+      void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
+    },
+    [props.token, queryClient, trpc],
+  );
   const cancel = useMutation(
     trpc.publicBooking.cancel.mutationOptions({
       onSuccess: async () => {
@@ -150,21 +159,45 @@ export function ReservationContainer(props: {
 
   const data = query.data;
   const pendingDeposit = data.status === "pending_deposit";
-  const deposit = !data.depositExpired && data.deposit && (
-    <DepositProofContainer
-      key={props.token}
-      token={props.token}
-      deposit={data.deposit}
-      onChanged={refreshDeposit}
-    />
-  );
+  const lateOutcome =
+    data.lateDeposit === "taken" || data.lateDeposit === "reactivated"
+      ? data.lateDeposit
+      : (pendingDeposit || data.status === "expired") &&
+          lastLateProof?.token === props.token
+        ? lastLateProof.outcome
+        : undefined;
+  const locationName = data.locationName?.trim();
+  const business = locationName?.length ? locationName : data.professional.name;
+  const deposit =
+    lateOutcome === "taken" ? (
+      <p role="status">
+        El lugar ya fue tomado. Le avisamos a {business} para que te devuelva la
+        seña o te ofrezca otro horario.
+      </p>
+    ) : lateOutcome === "reactivated" ? (
+      <p role="status">Recibimos tu comprobante, tu turno sigue en pie</p>
+    ) : (!data.depositExpired || data.lateDeposit === "upload") &&
+      data.deposit ? (
+      <DepositProofContainer
+        key={props.token}
+        token={props.token}
+        deposit={data.deposit}
+        late={data.lateDeposit === "upload"}
+        onChanged={refreshDeposit}
+      />
+    ) : null;
   // The demo's bookings keep the demo banner (the way to the panel).
   const banner = data.isDemo && (
     <div className="-mx-4 -mt-10 mb-6">
       <DemoStrip where="reservation" />
     </div>
   );
-  if (props.fresh && data.isUpcoming && data.status !== "cancelled") {
+  if (
+    props.fresh &&
+    data.isUpcoming &&
+    data.status !== "cancelled" &&
+    lateOutcome !== "taken"
+  ) {
     const serviceName = data.service?.name ?? "Turno";
     return (
       <>
@@ -201,7 +234,17 @@ export function ReservationContainer(props: {
     <>
       {banner}
       <ReservationView
-        data={query.data}
+        data={
+          lateOutcome === "taken"
+            ? {
+                ...data,
+                isUpcoming: false,
+                canCancel: false,
+                canReschedule: false,
+                depositExpired: true,
+              }
+            : data
+        }
         confirmingCancel={confirming}
         isCancelling={cancel.isPending}
         error={error}
@@ -214,6 +257,7 @@ export function ReservationContainer(props: {
           setRescheduleDate(days[0]?.date ?? null);
         }}
         rescheduler={
+          lateOutcome !== "taken" &&
           rescheduleDate && (
             <ReschedulePanel
               days={days}
@@ -257,6 +301,8 @@ export function ReservationContainer(props: {
           <BookingReminder token={props.token} deposit={pendingDeposit} />
         }
         deposit={deposit}
+        lateOutcome={lateOutcome}
+        lateUploadClosed={data.lateDeposit === "closed"}
       />
     </>
   );

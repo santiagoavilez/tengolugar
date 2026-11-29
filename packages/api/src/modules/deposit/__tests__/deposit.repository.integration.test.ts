@@ -58,6 +58,32 @@ describe("deposit repositories (real Postgres)", () => {
   beforeEach(truncateAll);
   afterAll(closeTestDb);
 
+  it("keeps an unresolved late receipt scoped and out of pruning until it is resolved", async () => {
+    const own = await seedScope("own");
+    const colleague = await seedScope("colleague", own.accountId);
+    const late = await proofBooking(own, 2, {
+      status: "expired",
+      lateProof: true,
+      depositProofUploadedAt: plusHours(-1000),
+    });
+    expect(await repo().listPending(own, now)).toMatchObject([
+      { bookingId: late.id, lateTaken: true },
+    ]);
+    expect(await repo().listPending(colleague, now)).toEqual([]);
+    expect(await pruneRepo().findExpiredProofs(plusHours(-720), 20)).toEqual(
+      [],
+    );
+    expect(await repo().resolveLate(colleague, late.id, now)).toBeUndefined();
+    expect(await repo().resolveLate(own, late.id, now)).toEqual({
+      id: late.id,
+    });
+    expect(await repo().resolveLate(own, late.id, now)).toBeUndefined();
+    expect(await repo().listPending(own, now)).toEqual([]);
+    expect(
+      await pruneRepo().findExpiredProofs(plusHours(-720), 20),
+    ).toHaveLength(1);
+  });
+
   it("lists only scoped, live, proven pending bookings, oldest proof first", async () => {
     const own = await seedScope("own");
     const abroad = await seedScope("foreign");
@@ -89,6 +115,7 @@ describe("deposit repositories (real Postgres)", () => {
         startsAt: earlier.startsAt,
         amount: 2000,
         uploadedAt: plusHours(-3),
+        lateTaken: false,
         service: "Corte",
         clientName: "Ana",
         clientPhone: "5491112345678",
@@ -98,6 +125,7 @@ describe("deposit repositories (real Postgres)", () => {
         startsAt: later.startsAt,
         amount: 2000,
         uploadedAt: plusHours(-2),
+        lateTaken: false,
         service: null,
         clientName: "Ana",
         clientPhone: "5491112345678",

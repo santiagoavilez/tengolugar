@@ -42,7 +42,16 @@ export function PendingDepositsContainer({ timeZone }: { timeZone: string }) {
       },
     }),
   );
-  const busy = approve.isPending || reject.isPending;
+  const resolveLate = useMutation(
+    trpc.deposit.resolveLateDeposit.mutationOptions({
+      onSuccess: refresh,
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        void refresh();
+      },
+    }),
+  );
+  const busy = approve.isPending || reject.isPending || resolveLate.isPending;
 
   if (!pending.data && pending.isError)
     return (
@@ -66,6 +75,9 @@ export function PendingDepositsContainer({ timeZone }: { timeZone: string }) {
           onApprove={() => approve.mutate({ bookingId: deposit.bookingId })}
           onReject={(reason) =>
             reject.mutate({ bookingId: deposit.bookingId, reason })
+          }
+          onResolveLate={() =>
+            resolveLate.mutate({ bookingId: deposit.bookingId })
           }
         />
       ))}

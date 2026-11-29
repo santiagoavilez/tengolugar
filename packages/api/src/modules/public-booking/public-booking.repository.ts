@@ -19,7 +19,17 @@ import {
 } from "@acme/db";
 
 import type { BookingData, TxType } from "../booking/booking.repository";
-import { createBookingRepository } from "../booking/booking.repository";
+import { exclusionViolation } from "../../lib/pg-errors";
+import {
+  createBookingRepository,
+  expireOverlappingHolds,
+  hasScheduleException,
+  lockBookingSchedule,
+} from "../booking/booking.repository";
+import {
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { createGalleryRepository } from "../gallery/gallery.repository";
 
 /** The phone already holds the maximum of upcoming bookings with this barber. */
@@ -325,17 +335,23 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  const proofScope = (scope: DepositProofScope) =>
+    and(
+      eq(Booking.accountId, scope.accountId),
+      eq(Booking.professionalId, scope.professionalId),
+      eq(Booking.id, scope.id),
+      eq(Booking.accessToken, scope.token),
+      eq(Booking.kind, "appointment"),
+    );
+
   const recordDepositProof = async (
     scope: DepositProofScope,
     publicId: string,
     uploadedAt: Date,
   ) => {
     const liveBooking = and(
-      eq(Booking.accountId, scope.accountId),
-      eq(Booking.professionalId, scope.professionalId),
-      eq(Booking.id, scope.id),
-      eq(Booking.accessToken, scope.token),
-      eq(Booking.kind, "appointment"),
+      proofScope(scope),
+      gt(Booking.startsAt, uploadedAt),
       eq(Booking.status, "pending_deposit"),
       or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, uploadedAt)),
     );
@@ -365,6 +381,74 @@ export const createPublicBookingRepository = (db: DbType) => {
       .returning({ previousPublicId: previous.depositProofPublicId });
     return updated ?? null;
   };
+
+  const recordLateDepositProof = (
+    scope: DepositProofScope,
+    publicId: string,
+    now: () => Date,
+  ) =>
+    db.transaction(async (tx) => {
+      const { accountId, professionalId } = scope;
+      await lockBookingSchedule(tx, accountId, professionalId);
+      const [booking] = await tx
+        .select({
+          status: Booking.status,
+          startsAt: Booking.startsAt,
+          endsAt: Booking.endsAt,
+          holdExpiresAt: Booking.holdExpiresAt,
+          depositProofUploadedAt: Booking.depositProofUploadedAt,
+          depositProofPublicId: Booking.depositProofPublicId,
+        })
+        .from(Booking)
+        .where(proofScope(scope))
+        .for("update");
+      if (!booking) return null;
+      const at = now();
+      if (booking.startsAt <= at) return null;
+      const state = lateDepositState(booking, at);
+      if (state !== "expired") return null;
+
+      const proof = {
+        depositProofPublicId: publicId,
+        depositProofUploadedAt: at,
+        lateProof: true,
+        updatedAt: at,
+      };
+      const previousPublicId = booking.depositProofPublicId;
+      if (
+        transitionDeposit(state, "accept_late_proof") === "proof_uploaded" &&
+        !(await hasScheduleException(tx, accountId, professionalId, booking))
+      ) {
+        await expireOverlappingHolds(
+          tx,
+          accountId,
+          professionalId,
+          booking,
+          at,
+        );
+        try {
+          // The exclusion constraint is the final judge. Roll back only the
+          // attempted revival so the late receipt can still be saved if taken.
+          await tx.transaction(async (savepoint) => {
+            await savepoint
+              .update(Booking)
+              .set({ ...proof, status: "pending_deposit", holdExpiresAt: null })
+              .where(proofScope(scope));
+          });
+          return { previousPublicId, outcome: "reactivated" as const };
+        } catch (error) {
+          if (!exclusionViolation(error)) throw error;
+        }
+      }
+
+      const status = transitionDeposit(state, "record_taken_proof");
+      if (status !== "expired") return null;
+      await tx
+        .update(Booking)
+        .set({ ...proof, status })
+        .where(proofScope(scope));
+      return { previousPublicId, outcome: "taken" as const };
+    });
 
   // Reuse insertBooking's transaction and expired-hold cleanup. Releasing the
   // token and cancelling the old row roll back together if the insert fails.
@@ -457,6 +541,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     findByToken,
     markCancelledByClient,
     recordDepositProof,
+    recordLateDepositProof,
     replaceBooking,
     findService: bookings.findService,
     listWeek,

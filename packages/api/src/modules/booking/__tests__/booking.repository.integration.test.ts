@@ -705,6 +705,24 @@ describe("booking repository (real Postgres)", () => {
   });
 
   describe("markCancelled: status guard", () => {
+    it("does not overwrite an elapsed deposit hold when a stale cancellation arrives", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const hold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "pending_deposit",
+        holdExpiresAt: NOW,
+      });
+      await expect(
+        repo().markCancelled(accA.id, proA.id, hold.id, NOW),
+      ).resolves.toBeNull();
+      const [row] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(row?.status).toBe("pending_deposit");
+    });
+
     it("does not cancel a completed or no_show booking, nor touch a cancelled one", async () => {
       const { accA, proA } = await seedTwoBarbers();
       const later = new Date(NOW.getTime() + 60_000);

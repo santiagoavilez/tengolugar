@@ -270,6 +270,122 @@ describe("reservation container", () => {
     },
   );
 
+  it("offers upload but not payment instructions for an expired hold before the appointment", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "expired",
+        depositExpired: true,
+        lateDeposit: "upload",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+        deposit: {
+          amount: 5000,
+          alias: "privado.alias",
+          holdExpiresAt: new Date(Date.now() - 1000),
+          proofUploaded: false,
+        },
+      }),
+    );
+    wrap();
+    expect(
+      await screen.findByLabelText("Comprobante de la transferencia"),
+    ).toBeEnabled();
+    expect(screen.queryByText("privado.alias")).not.toBeInTheDocument();
+  });
+
+  it("shows the stored late outcome and business WhatsApp for a taken slot", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "expired",
+        depositExpired: true,
+        lateDeposit: "taken",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
+    wrap();
+    expect(
+      await screen.findByText(
+        "El lugar ya fue tomado. Le avisamos a Barbería Centro para que te devuelva la seña o te ofrezca otro horario.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Escribir por WhatsApp" }),
+    ).toHaveAttribute("href", "https://wa.me/5492984123456");
+    expect(
+      screen.queryByLabelText("Comprobante de la transferencia"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a taken outcome and hides stale fresh actions before the refresh completes", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "pending_deposit",
+        deposit: {
+          amount: 5000,
+          alias: "ana",
+          holdExpiresAt: new Date(Date.now() + 120_000),
+          proofUploaded: false,
+        },
+      }),
+    );
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = vi.fn().mockReturnValue("blob:receipt");
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ ok: true, outcome: "taken" })),
+    );
+    try {
+      wrap({ fresh: true });
+      fireEvent.change(
+        await screen.findByLabelText("Comprobante de la transferencia"),
+        {
+          target: {
+            files: [new File(["proof"], "proof.png", { type: "image/png" })],
+          },
+        },
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Enviar comprobante" }),
+      );
+      expect(
+        await screen.findByRole("link", { name: "Escribir por WhatsApp" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Cancelar turno" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("explains that an expired hold no longer accepts receipts at the appointment start", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "expired",
+        depositExpired: true,
+        lateDeposit: "closed",
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
+    wrap();
+    expect(
+      await screen.findByText("El turno ya empezó y no admite comprobantes."),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText("Comprobante de la transferencia"),
+    ).not.toBeInTheDocument();
+  });
+
   it("polls only while visible, retains the last state on error, then shows a confirmed deposit", async () => {
     vi.useFakeTimers();
     focusManager.setFocused(true);

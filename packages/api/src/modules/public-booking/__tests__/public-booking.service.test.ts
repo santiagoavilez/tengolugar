@@ -77,6 +77,7 @@ const createTestService = () => {
     markCancelledByClient: vi.fn(),
     replaceBooking: vi.fn(),
     recordDepositProof: vi.fn(),
+    recordLateDepositProof: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
@@ -918,6 +919,7 @@ describe("public booking service: get and cancel", () => {
     });
     expect(expired).toMatchObject({
       depositExpired: true,
+      lateDeposit: "upload",
       isUpcoming: false,
       canCancel: false,
     });
@@ -940,8 +942,9 @@ describe("public booking service: get and cancel", () => {
     });
     expect(await service.get("t")).toMatchObject({
       status: "expired",
-      deposit: null,
+      deposit: { amount: 5000, proofUploaded: false },
       depositExpired: true,
+      lateDeposit: "upload",
       canCancel: false,
     });
   });
@@ -994,6 +997,31 @@ describe("public booking service: get and cancel", () => {
     );
     expect(view.status).toBe("cancelled");
     expect(view.canCancel).toBe(false);
+  });
+
+  it("does not offer a late upload when the hold deadline passes after cancellation", async () => {
+    const { repository } = createTestService();
+    let current = NOW;
+    const deadline = new Date(NOW.getTime() + 60_000);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification: verifiedPhonePort(),
+      now: () => current,
+    });
+    repository.findByToken.mockResolvedValue(
+      row({
+        status: "pending_deposit",
+        holdExpiresAt: deadline,
+        depositAmount: 5000,
+      }),
+    );
+    repository.markCancelledByClient.mockImplementation(() => {
+      current = deadline;
+      return Promise.resolve({ id: "bk_1" });
+    });
+    const view = await service.cancel("t");
+    expect(view).toMatchObject({ status: "cancelled", deposit: null });
+    expect(view).not.toHaveProperty("lateDeposit");
   });
 
   it("tells the barber when the client cancels, and only then", async () => {

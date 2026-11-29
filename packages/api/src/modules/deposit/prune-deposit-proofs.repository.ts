@@ -8,6 +8,7 @@ import {
   isNotNull,
   lt,
   ne,
+  or,
   sql,
 } from "@acme/db";
 
@@ -27,6 +28,11 @@ export const createDepositProofPruneRepository = (db: typeof Db) => {
           // An unresolved receipt is kept: without it the booking leaves the
           // queue while it keeps holding the slot.
           ne(Booking.status, "pending_deposit"),
+          or(
+            ne(Booking.status, "expired"),
+            eq(Booking.lateProof, false),
+            isNotNull(Booking.lateResolvedAt),
+          ),
         ),
       )
       .orderBy(asc(Booking.depositProofUploadedAt), asc(Booking.id))

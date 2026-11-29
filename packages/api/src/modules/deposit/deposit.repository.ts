@@ -9,6 +9,7 @@ import {
   isNull,
   or,
   Service,
+  sql,
 } from "@acme/db";
 
 export interface DepositScope {
@@ -32,6 +33,12 @@ export const createDepositRepository = (db: typeof Db) => {
       eq(Booking.status, "pending_deposit"),
       or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
     );
+  const latePending = () =>
+    and(
+      eq(Booking.status, "expired"),
+      eq(Booking.lateProof, true),
+      isNull(Booking.lateResolvedAt),
+    );
 
   const listPending = (scope: DepositScope, now: Date) =>
     db
@@ -43,6 +50,7 @@ export const createDepositRepository = (db: typeof Db) => {
         startsAt: Booking.startsAt,
         amount: Booking.depositAmount,
         uploadedAt: Booking.depositProofUploadedAt,
+        lateTaken: sql<boolean>`${Booking.status} = 'expired'`,
       })
       .from(Booking)
       .leftJoin(
@@ -56,7 +64,7 @@ export const createDepositRepository = (db: typeof Db) => {
       .where(
         and(
           owns(scope),
-          livePending(now),
+          or(livePending(now), latePending()),
           isNotNull(Booking.depositProofPublicId),
           isNotNull(Booking.depositProofUploadedAt),
         ),
@@ -126,7 +134,24 @@ export const createDepositRepository = (db: typeof Db) => {
     return proof;
   };
 
-  return { listPending, findState, resolve, findProof };
+  const resolveLate = async (scope: DepositScope, id: string, at: Date) => {
+    const [row] = await db
+      .update(Booking)
+      .set({ lateResolvedAt: at })
+      .where(
+        and(
+          owns(scope),
+          eq(Booking.id, id),
+          latePending(),
+          isNotNull(Booking.depositProofPublicId),
+          isNotNull(Booking.depositProofUploadedAt),
+        ),
+      )
+      .returning({ id: Booking.id });
+    return row;
+  };
+
+  return { listPending, findState, resolve, resolveLate, findProof };
 };
 
 export type DepositRepository = ReturnType<typeof createDepositRepository>;

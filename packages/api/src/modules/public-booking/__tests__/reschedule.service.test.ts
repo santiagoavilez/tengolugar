@@ -60,6 +60,7 @@ const setup = (hours = 0, startsAt = start) => {
     markCancelledByClient: vi.fn().mockResolvedValue({ id: "old" }),
     replaceBooking: vi.fn().mockResolvedValue({ id: "new" }),
     recordDepositProof: vi.fn(),
+    recordLateDepositProof: vi.fn(),
     listWeek: vi.fn().mockResolvedValue([]),
     listPhotos: vi.fn().mockResolvedValue([]),
   };

@@ -48,6 +48,11 @@ export const createDepositRouter = () =>
           input.reason,
         ),
       ),
+    resolveLateDeposit: professionalProcedure
+      .input(DepositBookingSchema)
+      .mutation(({ ctx, input }) =>
+        deposits.resolveLateDeposit(scope(ctx), individual, input.bookingId),
+      ),
   }) satisfies TRPCRouterRecord;
 
 // This caller is not mounted on appRouter: only the HTTP proxy serves the bytes.

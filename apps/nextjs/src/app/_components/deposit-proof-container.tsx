@@ -7,6 +7,7 @@ import type { RouterOutputs } from "@acme/api";
 import { DepositProof } from "./deposit-proof";
 
 type Deposit = NonNullable<RouterOutputs["publicBooking"]["get"]["deposit"]>;
+export type LateProofOutcome = "reactivated" | "taken";
 
 const MAX_PROOF_BYTES = 4 * 1024 * 1024;
 const UPLOAD_ERROR = "No pudimos subir el comprobante. Probá de nuevo.";
@@ -14,7 +15,8 @@ const UPLOAD_ERROR = "No pudimos subir el comprobante. Probá de nuevo.";
 export function DepositProofContainer(props: {
   deposit: Deposit;
   token: string;
-  onChanged: () => void;
+  late?: boolean;
+  onChanged: (outcome?: LateProofOutcome) => void;
 }) {
   const { deposit, token, onChanged } = props;
   const [now, setNow] = useState(Date.now);
@@ -25,7 +27,8 @@ export function DepositProofContainer(props: {
   const [error, setError] = useState<string>();
   const [copyMessage, setCopyMessage] = useState<string>();
   const received = deposit.proofUploaded || uploaded;
-  const deadline = received ? undefined : deposit.holdExpiresAt?.getTime();
+  const deadline =
+    received || props.late ? undefined : deposit.holdExpiresAt?.getTime();
   const secondsLeft =
     deadline === undefined
       ? null
@@ -105,7 +108,12 @@ export function DepositProofContainer(props: {
       ) {
         setUploaded(true);
         setFile(null);
-        onChanged();
+        const outcome = "outcome" in result ? result.outcome : undefined;
+        onChanged(
+          outcome === "reactivated" || outcome === "taken"
+            ? outcome
+            : undefined,
+        );
         return;
       }
       setError(
@@ -127,6 +135,7 @@ export function DepositProofContainer(props: {
   return (
     <DepositProof
       amount={deposit.amount}
+      late={props.late}
       alias={deposit.alias}
       secondsLeft={secondsLeft}
       received={received}

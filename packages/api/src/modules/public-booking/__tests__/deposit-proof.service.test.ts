@@ -33,6 +33,7 @@ function createTestService() {
   const record = vi
     .fn<PublicBookingRepository["recordDepositProof"]>()
     .mockResolvedValue({ previousPublicId: null });
+  const recordLate = vi.fn().mockResolvedValue(null);
   const row = {
     booking,
     service: { name: "Manicura" },
@@ -44,6 +45,7 @@ function createTestService() {
     findByToken,
     withDepositProofSlot,
     recordDepositProof: record,
+    recordLateDepositProof: recordLate,
   };
   const upload = vi
     .fn<DepositProofStoragePort["upload"]>()
@@ -67,6 +69,7 @@ function createTestService() {
     upload,
     destroy,
     record,
+    recordLate,
     now,
     recordNotice,
     notifyBarber,
@@ -202,10 +205,7 @@ it("rejects an unknown token without opening a write or sending a notice", async
   expect(notifyBarber).not.toHaveBeenCalled();
 });
 
-it.each([
-  { status: "pending_deposit", holdExpiresAt: NOW },
-  { status: "confirmed", holdExpiresAt: null },
-] as const)(
+it.each([{ status: "confirmed", holdExpiresAt: null }] as const)(
   "does not write Cloudinary for a booking that is no longer live and pending (%s)",
   async (state) => {
     const {
@@ -236,9 +236,17 @@ it.each([
   },
 );
 
-it("destroys the just-uploaded asset if the conditional update misses after the hold expires", async () => {
-  const { service, upload, record, destroy, now, recordNotice, notifyBarber } =
-    createTestService();
+it("destroys the just-uploaded asset if both guarded updates miss", async () => {
+  const {
+    service,
+    upload,
+    record,
+    recordLate,
+    destroy,
+    now,
+    recordNotice,
+    notifyBarber,
+  } = createTestService();
   now.mockReturnValueOnce(NOW).mockReturnValueOnce(HOLD);
   record.mockResolvedValueOnce(null);
 
@@ -253,12 +261,77 @@ it("destroys the just-uploaded asset if the conditional update misses after the 
   );
   const id = upload.mock.calls[0]?.[0];
   expect(record).toHaveBeenCalledExactlyOnceWith(SCOPE, id, HOLD);
+  expect(recordLate).toHaveBeenCalledExactlyOnceWith(SCOPE, id, now);
   expect(destroy).toHaveBeenCalledExactlyOnceWith(id);
   expect(record.mock.invocationCallOrder[0]).toBeLessThan(
     destroy.mock.invocationCallOrder[0] ?? 0,
   );
   expect(recordNotice).not.toHaveBeenCalled();
   expect(notifyBarber).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    "expired",
+    "reactivated",
+    "Juli mandó la seña tarde, el turno sigue en pie, validala",
+  ],
+  [
+    "pending_deposit",
+    "taken",
+    "Juli transfirió la seña tarde y el lugar ya estaba ocupado",
+  ],
+] as const)(
+  "accepts a late %s hold as %s before start",
+  async (status, outcome, body) => {
+    const {
+      service,
+      repository,
+      row,
+      record,
+      recordLate,
+      upload,
+      notifyBarber,
+      recordNotice,
+      now,
+    } = createTestService();
+    repository.findByToken.mockResolvedValueOnce({
+      ...row,
+      booking: { ...booking, status, holdExpiresAt: NOW, clientName: "Juli" },
+    });
+    recordLate.mockResolvedValueOnce({ previousPublicId: null, outcome });
+
+    await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
+      ok: true,
+      outcome,
+    });
+    expect(record).not.toHaveBeenCalled();
+    expect(recordLate).toHaveBeenCalledExactlyOnceWith(
+      SCOPE,
+      upload.mock.calls[0]?.[0],
+      now,
+    );
+    expect(notifyBarber.mock.calls[0]?.at(-1)).toMatchObject({ body });
+    expect(recordNotice.mock.calls[0]?.at(-1)).toMatchObject({ body });
+  },
+);
+
+it("refuses an expired booking at its start without staging an asset", async () => {
+  const { service, repository, row, upload } = createTestService();
+  repository.findByToken.mockResolvedValueOnce({
+    ...row,
+    booking: {
+      ...booking,
+      status: "expired",
+      startsAt: NOW,
+      holdExpiresAt: NOW,
+    },
+  });
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject({
+    code: "PRECONDITION_FAILED",
+    message: "El turno ya empezó y no admite comprobantes.",
+  });
+  expect(upload).not.toHaveBeenCalled();
 });
 
 it("switches to the replacement booking's canonical ID before removing its moved proof", async () => {

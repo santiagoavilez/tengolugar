@@ -16,6 +16,7 @@ import {
   barberWhatsappUrl,
   bookingWhen,
   mapsUrl,
+  normalizedWhatsappUrl,
 } from "~/lib/public-booking-links";
 import { formatDuration, formatPrice } from "~/lib/service-format";
 
@@ -42,6 +43,8 @@ export interface ReservationData {
 /** The client's own booking: what, when, where, and cancel or reschedule. */
 export function ReservationView(props: {
   data: ReservationData;
+  lateOutcome?: "reactivated" | "taken";
+  lateUploadClosed?: boolean;
   confirmingCancel: boolean;
   isCancelling: boolean;
   error?: string;
@@ -62,7 +65,10 @@ export function ReservationView(props: {
     .filter(Boolean)
     .join(" · ");
   const map = mapsUrl(data.locationName, data.locationAddress);
-  const chat = barberWhatsappUrl(data.professional.whatsapp);
+  const chat =
+    props.lateOutcome === "taken"
+      ? normalizedWhatsappUrl(data.professional.whatsapp)
+      : barberWhatsappUrl(data.professional.whatsapp);
   const firstName = data.professional.name.split(" ")[0];
   const windowHours = data.cancellationWindowHours;
 
@@ -130,7 +136,13 @@ export function ReservationView(props: {
         </CardContent>
       </Card>
 
-      {data.depositExpired && <DepositExpiryMessage />}
+      {data.depositExpired &&
+        !props.lateOutcome &&
+        (props.lateUploadClosed ? (
+          <p role="status">El turno ya empezó y no admite comprobantes.</p>
+        ) : (
+          <DepositExpiryMessage />
+        ))}
       {props.deposit}
       {data.isUpcoming && props.reminder}
       {data.isUpcoming && pendingDeposit && (
@@ -208,10 +220,17 @@ export function ReservationView(props: {
           <Button asChild variant="ghost" className="w-full">
             <a href={chat} target="_blank" rel="noreferrer">
               <MessageCircleIcon />
-              Escribirle a {firstName}
+              {props.lateOutcome === "taken"
+                ? "Escribir por WhatsApp"
+                : `Escribirle a ${firstName ?? ""}`}
             </a>
           </Button>
         )}
+        {!chat &&
+          props.lateOutcome === "taken" &&
+          data.professional.whatsapp && (
+            <p className="select-all text-sm">{data.professional.whatsapp}</p>
+          )}
       </div>
     </div>
   );
