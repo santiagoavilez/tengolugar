@@ -25,13 +25,21 @@ export function PendingDepositsContainer({ timeZone }: { timeZone: string }) {
   const approve = useMutation(
     trpc.deposit.approveDeposit.mutationOptions({
       onSuccess: refresh,
-      onError: (error) => toast.error(errorMessage(error)),
+      // Refresh on failure too: an already resolved or expired card must go away.
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        void refresh();
+      },
     }),
   );
   const reject = useMutation(
     trpc.deposit.rejectDeposit.mutationOptions({
       onSuccess: refresh,
-      onError: (error) => toast.error(errorMessage(error)),
+      // Refresh on failure too: an already resolved or expired card must go away.
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        void refresh();
+      },
     }),
   );
   const busy = approve.isPending || reject.isPending;

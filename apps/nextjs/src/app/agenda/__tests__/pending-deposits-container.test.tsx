@@ -35,6 +35,7 @@ vi.mock("~/trpc/react", () => ({
     },
   }),
 }));
+vi.mock("@acme/ui/toast", () => ({ toast: { error: vi.fn() } }));
 vi.mock("../_components/use-refresh-agenda", () => ({
   useRefreshAgenda: () => api.refresh,
 }));
@@ -98,6 +99,19 @@ it("submits the selected rejection reason for the card booking and refreshes bot
       expect.anything(),
     ),
   );
+  await waitFor(() =>
+    expect(screen.queryByText("Nueva seña")).not.toBeInTheDocument(),
+  );
+  expect(api.refresh).toHaveBeenCalledOnce();
+  expect(api.list).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes both views when the deposit was already resolved elsewhere, so the stale card goes away", async () => {
+  api.approve.mockRejectedValue(
+    new Error("Esta seña ya fue resuelta o venció."),
+  );
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Aprobar" }));
   await waitFor(() =>
     expect(screen.queryByText("Nueva seña")).not.toBeInTheDocument(),
   );

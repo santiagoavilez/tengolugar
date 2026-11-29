@@ -183,7 +183,7 @@ describe("deposit repositories (real Postgres)", () => {
     ]);
   });
 
-  it("prunes strictly older receipts across all accounts and statuses, clearing only exact scoped IDs", async () => {
+  it("prunes strictly older receipts across all accounts of resolved bookings, clearing only exact scoped IDs", async () => {
     const own = await seedScope("own");
     const foreign = await seedScope("foreign");
     const old = plusHours(-721);
@@ -200,6 +200,12 @@ describe("deposit repositories (real Postgres)", () => {
       depositProofUploadedAt: plusHours(-719),
     });
     await proofBooking(own, 5, { depositProofUploadedAt: cutoff });
+    // A receipt still awaiting a decision is kept: clearing it would hide the
+    // booking from the queue while it keeps holding the slot.
+    await proofBooking(own, 7, {
+      depositProofUploadedAt: old,
+      holdExpiresAt: null,
+    });
     await proofBooking(own, 6, {
       depositProofPublicId: null,
       depositProofUploadedAt: old,

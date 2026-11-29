@@ -1,5 +1,15 @@
 import type { db as Db } from "@acme/db";
-import { and, asc, Booking, eq, inArray, isNotNull, lt, sql } from "@acme/db";
+import {
+  and,
+  asc,
+  Booking,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  sql,
+} from "@acme/db";
 
 export const createDepositProofPruneRepository = (db: typeof Db) => {
   // This server-only retention job spans tenants: proof age is not account-specific.
@@ -14,6 +24,9 @@ export const createDepositProofPruneRepository = (db: typeof Db) => {
         and(
           isNotNull(Booking.depositProofPublicId),
           lt(Booking.depositProofUploadedAt, cutoff),
+          // An unresolved receipt is kept: without it the booking leaves the
+          // queue while it keeps holding the slot.
+          ne(Booking.status, "pending_deposit"),
         ),
       )
       .orderBy(asc(Booking.depositProofUploadedAt), asc(Booking.id))
