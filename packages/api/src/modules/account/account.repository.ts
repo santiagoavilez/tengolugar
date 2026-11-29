@@ -29,6 +29,8 @@ interface EditProfileInput {
   locationAddress: string;
   city: string;
   province: string;
+  depositAmount?: number | null;
+  transferAlias?: string | null;
 }
 
 export const createAccountRepository = (db: DbType, now = () => new Date()) => {
@@ -167,6 +169,8 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
           name: input.name,
           whatsapp: input.whatsapp,
           bio: input.bio,
+          depositAmount: input.depositAmount,
+          transferAlias: input.transferAlias,
           updatedAt,
         })
         .where(

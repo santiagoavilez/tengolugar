@@ -136,6 +136,44 @@ export function ProfileEditForm(props: {
         </p>
       </Field>
 
+      <Field
+        label="Monto de la seña en pesos"
+        id="depositAmount"
+        error={errors.depositAmount?.message}
+        hint="Dejá el monto vacío si no pedís seña."
+      >
+        <Input
+          id="depositAmount"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step={1}
+          aria-invalid={!!errors.depositAmount}
+          {...form.register("depositAmount", {
+            setValueAs: (value: unknown) =>
+              value === "" || value == null ? null : Number(value),
+          })}
+        />
+      </Field>
+
+      <Field
+        label="Alias para transferencias"
+        id="transferAlias"
+        error={errors.transferAlias?.message}
+        hint="Completá también el alias para pedir una seña."
+      >
+        <Input
+          id="transferAlias"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-invalid={!!errors.transferAlias}
+          {...form.register("transferAlias", {
+            setValueAs: (value: unknown) =>
+              typeof value === "string" ? value.trim() || null : null,
+          })}
+        />
+      </Field>
+
       <div className="space-y-1.5">
         <p className="text-sm font-medium">Tu link</p>
         <p className="rounded-md bg-muted/50 px-3 py-2 text-sm">

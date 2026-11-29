@@ -282,7 +282,9 @@ export const OnboardSchema = z.object({
 export const EditProfileSchema = OnboardSchema.omit({
   slug: true,
   photoPublicId: true,
-});
+}).extend(
+  UpdateProfileSchema.pick({ depositAmount: true, transferAlias: true }).shape,
+);
 
 export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
 

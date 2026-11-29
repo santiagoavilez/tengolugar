@@ -143,6 +143,56 @@ describe("account router", () => {
     expect(mockService.checkSlug).toHaveBeenCalledWith("ciro");
   });
 
+  it("editProfile passes normalized deposit settings and explicit clears to the tenant", async () => {
+    const details = {
+      name: "Juan",
+      whatsapp: "2984 123456",
+      locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
+    };
+    mockService.editProfile.mockResolvedValue({ saved: true });
+
+    expect(
+      await as("user_1").editProfile({
+        ...details,
+        depositAmount: 5000,
+        transferAlias: "  ana.unas  ",
+      }),
+    ).toEqual({ saved: true });
+    await as("user_1").editProfile({
+      ...details,
+      depositAmount: null,
+      transferAlias: null,
+    });
+
+    expect(mockService.editProfile).toHaveBeenCalledTimes(2);
+    expect(mockService.editProfile).toHaveBeenNthCalledWith(
+      1,
+      "acc_1",
+      "pro_1",
+      {
+        ...details,
+        whatsapp: "5492984123456",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+      },
+      "user_1",
+    );
+    expect(mockService.editProfile).toHaveBeenNthCalledWith(
+      2,
+      "acc_1",
+      "pro_1",
+      {
+        ...details,
+        whatsapp: "5492984123456",
+        depositAmount: null,
+        transferAlias: null,
+      },
+      "user_1",
+    );
+  });
+
   it("checkSlug lets a malformed slug reach the service (it answers invalid)", async () => {
     mockService.checkSlug.mockResolvedValue({
       available: false,

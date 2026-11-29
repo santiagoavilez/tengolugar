@@ -185,6 +185,29 @@ describe("account repository (real Postgres)", () => {
     ).toBe("Juan");
   });
 
+  it("persists deposit settings, leaves omitted values alone, and clears explicit nulls", async () => {
+    const account = await seedAccount("deposit");
+    const professional = await seedProfessional(account.id, "deposit");
+    const details = { ...input, locationName: null, bio: null };
+    const edit = (settings: {
+      depositAmount?: number | null;
+      transferAlias?: string | null;
+    }) =>
+      repo().editProfile(account.id, professional.id, {
+        ...details,
+        ...settings,
+      });
+    const terms = { depositAmount: 5000, transferAlias: "ana.unas" };
+    const cleared = { depositAmount: null, transferAlias: null };
+
+    expect((await edit(terms))?.professional).toMatchObject(terms);
+    expect((await edit({}))?.professional).toMatchObject(terms);
+    expect((await edit(cleared))?.professional).toMatchObject(cleared);
+    expect((await testDb().select().from(Professional))[0]).toMatchObject(
+      cleared,
+    );
+  });
+
   it("replacePhoto returns the photo it replaced", async () => {
     const a = await repo().onboard("user_a", input, false);
 
