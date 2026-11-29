@@ -1,0 +1,89 @@
+import { TRPCError } from "@trpc/server";
+
+import type { DepositRejectionReason } from "@acme/db";
+
+import type { ProfessionalCancellationHook } from "../booking/professional-cancellation";
+import type { DepositAccess } from "./deposit-policy";
+import type {
+  DepositRepository,
+  DepositResolution,
+  DepositScope,
+} from "./deposit.repository";
+import { visiblePhone } from "../demo/demo-phone";
+import { canResolveDeposits } from "./deposit-policy";
+
+export interface DepositProofReaderPort {
+  read: (
+    publicId: string,
+  ) => Promise<{ body: ReadableStream<Uint8Array>; contentType: string }>;
+}
+
+function requireAccess(access: DepositAccess) {
+  if (!canResolveDeposits(access))
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "No tenés permiso para gestionar señas.",
+    });
+}
+
+export const createDepositService = ({
+  repository,
+  onCancelled,
+  proofs,
+  now = () => new Date(),
+}: {
+  repository: DepositRepository;
+  onCancelled: ProfessionalCancellationHook;
+  proofs: DepositProofReaderPort;
+  now?: () => Date;
+}) => {
+  const resolve = async (
+    scope: DepositScope,
+    access: DepositAccess,
+    id: string,
+    resolution: DepositResolution,
+  ) => {
+    requireAccess(access);
+    const updated = await repository.resolve(scope, id, now(), resolution);
+    if (!updated)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Esta seña ya fue resuelta o venció",
+      });
+    if (resolution.status === "cancelled") await onCancelled(scope, updated);
+    return { id: updated.id, status: resolution.status };
+  };
+
+  return {
+    async pendingDeposits(
+      scope: DepositScope,
+      access: DepositAccess,
+      clerkUserId: string,
+    ) {
+      requireAccess(access);
+      const deposits = await repository.listPending(scope, now());
+      return deposits.map((deposit) => ({
+        ...deposit,
+        clientPhone: visiblePhone(deposit.clientPhone, clerkUserId),
+      }));
+    },
+    approveDeposit: (scope: DepositScope, access: DepositAccess, id: string) =>
+      resolve(scope, access, id, { status: "confirmed" }),
+    rejectDeposit: (
+      scope: DepositScope,
+      access: DepositAccess,
+      id: string,
+      reason: DepositRejectionReason,
+    ) => resolve(scope, access, id, { status: "cancelled", reason }),
+    async openProof(scope: DepositScope, access: DepositAccess, id: string) {
+      requireAccess(access);
+      const proof = await repository.findProof(scope, id);
+      if (!proof?.publicId)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "No encontramos el comprobante.",
+        });
+      return proofs.read(proof.publicId);
+    },
+  };
+};

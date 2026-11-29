@@ -19,6 +19,103 @@ const setup = () => {
 
 afterEach(() => vi.restoreAllMocks());
 
+it("streams a signed authenticated Cloudinary image without returning its URL", async () => {
+  const { fetch, proofs } = setup();
+  const body = new Response("abc", {
+    headers: { "Content-Type": "image/png" },
+  });
+  fetch.mockResolvedValue(body);
+  const fetched = await proofs.read(publicId);
+  expect(fetched).toEqual({ body: body.body, contentType: "image/png" });
+  expect(fetch).toHaveBeenCalledWith(
+    "https://res.cloudinary.com/cloud/image/authenticated/s--ufrnBPoX--/v1/" +
+      publicId,
+    expect.objectContaining({
+      cache: "no-store",
+      redirect: "error",
+      signal: expect.any(AbortSignal),
+    }),
+  );
+});
+
+it.each([404, 200])(
+  "rejects a bad upstream response (%s) without logging its URL",
+  async (status) => {
+    const { fetch, proofs } = setup();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fetch.mockResolvedValue(
+      new Response("html", {
+        status,
+        headers: { "Content-Type": "text/html" },
+      }),
+    );
+    await expect(proofs.read(publicId)).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+    });
+    expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain(publicId);
+  },
+);
+
+it("deletes only exact authenticated IDs through the Admin API", async () => {
+  const { fetch, proofs } = setup();
+  fetch.mockResolvedValue(
+    Response.json({ deleted: { [publicId]: "deleted", missing: "not_found" } }),
+  );
+  await expect(proofs.deleteResources([publicId, "missing"])).resolves.toEqual({
+    [publicId]: "deleted",
+    missing: "not_found",
+  });
+  const [url, init] = fetch.mock.calls[0] ?? [];
+  expect(url).toBe(
+    "https://api.cloudinary.com/v1_1/cloud/resources/image/authenticated",
+  );
+  expect(init?.method).toBe("DELETE");
+  expect(new Headers(init?.headers).get("Authorization")).toBe(
+    "Basic a2V5OnNlY3JldA==",
+  );
+  const body = init?.body;
+  if (!(body instanceof URLSearchParams))
+    throw new Error("Expected a form-encoded delete body");
+  expect(body.getAll("public_ids[]")).toEqual([publicId, "missing"]);
+});
+
+it("limits orphan discovery to old authenticated images under the deposit prefix", async () => {
+  const { fetch, proofs } = setup();
+  const cutoff = new Date("2026-10-30T12:00:00Z");
+  const old = "2026-10-29T12:00:00Z";
+  const asset = {
+    resource_type: "image",
+    type: "authenticated",
+    created_at: old,
+  };
+  fetch.mockResolvedValue(
+    Response.json({
+      resources: [
+        { ...asset, public_id: publicId },
+        { ...asset, public_id: "different/prefix" },
+        {
+          ...asset,
+          public_id: publicId + "-new",
+          created_at: cutoff.toISOString(),
+        },
+        { ...asset, public_id: publicId + "-public", type: "upload" },
+      ],
+    }),
+  );
+  await expect(proofs.listOldProofs(cutoff, 500)).resolves.toEqual([publicId]);
+  const [url, init] = fetch.mock.calls[0] ?? [];
+  expect(url).toBe("https://api.cloudinary.com/v1_1/cloud/resources/search");
+  expect(init?.method).toBe("POST");
+  const body = init?.body;
+  if (typeof body !== "string") throw new Error("Expected a JSON search body");
+  expect(JSON.parse(body)).toMatchObject({
+    expression: expect.stringContaining("type:authenticated"),
+    max_results: 500,
+    sort_by: [{ created_at: "asc" }],
+  });
+});
+
 it("signs authenticated uploads without overwriting and authenticated destroys", async () => {
   const { fetch, proofs } = setup();
   fetch.mockResolvedValueOnce(Response.json({ public_id: publicId }));

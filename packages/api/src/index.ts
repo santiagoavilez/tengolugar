@@ -4,6 +4,7 @@ import type { AppRouter } from "./root";
 import { isAdminUser } from "./lib/admin";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
+import { openDepositProof } from "./modules/deposit/deposit.router";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
 import {
   checkDepositProofRateLimit,
@@ -39,6 +40,7 @@ export {
   createTRPCClerkContext,
   expireWaitlist,
   isAdminUser,
+  openDepositProof,
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,

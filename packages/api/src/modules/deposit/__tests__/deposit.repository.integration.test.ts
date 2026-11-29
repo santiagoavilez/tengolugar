@@ -1,0 +1,233 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { Booking, Service } from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  seedBooking,
+  seedProfessional,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+import { createDepositRepository } from "../deposit.repository";
+import { createDepositProofPruneRepository } from "../prune-deposit-proofs.repository";
+
+const now = new Date("2026-11-29T00:00:00Z");
+const plusHours = (hours: number) =>
+  new Date(now.getTime() + hours * 3_600_000);
+const repo = () =>
+  createDepositRepository(
+    testDb() as unknown as Parameters<typeof createDepositRepository>[0],
+  );
+const pruneRepo = () =>
+  createDepositProofPruneRepository(
+    testDb() as unknown as Parameters<
+      typeof createDepositProofPruneRepository
+    >[0],
+  );
+
+async function seedScope(slug: string, accountId?: string) {
+  const ownerId = accountId ?? (await seedAccount(slug)).id;
+  const professional = await seedProfessional(ownerId, slug);
+  return { accountId: ownerId, professionalId: professional.id };
+}
+
+function proofBooking(
+  scope: Awaited<ReturnType<typeof seedScope>>,
+  hour: number,
+  over: Partial<typeof Booking.$inferInsert> = {},
+) {
+  return seedBooking(scope.accountId, scope.professionalId, {
+    startsAt: plusHours(hour),
+    endsAt: plusHours(hour + 1),
+    status: "pending_deposit",
+    depositAmount: 2000,
+    depositProofPublicId: `proof-${hour}`,
+    depositProofUploadedAt: plusHours(-hour),
+    clientName: "Ana",
+    clientPhone: "5491112345678",
+    ...over,
+  });
+}
+
+describe("deposit repositories (real Postgres)", () => {
+  beforeAll(setupTestDb);
+  beforeEach(truncateAll);
+  afterAll(closeTestDb);
+
+  it("lists only scoped, live, proven pending bookings, oldest proof first", async () => {
+    const own = await seedScope("own");
+    const abroad = await seedScope("foreign");
+    const colleague = await seedScope("colleague", own.accountId);
+    const [service] = await testDb()
+      .insert(Service)
+      .values({
+        ...own,
+        name: "Corte",
+        price: 5000,
+        durationMin: 60,
+      })
+      .returning();
+    if (!service) throw new Error("Could not seed the service");
+    const later = await proofBooking(own, 2, { holdExpiresAt: plusHours(1) });
+    const earlier = await proofBooking(own, 3, { serviceId: service.id });
+    await proofBooking(own, 4, { holdExpiresAt: now });
+    await proofBooking(own, 5, {
+      depositProofPublicId: null,
+      depositProofUploadedAt: null,
+    });
+    await proofBooking(own, 6, { status: "confirmed" });
+    const foreign = await proofBooking(abroad, 7);
+    await proofBooking(colleague, 8);
+
+    await expect(repo().listPending(own, now)).resolves.toEqual([
+      {
+        bookingId: earlier.id,
+        startsAt: earlier.startsAt,
+        amount: 2000,
+        uploadedAt: plusHours(-3),
+        service: "Corte",
+        clientName: "Ana",
+        clientPhone: "5491112345678",
+      },
+      {
+        bookingId: later.id,
+        startsAt: later.startsAt,
+        amount: 2000,
+        uploadedAt: plusHours(-2),
+        service: null,
+        clientName: "Ana",
+        clientPhone: "5491112345678",
+      },
+    ]);
+    await expect(
+      repo().listPending({ ...own, accountId: abroad.accountId }, now),
+    ).resolves.toEqual([]);
+    await expect(repo().findProof(own, foreign.id)).resolves.toBeUndefined();
+    await expect(
+      repo().findProof({ ...own, accountId: abroad.accountId }, earlier.id),
+    ).resolves.toBeUndefined();
+    await expect(repo().findProof(own, earlier.id)).resolves.toEqual({
+      publicId: "proof-3",
+    });
+  });
+
+  it("guards approvals and rejections by both tenant IDs, live hold and pending status", async () => {
+    const own = await seedScope("own");
+    const foreign = await seedScope("foreign");
+    const a = await proofBooking(own, 2);
+    const b = await proofBooking(own, 3);
+    const expired = await proofBooking(own, 4, { holdExpiresAt: now });
+    const abroad = await proofBooking(foreign, 5);
+    const approve = { status: "confirmed" } as const;
+    const reject = { status: "cancelled", reason: "unreadable" } as const;
+
+    await expect(
+      repo().resolve(own, abroad.id, now, approve),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo().resolve(
+        { ...own, accountId: foreign.accountId },
+        a.id,
+        now,
+        approve,
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo().resolve(own, expired.id, now, approve),
+    ).resolves.toBeUndefined();
+
+    await expect(repo().resolve(own, a.id, now, approve)).resolves.toEqual({
+      id: a.id,
+      startsAt: a.startsAt,
+      kind: "appointment",
+    });
+    await expect(
+      repo().resolve(own, a.id, now, approve),
+    ).resolves.toBeUndefined();
+    await expect(repo().resolve(own, b.id, now, reject)).resolves.toEqual({
+      id: b.id,
+      startsAt: b.startsAt,
+      kind: "appointment",
+    });
+    await expect(
+      repo().resolve(own, b.id, now, reject),
+    ).resolves.toBeUndefined();
+
+    const read = (id: string) =>
+      testDb().select().from(Booking).where(eq(Booking.id, id));
+    expect(await read(a.id)).toMatchObject([
+      {
+        status: "confirmed",
+        depositResolvedAt: now,
+        depositRejectionReason: null,
+      },
+    ]);
+    expect(await read(b.id)).toMatchObject([
+      {
+        status: "cancelled",
+        depositResolvedAt: now,
+        depositRejectionReason: "unreadable",
+        cancelledBy: "professional",
+        cancelledAt: now,
+      },
+    ]);
+    expect(await read(abroad.id)).toMatchObject([
+      { status: "pending_deposit", depositResolvedAt: null },
+    ]);
+    expect(await read(expired.id)).toMatchObject([
+      { status: "pending_deposit", depositResolvedAt: null },
+    ]);
+  });
+
+  it("prunes strictly older receipts across all accounts and statuses, clearing only exact scoped IDs", async () => {
+    const own = await seedScope("own");
+    const foreign = await seedScope("foreign");
+    const old = plusHours(-721);
+    const cutoff = plusHours(-720);
+    const removed = await proofBooking(own, 2, {
+      depositProofUploadedAt: old,
+      status: "confirmed",
+    });
+    const keep = await proofBooking(foreign, 3, {
+      depositProofUploadedAt: plusHours(-720.5),
+      status: "cancelled",
+    });
+    const newer = await proofBooking(foreign, 4, {
+      depositProofUploadedAt: plusHours(-719),
+    });
+    await proofBooking(own, 5, { depositProofUploadedAt: cutoff });
+    await proofBooking(own, 6, {
+      depositProofPublicId: null,
+      depositProofUploadedAt: old,
+    });
+
+    await expect(pruneRepo().findExpiredProofs(cutoff, 500)).resolves.toEqual([
+      { accountId: own.accountId, publicId: "proof-2" },
+      { accountId: foreign.accountId, publicId: "proof-3" },
+    ]);
+    await expect(
+      pruneRepo().findExpiredProofs(cutoff, 1),
+    ).resolves.toHaveLength(1);
+    await expect(
+      pruneRepo().findReferencedProofs(["proof-3", "proof-4", "orphan"]),
+    ).resolves.toEqual(expect.arrayContaining(["proof-3", "proof-4"]));
+    await expect(
+      pruneRepo().clearGoneProofs(own.accountId, ["proof-2", "proof-3"]),
+    ).resolves.toBe(1);
+    const read = (id: string) =>
+      testDb().select().from(Booking).where(eq(Booking.id, id));
+    expect(await read(removed.id)).toMatchObject([
+      { depositProofPublicId: null, depositProofUploadedAt: old },
+    ]);
+    expect(await read(keep.id)).toMatchObject([
+      { depositProofPublicId: "proof-3" },
+    ]);
+    expect(await read(newer.id)).toMatchObject([
+      { depositProofPublicId: "proof-4" },
+    ]);
+  });
+});

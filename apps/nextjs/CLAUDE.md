@@ -141,6 +141,9 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - Both the fresh confirmation (`/reserva/{token}?nuevo=1`) and the reopened reservation use the same receipt form from `publicBooking.get`. Pending bookings never show confirmed copy. The countdown uses the stored deadline; a successful upload replaces the form with a review message. An unpaid, expired hold asks the customer to choose another slot.
 - The browser sends only `token` and `file` as multipart data to `POST /api/deposit-proof`. It previews the selected file locally and never receives a Cloudinary ID. The API validates JPG, PNG, or WebP files up to 4 MB and stores them privately.
 - Clerk's public matcher in `src/middleware.ts` allows the exact `/api/deposit-proof` path without exposing receipt-reading subpaths. Run locally with `pnpm dev:local` and verify upload from a signed-out browser with Cloudinary configured and migration `0025` applied.
+- In the day agenda, **Nueva seña** cards show live pending bookings with a receipt. Tap the image to enlarge it, then approve or choose a reason to reject; either successful action refreshes the agenda and the pending list. The timeline labels pending bookings **Seña pendiente**.
+- `GET /api/deposit-proof/[bookingId]` stays behind Clerk. The handler streams image bytes with `Cache-Control: private, no-store`. A missing or foreign receipt returns 404, and a Cloudinary failure returns 502. Keep receipt images unoptimized so the browser sends the Clerk session directly to the proxy.
+- Vercel calls `GET /api/cron/prune-deposit-proofs` daily at 06:00 UTC. It refuses missing or invalid `Bearer CRON_SECRET` credentials. Test it locally only against an isolated test database and Cloudinary prefix. The job can delete files immediately.
 
 ## Live demo
 

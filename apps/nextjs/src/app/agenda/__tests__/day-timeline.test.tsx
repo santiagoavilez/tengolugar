@@ -79,6 +79,13 @@ describe("day timeline", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("labels pending-deposit appointments in the day timeline", () => {
+    const pending = { ...appointment, status: "pending_deposit" as const };
+    renderTimeline({ bookings: [pending] });
+    const card = screen.getByRole("button", { name: /Juan/ });
+    expect(card).toHaveTextContent("Seña pendiente");
+  });
+
   it("follows the account step", () => {
     renderTimeline({ stepMin: 15 });
 

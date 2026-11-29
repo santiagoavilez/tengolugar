@@ -1,3 +1,5 @@
+import { hasCapability } from "../../auth/capabilities";
+
 /**
  * Deposit policy: the ONE place that decides whether a booking asks for a
  * deposit and where the money goes. Change the rules here, never in a
@@ -24,3 +26,11 @@ export const depositTerms = ({
   if (amount <= 0 || !alias) return null;
   return { amount, alias };
 };
+
+export type DepositAccess =
+  { kind: "individual" } | { kind: "shop"; orgRole: string | null | undefined };
+
+// The individual is already scoped to their own account. Per-business overrides are T6.
+export const canResolveDeposits = (access: DepositAccess) =>
+  access.kind === "individual" ||
+  hasCapability(access.orgRole, "resolve_deposits");

@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 
+import type { DepositProofReaderPort } from "../modules/deposit/deposit.service";
+import type { DepositProofPrunePort } from "../modules/deposit/prune-deposit-proofs.service";
 import type { DepositProofStoragePort } from "../modules/public-booking/public-booking.service";
 import type { CloudinaryCredentials } from "./photo-upload";
 import { signCloudinaryParams } from "./photo-upload";
@@ -10,14 +13,31 @@ const unavailable = () =>
     message: "No pudimos subir el comprobante. Probá de nuevo.",
   });
 
+const badGateway = () =>
+  new TRPCError({
+    code: "BAD_GATEWAY",
+    message: "No pudimos cargar el comprobante. Probá de nuevo.",
+  });
+
+interface CloudinaryAsset {
+  public_id: string;
+  type: string;
+  resource_type: string;
+  created_at: string;
+}
+
 export const createCloudinaryDepositProofs = (deps: {
   folder?: string;
   credentials: () => CloudinaryCredentials;
   now?: () => number;
   fetch?: typeof fetch;
-}): DepositProofStoragePort => {
+}): DepositProofStoragePort &
+  DepositProofReaderPort &
+  DepositProofPrunePort => {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const doFetch = deps.fetch ?? fetch;
+  const configuredFolder = deps.folder?.trim();
+  const folder = configuredFolder === "" ? "dev" : (configuredFolder ?? "dev");
 
   const request = async (
     operation: "upload" | "destroy",
@@ -86,8 +106,30 @@ export const createCloudinaryDepositProofs = (deps: {
     return payload ?? {};
   };
 
+  const adminRequest = async (
+    path: string,
+    init: RequestInit,
+  ): Promise<unknown> => {
+    const { cloudName, apiKey, apiSecret } = deps.credentials();
+    const response = await doFetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/resources/${path}`,
+      {
+        ...init,
+        headers: {
+          ...init.headers,
+          Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`,
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(7_000),
+      },
+    );
+    if (!response.ok)
+      throw new Error(`Cloudinary Admin API HTTP ${response.status}`);
+    return response.json();
+  };
+
   return {
-    folder: deps.folder?.trim() ? deps.folder.trim() : "dev",
+    folder,
     async upload(publicId, bytes, mime) {
       const result = await request(
         "upload",
@@ -109,6 +151,77 @@ export const createCloudinaryDepositProofs = (deps: {
         );
         throw unavailable();
       }
+    },
+    async read(publicId) {
+      try {
+        const { cloudName, apiSecret } = deps.credentials();
+        const path = publicId
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")
+          .replaceAll("%3A", ":");
+        const signature = createHash("sha1")
+          .update(path + apiSecret)
+          .digest("base64url")
+          .slice(0, 8);
+        // As in Cloudinary's SDK, the default v1 folder marker is not signed.
+        const url = `https://res.cloudinary.com/${cloudName}/image/authenticated/s--${signature}--/v1/${path}`;
+        // Next.js honors cache here even though the Node fetch types omit it.
+        const init: RequestInit & { cache: "no-store" } = {
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(7_000),
+        };
+        const response = await doFetch(url, init);
+        const mime = response.headers
+          .get("content-type")
+          ?.split(";")[0]
+          ?.toLowerCase();
+        if (
+          !response.ok ||
+          !response.body ||
+          !mime ||
+          !["image/jpeg", "image/png", "image/webp"].includes(mime)
+        ) {
+          throw badGateway();
+        }
+        return { body: response.body, contentType: mime };
+      } catch {
+        // Fetch failures may contain the signed download URL.
+        console.error("Cloudinary deposit proof download failed");
+        throw badGateway();
+      }
+    },
+    async deleteResources(publicIds) {
+      const body = new URLSearchParams({ invalidate: "true" });
+      for (const id of publicIds) body.append("public_ids[]", id);
+      const result = (await adminRequest("image/authenticated", {
+        method: "DELETE",
+        body,
+      })) as { deleted?: Record<string, string> } | null;
+      return result?.deleted ?? {};
+    },
+    async listOldProofs(cutoff, limit) {
+      const prefix = `${folder}/deposit-proofs/`;
+      const escaped = prefix.replace(/[!(){}[\]*^~?:\\=&><"\s]/gu, "\\$&");
+      const result = (await adminRequest("search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expression: `resource_type:image AND type:authenticated AND public_id:${escaped}* AND created_at<"${cutoff.toISOString()}"`,
+          max_results: limit,
+          sort_by: [{ created_at: "asc" }],
+        }),
+      })) as { resources: CloudinaryAsset[] };
+      return result.resources
+        .filter(
+          (asset) =>
+            asset.type === "authenticated" &&
+            asset.resource_type === "image" &&
+            asset.public_id.startsWith(prefix) &&
+            new Date(asset.created_at) < cutoff,
+        )
+        .map((asset) => asset.public_id);
     },
   };
 };

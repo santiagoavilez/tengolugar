@@ -20,6 +20,7 @@ import { BookingSheet } from "./booking-sheet";
 import { CreateDialog } from "./create-dialog";
 import { DayHeader } from "./day-header";
 import { DayTimeline } from "./day-timeline";
+import { PendingDepositsContainer } from "./pending-deposits-container";
 
 const TICK_MS = 60_000;
 
@@ -112,6 +113,8 @@ export function DayAgendaContainer(props: {
       {day.data && day.data.summary.clients > 0 && (
         <IncomeSummary label="Resumen del día" summary={day.data.summary} />
       )}
+
+      <PendingDepositsContainer timeZone={timeZone} />
 
       {hasNoSchedule && (
         <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between">

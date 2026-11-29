@@ -1,0 +1,112 @@
+import type { db as Db, DepositRejectionReason } from "@acme/db";
+import {
+  and,
+  asc,
+  Booking,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  or,
+  Service,
+} from "@acme/db";
+
+export interface DepositScope {
+  accountId: string;
+  professionalId: string;
+}
+
+export type DepositResolution =
+  | { status: "confirmed" }
+  | { status: "cancelled"; reason: DepositRejectionReason };
+
+export const createDepositRepository = (db: typeof Db) => {
+  const owns = ({ accountId, professionalId }: DepositScope) =>
+    and(
+      eq(Booking.accountId, accountId),
+      eq(Booking.professionalId, professionalId),
+    );
+
+  const livePending = (now: Date) =>
+    and(
+      eq(Booking.status, "pending_deposit"),
+      or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+    );
+
+  const listPending = (scope: DepositScope, now: Date) =>
+    db
+      .select({
+        bookingId: Booking.id,
+        clientName: Booking.clientName,
+        clientPhone: Booking.clientPhone,
+        service: Service.name,
+        startsAt: Booking.startsAt,
+        amount: Booking.depositAmount,
+        uploadedAt: Booking.depositProofUploadedAt,
+      })
+      .from(Booking)
+      .leftJoin(
+        Service,
+        and(
+          eq(Service.id, Booking.serviceId),
+          eq(Service.accountId, Booking.accountId),
+          eq(Service.professionalId, Booking.professionalId),
+        ),
+      )
+      .where(
+        and(
+          owns(scope),
+          livePending(now),
+          isNotNull(Booking.depositProofPublicId),
+          isNotNull(Booking.depositProofUploadedAt),
+        ),
+      )
+      .orderBy(asc(Booking.depositProofUploadedAt), asc(Booking.id));
+
+  const resolve = async (
+    scope: DepositScope,
+    id: string,
+    now: Date,
+    resolution: DepositResolution,
+  ) => {
+    const [updated] = await db
+      .update(Booking)
+      .set({
+        status: resolution.status,
+        depositResolvedAt: now,
+        ...(resolution.status === "cancelled"
+          ? {
+              depositRejectionReason: resolution.reason,
+              cancelledBy: "professional" as const,
+              cancelledAt: now,
+            }
+          : {}),
+      })
+      .where(and(owns(scope), eq(Booking.id, id), livePending(now)))
+      .returning({
+        id: Booking.id,
+        kind: Booking.kind,
+        startsAt: Booking.startsAt,
+      });
+    return updated;
+  };
+
+  const findProof = async (scope: DepositScope, id: string) => {
+    const [proof] = await db
+      .select({ publicId: Booking.depositProofPublicId })
+      .from(Booking)
+      .where(
+        and(
+          owns(scope),
+          eq(Booking.id, id),
+          isNotNull(Booking.depositProofPublicId),
+        ),
+      )
+      .limit(1);
+    return proof;
+  };
+
+  return { listPending, resolve, findProof };
+};
+
+export type DepositRepository = ReturnType<typeof createDepositRepository>;

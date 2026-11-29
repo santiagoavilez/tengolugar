@@ -14,6 +14,7 @@ import { exclusionViolation } from "../../lib/pg-errors";
 import { subtractRanges } from "../availability/domain";
 import { visiblePhone } from "../demo/demo-phone";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
+import { createProfessionalCancellationHook } from "./professional-cancellation";
 
 export interface BookingServiceDeps {
   repository: BookingRepository;
@@ -140,6 +141,7 @@ export const createBookingService = ({
   now = () => new Date(),
   waitlist = NO_WAITLIST,
 }: BookingServiceDeps) => {
+  const onCancelled = createProfessionalCancellationHook(waitlist);
   // Overlap is decided by Postgres (EXCLUDE constraint), never by a pre-check.
   const insert = async (
     accountId: string,
@@ -327,12 +329,7 @@ export const createBookingService = ({
       now(),
     );
     if (cancelled) {
-      if (booking.kind === "appointment")
-        await waitlist.onSlotFreed({
-          accountId,
-          professionalId,
-          startsAt: booking.startsAt,
-        });
+      await onCancelled({ accountId, professionalId }, booking);
       return { id: cancelled.id, status: cancelled.status };
     }
     // The guarded UPDATE lost a race: decide from what the row is now.
