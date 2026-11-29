@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { linkHost } from "~/app/agenda/_components/public-config";
 import { DraftContainer } from "./_components/draft-container";
@@ -11,6 +12,12 @@ export const metadata: Metadata = {
 export default function StartPage() {
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 py-10">
+      <Link
+        href="/"
+        className="self-start text-sm text-muted-foreground hover:underline"
+      >
+        ← Volver al inicio
+      </Link>
       <header className="flex flex-col gap-2">
         <h1 className="text-[1.75rem] font-extrabold">
           Armá tu agenda antes de registrarte
