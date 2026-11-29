@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 
-import { OnboardSchema } from "@acme/db";
+import { OnboardSchema, slugify } from "@acme/db";
 import { Badge } from "@acme/ui/badge";
 import { Button } from "@acme/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@acme/ui/card";
@@ -28,6 +28,7 @@ import { useSlugAvailability } from "./onboarding/use-slug-availability";
 export type { OnboardValues, SlugCheck };
 
 export function OnboardingForm(props: {
+  initialName?: string;
   phoneCode: PhoneCodePort;
   onSubmit: (values: OnboardValues) => void;
   isPending: boolean;
@@ -43,8 +44,8 @@ export function OnboardingForm(props: {
     resolver: zodResolver(OnboardSchema),
     mode: "onTouched",
     defaultValues: {
-      name: "",
-      slug: "",
+      name: props.initialName ?? "",
+      slug: props.initialName ? slugify(props.initialName) : "",
       whatsapp: "",
       locationAddress: "",
       city: "",

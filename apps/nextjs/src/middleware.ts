@@ -11,6 +11,7 @@ const isPublicRoute = createRouteMatcher([
   "/offline",
   "/terminos",
   "/privacidad",
+  "/empezar",
   // The demo panel entry: it signs in as the demo barber (see `demo.startSession`).
   "/probar",
   "/manifest.json",

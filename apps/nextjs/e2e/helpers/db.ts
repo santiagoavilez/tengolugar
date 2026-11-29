@@ -377,3 +377,27 @@ export const readWaitlist = async (clerkUserId: string) =>
     );
     return rows;
   });
+
+/** The e2e barber's services and weekly hours, straight from the DB. */
+export const readCatalog = async (clerkUserId: string) =>
+  withClient(async (client) => {
+    const { professionalId } = await findOwner(client, clerkUserId);
+    const services = await client.query<{
+      name: string;
+      duration_min: number;
+      price: number;
+    }>(
+      "select name, duration_min, price from service where professional_id = $1",
+      [professionalId],
+    );
+    const hours = await client.query<{
+      day_of_week: number;
+      start_minute: number;
+      end_minute: number;
+    }>(
+      `select day_of_week, start_minute, end_minute from weekly_schedule
+       where professional_id = $1 order by day_of_week`,
+      [professionalId],
+    );
+    return { services: services.rows, hours: hours.rows };
+  });

@@ -1,24 +1,57 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { captureException } from "@sentry/nextjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { PageLoader } from "~/app/_components/page-loader";
 import { usePhoneCodePort } from "~/components/use-phone-code-port";
+import { clearDraft, hydrateDraft, readDraft } from "~/lib/onboarding-draft";
 import { useTRPC } from "~/trpc/react";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
+import { DraftNotice } from "./draft-notice";
 import { OnboardingForm } from "./onboarding-form";
 import { cloudName, linkHost } from "./public-config";
+
+const getStorage = () => window.localStorage;
 
 export function AgendaContainer() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const me = useQuery(trpc.account.me.queryOptions());
+  const createService = useMutation(trpc.service.create.mutationOptions());
+  const setWeekly = useMutation(trpc.schedule.setWeekly.mutationOptions());
+  const [showDraftNotice, setShowDraftNotice] = useState(false);
+  const [draftName, setDraftName] = useState<string | null>();
+  const needsOnboarding = me.data === null;
+  const hasAccount = !!me.data;
+
+  // A draft only seeds a new account; an existing one never imports it.
+  useEffect(() => {
+    if (hasAccount) clearDraft(getStorage, captureException);
+  }, [hasAccount]);
+
+  useEffect(() => {
+    if (!needsOnboarding) return;
+    const result = readDraft(getStorage);
+    setDraftName(result.status === "valid" ? result.draft.name : null);
+  }, [needsOnboarding]);
+
   const onboard = useMutation(
     trpc.account.onboard.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({ queryKey: trpc.account.me.queryKey() }),
+      onSuccess: async () => {
+        const imported = await hydrateDraft({
+          getStorage,
+          createService: createService.mutateAsync,
+          setWeekly: setWeekly.mutateAsync,
+          report: captureException,
+        });
+        if (imported) setShowDraftNotice(true);
+        await queryClient.invalidateQueries({
+          queryKey: trpc.account.me.queryKey(),
+        });
+      },
     }),
   );
 
@@ -39,7 +72,8 @@ export function AgendaContainer() {
     [onboard.error],
   );
 
-  if (me.isPending) return <PageLoader />;
+  if (me.isPending || (needsOnboarding && draftName === undefined))
+    return <PageLoader />;
   if (me.isError)
     return (
       <p role="alert" className="text-destructive">
@@ -57,6 +91,7 @@ export function AgendaContainer() {
           </p>
         </div>
         <OnboardingForm
+          initialName={draftName ?? undefined}
           phoneCode={phoneCode}
           linkHost={linkHost}
           cloudName={cloudName}
@@ -73,6 +108,9 @@ export function AgendaContainer() {
   return (
     <>
       <h1 className="text-[1.75rem] font-extrabold">Tu agenda</h1>
+      {showDraftNotice && (
+        <DraftNotice onDismiss={() => setShowDraftNotice(false)} />
+      )}
       <AgendaNav current="agenda" />
       {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding. */}
       <div className="pb-28">

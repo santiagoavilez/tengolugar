@@ -31,6 +31,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   "barberia",
   // Entry to the demo panel (the demo barber's own page is /demo, a seeded slug).
   "probar",
+  "empezar",
 ];
 
 /** "Manuel Pérez" -> "manuel-perez": accents stripped, spaces to hyphens. */
