@@ -487,6 +487,7 @@ export const createPublicBookingService = ({
         {
           kind: "appointment",
           ...start,
+          ...(start.status === "pending_deposit" ? { createdAt: current } : {}),
           serviceId: service.id,
           price: service.price,
           startsAt: input.startsAt,
@@ -536,12 +537,12 @@ export const createPublicBookingService = ({
     const { booking: b } = row;
     const current = now();
     const cancellationWindowHours = row.cancellationWindowHours;
+    const timedOut =
+      status === "pending_deposit" &&
+      b.holdExpiresAt !== null &&
+      b.holdExpiresAt <= current;
     const isUpcoming =
-      ACTIVE.includes(status) &&
-      b.startsAt > current &&
-      (status !== "pending_deposit" ||
-        !b.holdExpiresAt ||
-        b.holdExpiresAt > current);
+      ACTIVE.includes(status) && b.startsAt > current && !timedOut;
     const canCancel =
       isUpcoming &&
       b.startsAt.getTime() - current.getTime() >=
@@ -558,7 +559,8 @@ export const createPublicBookingService = ({
             }
           : null,
       // Older lazy cleanup stored expired holds as actorless cancellations.
-      ...(status === "expired" ||
+      ...(timedOut ||
+      status === "expired" ||
       (status === "cancelled" &&
         b.cancelledAt &&
         !b.cancelledBy &&

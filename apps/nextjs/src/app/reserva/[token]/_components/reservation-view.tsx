@@ -11,6 +11,7 @@ import {
 import { Button } from "@acme/ui/button";
 import { Card, CardContent } from "@acme/ui/card";
 
+import { DepositExpiryMessage } from "~/app/_components/deposit-expiry-message";
 import {
   barberWhatsappUrl,
   bookingWhen,
@@ -129,9 +130,14 @@ export function ReservationView(props: {
         </CardContent>
       </Card>
 
-      {data.depositExpired && <p>El horario se liberó. Reservá otro turno.</p>}
+      {data.depositExpired && <DepositExpiryMessage />}
       {props.deposit}
       {data.isUpcoming && props.reminder}
+      {data.isUpcoming && pendingDeposit && (
+        <p className="text-center text-sm text-muted-foreground">
+          Guardá este link para ver tu reserva
+        </p>
+      )}
 
       {data.isUpcoming && windowHours > 0 && (
         <p className="text-sm text-muted-foreground">

@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": { "deploymentEnabled": { "main": false } },
   "crons": [
+    { "path": "/api/cron/deposit-holds", "schedule": "* * * * *" },
     { "path": "/api/cron/booking-reminders", "schedule": "0 13 * * *" },
     { "path": "/api/cron/reset-demo", "schedule": "0 7 * * *" },
     { "path": "/api/cron/prune-deposit-proofs", "schedule": "0 6 * * *" }

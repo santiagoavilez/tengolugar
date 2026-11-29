@@ -206,7 +206,9 @@ describe("deposit proof container", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
 
-    expect(screen.getByText(/El horario se liberó/)).toBeVisible();
+    expect(
+      screen.getByText(/Se liberó tu reserva porque no recibimos la seña/),
+    ).toBeVisible();
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Enviar comprobante" }),

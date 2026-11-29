@@ -916,7 +916,11 @@ describe("public booking service: get and cancel", () => {
       holdExpiresAt: NOW,
       proofUploaded: false,
     });
-    expect(expired).toMatchObject({ isUpcoming: false, canCancel: false });
+    expect(expired).toMatchObject({
+      depositExpired: true,
+      isUpcoming: false,
+      canCancel: false,
+    });
     expect(expired).not.toHaveProperty("depositProofPublicId");
     expect(expired).not.toHaveProperty("accountId");
     expect(expired).not.toHaveProperty("clientPhone");

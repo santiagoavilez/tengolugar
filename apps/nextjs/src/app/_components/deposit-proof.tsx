@@ -2,6 +2,7 @@ import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 
 import { formatPrice } from "~/lib/service-format";
+import { DepositExpiryMessage } from "./deposit-expiry-message";
 
 const countdown = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -27,8 +28,7 @@ export function DepositProof(props: {
       </p>
     );
 
-  if (props.secondsLeft === 0)
-    return <p role="status">El horario se liberó. Reservá otro turno.</p>;
+  if (props.secondsLeft === 0) return <DepositExpiryMessage />;
 
   return (
     <section

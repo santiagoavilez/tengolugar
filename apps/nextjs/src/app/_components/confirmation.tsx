@@ -65,7 +65,7 @@ export function Confirmation(props: {
         )}
       </div>
       {props.deposit}
-      {!props.pendingDeposit && <BookingReminder token={props.token} />}
+      <BookingReminder token={props.token} deposit={props.pendingDeposit} />
       <div className="space-y-2.5">
         {chat && (
           <Button asChild size="lg" className={ACTION}>
@@ -92,8 +92,9 @@ export function Confirmation(props: {
         </Button>
       </div>
       <p className="text-center text-sm text-muted-foreground">
-        Guardá el link de &ldquo;Ver o cancelar mi turno&rdquo;: es la única
-        forma de verlo o cancelarlo.
+        {props.pendingDeposit
+          ? "Guardá este link para ver tu reserva"
+          : "Guardá el link de “Ver o cancelar mi turno”: es la única forma de verlo o cancelarlo."}
       </p>
     </div>
   );

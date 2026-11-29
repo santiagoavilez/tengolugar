@@ -177,7 +177,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     accountId: string,
     professionalId: string,
     // The phone is the lock key: required here, never defaulted to "".
-    data: BookingData & { clientPhone: string },
+    data: BookingData & { clientPhone: string; createdAt?: Date },
     now: Date,
     maxUpcoming: number,
   ) =>
@@ -375,11 +375,12 @@ export const createPublicBookingRepository = (db: DbType) => {
     data: BookingData,
     now: Date,
     cutoff: Date,
-  ) =>
-    bookings.insertBooking(
+  ) => {
+    const replacement: BookingData & { createdAt?: Date } = { ...data };
+    return bookings.insertBooking(
       accountId,
       professionalId,
-      data,
+      replacement,
       now,
       async (tx) => {
         // Same lock as create: a replacement never temporarily frees a phone-cap
@@ -417,8 +418,20 @@ export const createPublicBookingRepository = (db: DbType) => {
                 : isNull(Booking.depositProofPublicId),
             ),
           )
-          .returning({ id: Booking.id });
+          .returning({
+            createdAt: Booking.createdAt,
+            depositReminderSentAt: Booking.depositReminderSentAt,
+          });
         if (!old) throw new BookingChangedError();
+        if (
+          data.status === "pending_deposit" &&
+          data.holdExpiresAt &&
+          !data.depositProofUploadedAt
+        ) {
+          // Use the locked row's claim so a concurrent cron cannot send twice.
+          replacement.createdAt = old.createdAt;
+          replacement.depositReminderSentAt = old.depositReminderSentAt;
+        }
       },
       async (tx, row) => {
         // The client's day-before reminder follows the booking to its new time.
@@ -433,6 +446,7 @@ export const createPublicBookingRepository = (db: DbType) => {
           );
       },
     );
+  };
 
   return {
     listActiveSlugs,

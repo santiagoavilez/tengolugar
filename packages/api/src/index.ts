@@ -2,7 +2,10 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
 import { isAdminUser } from "./lib/admin";
-import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
+import {
+  runDepositHoldJob,
+  sendDueReminders,
+} from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
 import { openDepositProof } from "./modules/deposit/deposit.router";
 import { pruneDepositProofs } from "./modules/deposit/prune-deposit-proofs";
@@ -46,6 +49,7 @@ export {
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,
+  runDepositHoldJob,
   sendDueReminders,
   uploadDepositProof,
 };

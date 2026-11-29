@@ -181,6 +181,45 @@ describe("public booking (real Postgres)", () => {
     });
   });
 
+  it("carries the original unpaid window and deposit reminder claim through a reschedule", async () => {
+    const { account, professional, svc } = await seedBarber("unpaid");
+    const original = await seedBooking(account.id, professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      createdAt: new Date(NOW.getTime() - 40 * 60_000),
+      holdExpiresAt: new Date(NOW.getTime() + 20 * 60_000),
+      depositReminderSentAt: NOW,
+      accessToken: "unpaid-private-token",
+      serviceId: svc.id,
+    });
+    await testDb().insert(BookingReminder).values({
+      accountId: account.id,
+      bookingId: original.id,
+      endpoint: "https://fcm.googleapis.com/device",
+      p256dh: "key",
+      auth: "auth",
+    });
+
+    await service().reschedule({
+      token: "unpaid-private-token",
+      startsAt: at("13:00"),
+    });
+
+    const replacement = await testDb().query.Booking.findFirst({
+      where: eq(Booking.accessToken, "unpaid-private-token"),
+    });
+    expect(replacement).toMatchObject({
+      createdAt: original.createdAt,
+      holdExpiresAt: original.holdExpiresAt,
+      depositReminderSentAt: NOW,
+    });
+    expect(await testDb().select().from(BookingReminder)).toMatchObject([
+      { bookingId: replacement?.id },
+    ]);
+  });
+
   it("moves an uploaded proof to the replacement row without duplicating its ID", async () => {
     const { account, professional, svc } = await seedBarber("receipt");
     const original = await seedBooking(account.id, professional.id, {
@@ -686,6 +725,23 @@ describe("public booking (real Postgres)", () => {
   });
 
   describe("slots", () => {
+    it("offers the slot at the unpaid deposit deadline even if the expiry cron has not run", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const hold = await seedBooking(account.id, professional.id, {
+        startsAt: at("13:30"),
+        endsAt: at("14:00"),
+        status: "pending_deposit",
+        holdExpiresAt: NOW,
+      });
+
+      expect(await starts("a", svc.id)).toContain("13:30");
+      const [row] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(row?.status).toBe("pending_deposit");
+    });
+
     it("offers the whole shift when nothing blocks it", async () => {
       const { svc } = await seedBarber("a");
       expect(await starts("a", svc.id)).toEqual([

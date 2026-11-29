@@ -28,6 +28,7 @@ import { ReservationView } from "./reservation-view";
 
 // Same horizon as the booking flow on the barber's page.
 const DAYS_SHOWN = 14;
+const RESERVATION_POLL_MS = 30_000;
 
 // The server decides; this only warns before the client picks a time they
 // could not change again.
@@ -56,6 +57,8 @@ export function ReservationContainer(props: {
     // An unknown token will not become known by retrying.
     retry: false,
     staleTime: 0,
+    refetchInterval: ({ state }) => (state.data ? RESERVATION_POLL_MS : false),
+    refetchIntervalInBackground: false,
   });
   const refreshDeposit = useCallback(() => {
     void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
@@ -130,7 +133,7 @@ export function ReservationContainer(props: {
 
   if (query.isPending) return <PageLoader />;
 
-  if (query.isError)
+  if (!query.data)
     return (
       <div className="space-y-4 text-center">
         <h1 className="text-2xl font-bold">No encontramos este turno</h1>
@@ -147,7 +150,7 @@ export function ReservationContainer(props: {
 
   const data = query.data;
   const pendingDeposit = data.status === "pending_deposit";
-  const deposit = data.deposit && (
+  const deposit = !data.depositExpired && data.deposit && (
     <DepositProofContainer
       key={props.token}
       token={props.token}
@@ -250,7 +253,9 @@ export function ReservationContainer(props: {
         }
         onKeep={() => setConfirming(false)}
         onConfirmCancel={() => cancel.mutate({ token: props.token })}
-        reminder={!pendingDeposit && <BookingReminder token={props.token} />}
+        reminder={
+          <BookingReminder token={props.token} deposit={pendingDeposit} />
+        }
         deposit={deposit}
       />
     </>

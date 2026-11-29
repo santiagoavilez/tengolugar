@@ -16,6 +16,7 @@ export type ReminderState = "off" | "on" | "denied";
 /** What the client sees: ask, confirmation, or why we cannot remind them. */
 export function BookingReminderView(props: {
   state: ReminderState;
+  deposit?: boolean;
   isWorking: boolean;
   error?: string;
   onEnable: () => void;
@@ -33,10 +34,16 @@ export function BookingReminderView(props: {
             onClick={props.onEnable}
           >
             <BellIcon />
-            {props.isWorking ? "Activando…" : "Avisame el día anterior"}
+            {props.isWorking
+              ? "Activando…"
+              : props.deposit
+                ? "Avisarme por notificación"
+                : "Avisame el día anterior"}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
-            Te llega una notificación a este celular el día anterior.
+            {props.deposit
+              ? "Recibí avisos de esta reserva en este dispositivo."
+              : "Te llega una notificación a este celular el día anterior."}
           </p>
         </>
       )}
@@ -44,7 +51,7 @@ export function BookingReminderView(props: {
         <div className="flex items-center justify-between gap-3 rounded-xl bg-secondary p-3">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <CheckIcon aria-hidden className="size-5 text-primary" />
-            Te avisamos el día anterior
+            {props.deposit ? "Avisos activados" : "Te avisamos el día anterior"}
           </p>
           <Button
             variant="ghost"
@@ -58,8 +65,9 @@ export function BookingReminderView(props: {
       )}
       {props.state === "denied" && (
         <p className="text-center text-sm text-muted-foreground">
-          Bloqueaste las notificaciones en este navegador, así que no podemos
-          avisarte el día anterior.
+          {props.deposit
+            ? "Bloqueaste las notificaciones en este navegador."
+            : "Bloqueaste las notificaciones en este navegador, así que no podemos avisarte el día anterior."}
         </p>
       )}
       {props.error && (
@@ -71,7 +79,7 @@ export function BookingReminderView(props: {
   );
 }
 
-function BookingReminderControls(props: { token: string }) {
+function BookingReminderControls(props: { token: string; deposit?: boolean }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const publicKey = useQuery(trpc.bookingReminder.publicKey.queryOptions());
@@ -146,6 +154,7 @@ function BookingReminderControls(props: { token: string }) {
   return (
     <BookingReminderView
       state={denied ? "denied" : status.data.on ? "on" : "off"}
+      deposit={props.deposit}
       isWorking={isWorking || unsubscribe.isPending}
       error={error}
       onEnable={() => void enable()}
@@ -159,12 +168,12 @@ function BookingReminderControls(props: { token: string }) {
  * where the browser cannot receive push (an iPhone without the app installed
  * included): there is no way to remind the client there.
  */
-export function BookingReminder(props: { token: string }) {
+export function BookingReminder(props: { token: string; deposit?: boolean }) {
   const [supported, setSupported] = useState(false);
   useEffect(() => {
     // No Push API (old browsers, iPhone outside the installed app): hide.
     if (!("PushManager" in window)) return;
     setSupported(pushSupport(browserPushEnv()) === "supported");
   }, []);
-  return supported ? <BookingReminderControls token={props.token} /> : null;
+  return supported ? <BookingReminderControls {...props} /> : null;
 }

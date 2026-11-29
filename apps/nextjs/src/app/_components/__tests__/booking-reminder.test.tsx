@@ -71,14 +71,14 @@ const stubPushBrowser = (permission: NotificationPermission = "default") => {
   });
 };
 
-const wrap = () =>
+const wrap = (deposit = false) =>
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <BookingReminder token="tok_123" />
+      <BookingReminder token="tok_123" deposit={deposit} />
     </QueryClientProvider>,
   );
 
@@ -101,6 +101,17 @@ describe("booking reminder", () => {
     const { container } = wrap();
     await waitFor(() => expect(api.publicKey).not.toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("offers the deposit notice without prompting for permission until the customer opts in", async () => {
+    stubPushBrowser();
+    wrap(true);
+
+    expect(
+      await screen.findByRole("button", { name: "Avisarme por notificación" }),
+    ).toBeEnabled();
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(api.subscribe).not.toHaveBeenCalled();
   });
 
   it("asks the browser only after the tap, then saves this device for the booking", async () => {

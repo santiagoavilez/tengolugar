@@ -121,6 +121,17 @@ describe("public booking with a deposit (S5)", () => {
     expect(inserted()).toBeUndefined();
   });
 
+  it("stores the same start time used to calculate an exactly ten-minute hold", async () => {
+    const { book, inserted, now } = setup({ depositAmount: 5000 }, 20);
+
+    await book();
+
+    expect(inserted()).toMatchObject({
+      createdAt: now,
+      holdExpiresAt: new Date(now.getTime() + 10 * MINUTE),
+    });
+  });
+
   it("keeps the slot conflict when a near-term deposit slot was taken", async () => {
     const { book, inserted, repository } = setup({ depositAmount: 5000 }, 8);
     repository.listBookings.mockResolvedValue([

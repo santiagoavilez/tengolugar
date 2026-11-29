@@ -1,5 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { savedBookings } from "~/lib/my-bookings";
@@ -176,6 +186,9 @@ describe("reservation container", () => {
       wrap({ fresh });
 
       expect(await screen.findByText("Seña pendiente")).toBeVisible();
+      expect(
+        screen.getByText("Guardá este link para ver tu reserva"),
+      ).toBeVisible();
       expect(screen.getByText("manuel.turnos")).toBeVisible();
       expect(
         screen.getByRole("button", { name: "Copiar alias" }),
@@ -240,7 +253,11 @@ describe("reservation container", () => {
       );
       wrap({ fresh: true });
 
-      expect(await screen.findByText(/El horario se liberó/)).toBeVisible();
+      expect(
+        await screen.findByText(
+          "Se liberó tu reserva porque no recibimos la seña. Si ya transferiste, subí el comprobante acá.",
+        ),
+      ).toBeVisible();
       expect(
         screen.queryByLabelText("Comprobante de la transferencia"),
       ).not.toBeInTheDocument();
@@ -252,6 +269,37 @@ describe("reservation container", () => {
       ).toHaveAttribute("href", "/manuel");
     },
   );
+
+  it("polls only while visible, retains the last state on error, then shows a confirmed deposit", async () => {
+    vi.useFakeTimers();
+    focusManager.setFocused(true);
+    api.get
+      .mockResolvedValueOnce(view({ status: "pending_deposit" }))
+      .mockRejectedValueOnce(new Error("temporary failure"))
+      .mockResolvedValue(view());
+    const mounted = wrap();
+    try {
+      const advance = (ms: number) =>
+        act(async () => vi.advanceTimersByTimeAsync(ms));
+      await advance(50);
+      expect(screen.getByText("Seña pendiente")).toBeVisible();
+      await advance(30_000);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Seña pendiente")).toBeVisible();
+
+      focusManager.setFocused(false);
+      await advance(30_000);
+      expect(api.get).toHaveBeenCalledTimes(2);
+
+      focusManager.setFocused(true);
+      await advance(30_000);
+      expect(screen.getByText("Tu turno está confirmado")).toBeVisible();
+    } finally {
+      mounted.unmount();
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
 
   it("cancels only after an inline confirmation", async () => {
     api.get.mockResolvedValueOnce(view());
