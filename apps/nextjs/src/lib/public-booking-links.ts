@@ -51,6 +51,17 @@ export const lateDepositClientMessage = (
   return `${greeting}, vi que transferiste la seña pero el turno del ${when} ya estaba tomado. ¿Te devuelvo la plata o te paso otro horario?`;
 };
 
+export const rejectedDepositClientMessage = (
+  clientName: string,
+  startsAt: Date,
+  timeZone: string,
+  bookingLink: string,
+) => {
+  const when = `${longDate(todayIn(startsAt, timeZone))} a las ${timeOf(startsAt, timeZone)}`;
+  const greeting = clientName.length ? `Hola ${clientName}` : "Hola";
+  return `${greeting}, no me llegó la seña del turno del ${when}, así que no pude reservarlo. Si querés, sacá un turno nuevo desde ${bookingLink}.`;
+};
+
 export const placeQuery = (
   locationName: string | null,
   locationAddress: string | null,

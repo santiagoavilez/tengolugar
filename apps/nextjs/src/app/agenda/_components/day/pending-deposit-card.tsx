@@ -6,6 +6,7 @@ import Image from "next/image";
 import type { RouterOutputs } from "@acme/api";
 import type { DepositRejectionReason } from "@acme/db";
 import { DepositRejectionReasonSchema } from "@acme/db";
+import { Badge } from "@acme/ui/badge";
 import { Button } from "@acme/ui/button";
 import {
   Card,
@@ -33,22 +34,29 @@ const REASONS: Record<DepositRejectionReason, string> = {
 export function PendingDepositCard({
   deposit,
   timeZone,
+  now,
   busy,
   onApprove,
   onReject,
+  onPayAtVenue,
+  onNoShow,
   onResolveLate,
 }: {
   deposit: RouterOutputs["deposit"]["pendingDeposits"][number];
   timeZone: string;
+  now: Date;
   busy: boolean;
   onApprove: () => void;
   onReject: (reason: DepositRejectionReason) => void;
+  onPayAtVenue: () => void;
+  onNoShow: () => void;
   onResolveLate: () => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<DepositRejectionReason | "">("");
   const reasonId = useId();
   const receipt = `/api/deposit-proof/${deposit.bookingId}`;
+  const unresolvedStarted = !deposit.lateTaken && deposit.startsAt <= now;
   const startsAt = new Intl.DateTimeFormat("es-AR", {
     timeZone,
     hourCycle: "h23",
@@ -73,6 +81,9 @@ export function PendingDepositCard({
           {deposit.lateTaken ? "Seña tardía: lugar tomado" : "Nueva seña"}
         </CardTitle>
         <CardDescription>{deposit.clientName ?? "Cliente"}</CardDescription>
+        {unresolvedStarted && (
+          <Badge variant="secondary">Seña sin confirmar</Badge>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm">
@@ -170,7 +181,16 @@ export function PendingDepositCard({
         ) : (
           <>
             <Button type="button" size="sm" disabled={busy} onClick={onApprove}>
-              Aprobar
+              Seña recibida
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onPayAtVenue}
+            >
+              Cobrar todo en el local
             </Button>
             <Button
               type="button"
@@ -179,8 +199,19 @@ export function PendingDepositCard({
               disabled={busy}
               onClick={() => setRejecting(true)}
             >
-              Rechazar
+              Rechazar comprobante
             </Button>
+            {unresolvedStarted && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={onNoShow}
+              >
+                No vino
+              </Button>
+            )}
           </>
         )}
       </CardFooter>

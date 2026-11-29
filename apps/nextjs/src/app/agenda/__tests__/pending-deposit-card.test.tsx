@@ -15,20 +15,25 @@ const deposit = {
 };
 const timeZone = "America/Argentina/Buenos_Aires";
 
-function setup() {
+function setup(now = new Date(deposit.startsAt.getTime() - 1)) {
   const onApprove = vi.fn();
   const onReject = vi.fn();
+  const onPayAtVenue = vi.fn();
+  const onNoShow = vi.fn();
   render(
     <PendingDepositCard
       deposit={deposit}
       timeZone={timeZone}
+      now={now}
       onApprove={onApprove}
       onReject={onReject}
+      onPayAtVenue={onPayAtVenue}
+      onNoShow={onNoShow}
       onResolveLate={vi.fn()}
       busy={false}
     />,
   );
-  return { onApprove, onReject };
+  return { onApprove, onReject, onPayAtVenue, onNoShow };
 }
 
 it("shows the receipt and its date, amount and service, and opens the private proxy to enlarge", () => {
@@ -44,13 +49,16 @@ it("shows the receipt and its date, amount and service, and opens the private pr
   expect(
     screen.getByRole("link", { name: "Ver comprobante ampliado" }),
   ).toHaveAttribute("href", "/api/deposit-proof/booking-id");
-  fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Seña recibida" }));
+  expect(
+    screen.queryByRole("button", { name: "No vino" }),
+  ).not.toBeInTheDocument();
   expect(onApprove).toHaveBeenCalledOnce();
 });
 
 it("asks for an explicit rejection reason before submitting it", () => {
   const { onReject } = setup();
-  fireEvent.click(screen.getByRole("button", { name: "Rechazar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rechazar comprobante" }));
 
   const reason = screen.getByRole("combobox", { name: "Motivo del rechazo" });
   for (const label of [
@@ -66,4 +74,19 @@ it("asks for an explicit rejection reason before submitting it", () => {
   fireEvent.change(reason, { target: { value: "unreadable" } });
   fireEvent.click(submit);
   expect(onReject).toHaveBeenCalledWith("unreadable");
+});
+
+it("keeps all choices and adds the unresolved badge and no-show action at the appointment start", () => {
+  const { onPayAtVenue, onNoShow } = setup(deposit.startsAt);
+  expect(screen.getByText("Seña sin confirmar")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Rechazar comprobante" }),
+  ).toBeEnabled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cobrar todo en el local" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "No vino" }));
+  expect(onPayAtVenue).toHaveBeenCalledOnce();
+  expect(onNoShow).toHaveBeenCalledOnce();
 });

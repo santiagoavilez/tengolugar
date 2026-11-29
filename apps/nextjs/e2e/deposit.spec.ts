@@ -80,7 +80,7 @@ test("a visitor books with a deposit, the receipt reaches the agenda and the bar
   await expect(card.getByText("Juan")).toBeVisible();
 
   // Approving confirms the booking and clears the card.
-  await card.getByRole("button", { name: "Aprobar" }).click();
+  await card.getByRole("button", { name: "Seña recibida" }).click();
   await expect(card).toHaveCount(0);
   expect(await readBooking(bookingId)).toMatchObject({ status: "confirmed" });
   await barber.close();

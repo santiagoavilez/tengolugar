@@ -7,12 +7,30 @@ import { PendingDepositsContainer } from "../_components/day/pending-deposits-co
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   approve: vi.fn(),
+  payAtVenue: vi.fn(),
+  markAttendance: vi.fn(),
   reject: vi.fn(),
   resolveLate: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
+    account: {
+      me: {
+        queryOptions: () => ({
+          queryKey: ["me"],
+          queryFn: () => Promise.resolve({ professional: { slug: "ana" } }),
+        }),
+      },
+    },
+    booking: {
+      markAttendance: {
+        mutationOptions: (opts: object) => ({
+          ...opts,
+          mutationFn: api.markAttendance,
+        }),
+      },
+    },
     deposit: {
       pendingDeposits: {
         queryOptions: () => ({
@@ -25,6 +43,12 @@ vi.mock("~/trpc/react", () => ({
         mutationOptions: (opts: object) => ({
           ...opts,
           mutationFn: api.approve,
+        }),
+      },
+      payAtVenue: {
+        mutationOptions: (opts: object) => ({
+          ...opts,
+          mutationFn: api.payAtVenue,
         }),
       },
       rejectDeposit: {
@@ -43,6 +67,7 @@ vi.mock("~/trpc/react", () => ({
   }),
 }));
 vi.mock("@acme/ui/toast", () => ({ toast: { error: vi.fn() } }));
+vi.mock("~/env", () => ({ env: {} }));
 vi.mock("../_components/use-refresh-agenda", () => ({
   useRefreshAgenda: () => api.refresh,
 }));
@@ -84,7 +109,7 @@ it("shows the late receipt for a taken slot and resolves it without approving", 
     screen.getByRole("link", { name: "Ver comprobante ampliado" }),
   ).toHaveAttribute("href", "/api/deposit-proof/booking-id");
   expect(
-    screen.queryByRole("button", { name: "Aprobar" }),
+    screen.queryByRole("button", { name: "Seña recibida" }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Marcar como resuelto" }));
   await waitFor(() =>
@@ -106,14 +131,17 @@ function setup() {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <PendingDepositsContainer timeZone="America/Argentina/Buenos_Aires" />
+      <PendingDepositsContainer
+        timeZone="America/Argentina/Buenos_Aires"
+        now={deposit.startsAt}
+      />
     </QueryClientProvider>,
   );
 }
 
 it("submits approval for the card booking and refreshes both the queue and agenda", async () => {
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Aprobar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Seña recibida" }));
   await waitFor(() =>
     expect(api.approve).toHaveBeenCalledWith(
       { bookingId: "booking-id" },
@@ -129,7 +157,9 @@ it("submits approval for the card booking and refreshes both the queue and agend
 
 it("submits the selected rejection reason for the card booking and refreshes both views", async () => {
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Rechazar comprobante" }),
+  );
   fireEvent.change(screen.getByRole("combobox"), {
     target: { value: "other" },
   });
@@ -147,12 +177,54 @@ it("submits the selected rejection reason for the card booking and refreshes bot
   expect(api.list).toHaveBeenCalledTimes(2);
 });
 
+it.each(["2984 123456", "interno 7"])(
+  "keeps the manual rejection contact after the pending card disappears (%s)",
+  async (clientPhone) => {
+    api.list
+      .mockReset()
+      .mockResolvedValueOnce([{ ...deposit, clientPhone }])
+      .mockResolvedValue([]);
+    setup();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Rechazar comprobante" }),
+    );
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "not_received" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar rechazo" }));
+    expect(await screen.findByText("Comprobante rechazado")).toBeVisible();
+    expect(screen.queryByText("Nueva seña")).not.toBeInTheDocument();
+    if (clientPhone === "interno 7") {
+      expect(screen.getByText(clientPhone)).toBeVisible();
+      expect(
+        screen.queryByRole("link", { name: "Avisarle por WhatsApp" }),
+      ).not.toBeInTheDocument();
+    } else {
+      const link = screen.getByRole("link", { name: "Avisarle por WhatsApp" });
+      expect(decodeURIComponent(link.getAttribute("href") ?? "")).toMatch(
+        /wa\.me\/5492984123456\?text=Hola Ana, no me llegó la seña del turno del .+, así que no pude reservarlo\. Si querés, sacá un turno nuevo desde https:\/\/tengolugar\.com\/ana\./,
+      );
+    }
+  },
+);
+
+it("uses the existing attendance mutation for a started pending receipt", async () => {
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "No vino" }));
+  await waitFor(() =>
+    expect(api.markAttendance.mock.calls[0]?.[0]).toEqual({
+      id: "booking-id",
+      status: "no_show",
+    }),
+  );
+});
+
 it("refreshes both views when the deposit was already resolved elsewhere, so the stale card goes away", async () => {
   api.approve.mockRejectedValue(
     new Error("Esta seña ya fue resuelta o venció."),
   );
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Aprobar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Seña recibida" }));
   await waitFor(() =>
     expect(screen.queryByText("Nueva seña")).not.toBeInTheDocument(),
   );

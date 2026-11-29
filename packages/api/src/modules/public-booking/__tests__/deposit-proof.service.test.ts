@@ -14,6 +14,7 @@ const booking = {
   status: "pending_deposit",
   holdExpiresAt: HOLD,
   depositProofPublicId: null,
+  clientName: "Ana",
   startsAt: new Date("2026-11-09T13:00:00Z"),
 };
 const TOKEN = "private-booking-token";
@@ -97,7 +98,7 @@ it.each([
     now.mockReturnValueOnce(NOW).mockReturnValueOnce(uploadedAt);
     const notice = {
       title: "Nueva seña",
-      body: "Recibiste un comprobante para Manicura · lun 9/11 10:00",
+      body: "Ana mandó el comprobante de la seña del lun 9/11 10:00. Revisá que te haya llegado.",
       url: "/agenda?fecha=2026-11-09",
     };
 
@@ -315,6 +316,67 @@ it.each([
     expect(recordNotice.mock.calls[0]?.at(-1)).toMatchObject({ body });
   },
 );
+
+it.each([
+  ["expired", "taken"],
+  ["pending_deposit", "reactivated"],
+  ["confirmed", "reactivated"],
+] as const)(
+  "replays an already committed %s late receipt without writing again",
+  async (status, outcome) => {
+    const {
+      service,
+      repository,
+      row,
+      upload,
+      record,
+      recordLate,
+      notifyBarber,
+      recordNotice,
+    } = createTestService();
+    repository.findByToken.mockResolvedValueOnce({
+      ...row,
+      booking: {
+        ...booking,
+        status,
+        startsAt: NOW,
+        depositProofUploadedAt: NOW,
+        lateProof: true,
+      },
+    });
+    await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
+      ok: true,
+      outcome,
+    });
+    for (const mock of [upload, record, recordLate, notifyBarber, recordNotice])
+      expect(mock).not.toHaveBeenCalled();
+  },
+);
+
+it("cleans only its own staged asset and replays a concurrent late receipt after the write misses", async () => {
+  const {
+    service,
+    repository,
+    row,
+    record,
+    recordLate,
+    upload,
+    destroy,
+    notifyBarber,
+  } = createTestService();
+  repository.findByToken.mockResolvedValueOnce(row).mockResolvedValueOnce({
+    ...row,
+    booking: { ...booking, lateProof: true, depositProofUploadedAt: NOW },
+  });
+  record.mockResolvedValueOnce(null);
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
+    ok: true,
+    outcome: "reactivated",
+  });
+  expect(recordLate).toHaveBeenCalledOnce();
+  expect(destroy).toHaveBeenCalledExactlyOnceWith(upload.mock.calls[0]?.[0]);
+  expect(notifyBarber).not.toHaveBeenCalled();
+});
 
 it("refuses an expired booking at its start without staging an asset", async () => {
   const { service, repository, row, upload } = createTestService();

@@ -353,6 +353,7 @@ export const createPublicBookingRepository = (db: DbType) => {
       proofScope(scope),
       gt(Booking.startsAt, uploadedAt),
       eq(Booking.status, "pending_deposit"),
+      eq(Booking.lateProof, false),
       or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, uploadedAt)),
     );
     // Lock the eligible row in this statement so concurrent uploads return

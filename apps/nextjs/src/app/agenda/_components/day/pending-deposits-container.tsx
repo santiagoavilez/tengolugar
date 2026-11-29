@@ -1,19 +1,33 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { RouterOutputs } from "@acme/api";
 import { toast } from "@acme/ui/toast";
 
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
+import { appOrigin } from "../public-config";
 import { useRefreshAgenda } from "../use-refresh-agenda";
 import { PendingDepositCard } from "./pending-deposit-card";
+import { RejectedDepositContact } from "./rejected-deposit-contact";
 
-export function PendingDepositsContainer({ timeZone }: { timeZone: string }) {
+type Pending = RouterOutputs["deposit"]["pendingDeposits"][number];
+
+export function PendingDepositsContainer({
+  timeZone,
+  now,
+}: {
+  timeZone: string;
+  now: Date;
+}) {
   const trpc = useTRPC();
   const client = useQueryClient();
   const refreshAgenda = useRefreshAgenda();
   const pending = useQuery(trpc.deposit.pendingDeposits.queryOptions());
+  const me = useQuery(trpc.account.me.queryOptions());
+  const [rejected, setRejected] = useState<Pending>();
   const refresh = async () => {
     await Promise.all([
       refreshAgenda(),
@@ -51,30 +65,71 @@ export function PendingDepositsContainer({ timeZone }: { timeZone: string }) {
       },
     }),
   );
-  const busy = approve.isPending || reject.isPending || resolveLate.isPending;
+  const onError = (error: Parameters<typeof errorMessage>[0]) => {
+    toast.error(errorMessage(error));
+    void refresh();
+  };
+  const payAtVenue = useMutation(
+    trpc.deposit.payAtVenue.mutationOptions({ onSuccess: refresh, onError }),
+  );
+  const markAttendance = useMutation(
+    trpc.booking.markAttendance.mutationOptions({
+      onSuccess: refresh,
+      onError,
+    }),
+  );
+  const busy =
+    approve.isPending ||
+    reject.isPending ||
+    resolveLate.isPending ||
+    payAtVenue.isPending ||
+    markAttendance.isPending;
 
-  if (!pending.data && pending.isError)
+  if (!rejected && !pending.data && pending.isError)
     return (
       <p role="alert" className="text-sm text-destructive">
         No pudimos cargar las señas pendientes.
       </p>
     );
-  if (!pending.data?.length) return null;
+  if (!rejected && !pending.data?.length) return null;
+
+  const slug = me.data?.professional.slug;
+  const publicLink = slug
+    ? new URL(`/${encodeURIComponent(slug)}`, appOrigin).href
+    : null;
 
   return (
     <section
       aria-label="Señas pendientes"
       className="grid gap-3 sm:grid-cols-2"
     >
-      {pending.data.map((deposit) => (
+      {rejected && (
+        <RejectedDepositContact
+          deposit={rejected}
+          timeZone={timeZone}
+          publicLink={publicLink}
+          onDismiss={() => setRejected(undefined)}
+        />
+      )}
+      {pending.data?.map((deposit) => (
         <PendingDepositCard
           key={deposit.bookingId}
           deposit={deposit}
           timeZone={timeZone}
+          now={now}
           busy={busy}
           onApprove={() => approve.mutate({ bookingId: deposit.bookingId })}
           onReject={(reason) =>
-            reject.mutate({ bookingId: deposit.bookingId, reason })
+            reject.mutate(
+              { bookingId: deposit.bookingId, reason },
+              { onSuccess: () => setRejected(deposit) },
+            )
+          }
+          onPayAtVenue={() =>
+            payAtVenue.mutate({ bookingId: deposit.bookingId })
+          }
+          onNoShow={() =>
+            markAttendance.mutate({ id: deposit.bookingId, status: "no_show" })
           }
           onResolveLate={() =>
             resolveLate.mutate({ bookingId: deposit.bookingId })

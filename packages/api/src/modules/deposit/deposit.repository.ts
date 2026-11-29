@@ -18,7 +18,7 @@ export interface DepositScope {
 }
 
 export type DepositResolution =
-  | { status: "confirmed" }
+  | { status: "confirmed"; payAtVenue?: true }
   | { status: "cancelled"; reason: DepositRejectionReason };
 
 export const createDepositRepository = (db: typeof Db) => {
@@ -101,7 +101,9 @@ export const createDepositRepository = (db: typeof Db) => {
               cancelledBy: "professional" as const,
               cancelledAt: now,
             }
-          : {}),
+          : resolution.payAtVenue
+            ? { payAtVenue: true }
+            : {}),
       })
       .where(
         and(

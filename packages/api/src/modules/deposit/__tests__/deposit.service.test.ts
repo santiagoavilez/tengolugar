@@ -85,6 +85,25 @@ describe("professional deposits", () => {
     expect(onCancelled).not.toHaveBeenCalled();
   });
 
+  it("uses the guarded confirmation path for paying everything at the venue", async () => {
+    const { service, repository, onCancelled } = createTestService();
+    repository.resolve
+      .mockResolvedValueOnce(resolved)
+      .mockResolvedValueOnce(undefined);
+    await expect(service.payAtVenue(scope, access, "id")).resolves.toEqual({
+      id: "id",
+      status: "confirmed",
+    });
+    expect(repository.resolve).toHaveBeenCalledWith(scope, "id", now, {
+      status: "confirmed",
+      payAtVenue: true,
+    });
+    await expect(service.payAtVenue(scope, access, "id")).rejects.toMatchObject(
+      { code: "PRECONDITION_FAILED" },
+    );
+    expect(onCancelled).not.toHaveBeenCalled();
+  });
+
   it.each(["expired", "pending_deposit"] as const)(
     "does not approve or reject a %s booking without a receipt",
     async (status) => {

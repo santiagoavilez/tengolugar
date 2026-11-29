@@ -1,5 +1,13 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { Booking, Service } from "@acme/db";
 import {
@@ -13,6 +21,7 @@ import {
 } from "@acme/db/testing";
 
 import { createDepositRepository } from "../deposit.repository";
+import { createDepositService } from "../deposit.service";
 import { createDepositProofPruneRepository } from "../prune-deposit-proofs.repository";
 
 const now = new Date("2026-11-29T00:00:00Z");
@@ -70,6 +79,25 @@ describe("deposit repositories (real Postgres)", () => {
       { bookingId: late.id, lateTaken: true },
     ]);
     expect(await repo().listPending(colleague, now)).toEqual([]);
+    const read = vi.fn().mockResolvedValue({
+      body: new Response("private late proof").body,
+      contentType: "image/png",
+    });
+    const proxy = createDepositService({
+      repository: repo(),
+      proofs: { read },
+      onCancelled: vi.fn(),
+      now: () => now,
+    });
+    const access = { kind: "individual" } as const;
+    const proof = await proxy.openProof(own, access, late.id);
+    await expect(new Response(proof.body).text()).resolves.toBe(
+      "private late proof",
+    );
+    await expect(
+      proxy.openProof(colleague, access, late.id),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(read).toHaveBeenCalledOnce();
     expect(await pruneRepo().findExpiredProofs(plusHours(-720), 20)).toEqual(
       [],
     );
@@ -82,6 +110,25 @@ describe("deposit repositories (real Postgres)", () => {
     expect(
       await pruneRepo().findExpiredProofs(plusHours(-720), 20),
     ).toHaveLength(1);
+  });
+
+  it("confirms the received proof as pay-at-venue in one guarded write", async () => {
+    const own = await seedScope("own");
+    const b = await proofBooking(own, 2);
+    await expect(
+      repo().resolve(own, b.id, now, { status: "confirmed", payAtVenue: true }),
+    ).resolves.toMatchObject({ id: b.id });
+    await expect(
+      repo().resolve(own, b.id, now, { status: "cancelled", reason: "other" }),
+    ).resolves.toBeUndefined();
+    const row = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, b.id),
+    });
+    expect(row).toMatchObject({
+      status: "confirmed",
+      payAtVenue: true,
+      depositResolvedAt: now,
+    });
   });
 
   it("lists only scoped, live, proven pending bookings, oldest proof first", async () => {

@@ -787,6 +787,31 @@ describe("booking repository (real Postgres)", () => {
       expect(fixed?.status).toBe("completed");
     });
 
+    it("allows only no-show on a started receipt awaiting deposit review", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const submitted = await seedBooking(accA.id, proA.id, {
+        startsAt: new Date(after.getTime() - 60_000),
+        endsAt: new Date(after.getTime() + 29 * 60_000),
+        status: "pending_deposit",
+        depositProofUploadedAt: new Date(after.getTime() - 120_000),
+      });
+      await expect(
+        repo().markAttendance(
+          accA.id,
+          proA.id,
+          submitted.id,
+          "completed",
+          after,
+        ),
+      ).resolves.toBeNull();
+      await expect(
+        repo().markAttendance(accA.id, proA.id, submitted.id, "no_show", after),
+      ).resolves.toMatchObject({
+        status: "no_show",
+        attendanceMarkedAt: after,
+      });
+    });
+
     it("never marks a future, cancelled, held or block booking, nor another barber's", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const theirs = await seedBooking(accB.id, proB.id, {

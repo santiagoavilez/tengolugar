@@ -38,6 +38,11 @@ export const createDepositRouter = () =>
       .mutation(({ ctx, input }) =>
         deposits.approveDeposit(scope(ctx), individual, input.bookingId),
       ),
+    payAtVenue: professionalProcedure
+      .input(DepositBookingSchema)
+      .mutation(({ ctx, input }) =>
+        deposits.payAtVenue(scope(ctx), individual, input.bookingId),
+      ),
     rejectDeposit: professionalProcedure
       .input(RejectDepositSchema)
       .mutation(({ ctx, input }) =>

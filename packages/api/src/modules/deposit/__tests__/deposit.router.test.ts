@@ -10,6 +10,7 @@ import { createDepositRouter, openDepositProof } from "../deposit.router";
 const service = vi.hoisted(() => ({
   pendingDeposits: vi.fn(),
   approveDeposit: vi.fn(),
+  payAtVenue: vi.fn(),
   rejectDeposit: vi.fn(),
   resolveLateDeposit: vi.fn(),
   openProof: vi.fn(),
@@ -38,6 +39,7 @@ it("delegates all professional procedures with context IDs, not input", async ()
   const caller = as("owner");
   await caller.pendingDeposits();
   await caller.approveDeposit({ bookingId, accountId: "foreign" });
+  await caller.payAtVenue({ bookingId, professionalId: "foreign" });
   await caller.rejectDeposit({
     bookingId,
     professionalId: "foreign",
@@ -46,6 +48,7 @@ it("delegates all professional procedures with context IDs, not input", async ()
   await caller.resolveLateDeposit({ bookingId, accountId: "foreign" });
   expect(service.pendingDeposits).toHaveBeenCalledWith(scope, access, "owner");
   expect(service.approveDeposit).toHaveBeenCalledWith(scope, access, bookingId);
+  expect(service.payAtVenue).toHaveBeenCalledWith(scope, access, bookingId);
   expect(service.resolveLateDeposit).toHaveBeenCalledWith(
     scope,
     access,

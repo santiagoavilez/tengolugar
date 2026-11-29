@@ -363,7 +363,11 @@ describe("public booking (real Postgres)", () => {
         nextId,
         NOW,
       ),
-    ).toEqual({ previousPublicId: original.depositProofPublicId });
+    ).toBeNull();
+    const unchanged = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, replacement.id),
+    });
+    expect(unchanged?.depositProofPublicId).toBe(original.depositProofPublicId);
   });
 
   it("finds an active slot booking only for the exact tenant, barber, start, service and phone", async () => {

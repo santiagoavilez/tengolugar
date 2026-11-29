@@ -13,6 +13,11 @@ import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { subtractRanges } from "../availability/domain";
 import { visiblePhone } from "../demo/demo-phone";
+import {
+  depositState,
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import { createProfessionalCancellationHook } from "./professional-cancellation";
 
@@ -309,6 +314,11 @@ export const createBookingService = ({
       code: "BAD_REQUEST",
       message: "Este turno ya no se puede cancelar",
     });
+  const refuseExpired = () =>
+    new TRPCError({
+      code: "BAD_REQUEST",
+      message: "La reserva venció y ya no se puede cancelar.",
+    });
 
   /** Cancelling a cancelled booking is a no-op; finished ones are refused. */
   const cancel = async (
@@ -320,17 +330,19 @@ export const createBookingService = ({
     if (!booking) throw notFound("Turno no encontrado");
     if (booking.status === "cancelled")
       return { id: booking.id, status: booking.status };
+    const at = now();
     if (
-      booking.status === "completed" ||
-      booking.status === "no_show" ||
-      booking.status === "expired"
+      booking.status === "expired" ||
+      lateDepositState(booking, at) === "expired"
     )
+      throw refuseExpired();
+    if (booking.status === "completed" || booking.status === "no_show")
       throw refuseFinished();
     const cancelled = await repository.markCancelled(
       accountId,
       professionalId,
       id,
-      now(),
+      at,
     );
     if (cancelled) {
       await onCancelled({ accountId, professionalId }, booking);
@@ -341,6 +353,11 @@ export const createBookingService = ({
     if (!current) throw notFound("Turno no encontrado");
     if (current.status === "cancelled")
       return { id: current.id, status: current.status };
+    if (
+      current.status === "expired" ||
+      lateDepositState(current, now()) === "expired"
+    )
+      throw refuseExpired();
     throw refuseFinished();
   };
 
@@ -363,7 +380,10 @@ export const createBookingService = ({
       booking.kind !== "appointment" ||
       booking.status === "cancelled" ||
       booking.status === "expired" ||
-      booking.status === "pending_deposit"
+      (booking.status === "pending_deposit" &&
+        (status !== "no_show" ||
+          booking.holdExpiresAt !== null ||
+          transitionDeposit(depositState(booking), "no_show") !== "no_show"))
     )
       throw unmarkable();
     const current = now();

@@ -350,7 +350,16 @@ export const createBookingRepository = (db: DbType) => {
           owned(accountId, professionalId),
           eq(Booking.id, id),
           eq(Booking.kind, "appointment"),
-          inArray(Booking.status, ["confirmed", "completed", "no_show"]),
+          or(
+            inArray(Booking.status, ["confirmed", "completed", "no_show"]),
+            status === "no_show"
+              ? and(
+                  eq(Booking.status, "pending_deposit"),
+                  isNotNull(Booking.depositProofUploadedAt),
+                  isNull(Booking.holdExpiresAt),
+                )
+              : undefined,
+          ),
           lte(Booking.startsAt, now),
         ),
       )

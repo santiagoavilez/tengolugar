@@ -23,6 +23,7 @@ import { formatDuration, formatPrice } from "~/lib/service-format";
 export interface ReservationData {
   status: string;
   depositExpired?: boolean;
+  depositRejected?: boolean;
   startsAt: Date;
   endsAt: Date;
   clientName: string | null;
@@ -65,22 +66,24 @@ export function ReservationView(props: {
     .filter(Boolean)
     .join(" · ");
   const map = mapsUrl(data.locationName, data.locationAddress);
-  const chat =
-    props.lateOutcome === "taken"
-      ? normalizedWhatsappUrl(data.professional.whatsapp)
-      : barberWhatsappUrl(data.professional.whatsapp);
+  const contactBusiness = props.lateOutcome === "taken" || data.depositRejected;
+  const chat = contactBusiness
+    ? normalizedWhatsappUrl(data.professional.whatsapp)
+    : barberWhatsappUrl(data.professional.whatsapp);
   const firstName = data.professional.name.split(" ")[0];
   const windowHours = data.cancellationWindowHours;
 
-  const headline = data.depositExpired
-    ? "La seña venció"
-    : cancelled
-      ? "Turno cancelado"
-      : pendingDeposit
-        ? "Seña pendiente"
-        : data.isUpcoming
-          ? "Tu turno está confirmado"
-          : "Este turno ya pasó";
+  const headline = data.depositRejected
+    ? "Comprobante rechazado"
+    : data.depositExpired
+      ? "La seña venció"
+      : cancelled
+        ? "Turno cancelado"
+        : pendingDeposit
+          ? "Seña pendiente"
+          : data.isUpcoming
+            ? "Tu turno está confirmado"
+            : "Este turno ya pasó";
 
   return (
     <div className="space-y-5">
@@ -143,6 +146,9 @@ export function ReservationView(props: {
         ) : (
           <DepositExpiryMessage />
         ))}
+      {data.depositRejected && (
+        <p>No pudimos validar tu seña. El turno ya no está reservado.</p>
+      )}
       {props.deposit}
       {data.isUpcoming && props.reminder}
       {data.isUpcoming && pendingDeposit && (
@@ -220,17 +226,15 @@ export function ReservationView(props: {
           <Button asChild variant="ghost" className="w-full">
             <a href={chat} target="_blank" rel="noreferrer">
               <MessageCircleIcon />
-              {props.lateOutcome === "taken"
+              {contactBusiness
                 ? "Escribir por WhatsApp"
                 : `Escribirle a ${firstName ?? ""}`}
             </a>
           </Button>
         )}
-        {!chat &&
-          props.lateOutcome === "taken" &&
-          data.professional.whatsapp && (
-            <p className="select-all text-sm">{data.professional.whatsapp}</p>
-          )}
+        {!chat && contactBusiness && data.professional.whatsapp && (
+          <p className="select-all text-sm">{data.professional.whatsapp}</p>
+        )}
       </div>
     </div>
   );

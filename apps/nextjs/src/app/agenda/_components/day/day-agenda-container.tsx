@@ -114,7 +114,7 @@ export function DayAgendaContainer(props: {
         <IncomeSummary label="Resumen del día" summary={day.data.summary} />
       )}
 
-      <PendingDepositsContainer timeZone={timeZone} />
+      <PendingDepositsContainer timeZone={timeZone} now={now} />
 
       {hasNoSchedule && (
         <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between">

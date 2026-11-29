@@ -535,6 +535,12 @@ export const createPublicBookingService = ({
   };
 
   type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
+  const recordedLateOutcome = (booking: Row["booking"]) =>
+    booking.lateProof && booking.depositProofUploadedAt
+      ? booking.status === "expired"
+        ? ("taken" as const)
+        : ("reactivated" as const)
+      : undefined;
 
   // Explicit view of ONE booking: never the token, the client phone or private IDs.
   const view = (row: Row, status: string) => {
@@ -566,6 +572,9 @@ export const createPublicBookingService = ({
             : undefined;
     return {
       status,
+      ...(status === "cancelled" && b.depositRejectionReason
+        ? { depositRejected: true }
+        : {}),
       ...(lateDeposit ? { lateDeposit } : {}),
       deposit:
         (status === "pending_deposit" || lateDeposit === "upload") &&
@@ -646,7 +655,9 @@ export const createPublicBookingService = ({
         message: "La subida de comprobantes no está configurada.",
       });
     const { bytes, mime } = await readDepositProofImage(file);
-    const { booking, service, timezone } = await requireByToken(token);
+    const { booking, timezone } = await requireByToken(token);
+    const recorded = recordedLateOutcome(booking);
+    if (recorded) return { ok: true as const, outcome: recorded };
     const { accountId, professionalId, id } = booking;
     const current = now();
     if (booking.startsAt <= current) throw proofAfterStart();
@@ -672,6 +683,10 @@ export const createPublicBookingService = ({
       : await repository.recordLateDepositProof(scope, publicId, now);
     if (!updated) {
       await destroyProof(depositProofs, publicId);
+      // A concurrent upload can win while this asset is staged.
+      const current = await repository.findByToken(token);
+      const recorded = current && recordedLateOutcome(current.booking);
+      if (recorded) return { ok: true as const, outcome: recorded };
       if (booking.startsAt <= now()) throw proofAfterStart();
       throw noLongerPending();
     }
@@ -692,7 +707,7 @@ export const createPublicBookingService = ({
           ? `${client} mandó la seña tarde, el turno sigue en pie, validala`
           : outcome === "taken"
             ? `${client} transfirió la seña tarde y el lugar ya estaba ocupado`
-            : `Recibiste un comprobante para ${service?.name ?? "un turno"} · ${shortWhen(booking.startsAt, timezone)}`,
+            : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
       startsAt: booking.startsAt,
       timeZone: timezone,
     });

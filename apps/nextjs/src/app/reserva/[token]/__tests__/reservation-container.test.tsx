@@ -169,6 +169,26 @@ describe("reservation container", () => {
     expect(screen.queryByText(/¡Listo/)).toBeNull();
   });
 
+  it("shows a rejected-deposit cancellation and a manual link to the professional", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "cancelled",
+        depositRejected: true,
+        isUpcoming: false,
+        canCancel: false,
+        canReschedule: false,
+      }),
+    );
+    wrap({ fresh: true });
+    expect(
+      await screen.findByRole("heading", { name: "Comprobante rechazado" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Turno cancelado")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Escribir por WhatsApp" }),
+    ).toHaveAttribute("href", "https://wa.me/5492984123456");
+  });
+
   it.each([true, false])(
     "shows the deposit instead of confirmation (fresh=%s)",
     async (fresh) => {

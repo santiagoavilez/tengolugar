@@ -966,6 +966,20 @@ describe("public booking service: get and cancel", () => {
     expect(JSON.stringify(view)).not.toContain("user_manuel");
   });
 
+  it("projects rejection separately from ordinary cancellation without exposing the private reason", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(
+      row({ status: "cancelled", depositRejectionReason: "wrong_amount" }),
+    );
+    const view = await service.get("t");
+    expect(view).toMatchObject({
+      status: "cancelled",
+      depositRejected: true,
+      canCancel: false,
+    });
+    expect(view).not.toHaveProperty("depositRejectionReason");
+  });
+
   it("get: canCancel is false once started or no longer active; unknown token is NOT_FOUND", async () => {
     const { service, repository } = createTestService();
     repository.findByToken.mockResolvedValue(

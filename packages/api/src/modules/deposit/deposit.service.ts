@@ -53,7 +53,12 @@ export const createDepositService = ({
     requireAccess(access);
     const booking = await repository.findState(scope, id);
     const current = now();
-    const action = resolution.status === "confirmed" ? "approve" : "reject";
+    const action =
+      resolution.status === "cancelled"
+        ? "reject"
+        : resolution.payAtVenue
+          ? "pay_at_venue"
+          : "approve";
     if (
       !booking ||
       (booking.holdExpiresAt && booking.holdExpiresAt <= current) ||
@@ -82,6 +87,8 @@ export const createDepositService = ({
     },
     approveDeposit: (scope: DepositScope, access: DepositAccess, id: string) =>
       resolve(scope, access, id, { status: "confirmed" }),
+    payAtVenue: (scope: DepositScope, access: DepositAccess, id: string) =>
+      resolve(scope, access, id, { status: "confirmed", payAtVenue: true }),
     rejectDeposit: (
       scope: DepositScope,
       access: DepositAccess,

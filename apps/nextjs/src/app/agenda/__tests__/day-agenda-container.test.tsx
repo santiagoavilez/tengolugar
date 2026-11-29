@@ -45,6 +45,8 @@ const api = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
+// The pending-deposits card reads the public app URL for its WhatsApp links.
+vi.mock("~/env", () => ({ env: {} }));
 vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: api.push }),
@@ -100,6 +102,7 @@ vi.mock("~/trpc/react", () => ({
         }),
       },
       approveDeposit: { mutationOptions: (o: object) => o },
+      payAtVenue: { mutationOptions: (o: object) => o },
       rejectDeposit: { mutationOptions: (o: object) => o },
       resolveLateDeposit: { mutationOptions: (o: object) => o },
     },
