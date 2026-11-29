@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import type { RouterOutputs } from "@acme/api";
 import { Button } from "@acme/ui/button";
 
 import type { LateProofOutcome } from "~/app/_components/deposit-proof-container";
@@ -44,6 +45,7 @@ const insideWindow = (startsAt: Date, hours: number) =>
 export function ReservationContainer(props: {
   token: string;
   fresh?: boolean;
+  initialData?: RouterOutputs["publicBooking"]["get"];
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -59,6 +61,7 @@ export function ReservationContainer(props: {
 
   const query = useQuery({
     ...trpc.publicBooking.get.queryOptions({ token: props.token }),
+    initialData: props.initialData,
     // An unknown token will not become known by retrying.
     retry: false,
     staleTime: 0,
@@ -168,7 +171,7 @@ export function ReservationContainer(props: {
         : undefined;
   const locationName = data.locationName?.trim();
   const business = locationName?.length ? locationName : data.professional.name;
-  const deposit =
+  const depositState =
     lateOutcome === "taken" ? (
       <p role="status">
         El lugar ya fue tomado. Le avisamos a {business} para que te devuelva la
@@ -186,6 +189,23 @@ export function ReservationContainer(props: {
         onChanged={refreshDeposit}
       />
     ) : null;
+  const deposit = (
+    <>
+      {depositState}
+      {data.hasDepositProof && (
+        <Button asChild variant="outline" className="w-full">
+          <a
+            href={`/api/deposit-proof/client?token=${encodeURIComponent(props.token)}`}
+            target="_blank"
+            rel="noreferrer"
+            referrerPolicy="no-referrer"
+          >
+            Ver comprobante
+          </a>
+        </Button>
+      )}
+    </>
+  );
   // The demo's bookings keep the demo banner (the way to the panel).
   const banner = data.isDemo && (
     <div className="-mx-4 -mt-10 mb-6">

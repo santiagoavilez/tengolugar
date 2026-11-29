@@ -11,7 +11,9 @@ import { openDepositProof } from "./modules/deposit/deposit.router";
 import { pruneDepositProofs } from "./modules/deposit/prune-deposit-proofs";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
 import {
+  checkClientDepositProofRateLimit,
   checkDepositProofRateLimit,
+  openClientDepositProof,
   uploadDepositProof,
 } from "./modules/public-booking/public-booking.router";
 import { purgeRateLimits } from "./modules/rate-limit/rate-limit.procedure";
@@ -39,11 +41,13 @@ type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 export {
   appRouter,
+  checkClientDepositProofRateLimit,
   checkDepositProofRateLimit,
   createCaller,
   createTRPCClerkContext,
   expireWaitlist,
   isAdminUser,
+  openClientDepositProof,
   openDepositProof,
   pruneDepositProofs,
   purgeRateLimits,

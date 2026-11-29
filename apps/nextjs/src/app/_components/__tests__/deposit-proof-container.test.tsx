@@ -11,6 +11,7 @@ import { formatPrice } from "~/lib/service-format";
 import { DepositProofContainer } from "../deposit-proof-container";
 
 const receipt = new File(["receipt"], "receipt.png", { type: "image/png" });
+const pdf = new File(["%PDF-"], "receipt.pdf", { type: "application/pdf" });
 const previewUrl = "blob:deposit-proof";
 const fetchProof = vi.fn<typeof fetch>();
 const writeText = vi.fn<(value: string) => Promise<void>>();
@@ -83,6 +84,18 @@ describe("deposit proof container", () => {
       screen.queryByRole("button", { name: "Copiar alias" }),
     ).not.toBeInTheDocument();
     chooseReceipt();
+    expect(
+      screen.getByRole("button", { name: "Enviar comprobante" }),
+    ).toBeEnabled();
+  });
+
+  it("accepts PDF with its filename rather than a broken image preview", () => {
+    show();
+    const input = screen.getByLabelText("Comprobante de la transferencia");
+    expect(input.getAttribute("accept")).toContain(".pdf");
+    fireEvent.change(input, { target: { files: [pdf] } });
+    expect(screen.getByText("receipt.pdf")).toBeVisible();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Enviar comprobante" }),
     ).toBeEnabled();

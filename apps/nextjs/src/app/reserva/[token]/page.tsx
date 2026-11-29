@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { TRPCError } from "@trpc/server";
+
+import { createCaller, createTRPCClerkContext } from "@acme/api";
+import { PublicBookingTokenSchema } from "@acme/db";
 
 import { ReservationContainer } from "./_components/reservation-container";
 
@@ -15,10 +20,21 @@ export default async function ReservationPage(props: {
   searchParams: Promise<{ nuevo?: string }>;
 }) {
   const { token } = await props.params;
+  if (!PublicBookingTokenSchema.safeParse({ token }).success) notFound();
+  const initialData = await createCaller(await createTRPCClerkContext())
+    .publicBooking.get({ token })
+    .catch((error: unknown) => {
+      if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+      throw error;
+    });
   const { nuevo } = await props.searchParams;
   return (
     <main className="mx-auto w-full max-w-md px-4 py-10">
-      <ReservationContainer token={token} fresh={nuevo === "1"} />
+      <ReservationContainer
+        token={token}
+        fresh={nuevo === "1"}
+        initialData={initialData}
+      />
     </main>
   );
 }

@@ -35,6 +35,12 @@ export function DepositProofContainer(props: {
       : Math.max(0, Math.ceil((deadline - now) / 1000));
   const countingDown = secondsLeft !== null && secondsLeft > 0;
   const previewFile = received || secondsLeft === 0 ? null : file;
+  const pdfFile =
+    previewFile &&
+    (previewFile.type === "application/pdf" || /\.pdf$/i.test(previewFile.name))
+      ? previewFile
+      : null;
+  const previewImage = pdfFile ? null : previewFile;
 
   useEffect(() => {
     if (deadline === undefined || !countingDown) return;
@@ -49,14 +55,14 @@ export function DepositProofContainer(props: {
   }, [countingDown, deadline, onChanged]);
 
   useEffect(() => {
-    if (!previewFile) {
+    if (!previewImage) {
       setPreviewUrl(null);
       return;
     }
-    const url = URL.createObjectURL(previewFile);
+    const url = URL.createObjectURL(previewImage);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [previewFile]);
+  }, [previewImage]);
 
   const selectFile = (nextFile: File | null) => {
     if (nextFile && nextFile.size > MAX_PROOF_BYTES) {
@@ -140,7 +146,8 @@ export function DepositProofContainer(props: {
       secondsLeft={secondsLeft}
       received={received}
       selected={file !== null}
-      previewUrl={previewUrl}
+      previewUrl={previewImage ? previewUrl : null}
+      pdfName={pdfFile?.name}
       sending={sending}
       error={error}
       copyMessage={copyMessage}

@@ -78,12 +78,11 @@ it("does not parse or upload if the rate limit rejects", async () => {
   expect(uploadDepositProof).not.toHaveBeenCalled();
 });
 
-it.each([null, String(4 * 1024 * 1024 + 64 * 1024 + 1), "invalid"])(
-  "rejects a missing, oversized, or invalid Content-Length (%s) before parsing",
+it.each([String(4 * 1024 * 1024 + 64 * 1024 + 1), "invalid"])(
+  "rejects an oversized or invalid Content-Length (%s) before reading",
   async (length) => {
     const req = request();
-    if (length === null) req.headers.delete("content-length");
-    else req.headers.set("content-length", length);
+    req.headers.set("content-length", length);
     const parse = vi.spyOn(req, "formData");
 
     const response = await POST(req);
@@ -93,6 +92,57 @@ it.each([null, String(4 * 1024 * 1024 + 64 * 1024 + 1), "invalid"])(
     expect(uploadDepositProof).not.toHaveBeenCalled();
   },
 );
+
+it("accepts valid multipart without Content-Length", async () => {
+  const req = request();
+  req.headers.delete("content-length");
+  uploadDepositProof.mockResolvedValue({ ok: true });
+  expect((await POST(req)).status).toBe(200);
+  expect(uploadDepositProof).toHaveBeenCalledExactlyOnceWith(
+    token,
+    expect.any(Blob),
+  );
+});
+
+it.each([null, "10"])(
+  "stops reading and cancels oversized bodies even when the header is %s",
+  async (length) => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(4 * 1024 * 1024 + 64 * 1024 + 1));
+      },
+      cancel,
+    });
+    const init = {
+      method: "POST",
+      body,
+      duplex: "half",
+      headers: {
+        "content-type": "multipart/form-data; boundary=demo",
+        ...(length ? { "content-length": length } : {}),
+      },
+    };
+    const response = await POST(
+      new Request("http://localhost/api/deposit-proof", init),
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      message: "El comprobante no puede superar los 4 MB.",
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(uploadDepositProof).not.toHaveBeenCalled();
+  },
+);
+
+it("rejects a file over 4 MiB despite fitting in the multipart budget", async () => {
+  const req = request({
+    token,
+    file: new Blob([new Uint8Array(4 * 1024 * 1024 + 1)]),
+  });
+  expect((await POST(req)).status).toBe(413);
+  expect(uploadDepositProof).not.toHaveBeenCalled();
+});
 
 it("allows multipart overhead at the request size limit", async () => {
   const req = request();

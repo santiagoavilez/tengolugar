@@ -15,6 +15,7 @@ export function DepositProof(props: {
   received: boolean;
   selected: boolean;
   previewUrl: string | null;
+  pdfName: string | undefined;
   sending: boolean;
   error: string | undefined;
   copyMessage: string | undefined;
@@ -89,14 +90,15 @@ export function DepositProof(props: {
         <Input
           id="deposit-proof-file"
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
           aria-describedby="deposit-proof-formats"
           disabled={props.sending}
           onChange={(event) => props.onSelect(event.target.files?.[0] ?? null)}
         />
         <p id="deposit-proof-formats" className="text-sm text-muted-foreground">
-          Elegí una foto o captura en JPG, PNG o WebP de hasta 4 MB.
+          Elegí un archivo JPG, PNG, WebP o PDF de hasta 4 MB.
         </p>
+        {props.pdfName && <p className="break-all text-sm">{props.pdfName}</p>}
         {props.previewUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- A local blob URL never goes through the image optimizer.
           <img

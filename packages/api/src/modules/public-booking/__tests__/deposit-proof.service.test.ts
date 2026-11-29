@@ -52,6 +52,7 @@ function createTestService() {
     .fn<DepositProofStoragePort["upload"]>()
     .mockResolvedValue(undefined);
   const destroy = vi.fn().mockResolvedValue(undefined);
+  const readDepositProof = vi.fn();
   const recordNotice = vi.fn().mockResolvedValue(undefined);
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const now = vi.fn().mockReturnValue(NOW);
@@ -59,6 +60,7 @@ function createTestService() {
     repository: repository as unknown as PublicBookingRepository,
     phoneVerification: verifiedPhonePort(),
     depositProofs: { upload, destroy, folder: "test" },
+    readDepositProof,
     now,
     recordNotice,
     notifyBarber,
@@ -69,6 +71,7 @@ function createTestService() {
     row,
     upload,
     destroy,
+    readDepositProof,
     record,
     recordLate,
     now,
@@ -142,11 +145,57 @@ it.each([
   },
 );
 
+it("uploads real PDF bytes as a private PDF-marked asset, not by declared MIME type", async () => {
+  const { service, upload, record } = createTestService();
+  const pdf = new Blob(["%PDF-1.7\n"], { type: "application/octet-stream" });
+  await expect(service.uploadDepositProof(TOKEN, pdf)).resolves.toEqual({
+    ok: true,
+  });
+  expect(upload).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(/\/[a-f0-9]{32}-pdf$/),
+    await pdf.arrayBuffer(),
+    "application/pdf",
+  );
+  expect(record).toHaveBeenCalledExactlyOnceWith(
+    SCOPE,
+    upload.mock.calls[0]?.[0],
+    NOW,
+  );
+});
+
+it("opens only the stored receipt of the token, without exposing asset metadata", async () => {
+  const { service, repository, row, readDepositProof } = createTestService();
+  const body = new Response("private bytes").body;
+  readDepositProof.mockResolvedValue({ body, contentType: "application/pdf" });
+  repository.findByToken
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(row)
+    .mockResolvedValueOnce({
+      ...row,
+      booking: { ...booking, depositProofPublicId: "private-pdf" },
+    });
+  await expect(service.openDepositProof("not-a-token")).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(service.openDepositProof(TOKEN)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  expect(readDepositProof).not.toHaveBeenCalled();
+  await expect(service.openDepositProof(TOKEN)).resolves.toEqual({
+    body,
+    contentType: "application/pdf",
+  });
+  expect(readDepositProof).toHaveBeenCalledExactlyOnceWith("private-pdf");
+});
+
 it.each([
-  [image([1, 2, 3], "image/png"), "Elegí una imagen JPG, PNG o WebP."],
+  [
+    image([1, 2, 3], "application/pdf"),
+    "Elegí un archivo JPG, PNG, WebP o PDF.",
+  ],
   [
     new Blob(["\x00\x00\x00\x14ftypheic"]),
-    "El formato HEIC no es compatible. Elegí una imagen JPG, PNG o WebP.",
+    "El formato HEIC no es compatible. Elegí un archivo JPG, PNG, WebP o PDF.",
   ],
   [
     new Blob([new Uint8Array(4 * 1024 * 1024 + 1)]),

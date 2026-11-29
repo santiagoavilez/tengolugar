@@ -228,6 +228,7 @@ describe("reservation container", () => {
     api.get.mockResolvedValue(
       view({
         status: "pending_deposit",
+        hasDepositProof: true,
         deposit: {
           amount: 5000,
           alias: "manuel.turnos",
@@ -248,6 +249,12 @@ describe("reservation container", () => {
       screen.queryByLabelText("Comprobante de la transferencia"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/está confirmado/i)).not.toBeInTheDocument();
+    const receipt = screen.getByRole("link", { name: "Ver comprobante" });
+    expect(receipt).toHaveAttribute(
+      "href",
+      "/api/deposit-proof/client?token=tok_123",
+    );
+    expect(receipt).toHaveAttribute("referrerpolicy", "no-referrer");
   });
 
   it.each(["cancelled", "expired", "pending_deposit"])(

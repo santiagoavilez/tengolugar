@@ -12,6 +12,8 @@ import {
   sql,
 } from "@acme/db";
 
+import { DEPOSIT_PROOF_PDF_SUFFIX } from "./deposit-proof-file";
+
 export interface DepositScope {
   accountId: string;
   professionalId: string;
@@ -51,6 +53,7 @@ export const createDepositRepository = (db: typeof Db) => {
         amount: Booking.depositAmount,
         uploadedAt: Booking.depositProofUploadedAt,
         lateTaken: sql<boolean>`${Booking.status} = 'expired'`,
+        proofIsPdf: sql<boolean>`${Booking.depositProofPublicId} like ${`%${DEPOSIT_PROOF_PDF_SUFFIX}`}`,
       })
       .from(Booking)
       .leftJoin(

@@ -8,6 +8,7 @@ import {
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { DepositProofReaderPort } from "../deposit/deposit.service";
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
@@ -20,7 +21,10 @@ import {
   openStatus,
 } from "../availability/domain";
 import { depositTerms } from "../deposit/deposit-policy";
-import { readDepositProofImage } from "../deposit/deposit-proof-image";
+import {
+  DEPOSIT_PROOF_PDF_SUFFIX,
+  readDepositProofFile,
+} from "../deposit/deposit-proof-file";
 import {
   depositState,
   lateDepositState,
@@ -71,6 +75,7 @@ export interface PublicBookingServiceDeps {
   /** Feature flag: false books without the WhatsApp code (no number yet). */
   requirePhoneCode?: boolean;
   depositProofs?: DepositProofStoragePort;
+  readDepositProof?: DepositProofReaderPort["read"];
 }
 
 const MS_PER_MIN = 60_000;
@@ -150,6 +155,7 @@ export const createPublicBookingService = ({
   isDemoUser = () => false,
   requirePhoneCode = true,
   depositProofs,
+  readDepositProof,
 }: PublicBookingServiceDeps) => {
   const needsCode = (clerkUserId: string | null) =>
     requirePhoneCode && !isDemoUser(clerkUserId);
@@ -572,6 +578,7 @@ export const createPublicBookingService = ({
             : undefined;
     return {
       status,
+      ...(b.depositProofPublicId ? { hasDepositProof: true } : {}),
       ...(status === "cancelled" && b.depositRejectionReason
         ? { depositRejected: true }
         : {}),
@@ -622,6 +629,17 @@ export const createPublicBookingService = ({
     const row = await requireByToken(token);
     return view(row, row.booking.status);
   };
+  const openDepositProof = async (token: string) => {
+    const { booking } = await requireByToken(token);
+    if (!booking.depositProofPublicId)
+      throw notFound("No encontramos el comprobante.");
+    if (!readDepositProof)
+      throw new TRPCError({
+        code: "BAD_GATEWAY",
+        message: "No pudimos cargar el comprobante.",
+      });
+    return readDepositProof(booking.depositProofPublicId);
+  };
 
   const noLongerPending = () =>
     new TRPCError({
@@ -654,7 +672,7 @@ export const createPublicBookingService = ({
         code: "INTERNAL_SERVER_ERROR",
         message: "La subida de comprobantes no está configurada.",
       });
-    const { bytes, mime } = await readDepositProofImage(file);
+    const { bytes, mime } = await readDepositProofFile(file);
     const { booking, timezone } = await requireByToken(token);
     const recorded = recordedLateOutcome(booking);
     if (recorded) return { ok: true as const, outcome: recorded };
@@ -668,7 +686,8 @@ export const createPublicBookingService = ({
     )
       throw noLongerPending();
 
-    const uploadId = randomBytes(16).toString("hex");
+    const suffix = mime === "application/pdf" ? DEPOSIT_PROOF_PDF_SUFFIX : "";
+    const uploadId = randomBytes(16).toString("hex") + suffix;
     const publicId = `${depositProofs.folder}/deposit-proofs/${accountId}/${id}/${uploadId}`;
     await depositProofs.upload(publicId, bytes, mime);
     // Only a definite miss is safe to compensate: an interrupted response
@@ -888,6 +907,7 @@ export const createPublicBookingService = ({
     verifyCode,
     create,
     get,
+    openDepositProof,
     uploadDepositProof,
     cancel,
     rescheduleSlots,

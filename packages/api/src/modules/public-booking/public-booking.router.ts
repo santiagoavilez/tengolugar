@@ -44,6 +44,7 @@ const publicBooking = createPublicBookingService({
   recordNotice,
   waitlist: waitlistHooks,
   depositProofs: cloudinaryDepositProofs,
+  readDepositProof: cloudinaryDepositProofs.read,
 });
 
 const rateLimit = createRateLimitService({
@@ -55,6 +56,9 @@ export const checkDepositProofRateLimit = (headers: Headers) =>
   rateLimit.check({ name: "depositProofUpload", limit: 20 }, clientIp(headers));
 
 export const uploadDepositProof = publicBooking.uploadDepositProof;
+export const openClientDepositProof = publicBooking.openDepositProof;
+export const checkClientDepositProofRateLimit = (headers: Headers) =>
+  rateLimit.check({ name: "depositProofRead", limit: 20 }, clientIp(headers));
 
 // No session here: the slug and the booking token are the only inputs that
 // select data, and the service resolves every owner id from them.

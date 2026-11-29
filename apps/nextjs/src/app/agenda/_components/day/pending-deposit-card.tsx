@@ -90,22 +90,28 @@ export function PendingDepositCard({
           {deposit.service ?? "Turno"} · {startsAt}
           {deposit.amount !== null && <> · {formatPrice(deposit.amount)}</>}
         </p>
-        <a
-          href={receipt}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Ver comprobante ampliado"
-          className="w-fit rounded-md focus-visible:outline focus-visible:outline-ring"
-        >
-          <Image
-            unoptimized
-            src={receipt}
-            alt="Comprobante de seña"
-            width={160}
-            height={112}
-            className="h-28 w-40 rounded-md border object-contain"
-          />
-        </a>
+        {deposit.proofIsPdf ? (
+          <a href={receipt} className="w-fit text-sm underline">
+            Descargar comprobante PDF
+          </a>
+        ) : (
+          <a
+            href={receipt}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Ver comprobante ampliado"
+            className="w-fit rounded-md focus-visible:outline focus-visible:outline-ring"
+          >
+            <Image
+              unoptimized
+              src={receipt}
+              alt="Comprobante de seña"
+              width={160}
+              height={112}
+              className="h-28 w-40 rounded-md border object-contain"
+            />
+          </a>
+        )}
         {rejecting && (
           <div className="flex flex-col gap-2">
             <Label htmlFor={reasonId}>Motivo del rechazo</Label>

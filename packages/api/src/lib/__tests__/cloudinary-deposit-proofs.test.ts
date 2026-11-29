@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createCloudinaryDepositProofs } from "../cloudinary-deposit-proofs";
@@ -56,6 +57,61 @@ it.each([404, 200])(
     expect(JSON.stringify(log.mock.calls)).not.toContain(publicId);
   },
 );
+
+it("signs the precise PDF delivery suffix and keeps the authenticated image asset ID for removal", async () => {
+  const { fetch, proofs } = setup();
+  const id = publicId + "-pdf";
+  fetch.mockResolvedValueOnce(
+    new Response("%PDF-", { headers: { "Content-Type": "application/pdf" } }),
+  );
+  fetch.mockResolvedValueOnce(Response.json({ result: "ok" }));
+  const response = await proofs.read(id);
+  expect(response.contentType).toBe("application/pdf");
+  const path = id + ".pdf";
+  const signature = createHash("sha1")
+    .update(path + credentials.apiSecret)
+    .digest("base64url")
+    .slice(0, 8);
+  expect(fetch.mock.calls[0]?.[0]).toBe(
+    `https://res.cloudinary.com/cloud/image/authenticated/s--${signature}--/v1/${path}`,
+  );
+  await proofs.destroy(id);
+  const form = fetch.mock.calls[1]?.[1]?.body;
+  expect(form instanceof FormData && form.get("public_id")).toBe(id);
+});
+
+it("times out only waiting for Cloudinary headers and leaves an accepted body un-aborted", async () => {
+  vi.useFakeTimers();
+  try {
+    const { fetch, proofs } = setup();
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    fetch.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new Error("timed out")),
+            { once: true },
+          );
+        }),
+    );
+    const failure = expect(proofs.read(publicId)).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+    });
+    await vi.advanceTimersByTimeAsync(7000);
+    await failure;
+
+    fetch.mockResolvedValueOnce(
+      new Response("image bytes", { headers: { "Content-Type": "image/png" } }),
+    );
+    const response = await proofs.read(publicId);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    expect(await new Response(response.body).text()).toBe("image bytes");
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("deletes only exact authenticated IDs through the Admin API", async () => {
   const { fetch, proofs } = setup();

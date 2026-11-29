@@ -44,6 +44,7 @@ describe("professional deposits", () => {
         amount: 2000,
         uploadedAt: now,
         lateTaken: false,
+        proofIsPdf: false,
       },
     ]);
 
@@ -59,6 +60,7 @@ describe("professional deposits", () => {
         amount: 2000,
         uploadedAt: now,
         lateTaken: false,
+        proofIsPdf: false,
       },
     ]);
     expect(repository.listPending).toHaveBeenCalledWith(scope, now);

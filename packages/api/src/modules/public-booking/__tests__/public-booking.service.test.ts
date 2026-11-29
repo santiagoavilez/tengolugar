@@ -853,6 +853,7 @@ describe("public booking service: get and cancel", () => {
     expect(repository.findByToken).toHaveBeenCalledWith("t");
     expect(view).toEqual({
       status: "confirmed",
+      hasDepositProof: true,
       startsAt: z("13:00"),
       endsAt: z("13:30"),
       clientName: "Juan",

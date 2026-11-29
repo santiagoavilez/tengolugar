@@ -12,17 +12,21 @@ const deposit = {
   uploadedAt: new Date("2026-11-28T13:00:00Z"),
   amount: 2000,
   lateTaken: false,
+  proofIsPdf: false,
 };
 const timeZone = "America/Argentina/Buenos_Aires";
 
-function setup(now = new Date(deposit.startsAt.getTime() - 1)) {
+function setup(
+  now = new Date(deposit.startsAt.getTime() - 1),
+  proofIsPdf = false,
+) {
   const onApprove = vi.fn();
   const onReject = vi.fn();
   const onPayAtVenue = vi.fn();
   const onNoShow = vi.fn();
   render(
     <PendingDepositCard
-      deposit={deposit}
+      deposit={{ ...deposit, proofIsPdf }}
       timeZone={timeZone}
       now={now}
       onApprove={onApprove}
@@ -35,6 +39,14 @@ function setup(now = new Date(deposit.startsAt.getTime() - 1)) {
   );
   return { onApprove, onReject, onPayAtVenue, onNoShow };
 }
+
+it("links to the protected PDF instead of rendering its bytes as an image", () => {
+  setup(deposit.startsAt, true);
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: "Descargar comprobante PDF" }),
+  ).toHaveAttribute("href", "/api/deposit-proof/booking-id");
+});
 
 it("shows the receipt and its date, amount and service, and opens the private proxy to enlarge", () => {
   const { onApprove } = setup();

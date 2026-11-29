@@ -41,6 +41,21 @@ it("delivers only the private stream and its image content type", async () => {
   expect(api.openDepositProof).toHaveBeenCalledWith(session, bookingId);
 });
 
+it("downloads a private PDF as an attachment behind the Clerk session", async () => {
+  api.openDepositProof.mockResolvedValue({
+    body: new Response("%PDF-1.7").body,
+    contentType: "application/pdf",
+  });
+  const res = await request();
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Disposition")).toMatch(/^attachment/);
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(api.openDepositProof).toHaveBeenCalledExactlyOnceWith(
+    session,
+    bookingId,
+  );
+});
+
 it.each([
   ["UNAUTHORIZED", 401],
   ["NOT_FOUND", 404],

@@ -5,6 +5,7 @@ import type { DepositProofReaderPort } from "../modules/deposit/deposit.service"
 import type { DepositProofPrunePort } from "../modules/deposit/prune-deposit-proofs.service";
 import type { DepositProofStoragePort } from "../modules/public-booking/public-booking.service";
 import type { CloudinaryCredentials } from "./photo-upload";
+import { DEPOSIT_PROOF_PDF_SUFFIX } from "../modules/deposit/deposit-proof-file";
 import { signCloudinaryParams } from "./photo-upload";
 
 const unavailable = () =>
@@ -155,7 +156,9 @@ export const createCloudinaryDepositProofs = (deps: {
     async read(publicId) {
       try {
         const { cloudName, apiSecret } = deps.credentials();
-        const path = publicId
+        const isPdf = publicId.endsWith(DEPOSIT_PROOF_PDF_SUFFIX);
+        const deliveryId = isPdf ? `${publicId}.pdf` : publicId;
+        const path = deliveryId
           .split("/")
           .map(encodeURIComponent)
           .join("/")
@@ -167,12 +170,20 @@ export const createCloudinaryDepositProofs = (deps: {
         // As in Cloudinary's SDK, the default v1 folder marker is not signed.
         const url = `https://res.cloudinary.com/${cloudName}/image/authenticated/s--${signature}--/v1/${path}`;
         // Next.js honors cache here even though the Node fetch types omit it.
+        const controller = new AbortController();
         const init: RequestInit & { cache: "no-store" } = {
           cache: "no-store",
           redirect: "error",
-          signal: AbortSignal.timeout(7_000),
+          signal: controller.signal,
         };
-        const response = await doFetch(url, init);
+        // Only bound the wait for headers; keep the accepted stream alive.
+        const timer = setTimeout(() => controller.abort(), 7_000);
+        let response: Response;
+        try {
+          response = await doFetch(url, init);
+        } finally {
+          clearTimeout(timer);
+        }
         const mime = response.headers
           .get("content-type")
           ?.split(";")[0]
@@ -181,8 +192,11 @@ export const createCloudinaryDepositProofs = (deps: {
           !response.ok ||
           !response.body ||
           !mime ||
-          !["image/jpeg", "image/png", "image/webp"].includes(mime)
+          !(isPdf
+            ? mime === "application/pdf"
+            : ["image/jpeg", "image/png", "image/webp"].includes(mime))
         ) {
+          void response.body?.cancel().catch(() => undefined);
           throw badGateway();
         }
         return { body: response.body, contentType: mime };
