@@ -76,6 +76,12 @@ export function Hero(props: {
         >
           30 días gratis · Sin tarjeta
         </p>
+        <Link
+          href="/empezar"
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-white underline underline-offset-4"
+        >
+          Armá tu agenda antes de registrarte
+        </Link>
         <ul
           role="list"
           aria-label="Beneficios"
