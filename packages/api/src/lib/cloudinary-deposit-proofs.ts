@@ -31,27 +31,59 @@ export const createCloudinaryDepositProofs = (deps: {
       invalidate: "true",
       timestamp: now(),
     };
-    if (operation === "upload") params.overwrite = "true";
+    if (operation === "upload") params.overwrite = "false";
     const body = new FormData();
     for (const [key, value] of Object.entries(params))
       body.append(key, String(value));
     if (file) body.append("file", file);
     body.append("api_key", apiKey);
-    body.append("signature", signCloudinaryParams(params, apiSecret));
+    const signature = signCloudinaryParams(params, apiSecret);
+    body.append("signature", signature);
 
+    const signal = AbortSignal.timeout(7_000);
+    const failure = `Cloudinary deposit proof ${operation} failed`;
+    let response: Response | undefined;
+    let payload: {
+      error?: { message?: unknown };
+      public_id?: string;
+      result?: string;
+    } | null;
     try {
-      const response = await doFetch(
+      response = await doFetch(
         `https://api.cloudinary.com/v1_1/${cloudName}/image/${operation}`,
-        { method: "POST", body, signal: AbortSignal.timeout(7_000) },
+        { method: "POST", body, signal },
       );
-      if (!response.ok) throw unavailable();
-      return (await response.json()) as {
-        public_id?: string;
-        result?: string;
-      };
-    } catch {
+      payload = (await response.json()) as typeof payload;
+    } catch (error) {
+      let kind = "network";
+      if (
+        signal.aborted ||
+        (error instanceof Error && error.name === "TimeoutError")
+      )
+        kind = "timeout";
+      else if (error instanceof SyntaxError) kind = "invalid response";
+      console.error(failure, { status: response?.status, kind });
       throw unavailable();
     }
+
+    if (!response.ok) {
+      let message = payload?.error?.message;
+      if (typeof message === "string") {
+        // Cloudinary diagnostics can echo signed parameters.
+        message = [apiSecret, apiKey, signature]
+          .reduce(
+            (safe, value) => safe.replaceAll(value, "[redacted]"),
+            message,
+          )
+          .replace(/data:[^\s]+/gi, "[redacted]")
+          .slice(0, 500);
+      } else {
+        message = undefined;
+      }
+      console.error(failure, { status: response.status, message });
+      throw unavailable();
+    }
+    return payload ?? {};
   };
 
   return {
@@ -62,11 +94,21 @@ export const createCloudinaryDepositProofs = (deps: {
         publicId,
         new Blob([bytes], { type: mime }),
       );
-      if (result.public_id !== publicId) throw unavailable();
+      if (result.public_id !== publicId) {
+        console.error(
+          "Cloudinary deposit proof upload returned an unexpected public ID",
+        );
+        throw unavailable();
+      }
     },
     async destroy(publicId) {
       const { result } = await request("destroy", publicId);
-      if (result !== "ok" && result !== "not found") throw unavailable();
+      if (result !== "ok" && result !== "not found") {
+        console.error(
+          "Cloudinary deposit proof destroy returned an unexpected result",
+        );
+        throw unavailable();
+      }
     },
   };
 };

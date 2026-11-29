@@ -76,7 +76,7 @@ const createTestService = () => {
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
     replaceBooking: vi.fn(),
-    withDepositProofSlot: vi.fn(),
+    recordDepositProof: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);

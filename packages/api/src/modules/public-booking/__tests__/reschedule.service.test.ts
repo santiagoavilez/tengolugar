@@ -59,7 +59,7 @@ const setup = (hours = 0, startsAt = start) => {
     findActiveSlotBooking: vi.fn(),
     markCancelledByClient: vi.fn().mockResolvedValue({ id: "old" }),
     replaceBooking: vi.fn().mockResolvedValue({ id: "new" }),
-    withDepositProofSlot: vi.fn(),
+    recordDepositProof: vi.fn(),
     listWeek: vi.fn().mockResolvedValue([]),
     listPhotos: vi.fn().mockResolvedValue([]),
   };

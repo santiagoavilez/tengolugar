@@ -1,10 +1,10 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { createCloudinaryDepositProofs } from "../cloudinary-deposit-proofs";
 import { signCloudinaryParams } from "../photo-upload";
 
 const credentials = { cloudName: "cloud", apiKey: "key", apiSecret: "secret" };
-const publicId = "test/deposit-proofs/account/booking";
+const publicId = "test/deposit-proofs/account/booking/upload-id";
 const timestamp = 123;
 const setup = () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -17,7 +17,9 @@ const setup = () => {
   return { fetch, proofs };
 };
 
-it("signs authenticated upload and destroy requests for one deterministic ID", async () => {
+afterEach(() => vi.restoreAllMocks());
+
+it("signs authenticated uploads without overwriting and authenticated destroys", async () => {
   const { fetch, proofs } = setup();
   fetch.mockResolvedValueOnce(Response.json({ public_id: publicId }));
   fetch.mockResolvedValueOnce(Response.json({ result: "ok" }));
@@ -34,7 +36,7 @@ it("signs authenticated upload and destroy requests for one deterministic ID", a
         type: "authenticated",
         public_id: publicId,
         timestamp,
-        overwrite: "true",
+        overwrite: "false",
         invalidate: "true",
       },
     ],
@@ -78,6 +80,7 @@ it("signs authenticated upload and destroy requests for one deterministic ID", a
 });
 
 it("does not report an unexpected asset as a successful upload", async () => {
+  const errorLog = vi.spyOn(console, "error").mockReturnValue(undefined);
   const { fetch, proofs } = setup();
   fetch.mockResolvedValueOnce(Response.json({ public_id: "unexpected" }));
 
@@ -88,4 +91,75 @@ it("does not report an unexpected asset as a successful upload", async () => {
     message: "No pudimos subir el comprobante. Probá de nuevo.",
   });
   expect(fetch).toHaveBeenCalledOnce();
+  expect(errorLog).toHaveBeenCalledWith(
+    "Cloudinary deposit proof upload returned an unexpected public ID",
+  );
 });
+
+it("logs the Cloudinary status and error message without request secrets", async () => {
+  const errorLog = vi.spyOn(console, "error").mockReturnValue(undefined);
+  const { fetch, proofs } = setup();
+  fetch.mockImplementationOnce((_url, init) => {
+    const form = init?.body as FormData;
+    const signature = form.get("signature");
+    if (typeof signature !== "string") throw new Error("Expected a signature");
+    return Promise.resolve(
+      Response.json(
+        {
+          error: {
+            message: `Invalid signature ${signature}. Credentials: ${credentials.apiKey} ${credentials.apiSecret}. Payload: data:image/png;base64,cHJpdmF0ZQ==`,
+          },
+          file: "private-receipt-bytes",
+        },
+        { status: 401 },
+      ),
+    );
+  });
+
+  await expect(
+    proofs.upload(publicId, new ArrayBuffer(5), "image/png"),
+  ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(errorLog.mock.calls).toEqual([
+    [
+      "Cloudinary deposit proof upload failed",
+      {
+        status: 401,
+        message:
+          "Invalid signature [redacted]. Credentials: [redacted] [redacted]. Payload: [redacted]",
+      },
+    ],
+  ]);
+});
+
+it("logs the HTTP status even when Cloudinary returns a non-JSON error", async () => {
+  const errorLog = vi.spyOn(console, "error").mockReturnValue(undefined);
+  const { fetch, proofs } = setup();
+  fetch.mockResolvedValueOnce(new Response("Upstream error", { status: 502 }));
+
+  await expect(proofs.destroy(publicId)).rejects.toMatchObject({
+    code: "SERVICE_UNAVAILABLE",
+  });
+  expect(errorLog).toHaveBeenCalledWith(
+    "Cloudinary deposit proof destroy failed",
+    { status: 502, kind: "invalid response" },
+  );
+});
+
+it.each([
+  [new DOMException("private timeout detail", "TimeoutError"), "timeout"],
+  [new TypeError("private connection detail"), "network"],
+])(
+  "logs a safe failure kind without raw fetch errors (%s)",
+  async (error, kind) => {
+    const errorLog = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const { fetch, proofs } = setup();
+    fetch.mockRejectedValueOnce(error);
+
+    await expect(proofs.destroy(publicId)).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+    });
+    expect(errorLog.mock.calls).toEqual([
+      ["Cloudinary deposit proof destroy failed", { status: undefined, kind }],
+    ]);
+  },
+);

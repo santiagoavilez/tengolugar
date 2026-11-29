@@ -6,12 +6,23 @@ import { PublicBookingTokenSchema } from "@acme/db";
 
 export const runtime = "nodejs";
 
+// Leave room for multipart headers and the booking token above the 4 MiB file cap.
+const MAX_MULTIPART_BYTES = 4 * 1024 * 1024 + 64 * 1024;
+
 const errorResponse = (status: number, message: string) =>
   Response.json({ message }, { status });
 
 export async function POST(request: Request) {
   try {
     await checkDepositProofRateLimit(request.headers);
+    const length = request.headers.get("content-length");
+    if (
+      length === null ||
+      !/^\d+$/u.test(length) ||
+      Number(length) > MAX_MULTIPART_BYTES
+    )
+      return errorResponse(413, "El comprobante no puede superar los 4 MB.");
+
     const form = await request.formData().catch(() => null);
     const token = PublicBookingTokenSchema.safeParse({
       token: form?.get("token"),
@@ -26,6 +37,8 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof TRPCError)
       return errorResponse(getHTTPStatusCodeFromError(error), error.message);
+    // The error or its cause may contain the booking token or upload contents.
+    console.error("deposit-proof: unexpected upload failure");
     return errorResponse(
       500,
       "No pudimos subir el comprobante. Probá de nuevo.",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { TRPCError } from "@trpc/server";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { POST } from "./route";
 
@@ -21,11 +21,12 @@ const request = (fields: Record<string, Blob | string> = { token, file }) => {
   return new Request("http://localhost/api/deposit-proof", {
     method: "POST",
     body,
-    headers: { "x-forwarded-for": "192.0.2.1" },
+    headers: { "content-length": "1024", "x-forwarded-for": "192.0.2.1" },
   });
 };
 
 beforeEach(() => vi.resetAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 it("rate-limits first, forwards only token and file, and returns no private metadata", async () => {
   uploadDepositProof.mockResolvedValue({ ok: true });
@@ -77,6 +78,33 @@ it("does not parse or upload if the rate limit rejects", async () => {
   expect(uploadDepositProof).not.toHaveBeenCalled();
 });
 
+it.each([null, String(4 * 1024 * 1024 + 64 * 1024 + 1), "invalid"])(
+  "rejects a missing, oversized, or invalid Content-Length (%s) before parsing",
+  async (length) => {
+    const req = request();
+    if (length === null) req.headers.delete("content-length");
+    else req.headers.set("content-length", length);
+    const parse = vi.spyOn(req, "formData");
+
+    const response = await POST(req);
+
+    expect(response.status).toBe(413);
+    expect(parse).not.toHaveBeenCalled();
+    expect(uploadDepositProof).not.toHaveBeenCalled();
+  },
+);
+
+it("allows multipart overhead at the request size limit", async () => {
+  const req = request();
+  req.headers.set("content-length", String(4 * 1024 * 1024 + 64 * 1024));
+  uploadDepositProof.mockResolvedValue({ ok: true });
+
+  const response = await POST(req);
+
+  expect(response.status).toBe(200);
+  expect(uploadDepositProof).toHaveBeenCalledOnce();
+});
+
 const invalidFields: Record<string, Blob | string>[] = [
   { token: "short", file },
   { token },
@@ -97,7 +125,8 @@ it.each(invalidFields)(
   },
 );
 
-it("maps a lost booking hold without leaking internal errors", async () => {
+it("maps a lost booking hold without logging an unexpected error", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   uploadDepositProof.mockRejectedValueOnce(
     new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -113,11 +142,18 @@ it("maps a lost booking hold without leaking internal errors", async () => {
     token,
     expect.any(Blob),
   );
+  expect(log).not.toHaveBeenCalled();
+});
 
-  uploadDepositProof.mockRejectedValueOnce(new Error("internal details"));
+it("logs an unexpected error without the booking token or request body", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  uploadDepositProof.mockRejectedValueOnce(new Error(`${token}: bytes`));
   const failed = await POST(request());
   expect(failed.status).toBe(500);
   expect(await failed.json()).toEqual({
     message: "No pudimos subir el comprobante. Probá de nuevo.",
   });
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    "deposit-proof: unexpected upload failure",
+  );
 });

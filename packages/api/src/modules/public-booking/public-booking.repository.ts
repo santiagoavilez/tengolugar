@@ -45,14 +45,6 @@ interface DepositProofScope {
   id: string;
   token: string;
 }
-type DepositProofSlot = Pick<
-  typeof Booking.$inferSelect,
-  "status" | "holdExpiresAt" | "depositProofPublicId"
->;
-type RecordDepositProof = (
-  publicId: string,
-  uploadedAt: Date,
-) => Promise<boolean>;
 
 // Public reads start from a slug or a token (the only keys a visitor holds),
 // resolve the owner ids from the row, and then scope every query by them. The
@@ -333,58 +325,46 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
-  // A receipt overwrite and its cleanup must not race another upload, a
-  // cancellation, or the token moving to a replacement booking.
-  const withDepositProofSlot = (
+  const recordDepositProof = async (
     scope: DepositProofScope,
-    run: (
-      booking: DepositProofSlot,
-      record: RecordDepositProof,
-    ) => Promise<void>,
-  ) =>
-    db.transaction(async (tx) => {
-      const scopedBooking = and(
-        eq(Booking.accountId, scope.accountId),
-        eq(Booking.professionalId, scope.professionalId),
-        eq(Booking.id, scope.id),
-        eq(Booking.accessToken, scope.token),
-        eq(Booking.kind, "appointment"),
-      );
-      const [booking] = await tx
+    publicId: string,
+    uploadedAt: Date,
+  ) => {
+    const liveBooking = and(
+      eq(Booking.accountId, scope.accountId),
+      eq(Booking.professionalId, scope.professionalId),
+      eq(Booking.id, scope.id),
+      eq(Booking.accessToken, scope.token),
+      eq(Booking.kind, "appointment"),
+      eq(Booking.status, "pending_deposit"),
+      or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, uploadedAt)),
+    );
+    // Lock the eligible row in this statement so concurrent uploads return
+    // the asset they actually replaced, not one from a stale read.
+    const previous = db.$with("previous_proof").as(
+      db
         .select({
-          status: Booking.status,
-          holdExpiresAt: Booking.holdExpiresAt,
+          id: Booking.id,
           depositProofPublicId: Booking.depositProofPublicId,
         })
         .from(Booking)
-        .where(scopedBooking)
-        .for("update");
-      if (!booking) return false;
-
-      await run(booking, async (publicId, uploadedAt) => {
-        const [updated] = await tx
-          .update(Booking)
-          .set({
-            depositProofPublicId: publicId,
-            depositProofUploadedAt: uploadedAt,
-            holdExpiresAt: null,
-            updatedAt: uploadedAt,
-          })
-          .where(
-            and(
-              scopedBooking,
-              eq(Booking.status, "pending_deposit"),
-              or(
-                isNull(Booking.holdExpiresAt),
-                gt(Booking.holdExpiresAt, uploadedAt),
-              ),
-            ),
-          )
-          .returning({ id: Booking.id });
-        return !!updated;
-      });
-      return true;
-    });
+        .where(liveBooking)
+        .for("update"),
+    );
+    const [updated] = await db
+      .with(previous)
+      .update(Booking)
+      .set({
+        depositProofPublicId: publicId,
+        depositProofUploadedAt: uploadedAt,
+        holdExpiresAt: null,
+        updatedAt: uploadedAt,
+      })
+      .from(previous)
+      .where(eq(Booking.id, previous.id))
+      .returning({ previousPublicId: previous.depositProofPublicId });
+    return updated ?? null;
+  };
 
   // Reuse insertBooking's transaction and expired-hold cleanup. Releasing the
   // token and cancelling the old row roll back together if the insert fails.
@@ -462,7 +442,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     findActiveSlotBooking,
     findByToken,
     markCancelledByClient,
-    withDepositProofSlot,
+    recordDepositProof,
     replaceBooking,
     findService: bookings.findService,
     listWeek,

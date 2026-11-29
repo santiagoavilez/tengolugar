@@ -569,6 +569,23 @@ export const createPublicBookingService = ({
     return view(row, row.booking.status);
   };
 
+  const noLongerPending = () =>
+    new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Este turno ya no admite comprobantes.",
+    });
+
+  const destroyProof = async (
+    storage: DepositProofStoragePort,
+    publicId: string,
+  ) => {
+    try {
+      await storage.destroy(publicId);
+    } catch {
+      console.error("Deposit proof asset cleanup failed", { publicId });
+    }
+  };
+
   const uploadDepositProof = async (
     token: string,
     file: Pick<Blob, "size" | "arrayBuffer">,
@@ -581,44 +598,32 @@ export const createPublicBookingService = ({
     const { bytes, mime } = await readDepositProofImage(file);
     const { booking, service, timezone } = await requireByToken(token);
     const { accountId, professionalId, id } = booking;
-    const publicId = `${depositProofs.folder}/deposit-proofs/${accountId}/${id}`;
-    // Assigned inside the transaction callback, which TypeScript cannot follow.
-    let detachedProof = null as string | null;
-    const noLongerPending = () =>
-      new TRPCError({
-        code: "PRECONDITION_FAILED",
-        message: "Este turno ya no admite comprobantes.",
-      });
+    if (
+      booking.status !== "pending_deposit" ||
+      (booking.holdExpiresAt && booking.holdExpiresAt <= now())
+    )
+      throw noLongerPending();
 
-    const found = await repository.withDepositProofSlot(
+    const uploadId = randomBytes(16).toString("hex");
+    const publicId = `${depositProofs.folder}/deposit-proofs/${accountId}/${id}/${uploadId}`;
+    await depositProofs.upload(publicId, bytes, mime);
+    // Only a definite miss is safe to compensate: an interrupted response
+    // from the database does not prove the reference failed to commit.
+    const updated = await repository.recordDepositProof(
       { accountId, professionalId, id, token },
-      async (current, record) => {
-        if (
-          current.status !== "pending_deposit" ||
-          (current.holdExpiresAt && current.holdExpiresAt <= now())
-        )
-          throw noLongerPending();
-
-        const previousId = current.depositProofPublicId;
-        await depositProofs.upload(publicId, bytes, mime);
-        const updated = await record(publicId, now()).catch(async (error) => {
-          if (previousId !== publicId)
-            await depositProofs.destroy(publicId).catch(() => undefined);
-          throw error;
-        });
-        if (!updated) {
-          await depositProofs.destroy(publicId).catch(() => undefined);
-          throw noLongerPending();
-        }
-        if (previousId !== publicId) detachedProof = previousId;
-      },
+      publicId,
+      now(),
     );
-    if (!found) throw noLongerPending();
+    if (!updated) {
+      await destroyProof(depositProofs, publicId);
+      throw noLongerPending();
+    }
 
     // A rescheduled booking can still reference the original booking's asset.
     // Delete it only after the replacement ID has committed.
-    if (detachedProof)
-      await depositProofs.destroy(detachedProof).catch(() => undefined);
+    const { previousPublicId } = updated;
+    if (previousPublicId && previousPublicId !== publicId)
+      await destroyProof(depositProofs, previousPublicId);
 
     await tellBarber(accountId, professionalId, {
       kind: "deposit_proof_uploaded",

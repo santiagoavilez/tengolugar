@@ -104,7 +104,7 @@ describe("public booking (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
-  it("records proof only against the matching tenant, professional, token and a live pending hold", async () => {
+  it("records proof against only a live scoped booking and returns the previous asset", async () => {
     const a = await seedBarber("receipt-a");
     const b = await seedBarber("receipt-b");
     const row = await seedBooking(a.account.id, a.professional.id, {
@@ -126,44 +126,26 @@ describe("public booking (real Postgres)", () => {
       id: row.id,
       token: "receipt-private-token",
     };
-    const publicId = `test/deposit-proofs/${a.account.id}/${row.id}`;
-    const save = async (
-      bookingScope: typeof scope,
-      uploadedAt: Date,
-      expected: boolean,
-    ) => {
-      let calls = 0;
-      const matched = await repository.withDepositProofSlot(
-        bookingScope,
-        async (_booking, record) => {
-          calls++;
-          expect(await record(publicId, uploadedAt)).toBe(expected);
-        },
-      );
-      expect(calls).toBe(matched ? 1 : 0);
-      return matched;
-    };
+    const publicId = `test/deposit-proofs/${a.account.id}/${row.id}/first`;
+    const nextId = `test/deposit-proofs/${a.account.id}/${row.id}/second`;
+    const thirdId = `test/deposit-proofs/${a.account.id}/${row.id}/third`;
+    const save = (bookingScope: typeof scope, uploadedAt: Date) =>
+      repository.recordDepositProof(bookingScope, publicId, uploadedAt);
     const read = () =>
       testDb().query.Booking.findFirst({ where: eq(Booking.id, row.id) });
 
-    expect(await save({ ...scope, accountId: b.account.id }, NOW, false)).toBe(
-      false,
-    );
+    expect(await save({ ...scope, accountId: b.account.id }, NOW)).toBeNull();
     expect(
-      await save({ ...scope, professionalId: b.professional.id }, NOW, false),
-    ).toBe(false);
-    expect(await save({ ...scope, token: "other-token" }, NOW, false)).toBe(
-      false,
-    );
-    expect(await save(scope, new Date(NOW.getTime() + 60_000), false)).toBe(
-      true,
-    );
+      await save({ ...scope, professionalId: b.professional.id }, NOW),
+    ).toBeNull();
+    expect(await save({ ...scope, token: "other-token" }, NOW)).toBeNull();
+    expect(await save(scope, new Date(NOW.getTime() + 60_000))).toBeNull();
     expect(await read()).toMatchObject({
       depositProofPublicId: null,
       depositProofUploadedAt: null,
     });
 
-    expect(await save(scope, NOW, true)).toBe(true);
+    expect(await save(scope, NOW)).toEqual({ previousPublicId: null });
     expect(await read()).toMatchObject({
       status: "pending_deposit",
       holdExpiresAt: null,
@@ -171,16 +153,30 @@ describe("public booking (real Postgres)", () => {
       depositProofUploadedAt: NOW,
     });
     const replacementAt = at("12:01");
-    expect(await save(scope, replacementAt, true)).toBe(true);
+    const previousAssets = await Promise.all([
+      repository.recordDepositProof(scope, nextId, replacementAt),
+      repository.recordDepositProof(scope, thirdId, replacementAt),
+    ]);
+    const final = await read();
+    expect([nextId, thirdId]).toContain(final?.depositProofPublicId);
+    expect(previousAssets).toEqual(
+      expect.arrayContaining([
+        { previousPublicId: publicId },
+        {
+          previousPublicId:
+            final?.depositProofPublicId === nextId ? thirdId : nextId,
+        },
+      ]),
+    );
     await testDb()
       .update(Booking)
       .set({ status: "confirmed" })
       .where(eq(Booking.id, row.id));
-    expect(await save(scope, at("12:02"), false)).toBe(true);
+    expect(await save(scope, at("12:02"))).toBeNull();
     expect(await read()).toMatchObject({
       status: "confirmed",
       holdExpiresAt: null,
-      depositProofPublicId: publicId,
+      depositProofPublicId: final?.depositProofPublicId,
       depositProofUploadedAt: replacementAt,
     });
   });
@@ -209,7 +205,9 @@ describe("public booking (real Postgres)", () => {
       depositProofPublicId: null,
       depositProofUploadedAt: null,
     });
-    expect(rows.find((row) => row.id !== original.id)).toMatchObject({
+    const replacement = rows.find((row) => row.id !== original.id);
+    if (!replacement) throw new Error("Expected a replacement booking");
+    expect(replacement).toMatchObject({
       status: "pending_deposit",
       holdExpiresAt: null,
       depositAmount: 5000,
@@ -222,6 +220,32 @@ describe("public booking (real Postgres)", () => {
       proofUploaded: true,
       holdExpiresAt: null,
     });
+
+    const repository = createPublicBookingRepository(
+      testDb() as unknown as Parameters<
+        typeof createPublicBookingRepository
+      >[0],
+    );
+    const scope = {
+      accountId: account.id,
+      professionalId: professional.id,
+      token: "receipt-private-token",
+    };
+    const nextId = `test/deposit-proofs/${account.id}/${replacement.id}/new`;
+    expect(
+      await repository.recordDepositProof(
+        { ...scope, id: original.id },
+        nextId,
+        NOW,
+      ),
+    ).toBeNull();
+    expect(
+      await repository.recordDepositProof(
+        { ...scope, id: replacement.id },
+        nextId,
+        NOW,
+      ),
+    ).toEqual({ previousPublicId: original.depositProofPublicId });
   });
 
   it("finds an active slot booking only for the exact tenant, barber, start, service and phone", async () => {

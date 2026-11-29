@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import type { PublicBookingRepository } from "../public-booking.repository";
+import type { DepositProofStoragePort } from "../public-booking.service";
 import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
 import { createPublicBookingService } from "../public-booking.service";
 
@@ -22,26 +23,31 @@ const SCOPE = {
   id: "booking",
   token: TOKEN,
 };
-const PUBLIC_ID = "test/deposit-proofs/account/booking";
+const PUBLIC_ID_PATTERN =
+  /^test\/deposit-proofs\/account\/booking\/[a-f0-9]{32}$/;
 const image = (bytes: number[], type = "application/octet-stream") =>
   new Blob([Uint8Array.from(bytes)], { type });
 const jpeg = image([0xff, 0xd8, 0xff, 0xe0]);
 
 function createTestService() {
-  const record = vi.fn().mockResolvedValue(true);
-  const findByToken = vi.fn().mockResolvedValue({
+  const record = vi
+    .fn<PublicBookingRepository["recordDepositProof"]>()
+    .mockResolvedValue({ previousPublicId: null });
+  const row = {
     booking,
     service: { name: "Manicura" },
     timezone: "America/Argentina/Buenos_Aires",
-  });
-  const withDepositProofSlot = vi.fn<
-    PublicBookingRepository["withDepositProofSlot"]
-  >(async (_scope, run) => {
-    await run({ ...booking, status: "pending_deposit" }, record);
-    return true;
-  });
-  const repository = { findByToken, withDepositProofSlot };
-  const upload = vi.fn().mockResolvedValue(undefined);
+  };
+  const findByToken = vi.fn().mockResolvedValue(row);
+  const withDepositProofSlot = vi.fn();
+  const repository = {
+    findByToken,
+    withDepositProofSlot,
+    recordDepositProof: record,
+  };
+  const upload = vi
+    .fn<DepositProofStoragePort["upload"]>()
+    .mockResolvedValue(undefined);
   const destroy = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
@@ -57,6 +63,7 @@ function createTestService() {
   return {
     service,
     repository,
+    row,
     upload,
     destroy,
     record,
@@ -71,7 +78,7 @@ it.each([
   [image([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), "image/png"],
   [new Blob(["RIFF\x00\x00\x00\x00WEBP"]), "image/webp"],
 ] as const)(
-  "uploads a magic-byte image, stores its ID with a fresh timestamp, then notifies (%s)",
+  "uploads a magic-byte image without a transaction, records its fresh ID and timestamp, then notifies (%s)",
   async (file, mime) => {
     const {
       service,
@@ -94,16 +101,20 @@ it.each([
     expect(await service.uploadDepositProof(TOKEN, file)).toEqual({ ok: true });
 
     expect(repository.findByToken).toHaveBeenCalledExactlyOnceWith(TOKEN);
-    expect(repository.withDepositProofSlot).toHaveBeenCalledExactlyOnceWith(
-      SCOPE,
-      expect.any(Function),
+    expect(repository.withDepositProofSlot).not.toHaveBeenCalled();
+    expect(repository.findByToken.mock.invocationCallOrder[0]).toBeLessThan(
+      upload.mock.invocationCallOrder[0] ?? 0,
     );
     expect(upload).toHaveBeenCalledExactlyOnceWith(
-      PUBLIC_ID,
+      expect.stringMatching(PUBLIC_ID_PATTERN),
       await file.arrayBuffer(),
       mime,
     );
-    expect(record).toHaveBeenCalledExactlyOnceWith(PUBLIC_ID, uploadedAt);
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      SCOPE,
+      upload.mock.calls[0]?.[0],
+      uploadedAt,
+    );
     expect(upload.mock.invocationCallOrder[0]).toBeLessThan(
       record.mock.invocationCallOrder[0] ?? 0,
     );
@@ -200,18 +211,17 @@ it.each([
     const {
       service,
       repository,
+      row,
       upload,
       record,
       destroy,
       recordNotice,
       notifyBarber,
     } = createTestService();
-    repository.withDepositProofSlot.mockImplementationOnce(
-      async (_scope, run) => {
-        await run({ ...booking, ...state }, record);
-        return true;
-      },
-    );
+    repository.findByToken.mockResolvedValueOnce({
+      ...row,
+      booking: { ...booking, ...state },
+    });
 
     await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject(
       {
@@ -219,10 +229,8 @@ it.each([
         message: "Este turno ya no admite comprobantes.",
       },
     );
-    expect(repository.withDepositProofSlot).toHaveBeenCalledExactlyOnceWith(
-      SCOPE,
-      expect.any(Function),
-    );
+    expect(repository.findByToken).toHaveBeenCalledExactlyOnceWith(TOKEN);
+    expect(repository.withDepositProofSlot).not.toHaveBeenCalled();
     for (const mock of [upload, record, destroy, recordNotice, notifyBarber])
       expect(mock).not.toHaveBeenCalled();
   },
@@ -232,19 +240,20 @@ it("destroys the just-uploaded asset if the conditional update misses after the 
   const { service, upload, record, destroy, now, recordNotice, notifyBarber } =
     createTestService();
   now.mockReturnValueOnce(NOW).mockReturnValueOnce(HOLD);
-  record.mockResolvedValueOnce(false);
+  record.mockResolvedValueOnce(null);
 
   await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject({
     code: "PRECONDITION_FAILED",
     message: "Este turno ya no admite comprobantes.",
   });
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    PUBLIC_ID,
+    expect.stringMatching(PUBLIC_ID_PATTERN),
     await jpeg.arrayBuffer(),
     "image/jpeg",
   );
-  expect(record).toHaveBeenCalledExactlyOnceWith(PUBLIC_ID, HOLD);
-  expect(destroy).toHaveBeenCalledExactlyOnceWith(PUBLIC_ID);
+  const id = upload.mock.calls[0]?.[0];
+  expect(record).toHaveBeenCalledExactlyOnceWith(SCOPE, id, HOLD);
+  expect(destroy).toHaveBeenCalledExactlyOnceWith(id);
   expect(record.mock.invocationCallOrder[0]).toBeLessThan(
     destroy.mock.invocationCallOrder[0] ?? 0,
   );
@@ -256,6 +265,7 @@ it("switches to the replacement booking's canonical ID before removing its moved
   const {
     service,
     repository,
+    row,
     upload,
     record,
     destroy,
@@ -263,71 +273,109 @@ it("switches to the replacement booking's canonical ID before removing its moved
     notifyBarber,
   } = createTestService();
   const previousId = "test/deposit-proofs/account/previous";
-  repository.withDepositProofSlot.mockImplementationOnce(
-    async (_scope, run) => {
-      await run(
-        {
-          status: "pending_deposit",
-          holdExpiresAt: null,
-          depositProofPublicId: previousId,
-        },
-        record,
-      );
-      expect(destroy).not.toHaveBeenCalled();
-      return true;
+  const replacementId = "replacement-booking";
+  repository.findByToken.mockResolvedValueOnce({
+    ...row,
+    booking: {
+      ...booking,
+      id: replacementId,
+      holdExpiresAt: null,
+      depositProofPublicId: previousId,
     },
-  );
+  });
+  record.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    expect(destroy).not.toHaveBeenCalled();
+    return { previousPublicId: previousId };
+  });
 
   expect(await service.uploadDepositProof(TOKEN, jpeg)).toEqual({ ok: true });
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    PUBLIC_ID,
+    expect.stringMatching(
+      /^test\/deposit-proofs\/account\/replacement-booking\/[a-f0-9]{32}$/,
+    ),
     await jpeg.arrayBuffer(),
     "image/jpeg",
   );
-  expect(record).toHaveBeenCalledExactlyOnceWith(PUBLIC_ID, NOW);
+  expect(record).toHaveBeenCalledExactlyOnceWith(
+    { ...SCOPE, id: replacementId },
+    upload.mock.calls[0]?.[0],
+    NOW,
+  );
   expect(destroy).toHaveBeenCalledExactlyOnceWith(previousId);
   expect(recordNotice).toHaveBeenCalledOnce();
   expect(notifyBarber).toHaveBeenCalledOnce();
 });
 
-it("overwrites the same booking's asset and succeeds even when notice delivery fails", async () => {
-  const {
-    service,
-    repository,
-    upload,
-    record,
-    destroy,
-    recordNotice,
-    notifyBarber,
-  } = createTestService();
-  repository.withDepositProofSlot.mockImplementationOnce(
-    async (_scope, run) => {
-      await run(
-        {
-          status: "pending_deposit",
-          holdExpiresAt: null,
-          depositProofPublicId: PUBLIC_ID,
-        },
-        record,
-      );
-      return true;
-    },
-  );
+it("uploads a different ID on every attempt and succeeds even when notice delivery fails", async () => {
+  const { service, upload, record, destroy, recordNotice, notifyBarber } =
+    createTestService();
+  expect(await service.uploadDepositProof(TOKEN, jpeg)).toEqual({ ok: true });
+  const firstId = upload.mock.calls[0]?.[0];
+  if (!firstId) throw new Error("Expected a first upload");
+  record.mockResolvedValueOnce({ previousPublicId: firstId });
   recordNotice.mockRejectedValueOnce(new Error("history unavailable"));
   notifyBarber.mockRejectedValueOnce(new Error("push unavailable"));
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {
     expect(await service.uploadDepositProof(TOKEN, jpeg)).toEqual({ ok: true });
-    expect(upload).toHaveBeenCalledExactlyOnceWith(
-      PUBLIC_ID,
+    expect(upload).toHaveBeenNthCalledWith(
+      2,
+      expect.stringMatching(PUBLIC_ID_PATTERN),
       await jpeg.arrayBuffer(),
       "image/jpeg",
     );
-    expect(record).toHaveBeenCalledExactlyOnceWith(PUBLIC_ID, NOW);
-    expect(destroy).not.toHaveBeenCalled();
-    expect(recordNotice).toHaveBeenCalledOnce();
-    expect(notifyBarber).toHaveBeenCalledOnce();
+    const secondId = upload.mock.calls[1]?.[0];
+    expect(secondId).not.toBe(firstId);
+    expect(record).toHaveBeenNthCalledWith(2, SCOPE, secondId, NOW);
+    expect(destroy).toHaveBeenCalledExactlyOnceWith(firstId);
+    expect(recordNotice).toHaveBeenCalledTimes(2);
+    expect(notifyBarber).toHaveBeenCalledTimes(2);
   } finally {
     log.mockRestore();
   }
+});
+
+it.each(["miss", "replacement"] as const)(
+  "logs the public ID when asset cleanup fails after a %s",
+  async (scenario) => {
+    const { service, upload, record, destroy } = createTestService();
+    const previousId = "test/deposit-proofs/account/booking/previous";
+    record.mockResolvedValueOnce(
+      scenario === "miss" ? null : { previousPublicId: previousId },
+    );
+    destroy.mockRejectedValueOnce(new Error("storage unavailable"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = service.uploadDepositProof(TOKEN, jpeg);
+      if (scenario === "miss") {
+        await expect(result).rejects.toMatchObject({
+          code: "PRECONDITION_FAILED",
+        });
+      } else {
+        await expect(result).resolves.toEqual({ ok: true });
+      }
+      const failedId =
+        scenario === "miss" ? upload.mock.calls[0]?.[0] : previousId;
+      expect(destroy).toHaveBeenCalledExactlyOnceWith(failedId);
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Deposit proof asset cleanup failed",
+        { publicId: failedId },
+      );
+    } finally {
+      log.mockRestore();
+    }
+  },
+);
+
+it("keeps the new asset if the record outcome is unknown", async () => {
+  const { service, upload, record, destroy, recordNotice } =
+    createTestService();
+  const error = new Error("connection lost");
+  record.mockRejectedValueOnce(error);
+
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toBe(error);
+  expect(upload).toHaveBeenCalledOnce();
+  expect(destroy).not.toHaveBeenCalled();
+  expect(recordNotice).not.toHaveBeenCalled();
 });
