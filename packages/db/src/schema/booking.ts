@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -20,6 +21,7 @@ export const bookingStatus = pgEnum("booking_status", [
   "cancelled",
   "completed",
   "no_show",
+  "expired",
 ]);
 /** How the day-before reminder went out (`whatsapp_api` = the cron, through Meta). */
 export const reminderChannel = pgEnum("reminder_channel", [
@@ -69,6 +71,10 @@ export const Booking = pgTable(
     depositProofUploadedAt: timestamptz(),
     depositResolvedAt: timestamptz(),
     depositRejectionReason: text(),
+    depositReminderSentAt: timestamptz(),
+    payAtVenue: boolean().notNull().default(false),
+    lateProof: boolean().notNull().default(false),
+    lateResolvedAt: timestamptz(),
     cancelledBy: bookingCancelledBy(),
     cancelledAt: timestamptz(),
     /** When the barber last marked `completed` / `no_show` (attendance). */

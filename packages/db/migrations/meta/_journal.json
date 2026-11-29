@@ -183,6 +183,13 @@
       "when": 1795927167794,
       "tag": "0025_deposit_proof_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795987709345,
+      "tag": "0026_deposit_lifecycle",
+      "breakpoints": true
     }
   ]
 }
