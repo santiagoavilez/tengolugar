@@ -401,3 +401,34 @@ export const readCatalog = async (clerkUserId: string) =>
     );
     return { services: services.rows, hours: hours.rows };
   });
+
+/** Turns the deposit on for the e2e barber (after seedOnboardedBarber). */
+export const seedDeposit = async (
+  clerkUserId: string,
+  deposit: { amount: number; alias: string },
+): Promise<void> =>
+  withClient(async (client) => {
+    const { professionalId } = await findOwner(client, clerkUserId);
+    await client.query(
+      "update professional set deposit_amount = $1, transfer_alias = $2 where id = $3",
+      [deposit.amount, deposit.alias, professionalId],
+    );
+  });
+
+/**
+ * Stores a receipt on the booking behind a private-link token, as a successful
+ * upload does (the e2e server has fake Cloudinary credentials, so the real
+ * upload cannot run; `POST /api/deposit-proof` has its own route tests).
+ * Returns the booking id.
+ */
+export const seedDepositProof = async (token: string): Promise<string> =>
+  withClient(async (client) => {
+    const { rows } = await client.query<{ id: string }>(
+      `update booking set deposit_proof_public_id = 'e2e/deposit-proofs/receipt', deposit_proof_uploaded_at = now(), hold_expires_at = null
+       where access_token = $1 and status = 'pending_deposit' returning id`,
+      [token],
+    );
+    const id = rows[0]?.id;
+    if (!id) throw new Error("seedDepositProof: no pending booking for token");
+    return id;
+  });
