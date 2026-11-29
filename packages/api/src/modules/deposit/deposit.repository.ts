@@ -63,6 +63,19 @@ export const createDepositRepository = (db: typeof Db) => {
       )
       .orderBy(asc(Booking.depositProofUploadedAt), asc(Booking.id));
 
+  const findState = async (scope: DepositScope, id: string) => {
+    const [booking] = await db
+      .select({
+        status: Booking.status,
+        depositProofUploadedAt: Booking.depositProofUploadedAt,
+        holdExpiresAt: Booking.holdExpiresAt,
+      })
+      .from(Booking)
+      .where(and(owns(scope), eq(Booking.id, id)))
+      .limit(1);
+    return booking;
+  };
+
   const resolve = async (
     scope: DepositScope,
     id: string,
@@ -82,7 +95,14 @@ export const createDepositRepository = (db: typeof Db) => {
             }
           : {}),
       })
-      .where(and(owns(scope), eq(Booking.id, id), livePending(now)))
+      .where(
+        and(
+          owns(scope),
+          eq(Booking.id, id),
+          livePending(now),
+          isNotNull(Booking.depositProofUploadedAt),
+        ),
+      )
       .returning({
         id: Booking.id,
         kind: Booking.kind,
@@ -106,7 +126,7 @@ export const createDepositRepository = (db: typeof Db) => {
     return proof;
   };
 
-  return { listPending, resolve, findProof };
+  return { listPending, findState, resolve, findProof };
 };
 
 export type DepositRepository = ReturnType<typeof createDepositRepository>;

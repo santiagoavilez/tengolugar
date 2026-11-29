@@ -900,6 +900,13 @@ describe("public booking service: get and cancel", () => {
           cancelledAt: z("12:00"),
           cancelledBy: null,
         }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "expired",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+        }),
       );
 
     const expired = await service.get("t");
@@ -926,6 +933,12 @@ describe("public booking service: get and cancel", () => {
       deposit: null,
       depositExpired: true,
       isUpcoming: false,
+    });
+    expect(await service.get("t")).toMatchObject({
+      status: "expired",
+      deposit: null,
+      depositExpired: true,
+      canCancel: false,
     });
   });
 

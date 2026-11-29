@@ -81,9 +81,16 @@ describe("UpdateAccountSettingsSchema (fields)", () => {
       UpdateAccountSettingsSchema.safeParse({
         ...base,
         slotStepMin: 15,
-        holdMinutes: 45,
+        holdMinutes: 30,
       }).success,
     ).toBe(true);
+  });
+  it("accepts each supported deposit hold", () => {
+    for (const holdMinutes of [15, 30, 60, 120]) {
+      expect(
+        UpdateAccountSettingsSchema.safeParse({ ...base, holdMinutes }).success,
+      ).toBe(true);
+    }
   });
   it("accepts a location and trims it", () => {
     const r = UpdateAccountSettingsSchema.parse({

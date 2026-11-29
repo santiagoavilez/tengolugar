@@ -16,6 +16,7 @@ import {
   lte,
   ne,
   notExists,
+  notInArray,
   or,
   Professional,
   ScheduleConflictError,
@@ -88,8 +89,7 @@ export const createBookingRepository = (db: DbType) => {
       orderBy: asc(ScheduleException.startsAt),
     });
 
-  // Not cancelled, and not an expired deposit hold (a dead row that only
-  // lingers until the next insert cancels it).
+  // Hide cancellations and expired holds, including holds not yet marked expired.
   const listBookings = (
     accountId: string,
     professionalId: string,
@@ -117,7 +117,7 @@ export const createBookingRepository = (db: DbType) => {
           owned(accountId, professionalId),
           lt(Booking.startsAt, to),
           gt(Booking.endsAt, from),
-          ne(Booking.status, "cancelled"),
+          notInArray(Booking.status, ["cancelled", "expired"]),
           or(
             ne(Booking.status, "pending_deposit"),
             isNull(Booking.holdExpiresAt),
@@ -142,8 +142,8 @@ export const createBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
-  // ADR 0004: an expired deposit hold still blocks in Postgres until it is
-  // cancelled, so cancel the ones overlapping the new range right before the
+  // ADR 0004: a timed-out hold still blocks in Postgres until marked expired,
+  // so expire the holds overlapping the new range right before the
   // insert, in the same transaction. A 23P01 on insert rolls both back.
   // `guard` runs after the schedule lock (e.g. a serialized limit check);
   // throwing from it aborts the insert.
@@ -219,7 +219,7 @@ export const createBookingRepository = (db: DbType) => {
               owned(accountId, professionalId),
               lt(Booking.startsAt, data.endsAt),
               gt(Booking.endsAt, data.startsAt),
-              ne(Booking.status, "cancelled"),
+              notInArray(Booking.status, ["cancelled", "expired"]),
               or(
                 ne(Booking.status, "pending_deposit"),
                 isNull(Booking.holdExpiresAt),
@@ -233,7 +233,7 @@ export const createBookingRepository = (db: DbType) => {
       if (!historical) {
         await tx
           .update(Booking)
-          .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
+          .set({ status: "expired", updatedAt: now })
           .where(
             and(
               owned(accountId, professionalId),

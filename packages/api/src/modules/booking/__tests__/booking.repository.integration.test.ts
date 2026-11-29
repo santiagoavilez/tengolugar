@@ -387,7 +387,7 @@ describe("booking repository (real Postgres)", () => {
       expect(row.startsAt).toEqual(at("11:00"));
     });
 
-    it("cancels an expired hold that overlaps, then inserts", async () => {
+    it("marks an overlapping timed-out hold expired without cancelling it, then inserts", async () => {
       const { accA, proA } = await seedTwoBarbers();
       const hold = await seedBooking(accA.id, proA.id, {
         startsAt: at("10:00"),
@@ -408,8 +408,8 @@ describe("booking repository (real Postgres)", () => {
         .select()
         .from(Booking)
         .where(eq(Booking.id, hold.id));
-      expect(after?.status).toBe("cancelled");
-      expect(after?.cancelledAt).toEqual(NOW);
+      expect(after?.status).toBe("expired");
+      expect(after?.cancelledAt).toBeNull();
     });
 
     it("still conflicts with a live hold and leaves it untouched", async () => {
@@ -433,7 +433,7 @@ describe("booking repository (real Postgres)", () => {
       expect(after?.status).toBe("pending_deposit");
     });
 
-    it("only cancels expired holds that overlap the new range, and only the caller's", async () => {
+    it("only marks overlapping timed-out holds expired, and only the caller's", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const expired = new Date(NOW.getTime() - 60_000);
       const elsewhere = await seedBooking(accA.id, proA.id, {
@@ -575,6 +575,12 @@ describe("booking repository (real Postgres)", () => {
         endsAt: at("12:30"),
         status: "pending_deposit",
         holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "expired",
+        holdExpiresAt: NOW,
       });
 
       const rows = await repo().listBookings(

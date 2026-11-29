@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClientsService } from "../../clients/clients.service";
 import { createBookingService } from "../booking.service";
 
+const NOW = new Date("2026-11-05T13:00:00Z");
+
 const createTestService = () => {
   const repository = {
     findAccount: vi.fn(),
@@ -42,7 +44,10 @@ const createTestService = () => {
       price: 5000,
     },
   ]);
-  return { repository, service: createBookingService({ repository }) };
+  return {
+    repository,
+    service: createBookingService({ repository, now: () => NOW }),
+  };
 };
 
 describe("booking client record source", () => {
@@ -67,6 +72,22 @@ describe("booking client record source", () => {
       await service.findClientRecord("a", "p", "foreign", "user"),
     ).toBeNull();
     expect(repository.listClientVisits).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an expired hold inactive in the existing client-history view", async () => {
+    const { service, repository } = createTestService();
+    repository.listClientVisits.mockResolvedValueOnce([
+      {
+        id: "expired",
+        startsAt: new Date(NOW.getTime() - 60_000),
+        serviceName: "Corte",
+        status: "expired",
+        price: 5000,
+      },
+    ]);
+    expect(
+      await service.findClientRecord("a", "p", "5492984123456", "user"),
+    ).toMatchObject({ visits: [{ status: "cancelled" }] });
   });
 
   it("returns an opaque demo transport key, resolves it inside scope, and refuses the raw phone key", async () => {

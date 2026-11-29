@@ -217,12 +217,13 @@ describe("reservation container", () => {
     expect(screen.queryByText(/está confirmado/i)).not.toBeInTheDocument();
   });
 
-  it.each([true, false])(
-    "shows a released slot after hold expiry (already cancelled=%s)",
-    async (cleanedUp) => {
+  it.each(["cancelled", "expired", "pending_deposit"])(
+    "shows a released slot after hold expiry (status=%s)",
+    async (status) => {
+      const cleanedUp = status !== "pending_deposit";
       api.get.mockResolvedValue(
         view({
-          status: cleanedUp ? "cancelled" : "pending_deposit",
+          status,
           depositExpired: cleanedUp || undefined,
           deposit: cleanedUp
             ? null

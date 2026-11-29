@@ -102,12 +102,20 @@ const IANA_TIMEZONE = z.string().refine((tz) => {
 }, "Invalid IANA timezone");
 const MINUTE_OF_DAY = z.number().int().min(0).max(1440);
 
+export const DEPOSIT_HOLD_MINUTES = [15, 30, 60, 120] as const;
+
 // Account settings only: kind and Clerk ids are set by onboarding code.
 const accountRefine = {
   name: NAME,
   timezone: IANA_TIMEZONE.optional(),
   slotStepMin: z.number().int().min(5).max(240).optional(),
-  holdMinutes: z.number().int().min(1).max(1440).optional(),
+  holdMinutes: z
+    .number()
+    .refine(
+      (value) => DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value),
+      "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+    )
+    .optional(),
   cancellationWindowHours: z
     .number({ invalid_type_error: "Ingresá el plazo en horas" })
     .int("Ingresá una cantidad entera de horas")

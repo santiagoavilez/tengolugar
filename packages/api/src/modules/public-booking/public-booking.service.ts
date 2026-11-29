@@ -21,6 +21,7 @@ import {
 } from "../availability/domain";
 import { depositTerms } from "../deposit/deposit-policy";
 import { readDepositProofImage } from "../deposit/deposit-proof-image";
+import { depositState, transitionDeposit } from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -69,6 +70,8 @@ export interface PublicBookingServiceDeps {
 }
 
 const MS_PER_MIN = 60_000;
+const MIN_DEPOSIT_BOOKING_LEAD_MIN = 10;
+const MIN_DEPOSIT_HOLD_MIN = 5;
 /** Anti-abuse: upcoming bookings one phone may hold with the same barber. */
 const MAX_UPCOMING_PER_PHONE = 2;
 const ACTIVE = ["confirmed", "pending_deposit"];
@@ -99,24 +102,37 @@ const addDays = (date: string, days: number) => {
 
 /**
  * The ONE place that decides how a public booking starts: `pending_deposit`
- * with a hold of the account's minutes when the policy asks for a deposit.
+ * with the account's hold capped at half the time until the slot starts.
  */
 const initialState = (
   terms: ReturnType<typeof depositTerms>,
   holdMinutes: number,
   current: Date,
-) =>
-  terms
-    ? {
-        status: "pending_deposit" as const,
-        holdExpiresAt: new Date(current.getTime() + holdMinutes * MS_PER_MIN),
-        depositAmount: terms.amount,
-      }
-    : {
-        status: "confirmed" as const,
-        holdExpiresAt: null,
-        depositAmount: null,
-      };
+  startsAt: Date,
+  businessName: string,
+) => {
+  if (!terms)
+    return {
+      status: "confirmed" as const,
+      holdExpiresAt: null,
+      depositAmount: null,
+    };
+  const lead = startsAt.getTime() - current.getTime();
+  if (lead < MIN_DEPOSIT_BOOKING_LEAD_MIN * MS_PER_MIN)
+    throw new TRPCError({
+      code: "UNPROCESSABLE_CONTENT",
+      message: `Este turno es muy pronto para reservar online, escribile directamente a ${businessName}`,
+    });
+  const window = Math.max(
+    MIN_DEPOSIT_HOLD_MIN * MS_PER_MIN,
+    Math.min(holdMinutes * MS_PER_MIN, lead / 2),
+  );
+  return {
+    status: "pending_deposit" as const,
+    holdExpiresAt: new Date(current.getTime() + window),
+    depositAmount: terms.amount,
+  };
+};
 
 export const createPublicBookingService = ({
   repository,
@@ -450,13 +466,20 @@ export const createPublicBookingService = ({
       if (existing) return existing;
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
     }
-
+    const current = now();
+    const terms = depositTerms(found);
+    const locationName = account.locationName?.trim();
+    const start = initialState(
+      terms,
+      account.holdMinutes,
+      current,
+      input.startsAt,
+      locationName?.length ? locationName : professional.name,
+    );
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
     const accessToken = generateToken();
-    const terms = depositTerms(found);
-    const start = initialState(terms, account.holdMinutes, now());
     try {
       await repository.insertWithPhoneLimit(
         professional.accountId,
@@ -476,7 +499,7 @@ export const createPublicBookingService = ({
           createdBy: null,
           accessToken,
         },
-        now(),
+        current,
         MAX_UPCOMING_PER_PHONE,
       );
     } catch (error) {
@@ -534,12 +557,13 @@ export const createPublicBookingService = ({
               proofUploaded: b.depositProofUploadedAt != null,
             }
           : null,
-      // Lazy expiry cancels the hold without a client/professional actor.
-      ...(status === "cancelled" &&
-      b.cancelledAt &&
-      !b.cancelledBy &&
-      b.holdExpiresAt &&
-      b.holdExpiresAt <= current
+      // Older lazy cleanup stored expired holds as actorless cancellations.
+      ...(status === "expired" ||
+      (status === "cancelled" &&
+        b.cancelledAt &&
+        !b.cancelledBy &&
+        b.holdExpiresAt &&
+        b.holdExpiresAt <= current)
         ? { depositExpired: true }
         : {}),
       startsAt: b.startsAt,
@@ -599,7 +623,7 @@ export const createPublicBookingService = ({
     const { booking, service, timezone } = await requireByToken(token);
     const { accountId, professionalId, id } = booking;
     if (
-      booking.status !== "pending_deposit" ||
+      transitionDeposit(depositState(booking), "upload") !== "proof_uploaded" ||
       (booking.holdExpiresAt && booking.holdExpiresAt <= now())
     )
       throw noLongerPending();

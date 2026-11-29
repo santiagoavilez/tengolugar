@@ -320,7 +320,11 @@ export const createBookingService = ({
     if (!booking) throw notFound("Turno no encontrado");
     if (booking.status === "cancelled")
       return { id: booking.id, status: booking.status };
-    if (booking.status === "completed" || booking.status === "no_show")
+    if (
+      booking.status === "completed" ||
+      booking.status === "no_show" ||
+      booking.status === "expired"
+    )
       throw refuseFinished();
     const cancelled = await repository.markCancelled(
       accountId,
@@ -358,6 +362,7 @@ export const createBookingService = ({
     if (
       booking.kind !== "appointment" ||
       booking.status === "cancelled" ||
+      booking.status === "expired" ||
       booking.status === "pending_deposit"
     )
       throw unmarkable();
@@ -518,14 +523,20 @@ export const createBookingService = ({
       (c) => visibleClientKey(c, clerkUserId) === key,
     );
     if (!client) return null;
+    const visits = await repository.listClientVisits(
+      accountId,
+      professionalId,
+      client.key,
+    );
     return {
       clientKey: client.key,
       name: client.name,
       phone: visiblePhone(client.phone, clerkUserId),
-      visits: await repository.listClientVisits(
-        accountId,
-        professionalId,
-        client.key,
+      // The existing history UI displays released holds with its cancelled label.
+      visits: visits.map((visit) =>
+        visit.status === "expired"
+          ? { ...visit, status: "cancelled" as const }
+          : visit,
       ),
     };
   };

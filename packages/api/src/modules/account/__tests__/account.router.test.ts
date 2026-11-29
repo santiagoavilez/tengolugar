@@ -98,6 +98,13 @@ describe("account router", () => {
     });
   });
 
+  it("rejects a deposit hold of 45 minutes at the settings boundary", async () => {
+    await expect(
+      as("user_1").updateSettings({ holdMinutes: 45 }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateSettings).not.toHaveBeenCalled();
+  });
+
   it("editProfile and updatePhoto use the ids from context, never from input", async () => {
     await as("user_1").editProfile({
       name: "Juan",

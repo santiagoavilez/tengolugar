@@ -122,6 +122,11 @@ describe("deposit repositories (real Postgres)", () => {
     const b = await proofBooking(own, 3);
     const expired = await proofBooking(own, 4, { holdExpiresAt: now });
     const abroad = await proofBooking(foreign, 5);
+    const unpaid = await proofBooking(own, 6, {
+      holdExpiresAt: plusHours(1),
+      depositProofUploadedAt: null,
+      depositProofPublicId: null,
+    });
     const approve = { status: "confirmed" } as const;
     const reject = { status: "cancelled", reason: "unreadable" } as const;
 
@@ -138,6 +143,9 @@ describe("deposit repositories (real Postgres)", () => {
     ).resolves.toBeUndefined();
     await expect(
       repo().resolve(own, expired.id, now, approve),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo().resolve(own, unpaid.id, now, approve),
     ).resolves.toBeUndefined();
 
     await expect(repo().resolve(own, a.id, now, approve)).resolves.toEqual({

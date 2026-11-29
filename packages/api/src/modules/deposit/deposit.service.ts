@@ -11,6 +11,7 @@ import type {
 } from "./deposit.repository";
 import { visiblePhone } from "../demo/demo-phone";
 import { canResolveDeposits } from "./deposit-policy";
+import { depositState, transitionDeposit } from "./deposit-transition";
 
 export interface DepositProofReaderPort {
   read: (
@@ -25,6 +26,12 @@ function requireAccess(access: DepositAccess) {
       message: "No tenés permiso para gestionar señas.",
     });
 }
+
+const alreadyResolved = () =>
+  new TRPCError({
+    code: "PRECONDITION_FAILED",
+    message: "Esta seña ya fue resuelta o venció",
+  });
 
 export const createDepositService = ({
   repository,
@@ -44,12 +51,18 @@ export const createDepositService = ({
     resolution: DepositResolution,
   ) => {
     requireAccess(access);
-    const updated = await repository.resolve(scope, id, now(), resolution);
-    if (!updated)
-      throw new TRPCError({
-        code: "PRECONDITION_FAILED",
-        message: "Esta seña ya fue resuelta o venció",
-      });
+    const booking = await repository.findState(scope, id);
+    const current = now();
+    const action = resolution.status === "confirmed" ? "approve" : "reject";
+    if (
+      !booking ||
+      (booking.holdExpiresAt && booking.holdExpiresAt <= current) ||
+      transitionDeposit(depositState(booking), action) !== resolution.status
+    )
+      throw alreadyResolved();
+
+    const updated = await repository.resolve(scope, id, current, resolution);
+    if (!updated) throw alreadyResolved();
     if (resolution.status === "cancelled") await onCancelled(scope, updated);
     return { id: updated.id, status: resolution.status };
   };

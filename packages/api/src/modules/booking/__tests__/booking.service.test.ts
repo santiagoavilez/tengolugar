@@ -869,10 +869,11 @@ describe("booking service: markAttendance", () => {
     expect(repository.markAttendance).not.toHaveBeenCalled();
   });
 
-  it("refuses cancelled bookings, unpaid holds and blocks", async () => {
+  it("refuses cancelled bookings, expired bookings, pending deposits and blocks", async () => {
     const { service, repository } = createTestService();
     for (const over of [
       { status: "cancelled" },
+      { status: "expired" },
       { status: "pending_deposit" },
       { kind: "block" },
     ]) {

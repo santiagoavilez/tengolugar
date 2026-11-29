@@ -12,6 +12,7 @@ import { ScheduleContainer } from "../_components/schedule/schedule-container";
 
 const api = vi.hoisted(() => ({
   me: vi.fn(),
+  updateSettings: vi.fn(),
   getWeekly: vi.fn(),
   listExceptions: vi.fn(),
   setWeekly: vi.fn(),
@@ -28,7 +29,16 @@ vi.mock("next/navigation", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
-      me: { queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }) },
+      me: {
+        queryOptions: () => ({ queryKey: ["account", "me"], queryFn: api.me }),
+        queryKey: () => ["account", "me"],
+      },
+      updateSettings: {
+        mutationOptions: (o: object) => ({
+          mutationFn: api.updateSettings,
+          ...o,
+        }),
+      },
     },
     schedule: {
       getWeekly: {
@@ -81,11 +91,38 @@ describe("schedule container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.me.mockResolvedValue({
-      account: { timezone: "America/Argentina/Buenos_Aires" },
+      account: { timezone: "America/Argentina/Buenos_Aires", holdMinutes: 30 },
       professional: {},
     });
     api.getWeekly.mockResolvedValue([]);
     api.listExceptions.mockResolvedValue([]);
+  });
+
+  it("saves the deposit hold with account settings and shows the saved value", async () => {
+    api.updateSettings.mockImplementation(() => {
+      api.me.mockResolvedValue({
+        account: {
+          timezone: "America/Argentina/Buenos_Aires",
+          holdMinutes: 60,
+        },
+        professional: {},
+      });
+      return Promise.resolve();
+    });
+    wrap();
+    const select = await screen.findByLabelText("Tiempo para mandar la seña");
+    expect(select).toHaveValue("30");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("value")),
+    ).toEqual(["15", "30", "60", "120"]);
+    expect(select).toHaveAccessibleDescription(
+      "Si la clienta no sube el comprobante en este tiempo, el lugar se libera solo.",
+    );
+    fireEvent.change(select, { target: { value: "60" } });
+    await waitFor(() => expect(select).toHaveValue("60"));
+    expect(api.updateSettings.mock.calls[0]?.[0]).toEqual({ holdMinutes: 60 });
   });
 
   it("sends a barber who has not onboarded to /agenda", async () => {

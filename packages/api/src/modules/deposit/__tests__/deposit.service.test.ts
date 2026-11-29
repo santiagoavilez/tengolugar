@@ -15,14 +15,19 @@ function createTestService() {
     findProof: vi.fn<DepositRepository["findProof"]>(),
   };
   const onCancelled = vi.fn();
+  const findState = vi.fn().mockResolvedValue({
+    status: "pending_deposit",
+    depositProofUploadedAt: now,
+    holdExpiresAt: null,
+  });
   const proofs = { read: vi.fn() };
   const service = createDepositService({
-    repository,
+    repository: { ...repository, findState },
     onCancelled,
     proofs,
     now: () => now,
   });
-  return { service, repository, onCancelled, proofs };
+  return { service, repository, onCancelled, proofs, findState };
 }
 
 describe("professional deposits", () => {
@@ -76,6 +81,31 @@ describe("professional deposits", () => {
     });
     expect(onCancelled).not.toHaveBeenCalled();
   });
+
+  it.each(["expired", "pending_deposit"] as const)(
+    "does not approve or reject a %s booking without a receipt",
+    async (status) => {
+      const { service, repository, findState } = createTestService();
+      findState.mockResolvedValue({
+        status,
+        depositProofUploadedAt: null,
+        holdExpiresAt:
+          status === "expired" ? now : new Date(now.getTime() + 60_000),
+      });
+      repository.resolve.mockResolvedValue(resolved);
+      await expect(
+        service.approveDeposit(scope, access, "id"),
+      ).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
+      });
+      await expect(
+        service.rejectDeposit(scope, access, "id", "other"),
+      ).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
+      });
+      expect(repository.resolve).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects once and runs the original cancellation hook only after the write", async () => {
     const { service, repository, onCancelled } = createTestService();

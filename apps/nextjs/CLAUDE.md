@@ -138,6 +138,8 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 ## Booking deposits
 
 - In **Mi página → Perfil → Editar perfil**, set the deposit amount in whole pesos and the transfer alias. Clearing the amount turns deposits off for new bookings.
+- In **Ajustes → Horarios → Tiempo para mandar la seña**, select 15, 30, 60 or 120 minutes. This is the maximum for new bookings; an existing deadline does not change.
+- When the API rejects a deposit booking because the start is less than ten minutes away, the booking sheet shows the business contact message and opens its public WhatsApp number through a `wa.me` link. It does not send a message on the customer's behalf.
 - Both the fresh confirmation (`/reserva/{token}?nuevo=1`) and the reopened reservation use the same receipt form from `publicBooking.get`. Pending bookings never show confirmed copy. The countdown uses the stored deadline; a successful upload replaces the form with a review message. An unpaid, expired hold asks the customer to choose another slot.
 - The browser sends only `token` and `file` as multipart data to `POST /api/deposit-proof`. It previews the selected file locally and never receives a Cloudinary ID. The API validates JPG, PNG, or WebP files up to 4 MB and stores them privately.
 - Clerk's public matcher in `src/middleware.ts` allows the exact `/api/deposit-proof` path without exposing receipt-reading subpaths. Run locally with `pnpm dev:local` and verify upload from a signed-out browser with Cloudinary configured and migration `0025` applied.

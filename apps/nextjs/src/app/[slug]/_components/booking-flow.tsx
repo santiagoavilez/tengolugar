@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "@acme/api";
-import { BOOKING_HORIZON_DAYS } from "@acme/db";
+import { BOOKING_HORIZON_DAYS, normalizeArgentineWhatsapp } from "@acme/db";
 import { Button } from "@acme/ui/button";
 import {
   Sheet,
@@ -27,7 +27,7 @@ import {
   savePhoneProof,
 } from "~/lib/phone-proofs";
 import { dayLabel, mondayOf } from "~/lib/public-booking-days";
-import { bookingWhen } from "~/lib/public-booking-links";
+import { barberWhatsappUrl, bookingWhen } from "~/lib/public-booking-links";
 import { addDays, timeOf, todayIn } from "~/lib/schedule-exceptions";
 import { formatDuration } from "~/lib/service-format";
 import { useTRPC } from "~/trpc/react";
@@ -47,6 +47,7 @@ const FRIENDLY = [
   "TOO_MANY_REQUESTS",
   "PRECONDITION_FAILED",
   "SERVICE_UNAVAILABLE",
+  "UNPROCESSABLE_CONTENT",
 ];
 const GENERIC = "No pudimos reservar el turno. Probá de nuevo en un rato.";
 
@@ -103,7 +104,15 @@ export function BookingFlow(props: {
   const [slot, setSlot] = useState<{ startsAt: Date; endsAt: Date } | null>(
     null,
   );
-  const [error, setError] = useState<string>();
+  const [failure, setFailure] = useState<{
+    message: string;
+    contactBusiness?: boolean;
+  }>();
+  const error = failure?.message;
+  const contactPhone = failure?.contactBusiness ? profile.whatsapp : null;
+  const contactUrl = contactPhone
+    ? barberWhatsappUrl(normalizeArgentineWhatsapp(contactPhone))
+    : null;
   // The sheet holds day + time ("when"), then the client's details.
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
@@ -151,16 +160,16 @@ export function BookingFlow(props: {
     setSlot(null);
     // The notice's time belongs to its own week only.
     setPendingTime(null);
-    setError(undefined);
+    setFailure(undefined);
   };
 
   const requestCode = useMutation(
     trpc.publicBooking.requestCode.mutationOptions({
       onSuccess: () => {
         setCodeStep(true);
-        setError(undefined);
+        setFailure(undefined);
       },
-      onError: (e) => setError(errorMessage(e)),
+      onError: (e) => setFailure({ message: errorMessage(e) }),
     }),
   );
 
@@ -171,7 +180,10 @@ export function BookingFlow(props: {
       onSuccess: (result) =>
         router.push(`/reserva/${result.accessToken}?nuevo=1`),
       onError: (e, input) => {
-        setError(errorMessage(e));
+        setFailure({
+          message: errorMessage(e),
+          contactBusiness: e.data?.code === "UNPROCESSABLE_CONTENT",
+        });
         if (e.data?.code === "PRECONDITION_FAILED") {
           setVerifiedProof(null);
           forgetPhoneProof(profile.slug, input.clientPhone);
@@ -219,7 +231,7 @@ export function BookingFlow(props: {
         });
         if (client) createBooking(client, proof.proofToken);
       },
-      onError: (e) => setError(errorMessage(e)),
+      onError: (e) => setFailure({ message: errorMessage(e) }),
     }),
   );
   const busy =
@@ -238,7 +250,7 @@ export function BookingFlow(props: {
 
   const submit = (values: ClientValues) => {
     if (!service || !slot) return;
-    setError(undefined);
+    setFailure(undefined);
     setClient(values);
     const proof = proofFor(values.clientPhone);
     if (!profile.phoneCodeRequired || proof) {
@@ -272,7 +284,7 @@ export function BookingFlow(props: {
               setSlot(null);
             }
             setDetails(false);
-            setError(undefined);
+            setFailure(undefined);
             setOpen(true);
           }}
         />
@@ -324,7 +336,7 @@ export function BookingFlow(props: {
                   isPending={busy}
                   error={error}
                   onVerify={(code) => {
-                    setError(undefined);
+                    setFailure(undefined);
                     const proof = proofFor(client.clientPhone);
                     if (proof) {
                       createBooking(client, proof);
@@ -337,7 +349,7 @@ export function BookingFlow(props: {
                     });
                   }}
                   onResend={() => {
-                    setError(undefined);
+                    setFailure(undefined);
                     requestCode.mutate({
                       slug: profile.slug,
                       clientPhone: client.clientPhone,
@@ -345,10 +357,23 @@ export function BookingFlow(props: {
                   }}
                   onChangePhone={() => {
                     setCodeStep(false);
-                    setError(undefined);
+                    setFailure(undefined);
                   }}
                 />
               )}
+              {contactUrl ? (
+                <Button asChild variant="outline" className="mt-2 h-12 w-full">
+                  <a
+                    href={contactUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Escribir por WhatsApp
+                  </a>
+                </Button>
+              ) : contactPhone ? (
+                <p className="mt-2 select-all text-sm">{contactPhone}</p>
+              ) : null}
               <Button
                 variant="ghost"
                 className="mt-2 h-12 w-full rounded-xl font-semibold"
@@ -356,7 +381,7 @@ export function BookingFlow(props: {
                 onClick={() => {
                   setDetails(false);
                   setCodeStep(false);
-                  setError(undefined);
+                  setFailure(undefined);
                 }}
               >
                 Cambiar horario
@@ -383,7 +408,7 @@ export function BookingFlow(props: {
                     isLoading={week.isPending}
                     isError={week.isError}
                     onSelect={(startsAt) => {
-                      setError(undefined);
+                      setFailure(undefined);
                       setSlot(
                         weekStarts.find(
                           (s) => s.startsAt.getTime() === startsAt.getTime(),

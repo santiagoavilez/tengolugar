@@ -83,6 +83,7 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
       holdExpiresAt: new Date(FROM.getTime() - 1000),
     });
     await book("tok-block", 21, { kind: "block" });
+    await book("tok-expired", 22, { status: "expired", holdExpiresAt: FROM });
     await seedBooking(acc.id, pro.id, {
       ...client,
       startsAt: TO,
