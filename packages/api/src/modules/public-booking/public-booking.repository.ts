@@ -76,10 +76,13 @@ export const createPublicBookingRepository = (db: DbType) => {
           bio: Professional.bio,
           minLeadMinutes: Professional.minLeadMinutes,
           clerkUserId: Professional.clerkUserId,
+          depositAmount: Professional.depositAmount,
+          transferAlias: Professional.transferAlias,
         },
         account: {
           timezone: Account.timezone,
           slotStepMin: Account.slotStepMin,
+          holdMinutes: Account.holdMinutes,
           locationName: Account.locationName,
           locationAddress: Account.locationAddress,
           city: Account.city,

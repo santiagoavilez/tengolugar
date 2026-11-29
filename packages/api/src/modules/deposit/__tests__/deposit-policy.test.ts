@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+
+import { depositTerms } from "../deposit-policy";
+
+describe("depositTerms", () => {
+  const professional = { depositAmount: 5000, transferAlias: "ana.unas" };
+
+  it("asks for the professional's amount to the professional's alias", () => {
+    expect(depositTerms({ professional })).toEqual({
+      amount: 5000,
+      alias: "ana.unas",
+    });
+  });
+
+  it("asks for nothing without an amount or without an alias", () => {
+    expect(
+      depositTerms({ professional: { ...professional, depositAmount: null } }),
+    ).toBeNull();
+    expect(
+      depositTerms({ professional: { ...professional, depositAmount: 0 } }),
+    ).toBeNull();
+    expect(
+      depositTerms({ professional: { ...professional, transferAlias: null } }),
+    ).toBeNull();
+    expect(
+      depositTerms({ professional: { ...professional, transferAlias: "  " } }),
+    ).toBeNull();
+  });
+});

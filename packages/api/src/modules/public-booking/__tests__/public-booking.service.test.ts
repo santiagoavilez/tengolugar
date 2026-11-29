@@ -377,7 +377,11 @@ describe("public booking service: create", () => {
 
     await expect(
       service.create({ ...input, proofToken: "valid" }),
-    ).resolves.toEqual({ ...existing, serviceName: SERVICE.name });
+    ).resolves.toEqual({
+      ...existing,
+      serviceName: SERVICE.name,
+      deposit: null,
+    });
     expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
@@ -496,6 +500,7 @@ describe("public booking service: create", () => {
     await expect(service.create(input)).resolves.toEqual({
       ...existing,
       serviceName: SERVICE.name,
+      deposit: null,
     });
     expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
       "acc_1",
@@ -620,6 +625,7 @@ describe("public booking service: create", () => {
         kind: "appointment",
         status: "confirmed",
         holdExpiresAt: null,
+        depositAmount: null,
         serviceId: "svc_1",
         startsAt: z("13:00"),
         endsAt: z("13:30"),
@@ -639,6 +645,7 @@ describe("public booking service: create", () => {
       startsAt: z("13:00"),
       endsAt: z("13:30"),
       serviceName: "Corte",
+      deposit: null,
     });
     expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
     expect(notifyBarber).toHaveBeenCalledTimes(1);

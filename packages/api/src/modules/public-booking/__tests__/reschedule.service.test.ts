@@ -174,6 +174,39 @@ describe("client cancellation window and reschedule", () => {
     },
   );
 
+  it.each([
+    { from: "confirmed", hold: null, amount: null },
+    {
+      from: "pending_deposit",
+      hold: new Date("2026-11-05T13:00:00Z"),
+      amount: 5000,
+    },
+  ])(
+    "a new time is not a new deposit: $from carries over (deposit S5)",
+    async ({ from, hold, amount }) => {
+      const { service, repository, row } = setup();
+      Object.assign(row.booking, {
+        status: from,
+        holdExpiresAt: hold,
+        depositAmount: amount,
+        depositProofUploadedAt: null,
+      });
+      await service.reschedule({ token, startsAt: next });
+      expect(repository.replaceBooking).toHaveBeenCalledWith(
+        "a",
+        "p",
+        "old",
+        expect.objectContaining({
+          status: from,
+          holdExpiresAt: hold,
+          depositAmount: amount,
+        }),
+        NOW,
+        NOW,
+      );
+    },
+  );
+
   it("atomically replaces using the same token without the new-booking phone cap, then notifies", async () => {
     const { service, repository, recordNotice, notifyBarber, waitlist } =
       setup();

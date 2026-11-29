@@ -1,0 +1,26 @@
+/**
+ * Deposit policy: the ONE place that decides whether a booking asks for a
+ * deposit and where the money goes. Change the rules here, never in a
+ * procedure or a component (odd/tasks/deposit.md S2).
+ *
+ * Today every account takes the terms from the booked professional: an
+ * individual professional sets and collects their own deposit (S1). A shop's
+ * business-wide alias (S3) becomes one more branch here when shops ship (T6).
+ */
+export interface DepositTermsInput {
+  professional: { depositAmount: number | null; transferAlias: string | null };
+}
+
+export interface DepositTerms {
+  amount: number;
+  alias: string;
+}
+
+export const depositTerms = ({
+  professional,
+}: DepositTermsInput): DepositTerms | null => {
+  const amount = professional.depositAmount ?? 0;
+  const alias = professional.transferAlias?.trim() ?? "";
+  if (amount <= 0 || !alias) return null;
+  return { amount, alias };
+};

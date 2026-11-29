@@ -19,6 +19,7 @@ import {
   OPEN_STATUS_DAYS,
   openStatus,
 } from "../availability/domain";
+import { depositTerms } from "../deposit/deposit-policy";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -89,13 +90,25 @@ const addDays = (date: string, days: number) => {
 };
 
 /**
- * The ONE place that decides how a public booking starts. Slice 5 returns
- * `pending_deposit` + a hold here when the barber asks for a deposit.
+ * The ONE place that decides how a public booking starts: `pending_deposit`
+ * with a hold of the account's minutes when the policy asks for a deposit.
  */
-const initialState = () => ({
-  status: "confirmed" as const,
-  holdExpiresAt: null,
-});
+const initialState = (
+  terms: ReturnType<typeof depositTerms>,
+  holdMinutes: number,
+  current: Date,
+) =>
+  terms
+    ? {
+        status: "pending_deposit" as const,
+        holdExpiresAt: new Date(current.getTime() + holdMinutes * MS_PER_MIN),
+        depositAmount: terms.amount,
+      }
+    : {
+        status: "confirmed" as const,
+        holdExpiresAt: null,
+        depositAmount: null,
+      };
 
 export const createPublicBookingService = ({
   repository,
@@ -413,6 +426,8 @@ export const createPublicBookingService = ({
         startsAt: existing.startsAt,
         endsAt: existing.endsAt,
         serviceName: service.name,
+        // shortcut: a retried request does not repeat the deposit terms; its /reserva page shows them (T3).
+        deposit: null,
       };
     };
 
@@ -431,13 +446,15 @@ export const createPublicBookingService = ({
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
     const accessToken = generateToken();
+    const terms = depositTerms(found);
+    const start = initialState(terms, account.holdMinutes, now());
     try {
       await repository.insertWithPhoneLimit(
         professional.accountId,
         professional.id,
         {
           kind: "appointment",
-          ...initialState(),
+          ...start,
           serviceId: service.id,
           price: service.price,
           startsAt: input.startsAt,
@@ -476,6 +493,7 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       endsAt,
       serviceName: service.name,
+      deposit: terms && { ...terms, holdExpiresAt: start.holdExpiresAt },
     };
   };
 
@@ -591,7 +609,12 @@ export const createPublicBookingService = ({
         booking.id,
         {
           kind: "appointment",
-          ...initialState(),
+          // A new time is not a new deposit: the state and its hold carry over.
+          status:
+            booking.status === "pending_deposit" ? booking.status : "confirmed",
+          holdExpiresAt: booking.holdExpiresAt,
+          depositAmount: booking.depositAmount,
+          depositProofUploadedAt: booking.depositProofUploadedAt,
           serviceId: service.id,
           // The client keeps the price they booked at.
           price: booking.price ?? service.price,
