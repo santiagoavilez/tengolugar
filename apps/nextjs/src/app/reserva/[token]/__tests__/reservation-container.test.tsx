@@ -61,6 +61,7 @@ const view = (over: Record<string, unknown> = {}) => ({
   canCancel: true,
   canReschedule: true,
   cancellationWindowHours: 0,
+  deposit: null,
   ...over,
 });
 
@@ -157,6 +158,99 @@ describe("reservation container", () => {
     expect(await screen.findByText("Turno cancelado")).toBeInTheDocument();
     expect(screen.queryByText(/¡Listo/)).toBeNull();
   });
+
+  it.each([true, false])(
+    "shows the deposit instead of confirmation (fresh=%s)",
+    async (fresh) => {
+      api.get.mockResolvedValue(
+        view({
+          status: "pending_deposit",
+          deposit: {
+            amount: 5000,
+            alias: "manuel.turnos",
+            holdExpiresAt: new Date(Date.now() + 120_000),
+            proofUploaded: false,
+          },
+        }),
+      );
+      wrap({ fresh });
+
+      expect(await screen.findByText("Seña pendiente")).toBeVisible();
+      expect(screen.getByText("manuel.turnos")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Copiar alias" }),
+      ).toBeEnabled();
+      expect(
+        screen.getByLabelText("Comprobante de la transferencia"),
+      ).toBeEnabled();
+      expect(screen.queryByText(/está confirmado/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "Avisale por WhatsApp" }),
+      ).not.toBeInTheDocument();
+      expect(api.get).toHaveBeenCalledWith({ token: "tok_123" });
+    },
+  );
+
+  it("shows the uploaded receipt state after reopening the booking", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "pending_deposit",
+        deposit: {
+          amount: 5000,
+          alias: "manuel.turnos",
+          holdExpiresAt: null,
+          proofUploaded: true,
+        },
+      }),
+    );
+    wrap();
+
+    expect(
+      await screen.findByText(
+        "Recibimos tu comprobante, el profesional lo va a revisar",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Comprobante de la transferencia"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/está confirmado/i)).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    "shows a released slot after hold expiry (already cancelled=%s)",
+    async (cleanedUp) => {
+      api.get.mockResolvedValue(
+        view({
+          status: cleanedUp ? "cancelled" : "pending_deposit",
+          depositExpired: cleanedUp || undefined,
+          deposit: cleanedUp
+            ? null
+            : {
+                amount: 5000,
+                alias: "manuel.turnos",
+                holdExpiresAt: new Date(Date.now() - 1000),
+                proofUploaded: false,
+              },
+          isUpcoming: false,
+          canCancel: false,
+          canReschedule: false,
+        }),
+      );
+      wrap({ fresh: true });
+
+      expect(await screen.findByText(/El horario se liberó/)).toBeVisible();
+      expect(
+        screen.queryByLabelText("Comprobante de la transferencia"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Copiar alias" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Reservar otro turno" }),
+      ).toHaveAttribute("href", "/manuel");
+    },
+  );
 
   it("cancels only after an inline confirmation", async () => {
     api.get.mockResolvedValueOnce(view());

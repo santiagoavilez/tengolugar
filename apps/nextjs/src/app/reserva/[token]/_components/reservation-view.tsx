@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CircleCheckIcon,
   CircleXIcon,
+  ClockIcon,
   MapPinIcon,
   MessageCircleIcon,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { formatDuration, formatPrice } from "~/lib/service-format";
 
 export interface ReservationData {
   status: string;
+  depositExpired?: boolean;
   startsAt: Date;
   endsAt: Date;
   clientName: string | null;
@@ -47,12 +49,14 @@ export function ReservationView(props: {
   onConfirmCancel: () => void;
   /** The day-before reminder control, shown while the booking is upcoming. */
   reminder?: ReactNode;
+  deposit?: ReactNode;
   onAskReschedule: () => void;
   /** The day/time picker, shown instead of the actions while rescheduling. */
   rescheduler?: ReactNode;
 }) {
   const { data } = props;
   const cancelled = data.status === "cancelled";
+  const pendingDeposit = data.status === "pending_deposit";
   const place = [data.locationName, data.locationAddress]
     .filter(Boolean)
     .join(" · ");
@@ -61,11 +65,15 @@ export function ReservationView(props: {
   const firstName = data.professional.name.split(" ")[0];
   const windowHours = data.cancellationWindowHours;
 
-  const headline = cancelled
-    ? "Turno cancelado"
-    : data.isUpcoming
-      ? "Tu turno está confirmado"
-      : "Este turno ya pasó";
+  const headline = data.depositExpired
+    ? "La seña venció"
+    : cancelled
+      ? "Turno cancelado"
+      : pendingDeposit
+        ? "Seña pendiente"
+        : data.isUpcoming
+          ? "Tu turno está confirmado"
+          : "Este turno ya pasó";
 
   return (
     <div className="space-y-5">
@@ -75,6 +83,8 @@ export function ReservationView(props: {
             className="mx-auto size-10 text-muted-foreground"
             aria-hidden
           />
+        ) : pendingDeposit ? (
+          <ClockIcon className="mx-auto size-10 text-primary" aria-hidden />
         ) : (
           <CircleCheckIcon
             className="mx-auto size-10 text-green-600"
@@ -119,6 +129,8 @@ export function ReservationView(props: {
         </CardContent>
       </Card>
 
+      {data.depositExpired && <p>El horario se liberó. Reservá otro turno.</p>}
+      {props.deposit}
       {data.isUpcoming && props.reminder}
 
       {data.isUpcoming && windowHours > 0 && (

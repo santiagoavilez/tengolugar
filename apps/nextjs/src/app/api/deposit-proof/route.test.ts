@@ -1,0 +1,123 @@
+// @vitest-environment node
+import { TRPCError } from "@trpc/server";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { POST } from "./route";
+
+const { checkDepositProofRateLimit, uploadDepositProof } = vi.hoisted(() => ({
+  checkDepositProofRateLimit: vi.fn(),
+  uploadDepositProof: vi.fn(),
+}));
+vi.mock("@acme/api", () => ({
+  checkDepositProofRateLimit,
+  uploadDepositProof,
+}));
+
+const token = "private-booking-token";
+const file = new Blob(["bytes"], { type: "image/jpeg" });
+const request = (fields: Record<string, Blob | string> = { token, file }) => {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  return new Request("http://localhost/api/deposit-proof", {
+    method: "POST",
+    body,
+    headers: { "x-forwarded-for": "192.0.2.1" },
+  });
+};
+
+beforeEach(() => vi.resetAllMocks());
+
+it("rate-limits first, forwards only token and file, and returns no private metadata", async () => {
+  uploadDepositProof.mockResolvedValue({ ok: true });
+  const req = request({
+    token,
+    file,
+    public_id: "untrusted",
+    accountId: "untrusted",
+  });
+
+  const response = await POST(req);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(checkDepositProofRateLimit).toHaveBeenCalledExactlyOnceWith(
+    req.headers,
+  );
+  expect(uploadDepositProof).toHaveBeenCalledExactlyOnceWith(
+    token,
+    expect.any(Blob),
+  );
+  expect(uploadDepositProof.mock.calls[0]?.[1]).toMatchObject({
+    size: file.size,
+    type: file.type,
+  });
+  expect(checkDepositProofRateLimit.mock.invocationCallOrder[0]).toBeLessThan(
+    uploadDepositProof.mock.invocationCallOrder[0] ?? 0,
+  );
+});
+
+it("does not parse or upload if the rate limit rejects", async () => {
+  checkDepositProofRateLimit.mockRejectedValue(
+    new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "Demasiados intentos.",
+    }),
+  );
+  const req = request();
+  const parse = vi.spyOn(req, "formData");
+
+  const response = await POST(req);
+
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ message: "Demasiados intentos." });
+  expect(checkDepositProofRateLimit).toHaveBeenCalledExactlyOnceWith(
+    req.headers,
+  );
+  expect(parse).not.toHaveBeenCalled();
+  expect(uploadDepositProof).not.toHaveBeenCalled();
+});
+
+const invalidFields: Record<string, Blob | string>[] = [
+  { token: "short", file },
+  { token },
+  { token, file: "not a file" },
+];
+it.each(invalidFields)(
+  "rejects missing or malformed multipart fields (%s)",
+  async (fields) => {
+    const req = request(fields);
+    const response = await POST(req);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toHaveProperty("message");
+    expect(checkDepositProofRateLimit).toHaveBeenCalledExactlyOnceWith(
+      req.headers,
+    );
+    expect(uploadDepositProof).not.toHaveBeenCalled();
+  },
+);
+
+it("maps a lost booking hold without leaking internal errors", async () => {
+  uploadDepositProof.mockRejectedValueOnce(
+    new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Este turno ya no admite comprobantes.",
+    }),
+  );
+  const response = await POST(request());
+  expect(response.status).toBe(412);
+  expect(await response.json()).toEqual({
+    message: "Este turno ya no admite comprobantes.",
+  });
+  expect(uploadDepositProof).toHaveBeenCalledExactlyOnceWith(
+    token,
+    expect.any(Blob),
+  );
+
+  uploadDepositProof.mockRejectedValueOnce(new Error("internal details"));
+  const failed = await POST(request());
+  expect(failed.status).toBe(500);
+  expect(await failed.json()).toEqual({
+    message: "No pudimos subir el comprobante. Probá de nuevo.",
+  });
+});

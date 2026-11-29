@@ -76,6 +76,7 @@ const createTestService = () => {
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
     replaceBooking: vi.fn(),
+    withDepositProofSlot: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
@@ -837,6 +838,7 @@ describe("public booking service: get and cancel", () => {
       whatsapp: "5492984123456",
     },
     professionalClerkUserId: "user_manuel",
+    transferAlias: "ana.unas",
     cancellationWindowHours: 0,
     timezone: "America/Argentina/Buenos_Aires",
   });
@@ -868,6 +870,62 @@ describe("public booking service: get and cancel", () => {
       canReschedule: true,
       cancellationWindowHours: 0,
       isDemo: false,
+      deposit: null,
+    });
+  });
+
+  it("projects only pending deposit details and keeps expired holds visible", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken
+      .mockResolvedValueOnce(
+        row({
+          status: "pending_deposit",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "pending_deposit",
+          depositAmount: 5000,
+          holdExpiresAt: null,
+          depositProofUploadedAt: NOW,
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "cancelled",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+          cancelledAt: z("12:00"),
+          cancelledBy: null,
+        }),
+      );
+
+    const expired = await service.get("t");
+    expect(expired.deposit).toEqual({
+      amount: 5000,
+      alias: "ana.unas",
+      holdExpiresAt: NOW,
+      proofUploaded: false,
+    });
+    expect(expired).toMatchObject({ isUpcoming: false, canCancel: false });
+    expect(expired).not.toHaveProperty("depositProofPublicId");
+    expect(expired).not.toHaveProperty("accountId");
+    expect(expired).not.toHaveProperty("clientPhone");
+    expect(await service.get("t")).toMatchObject({
+      deposit: {
+        amount: 5000,
+        alias: "ana.unas",
+        holdExpiresAt: null,
+        proofUploaded: true,
+      },
+      isUpcoming: true,
+    });
+    expect(await service.get("t")).toMatchObject({
+      deposit: null,
+      depositExpired: true,
+      isUpcoming: false,
     });
   });
 

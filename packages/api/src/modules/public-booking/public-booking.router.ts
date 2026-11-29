@@ -13,6 +13,7 @@ import {
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
+import { cloudinaryDepositProofs } from "../../lib/cloudinary-deposit-proofs";
 import { isDemoUser } from "../../lib/demo";
 import { whatsAppCodeSender } from "../../lib/whatsapp-code-sender";
 import { publicProcedure } from "../../trpc";
@@ -21,7 +22,12 @@ import { createPhoneVerificationRepository } from "../phone-verification/phone-v
 import { createPhoneVerificationService } from "../phone-verification/phone-verification.service";
 import { notifyBarber } from "../push/push.router";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
-import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
+import { createRateLimitRepository } from "../rate-limit/rate-limit.repository";
+import {
+  clientIp,
+  createRateLimitService,
+  RATE_LIMITS,
+} from "../rate-limit/rate-limit.service";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createPublicBookingRepository } from "./public-booking.repository";
 import { createPublicBookingService } from "./public-booking.service";
@@ -37,7 +43,18 @@ const publicBooking = createPublicBookingService({
   requirePhoneCode: process.env.WHATSAPP_BOOKING_CODE === "true",
   recordNotice,
   waitlist: waitlistHooks,
+  depositProofs: cloudinaryDepositProofs,
 });
+
+const rateLimit = createRateLimitService({
+  repository: createRateLimitRepository(db),
+  now: () => new Date(),
+});
+
+export const checkDepositProofRateLimit = (headers: Headers) =>
+  rateLimit.check({ name: "depositProofUpload", limit: 20 }, clientIp(headers));
+
+export const uploadDepositProof = publicBooking.uploadDepositProof;
 
 // No session here: the slug and the booking token are the only inputs that
 // select data, and the service resolves every owner id from them.

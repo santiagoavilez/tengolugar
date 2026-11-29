@@ -104,6 +104,126 @@ describe("public booking (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("records proof only against the matching tenant, professional, token and a live pending hold", async () => {
+    const a = await seedBarber("receipt-a");
+    const b = await seedBarber("receipt-b");
+    const row = await seedBooking(a.account.id, a.professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      accessToken: "receipt-private-token",
+    });
+    const repository = createPublicBookingRepository(
+      testDb() as unknown as Parameters<
+        typeof createPublicBookingRepository
+      >[0],
+    );
+    const scope = {
+      accountId: a.account.id,
+      professionalId: a.professional.id,
+      id: row.id,
+      token: "receipt-private-token",
+    };
+    const publicId = `test/deposit-proofs/${a.account.id}/${row.id}`;
+    const save = async (
+      bookingScope: typeof scope,
+      uploadedAt: Date,
+      expected: boolean,
+    ) => {
+      let calls = 0;
+      const matched = await repository.withDepositProofSlot(
+        bookingScope,
+        async (_booking, record) => {
+          calls++;
+          expect(await record(publicId, uploadedAt)).toBe(expected);
+        },
+      );
+      expect(calls).toBe(matched ? 1 : 0);
+      return matched;
+    };
+    const read = () =>
+      testDb().query.Booking.findFirst({ where: eq(Booking.id, row.id) });
+
+    expect(await save({ ...scope, accountId: b.account.id }, NOW, false)).toBe(
+      false,
+    );
+    expect(
+      await save({ ...scope, professionalId: b.professional.id }, NOW, false),
+    ).toBe(false);
+    expect(await save({ ...scope, token: "other-token" }, NOW, false)).toBe(
+      false,
+    );
+    expect(await save(scope, new Date(NOW.getTime() + 60_000), false)).toBe(
+      true,
+    );
+    expect(await read()).toMatchObject({
+      depositProofPublicId: null,
+      depositProofUploadedAt: null,
+    });
+
+    expect(await save(scope, NOW, true)).toBe(true);
+    expect(await read()).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: null,
+      depositProofPublicId: publicId,
+      depositProofUploadedAt: NOW,
+    });
+    const replacementAt = at("12:01");
+    expect(await save(scope, replacementAt, true)).toBe(true);
+    await testDb()
+      .update(Booking)
+      .set({ status: "confirmed" })
+      .where(eq(Booking.id, row.id));
+    expect(await save(scope, at("12:02"), false)).toBe(true);
+    expect(await read()).toMatchObject({
+      status: "confirmed",
+      holdExpiresAt: null,
+      depositProofPublicId: publicId,
+      depositProofUploadedAt: replacementAt,
+    });
+  });
+
+  it("moves an uploaded proof to the replacement row without duplicating its ID", async () => {
+    const { account, professional, svc } = await seedBarber("receipt");
+    const original = await seedBooking(account.id, professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      holdExpiresAt: null,
+      accessToken: "receipt-private-token",
+      serviceId: svc.id,
+      depositProofPublicId: "test/deposit-proofs/receipt/original",
+      depositProofUploadedAt: NOW,
+    });
+    const result = await service().reschedule({
+      token: "receipt-private-token",
+      startsAt: at("13:00"),
+    });
+    expect(result.accessToken).toBe(original.accessToken);
+    const rows = await testDb().select().from(Booking);
+    expect(rows.find((row) => row.id === original.id)).toMatchObject({
+      status: "cancelled",
+      depositProofPublicId: null,
+      depositProofUploadedAt: null,
+    });
+    expect(rows.find((row) => row.id !== original.id)).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: null,
+      depositAmount: 5000,
+      depositProofPublicId: original.depositProofPublicId,
+      depositProofUploadedAt: NOW,
+    });
+    expect(
+      (await service().get("receipt-private-token")).deposit,
+    ).toMatchObject({
+      proofUploaded: true,
+      holdExpiresAt: null,
+    });
+  });
+
   it("finds an active slot booking only for the exact tenant, barber, start, service and phone", async () => {
     const a = await seedBarber("a");
     const b = await seedBarber("b");

@@ -5,6 +5,10 @@ import { isAdminUser } from "./lib/admin";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
+import {
+  checkDepositProofRateLimit,
+  uploadDepositProof,
+} from "./modules/public-booking/public-booking.router";
 import { purgeRateLimits } from "./modules/rate-limit/rate-limit.procedure";
 import { expireWaitlist } from "./modules/waitlist/waitlist.router";
 import { appRouter } from "./root";
@@ -30,6 +34,7 @@ type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 export {
   appRouter,
+  checkDepositProofRateLimit,
   createCaller,
   createTRPCClerkContext,
   expireWaitlist,
@@ -38,5 +43,6 @@ export {
   resetDemo,
   retryPhotoDeletions,
   sendDueReminders,
+  uploadDepositProof,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };

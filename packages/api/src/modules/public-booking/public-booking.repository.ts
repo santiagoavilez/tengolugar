@@ -39,6 +39,20 @@ export class BookingChangedError extends Error {
 }
 
 type DbType = typeof DbClient;
+interface DepositProofScope {
+  accountId: string;
+  professionalId: string;
+  id: string;
+  token: string;
+}
+type DepositProofSlot = Pick<
+  typeof Booking.$inferSelect,
+  "status" | "holdExpiresAt" | "depositProofPublicId"
+>;
+type RecordDepositProof = (
+  publicId: string,
+  uploadedAt: Date,
+) => Promise<boolean>;
 
 // Public reads start from a slug or a token (the only keys a visitor holds),
 // resolve the owner ids from the row, and then scope every query by them. The
@@ -248,6 +262,7 @@ export const createPublicBookingRepository = (db: DbType) => {
         },
         // Outside `professional`: it decides `isDemo` and never reaches the client.
         professionalClerkUserId: Professional.clerkUserId,
+        transferAlias: Professional.transferAlias,
         timezone: Account.timezone,
         cancellationWindowHours: Account.cancellationWindowHours,
       })
@@ -318,6 +333,59 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  // A receipt overwrite and its cleanup must not race another upload, a
+  // cancellation, or the token moving to a replacement booking.
+  const withDepositProofSlot = (
+    scope: DepositProofScope,
+    run: (
+      booking: DepositProofSlot,
+      record: RecordDepositProof,
+    ) => Promise<void>,
+  ) =>
+    db.transaction(async (tx) => {
+      const scopedBooking = and(
+        eq(Booking.accountId, scope.accountId),
+        eq(Booking.professionalId, scope.professionalId),
+        eq(Booking.id, scope.id),
+        eq(Booking.accessToken, scope.token),
+        eq(Booking.kind, "appointment"),
+      );
+      const [booking] = await tx
+        .select({
+          status: Booking.status,
+          holdExpiresAt: Booking.holdExpiresAt,
+          depositProofPublicId: Booking.depositProofPublicId,
+        })
+        .from(Booking)
+        .where(scopedBooking)
+        .for("update");
+      if (!booking) return false;
+
+      await run(booking, async (publicId, uploadedAt) => {
+        const [updated] = await tx
+          .update(Booking)
+          .set({
+            depositProofPublicId: publicId,
+            depositProofUploadedAt: uploadedAt,
+            holdExpiresAt: null,
+            updatedAt: uploadedAt,
+          })
+          .where(
+            and(
+              scopedBooking,
+              eq(Booking.status, "pending_deposit"),
+              or(
+                isNull(Booking.holdExpiresAt),
+                gt(Booking.holdExpiresAt, uploadedAt),
+              ),
+            ),
+          )
+          .returning({ id: Booking.id });
+        return !!updated;
+      });
+      return true;
+    });
+
   // Reuse insertBooking's transaction and expired-hold cleanup. Releasing the
   // token and cancelling the old row roll back together if the insert fails.
   const replaceBooking = (
@@ -349,11 +417,24 @@ export const createPublicBookingRepository = (db: DbType) => {
             cancelledAt: now,
             updatedAt: now,
             accessToken: null,
+            depositProofPublicId: null,
+            depositProofUploadedAt: null,
           })
           .where(
             and(
               changeable(accountId, professionalId, id, now, cutoff),
               eq(Booking.accessToken, data.accessToken ?? ""),
+              // Do not carry a stale deposit state across the move.
+              eq(Booking.status, data.status),
+              data.depositProofUploadedAt
+                ? eq(
+                    Booking.depositProofUploadedAt,
+                    data.depositProofUploadedAt,
+                  )
+                : isNull(Booking.depositProofUploadedAt),
+              data.depositProofPublicId
+                ? eq(Booking.depositProofPublicId, data.depositProofPublicId)
+                : isNull(Booking.depositProofPublicId),
             ),
           )
           .returning({ id: Booking.id });
@@ -381,6 +462,7 @@ export const createPublicBookingRepository = (db: DbType) => {
     findActiveSlotBooking,
     findByToken,
     markCancelledByClient,
+    withDepositProofSlot,
     replaceBooking,
     findService: bookings.findService,
     listWeek,

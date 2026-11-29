@@ -1,5 +1,11 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { CheckIcon, MapPinIcon, MessageCircleIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+} from "lucide-react";
 
 import { Button } from "@acme/ui/button";
 
@@ -21,20 +27,31 @@ export function Confirmation(props: {
   token: string;
   /** The barber's public page, to book again. */
   bookAnotherHref: string;
+  pendingDeposit?: boolean;
+  deposit?: ReactNode;
 }) {
-  const chat = barberWhatsappUrl(props.barberWhatsapp, props.message);
+  const chat = props.pendingDeposit
+    ? null
+    : barberWhatsappUrl(props.barberWhatsapp, props.message);
+  const StatusIcon = props.pendingDeposit ? ClockIcon : CheckIcon;
 
   return (
     <div className="space-y-6 pt-2">
       <div className="space-y-3 text-center">
         <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <CheckIcon aria-hidden className="size-8" />
+          <StatusIcon aria-hidden className="size-8" />
         </span>
         <h2 className="text-[1.625rem] font-extrabold tracking-tight">
-          {props.clientName ? `¡Listo, ${props.clientName}!` : "¡Listo!"}
+          {props.pendingDeposit
+            ? "Seña pendiente"
+            : props.clientName
+              ? `¡Listo, ${props.clientName}!`
+              : "¡Listo!"}
         </h2>
         <p className="text-muted-foreground">
-          Tu turno con {props.barberName} está confirmado.
+          {props.pendingDeposit
+            ? `Tu turno con ${props.barberName} está pendiente de confirmación.`
+            : `Tu turno con ${props.barberName} está confirmado.`}
         </p>
       </div>
       <div className="space-y-1 rounded-2xl bg-secondary p-4">
@@ -47,7 +64,8 @@ export function Confirmation(props: {
           </p>
         )}
       </div>
-      <BookingReminder token={props.token} />
+      {props.deposit}
+      {!props.pendingDeposit && <BookingReminder token={props.token} />}
       <div className="space-y-2.5">
         {chat && (
           <Button asChild size="lg" className={ACTION}>

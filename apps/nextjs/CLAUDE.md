@@ -135,6 +135,13 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` are optional server-only env declarations. See README for the production requirement and development console fallback.
 - Existing public-booking and notification e2e seed a real hashed proof through `e2e/helpers/db.ts::seedPublicPhoneProof` and preload its browser token. They neither send paid messages nor expose plaintext verification codes. Unit tests cover the code step separately. Parent owns migration generation and all execution for T1; no passing runtime result is claimed here.
 
+## Booking deposits
+
+- In **Mi página → Perfil → Editar perfil**, set the deposit amount in whole pesos and the transfer alias. Clearing the amount turns deposits off for new bookings.
+- Both the fresh confirmation (`/reserva/{token}?nuevo=1`) and the reopened reservation use the same receipt form from `publicBooking.get`. Pending bookings never show confirmed copy. The countdown uses the stored deadline; a successful upload replaces the form with a review message. An unpaid, expired hold asks the customer to choose another slot.
+- The browser sends only `token` and `file` as multipart data to `POST /api/deposit-proof`. It previews the selected file locally and never receives a Cloudinary ID. The API validates JPG, PNG, or WebP files up to 4 MB and stores them privately.
+- **Public routing prerequisite:** add the exact `/api/deposit-proof` path to Clerk's public matcher in `src/middleware.ts` before enabling the flow for signed-out customers. Keep any future receipt-reading subpaths private. Run locally with `pnpm dev:local` and verify upload from a signed-out browser after configuring Cloudinary and applying the notification migration.
+
 ## Live demo
 
 - `/demo` is the seeded demo barber's ordinary `/{slug}` page; `publicBooking.profile` returns `isDemo`, and the page then shows `DemoStrip where="public"` (`app/_components/demo-strip.tsx`) with links to the panel (`/probar`) and to sign up.

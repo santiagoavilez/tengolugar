@@ -1,0 +1,112 @@
+import { Button } from "@acme/ui/button";
+import { Input } from "@acme/ui/input";
+
+import { formatPrice } from "~/lib/service-format";
+
+const countdown = (seconds: number) =>
+  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+
+export function DepositProof(props: {
+  amount: number;
+  alias: string | null;
+  secondsLeft: number | null;
+  received: boolean;
+  selected: boolean;
+  previewUrl: string | null;
+  sending: boolean;
+  error: string | undefined;
+  copyMessage: string | undefined;
+  onCopy: () => void;
+  onSelect: (file: File | null) => void;
+  onSend: () => void;
+}) {
+  if (props.received)
+    return (
+      <p role="status">
+        Recibimos tu comprobante, el profesional lo va a revisar
+      </p>
+    );
+
+  if (props.secondsLeft === 0)
+    return <p role="status">El horario se liberó. Reservá otro turno.</p>;
+
+  return (
+    <section
+      aria-label="Seña por transferencia"
+      className="flex flex-col gap-4 rounded-xl border p-4"
+    >
+      <div>
+        <p className="text-sm text-muted-foreground">Monto de la seña</p>
+        <p className="text-xl font-semibold">{formatPrice(props.amount)}</p>
+      </div>
+      {props.alias ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm text-muted-foreground">Alias de destino</p>
+            <p className="break-all font-medium">{props.alias}</p>
+          </div>
+          <Button type="button" variant="outline" onClick={props.onCopy}>
+            Copiar alias
+          </Button>
+        </div>
+      ) : (
+        <p>
+          No transfieras: el alias no está disponible. Si ya transferiste, podés
+          enviar el comprobante.
+        </p>
+      )}
+      {props.copyMessage && <p role="status">{props.copyMessage}</p>}
+      {props.alias && (
+        <p className="text-sm">
+          Transferí ese monto al alias y enviá el comprobante acá.
+        </p>
+      )}
+      {props.secondsLeft !== null && (
+        <p className="text-sm">
+          Horario reservado por{" "}
+          <span role="timer" className="font-semibold tabular-nums">
+            {countdown(props.secondsLeft)}
+          </span>
+        </p>
+      )}
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          props.onSend();
+        }}
+      >
+        <label htmlFor="deposit-proof-file" className="text-sm font-medium">
+          Comprobante de la transferencia
+        </label>
+        <Input
+          id="deposit-proof-file"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-describedby="deposit-proof-formats"
+          disabled={props.sending}
+          onChange={(event) => props.onSelect(event.target.files?.[0] ?? null)}
+        />
+        <p id="deposit-proof-formats" className="text-sm text-muted-foreground">
+          Elegí una foto o captura en JPG, PNG o WebP de hasta 4 MB.
+        </p>
+        {props.previewUrl && (
+          // eslint-disable-next-line @next/next/no-img-element -- A local blob URL never goes through the image optimizer.
+          <img
+            src={props.previewUrl}
+            alt="Vista previa del comprobante"
+            className="mx-auto max-h-56 max-w-full rounded-lg object-contain"
+          />
+        )}
+        {props.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {props.error}
+          </p>
+        )}
+        <Button type="submit" disabled={props.sending || !props.selected}>
+          {props.sending ? "Enviando comprobante…" : "Enviar comprobante"}
+        </Button>
+      </form>
+    </section>
+  );
+}

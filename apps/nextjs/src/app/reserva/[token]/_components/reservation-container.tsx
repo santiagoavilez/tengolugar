@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   skipToken,
@@ -14,6 +14,7 @@ import { Button } from "@acme/ui/button";
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
 import { DemoStrip } from "~/app/_components/demo-strip";
+import { DepositProofContainer } from "~/app/_components/deposit-proof-container";
 import { PageLoader } from "~/app/_components/page-loader";
 import { saveBooking } from "~/lib/my-bookings";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
@@ -56,6 +57,9 @@ export function ReservationContainer(props: {
     retry: false,
     staleTime: 0,
   });
+  const refreshDeposit = useCallback(() => {
+    void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
+  }, [queryClient, trpc]);
   const cancel = useMutation(
     trpc.publicBooking.cancel.mutationOptions({
       onSuccess: async () => {
@@ -142,6 +146,15 @@ export function ReservationContainer(props: {
     );
 
   const data = query.data;
+  const pendingDeposit = data.status === "pending_deposit";
+  const deposit = data.deposit && (
+    <DepositProofContainer
+      key={props.token}
+      token={props.token}
+      deposit={data.deposit}
+      onChanged={refreshDeposit}
+    />
+  );
   // The demo's bookings keep the demo banner (the way to the panel).
   const banner = data.isDemo && (
     <div className="-mx-4 -mt-10 mb-6">
@@ -174,6 +187,8 @@ export function ReservationContainer(props: {
           })}
           token={props.token}
           bookAnotherHref={`/${data.professional.slug}`}
+          pendingDeposit={pendingDeposit}
+          deposit={deposit}
         />
       </>
     );
@@ -235,7 +250,8 @@ export function ReservationContainer(props: {
         }
         onKeep={() => setConfirming(false)}
         onConfirmCancel={() => cancel.mutate({ token: props.token })}
-        reminder={<BookingReminder token={props.token} />}
+        reminder={!pendingDeposit && <BookingReminder token={props.token} />}
+        deposit={deposit}
       />
     </>
   );

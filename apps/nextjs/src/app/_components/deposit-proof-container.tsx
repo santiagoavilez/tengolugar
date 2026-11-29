@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { RouterOutputs } from "@acme/api";
+
+import { DepositProof } from "./deposit-proof";
+
+type Deposit = NonNullable<RouterOutputs["publicBooking"]["get"]["deposit"]>;
+
+const MAX_PROOF_BYTES = 4 * 1024 * 1024;
+const UPLOAD_ERROR = "No pudimos subir el comprobante. Probá de nuevo.";
+
+export function DepositProofContainer(props: {
+  deposit: Deposit;
+  token: string;
+  onChanged: () => void;
+}) {
+  const { deposit, token, onChanged } = props;
+  const [now, setNow] = useState(Date.now);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [uploaded, setUploaded] = useState(false);
+  const [error, setError] = useState<string>();
+  const [copyMessage, setCopyMessage] = useState<string>();
+  const received = deposit.proofUploaded || uploaded;
+  const deadline = received ? undefined : deposit.holdExpiresAt?.getTime();
+  const secondsLeft =
+    deadline === undefined
+      ? null
+      : Math.max(0, Math.ceil((deadline - now) / 1000));
+  const countingDown = secondsLeft !== null && secondsLeft > 0;
+  const previewFile = received || secondsLeft === 0 ? null : file;
+
+  useEffect(() => {
+    if (deadline === undefined || !countingDown) return;
+    const tick = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current < deadline) return;
+      window.clearInterval(tick);
+      onChanged();
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [countingDown, deadline, onChanged]);
+
+  useEffect(() => {
+    if (!previewFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(previewFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [previewFile]);
+
+  const selectFile = (nextFile: File | null) => {
+    if (nextFile && nextFile.size > MAX_PROOF_BYTES) {
+      setError("El comprobante no puede pesar más de 4 MB.");
+      setFile(null);
+      return;
+    }
+    setError(undefined);
+    setFile(nextFile);
+  };
+
+  const copyAlias = async () => {
+    if (!deposit.alias) return;
+    try {
+      await navigator.clipboard.writeText(deposit.alias);
+      setCopyMessage("Alias copiado");
+    } catch {
+      setCopyMessage("No pudimos copiar el alias. Podés copiarlo manualmente.");
+    }
+  };
+
+  const sendProof = async () => {
+    if (
+      !file ||
+      sending ||
+      received ||
+      (deadline !== undefined && deadline <= Date.now())
+    )
+      return;
+    const form = new FormData();
+    form.set("token", token);
+    form.set("file", file);
+    setSending(true);
+    setError(undefined);
+
+    try {
+      const response = await fetch("/api/deposit-proof", {
+        method: "POST",
+        body: form,
+        redirect: "error",
+      });
+      const result: unknown = await response.json();
+      if (
+        response.ok &&
+        result &&
+        typeof result === "object" &&
+        "ok" in result &&
+        result.ok === true
+      ) {
+        setUploaded(true);
+        setFile(null);
+        onChanged();
+        return;
+      }
+      setError(
+        result &&
+          typeof result === "object" &&
+          "message" in result &&
+          typeof result.message === "string"
+          ? result.message
+          : UPLOAD_ERROR,
+      );
+      if (response.status === 412) onChanged();
+    } catch {
+      setError(UPLOAD_ERROR);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <DepositProof
+      amount={deposit.amount}
+      alias={deposit.alias}
+      secondsLeft={secondsLeft}
+      received={received}
+      selected={file !== null}
+      previewUrl={previewUrl}
+      sending={sending}
+      error={error}
+      copyMessage={copyMessage}
+      onCopy={() => void copyAlias()}
+      onSelect={selectFile}
+      onSend={() => void sendProof()}
+    />
+  );
+}

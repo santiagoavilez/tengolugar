@@ -20,6 +20,7 @@ import {
   openStatus,
 } from "../availability/domain";
 import { depositTerms } from "../deposit/deposit-policy";
+import { readDepositProofImage } from "../deposit/deposit-proof-image";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -40,6 +41,12 @@ export interface PhoneVerificationPort {
   ): Promise<boolean>;
 }
 
+export interface DepositProofStoragePort {
+  folder: string;
+  upload(publicId: string, bytes: ArrayBuffer, mime: string): Promise<void>;
+  destroy(publicId: string): Promise<void>;
+}
+
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
   phoneVerification: PhoneVerificationPort;
@@ -58,6 +65,7 @@ export interface PublicBookingServiceDeps {
   isDemoUser?: (clerkUserId: string | null) => boolean;
   /** Feature flag: false books without the WhatsApp code (no number yet). */
   requirePhoneCode?: boolean;
+  depositProofs?: DepositProofStoragePort;
 }
 
 const MS_PER_MIN = 60_000;
@@ -121,6 +129,7 @@ export const createPublicBookingService = ({
   waitlist = NO_WAITLIST,
   isDemoUser = () => false,
   requirePhoneCode = true,
+  depositProofs,
 }: PublicBookingServiceDeps) => {
   const needsCode = (clerkUserId: string | null) =>
     requirePhoneCode && !isDemoUser(clerkUserId);
@@ -499,7 +508,7 @@ export const createPublicBookingService = ({
 
   type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
 
-  // Explicit view of ONE booking: never the token, the phone, ids or deposit data.
+  // Explicit view of ONE booking: never the token, the client phone or private IDs.
   const view = (row: Row, status: string) => {
     const { booking: b } = row;
     const current = now();
@@ -516,6 +525,23 @@ export const createPublicBookingService = ({
         cancellationWindowHours * 3_600_000;
     return {
       status,
+      deposit:
+        status === "pending_deposit" && b.depositAmount != null
+          ? {
+              amount: b.depositAmount,
+              alias: row.transferAlias?.trim() ? row.transferAlias : null,
+              holdExpiresAt: b.holdExpiresAt,
+              proofUploaded: b.depositProofUploadedAt != null,
+            }
+          : null,
+      // Lazy expiry cancels the hold without a client/professional actor.
+      ...(status === "cancelled" &&
+      b.cancelledAt &&
+      !b.cancelledBy &&
+      b.holdExpiresAt &&
+      b.holdExpiresAt <= current
+        ? { depositExpired: true }
+        : {}),
       startsAt: b.startsAt,
       endsAt: b.endsAt,
       clientName: b.clientName,
@@ -541,6 +567,67 @@ export const createPublicBookingService = ({
   const get = async (token: string) => {
     const row = await requireByToken(token);
     return view(row, row.booking.status);
+  };
+
+  const uploadDepositProof = async (
+    token: string,
+    file: Pick<Blob, "size" | "arrayBuffer">,
+  ) => {
+    if (!depositProofs)
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "La subida de comprobantes no está configurada.",
+      });
+    const { bytes, mime } = await readDepositProofImage(file);
+    const { booking, service, timezone } = await requireByToken(token);
+    const { accountId, professionalId, id } = booking;
+    const publicId = `${depositProofs.folder}/deposit-proofs/${accountId}/${id}`;
+    // Assigned inside the transaction callback, which TypeScript cannot follow.
+    let detachedProof = null as string | null;
+    const noLongerPending = () =>
+      new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Este turno ya no admite comprobantes.",
+      });
+
+    const found = await repository.withDepositProofSlot(
+      { accountId, professionalId, id, token },
+      async (current, record) => {
+        if (
+          current.status !== "pending_deposit" ||
+          (current.holdExpiresAt && current.holdExpiresAt <= now())
+        )
+          throw noLongerPending();
+
+        const previousId = current.depositProofPublicId;
+        await depositProofs.upload(publicId, bytes, mime);
+        const updated = await record(publicId, now()).catch(async (error) => {
+          if (previousId !== publicId)
+            await depositProofs.destroy(publicId).catch(() => undefined);
+          throw error;
+        });
+        if (!updated) {
+          await depositProofs.destroy(publicId).catch(() => undefined);
+          throw noLongerPending();
+        }
+        if (previousId !== publicId) detachedProof = previousId;
+      },
+    );
+    if (!found) throw noLongerPending();
+
+    // A rescheduled booking can still reference the original booking's asset.
+    // Delete it only after the replacement ID has committed.
+    if (detachedProof)
+      await depositProofs.destroy(detachedProof).catch(() => undefined);
+
+    await tellBarber(accountId, professionalId, {
+      kind: "deposit_proof_uploaded",
+      title: "Nueva seña",
+      body: `Recibiste un comprobante para ${service?.name ?? "un turno"} · ${shortWhen(booking.startsAt, timezone)}`,
+      startsAt: booking.startsAt,
+      timeZone: timezone,
+    });
+    return { ok: true as const };
   };
 
   const assertChangeable = (row: Row) => {
@@ -614,6 +701,7 @@ export const createPublicBookingService = ({
             booking.status === "pending_deposit" ? booking.status : "confirmed",
           holdExpiresAt: booking.holdExpiresAt,
           depositAmount: booking.depositAmount,
+          depositProofPublicId: booking.depositProofPublicId,
           depositProofUploadedAt: booking.depositProofUploadedAt,
           serviceId: service.id,
           // The client keeps the price they booked at.
@@ -715,6 +803,7 @@ export const createPublicBookingService = ({
     verifyCode,
     create,
     get,
+    uploadDepositProof,
     cancel,
     rescheduleSlots,
     reschedule,

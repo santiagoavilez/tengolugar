@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { callerAs } from "../../../testing/professional-caller";
-import { createPublicBookingRouter } from "../public-booking.router";
+import {
+  checkDepositProofRateLimit,
+  createPublicBookingRouter,
+} from "../public-booking.router";
 
 const mockService = vi.hoisted(() => ({
   profile: vi.fn(),
@@ -37,6 +40,17 @@ const visitor = callerAs("publicBooking", createPublicBookingRouter())(null);
 
 describe("public booking router", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("gives deposit uploads a separate per-IP counter and refuses a hit over its limit", async () => {
+    const headers = new Headers({ "x-forwarded-for": "192.0.2.1, 192.0.2.2" });
+    hit.mockResolvedValueOnce(21);
+    await expect(checkDepositProofRateLimit(headers)).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(hit.mock.calls.map(([key]) => key)).toEqual([
+      "depositProofUpload:192.0.2.1",
+    ]);
+  });
 
   it("normalizes code inputs, strips tenant ids and rate limits request and verify separately", async () => {
     await visitor.requestCode({
