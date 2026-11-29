@@ -19,7 +19,7 @@ Every slice goes DB -> API -> UI and is complete when you can use it. It ships i
 
 Multi-trade appointment SaaS for the Argentine market. The ideal customer works strictly by advance appointment: businesses with staff (aesthetic centers, hair salons, nail studios, massage, barbershops...), where owners manage staff, services and availability and professionals manage their own agenda, and independent professionals who only work by appointment (manicurists first). Customers book slots. Walk-in trades (most independent barbers) are supported but are not the focus (`docs/adr/0007-target-multi-staff-businesses.md`). Never write docs, comments or copy as if every user were a barber: say professional / business; a barber is one example. The business case and market evaluation live in `docs/evaluation-2026-11.md`.
 
-**Fulbbo is a separate product.** This repository began as a whitelist copy of its skeleton (see `docs/adr/0001-base-from-fulbbo-whitelist-copy.md`). Never import, copy from, or reference Fulbbo code, branding, copy or data. If something looks useful there, re-implement it here.
+**Fulbbo is a separate product.** This repository began as a whitelist copy of its skeleton (see `docs/adr/0001-base-from-fulbbo-whitelist-copy.md`). Fulbbo code may be reused by copy, module by module, adapted to this repository's layers and tenant rules and arriving with its own tests here (`docs/adr/0005-reuse-fulbbo-code.md`). Never depend on `../fulbito` (no imports, links or packages), never write there, and never bring its branding, copy or data.
 
 ## Stack
 
