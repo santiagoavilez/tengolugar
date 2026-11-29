@@ -5,6 +5,7 @@ import { isAdminUser } from "./lib/admin";
 import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
 import { openDepositProof } from "./modules/deposit/deposit.router";
+import { pruneDepositProofs } from "./modules/deposit/prune-deposit-proofs";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
 import {
   checkDepositProofRateLimit,
@@ -41,6 +42,7 @@ export {
   expireWaitlist,
   isAdminUser,
   openDepositProof,
+  pruneDepositProofs,
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,
