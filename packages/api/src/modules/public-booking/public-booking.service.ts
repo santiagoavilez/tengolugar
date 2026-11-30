@@ -596,6 +596,8 @@ export const createPublicBookingService = ({
               alias: row.transferAlias?.trim() ? row.transferAlias : null,
               holdExpiresAt: b.holdExpiresAt,
               proofUploaded: b.depositProofUploadedAt != null,
+              // Lets the page count down against this clock, not the device's.
+              serverNow: current,
             }
           : null,
       // Older lazy cleanup stored expired holds as actorless cancellations.

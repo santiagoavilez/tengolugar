@@ -918,6 +918,8 @@ describe("public booking service: get and cancel", () => {
       alias: "ana.unas",
       holdExpiresAt: NOW,
       proofUploaded: false,
+      // The server's clock, so the page can correct a skewed device clock.
+      serverNow: NOW,
     });
     expect(expired).toMatchObject({
       depositExpired: true,

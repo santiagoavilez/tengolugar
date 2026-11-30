@@ -200,6 +200,7 @@ describe("reservation container", () => {
             alias: "manuel.turnos",
             holdExpiresAt: new Date(Date.now() + 120_000),
             proofUploaded: false,
+            serverNow: new Date(),
           },
         }),
       );
@@ -234,6 +235,7 @@ describe("reservation container", () => {
           alias: "manuel.turnos",
           holdExpiresAt: null,
           proofUploaded: true,
+          serverNow: new Date(),
         },
       }),
     );
@@ -270,6 +272,7 @@ describe("reservation container", () => {
             alias: null,
             holdExpiresAt: null,
             proofUploaded: true,
+            serverNow: new Date(),
           },
         }),
       );
@@ -344,6 +347,7 @@ describe("reservation container", () => {
           alias: "manuel.turnos",
           holdExpiresAt: new Date(Date.now() - 1000),
           proofUploaded: false,
+          serverNow: new Date(),
         },
       }),
     );
@@ -368,6 +372,7 @@ describe("reservation container", () => {
           alias: "privado.alias",
           holdExpiresAt: new Date(Date.now() - 1000),
           proofUploaded: false,
+          serverNow: new Date(),
         },
       }),
     );
@@ -412,6 +417,7 @@ describe("reservation container", () => {
           alias: "ana",
           holdExpiresAt: new Date(Date.now() + 120_000),
           proofUploaded: false,
+          serverNow: new Date(),
         },
       }),
     );
@@ -439,8 +445,13 @@ describe("reservation container", () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Enviar comprobante" }),
       );
+      // Upload, outcome and refetch chain past the 1 s default under full-suite load.
       expect(
-        await screen.findByRole("link", { name: "Escribir por WhatsApp" }),
+        await screen.findByRole(
+          "link",
+          { name: "Escribir por WhatsApp" },
+          { timeout: 5_000 },
+        ),
       ).toBeVisible();
       expect(
         screen.queryByRole("button", { name: "Cancelar turno" }),

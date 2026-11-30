@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { RouterOutputs } from "@acme/api";
 
@@ -21,7 +21,11 @@ export function DepositProofContainer(props: {
   onChanged: (outcome?: LateProofOutcome) => void;
 }) {
   const { deposit, token, onChanged } = props;
-  const [now, setNow] = useState(Date.now);
+  // Device clock minus server clock, measured when the server answered.
+  const serverNow = deposit.serverNow.getTime();
+  // Recomputed per server answer (the page refetches every 30 s).
+  const skew = useMemo(() => Date.now() - serverNow, [serverNow]);
+  const [now, setNow] = useState(() => Date.now() - skew);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -52,14 +56,14 @@ export function DepositProofContainer(props: {
   useEffect(() => {
     if (deadline === undefined || !countingDown) return;
     const tick = window.setInterval(() => {
-      const current = Date.now();
+      const current = Date.now() - skew;
       setNow(current);
       if (current < deadline) return;
       window.clearInterval(tick);
       onChanged();
     }, 1000);
     return () => window.clearInterval(tick);
-  }, [countingDown, deadline, onChanged]);
+  }, [countingDown, deadline, onChanged, skew]);
 
   useEffect(() => {
     if (!previewImage) {

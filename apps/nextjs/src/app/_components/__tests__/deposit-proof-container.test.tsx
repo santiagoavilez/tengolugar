@@ -24,6 +24,7 @@ const deposit = (alias: string | null = "manuel.turnos") => ({
   alias,
   holdExpiresAt: new Date(Date.now() + 120_000),
   proofUploaded: false,
+  serverNow: new Date(),
 });
 
 const show = (terms = deposit()) =>
@@ -228,5 +229,18 @@ describe("deposit proof container", () => {
     fetchProof.mockResolvedValueOnce(Response.json({ ok: true }));
     fireEvent.click(screen.getByRole("button", { name: "Enviar comprobante" }));
     expect(fetchProof).toHaveBeenCalledOnce();
+  });
+
+  it("counts down against the server clock when the device clock runs ahead", () => {
+    vi.useFakeTimers();
+    // The device is ten minutes ahead: by its clock the hold already elapsed.
+    const serverNow = new Date(Date.now() - 600_000);
+    show({
+      ...deposit(),
+      serverNow,
+      holdExpiresAt: new Date(serverNow.getTime() + 120_000),
+    });
+    expect(screen.getByRole("timer")).toHaveTextContent("02:00");
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
