@@ -72,7 +72,10 @@ vi.mock("../_components/use-refresh-agenda", () => ({
   useRefreshAgenda: () => api.refresh,
 }));
 
+const receiptRevision = "a".repeat(32);
 const deposit = {
+  receiptRevision,
+  lateReason: null,
   bookingId: "booking-id",
   clientName: "Ana",
   clientPhone: null,
@@ -95,7 +98,7 @@ it("shows the late receipt for a taken slot and resolves it without approving", 
   api.list
     .mockReset()
     .mockResolvedValueOnce([
-      { ...deposit, clientPhone: "2984 123456", lateTaken: true },
+      { ...deposit, clientPhone: "2984 123456", lateReason: "taken" },
     ])
     .mockResolvedValue([]);
   setup();
@@ -107,7 +110,10 @@ it("shows the late receipt for a taken slot and resolves it without approving", 
   );
   expect(
     screen.getByRole("link", { name: "Ver comprobante ampliado" }),
-  ).toHaveAttribute("href", "/api/deposit-proof/booking-id");
+  ).toHaveAttribute(
+    "href",
+    `/api/deposit-proof/booking-id?revision=${receiptRevision}`,
+  );
   expect(
     screen.queryByRole("button", { name: "Seña recibida" }),
   ).not.toBeInTheDocument();
@@ -144,7 +150,7 @@ it("submits approval for the card booking and refreshes both the queue and agend
   fireEvent.click(await screen.findByRole("button", { name: "Seña recibida" }));
   await waitFor(() =>
     expect(api.approve).toHaveBeenCalledWith(
-      { bookingId: "booking-id" },
+      { bookingId: "booking-id", receiptRevision },
       expect.anything(),
     ),
   );
@@ -166,7 +172,7 @@ it("submits the selected rejection reason for the card booking and refreshes bot
   fireEvent.click(screen.getByRole("button", { name: "Confirmar rechazo" }));
   await waitFor(() =>
     expect(api.reject).toHaveBeenCalledWith(
-      { bookingId: "booking-id", reason: "other" },
+      { bookingId: "booking-id", receiptRevision, reason: "other" },
       expect.anything(),
     ),
   );

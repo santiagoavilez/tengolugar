@@ -51,7 +51,11 @@ export interface WaitlistHooks {
     professionalId: string;
     startsAt: Date;
   }) => Promise<void>;
-  onBooked: (professionalId: string, phone: string | null) => Promise<void>;
+  onBooked: (
+    professionalId: string,
+    phone: string | null,
+    accountId?: string,
+  ) => Promise<void>;
 }
 export const NO_WAITLIST: WaitlistHooks = {
   onSlotFreed: () => Promise.resolve(),
@@ -364,10 +368,16 @@ export const createWaitlistService = ({
   };
 
   /** The person booked with the barber. Never throws: the booking stands. */
-  const onBooked = async (professionalId: string, phone: string | null) => {
+  const onBooked = async (
+    professionalId: string,
+    phone: string | null,
+    accountId?: string,
+  ) => {
     if (!phone) return;
     try {
-      await repository.markBooked(professionalId, phone);
+      if (accountId)
+        await repository.markBooked(professionalId, phone, accountId);
+      else await repository.markBooked(professionalId, phone);
     } catch (error) {
       log("waitlist: could not close an entry after a booking", error);
     }

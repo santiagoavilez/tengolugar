@@ -250,6 +250,36 @@ it("limits orphan discovery to old authenticated images under the deposit prefix
   });
 });
 
+it("continues the orphan scan with the returned cursor, within three pages", async () => {
+  const { fetch, proofs } = setup();
+  const cutoff = new Date("2026-10-30T12:00:00Z");
+  const page = (id: string, next_cursor: string) =>
+    Response.json({
+      resources: [
+        {
+          public_id: id,
+          resource_type: "image",
+          type: "authenticated",
+          created_at: "2026-10-29T12:00:00Z",
+        },
+      ],
+      next_cursor,
+    });
+  fetch
+    .mockResolvedValueOnce(page("different/prefix", "second"))
+    .mockResolvedValueOnce(page(publicId, "third"))
+    .mockResolvedValueOnce(page(publicId + "-older", "fourth"));
+
+  await expect(proofs.listOldProofs(cutoff, 500)).resolves.toEqual([
+    publicId,
+    publicId + "-older",
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[1]?.[1]?.body).toEqual(
+    expect.stringContaining('"next_cursor":"second"'),
+  );
+});
+
 it("signs authenticated uploads without overwriting and authenticated destroys", async () => {
   const { fetch, proofs } = setup();
   fetch.mockResolvedValueOnce(Response.json({ public_id: publicId }));

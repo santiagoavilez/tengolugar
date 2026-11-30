@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -24,6 +25,8 @@ import { createDepositRepository } from "../deposit.repository";
 import { createDepositService } from "../deposit.service";
 import { createDepositProofPruneRepository } from "../prune-deposit-proofs.repository";
 
+const revision = (publicId: string) =>
+  createHash("md5").update(publicId).digest("hex");
 const now = new Date("2026-11-29T00:00:00Z");
 const plusHours = (hours: number) =>
   new Date(now.getTime() + hours * 3_600_000);
@@ -67,6 +70,58 @@ describe("deposit repositories (real Postgres)", () => {
   beforeEach(truncateAll);
   afterAll(closeTestDb);
 
+  it.each([
+    { status: "confirmed" },
+    { status: "confirmed", payAtVenue: true },
+    { status: "cancelled", reason: "unreadable" },
+  ] as const)(
+    "refuses to resolve a replaced receipt: %j",
+    async (resolution) => {
+      const own = await seedScope("own");
+      const booking = await proofBooking(own, 2);
+      const [original] = await repo().listPending(own, now);
+      if (!original) throw new Error("missing original receipt");
+      const staleResolution = () =>
+        repo().resolve(
+          own,
+          booking.id,
+          now,
+          resolution,
+          original.receiptRevision,
+        );
+      await testDb()
+        .update(Booking)
+        .set({ depositProofPublicId: "replacement-in-the-same-millisecond" })
+        .where(eq(Booking.id, booking.id));
+
+      await expect(staleResolution()).resolves.toBeUndefined();
+      const [replacement] = await repo().listPending(own, now);
+      if (!replacement) throw new Error("missing replacement receipt");
+      expect(replacement.receiptRevision).not.toBe(original.receiptRevision);
+      await expect(
+        repo().resolve(
+          own,
+          booking.id,
+          now,
+          resolution,
+          replacement.receiptRevision,
+        ),
+      ).resolves.toMatchObject({ id: booking.id });
+    },
+  );
+
+  it("projects a cap-blocked late receipt without calling the slot taken", async () => {
+    const own = await seedScope("own");
+    const booking = await proofBooking(own, 2, {
+      status: "expired",
+      lateProof: true,
+      holdExpiresAt: null,
+    });
+    await expect(repo().listPending(own, now)).resolves.toMatchObject([
+      { bookingId: booking.id, lateReason: "phone_limit" },
+    ]);
+  });
+
   it("keeps an unresolved late receipt scoped and out of pruning until it is resolved", async () => {
     const own = await seedScope("own");
     const colleague = await seedScope("colleague", own.accountId);
@@ -74,9 +129,10 @@ describe("deposit repositories (real Postgres)", () => {
       status: "expired",
       lateProof: true,
       depositProofUploadedAt: plusHours(-1000),
+      holdExpiresAt: plusHours(-1),
     });
     expect(await repo().listPending(own, now)).toMatchObject([
-      { bookingId: late.id, lateTaken: true },
+      { bookingId: late.id, lateReason: "taken" },
     ]);
     expect(await repo().listPending(colleague, now)).toEqual([]);
     const read = vi.fn().mockResolvedValue({
@@ -116,10 +172,22 @@ describe("deposit repositories (real Postgres)", () => {
     const own = await seedScope("own");
     const b = await proofBooking(own, 2);
     await expect(
-      repo().resolve(own, b.id, now, { status: "confirmed", payAtVenue: true }),
+      repo().resolve(
+        own,
+        b.id,
+        now,
+        { status: "confirmed", payAtVenue: true },
+        revision("proof-2"),
+      ),
     ).resolves.toMatchObject({ id: b.id });
     await expect(
-      repo().resolve(own, b.id, now, { status: "cancelled", reason: "other" }),
+      repo().resolve(
+        own,
+        b.id,
+        now,
+        { status: "cancelled", reason: "other" },
+        revision("proof-2"),
+      ),
     ).resolves.toBeUndefined();
     const row = await testDb().query.Booking.findFirst({
       where: eq(Booking.id, b.id),
@@ -162,7 +230,8 @@ describe("deposit repositories (real Postgres)", () => {
         startsAt: earlier.startsAt,
         amount: 2000,
         uploadedAt: plusHours(-3),
-        lateTaken: false,
+        receiptRevision: revision("proof-3"),
+        lateReason: null,
         proofIsPdf: false,
         service: "Corte",
         clientName: "Ana",
@@ -173,7 +242,8 @@ describe("deposit repositories (real Postgres)", () => {
         startsAt: later.startsAt,
         amount: 2000,
         uploadedAt: plusHours(-2),
-        lateTaken: false,
+        receiptRevision: revision("proof-2"),
+        lateReason: null,
         proofIsPdf: false,
         service: null,
         clientName: "Ana",
@@ -208,7 +278,7 @@ describe("deposit repositories (real Postgres)", () => {
     const reject = { status: "cancelled", reason: "unreadable" } as const;
 
     await expect(
-      repo().resolve(own, abroad.id, now, approve),
+      repo().resolve(own, abroad.id, now, approve, revision("proof-5")),
     ).resolves.toBeUndefined();
     await expect(
       repo().resolve(
@@ -216,30 +286,37 @@ describe("deposit repositories (real Postgres)", () => {
         a.id,
         now,
         approve,
+        revision("proof-2"),
       ),
     ).resolves.toBeUndefined();
     await expect(
-      repo().resolve(own, expired.id, now, approve),
+      repo().resolve(own, expired.id, now, approve, revision("proof-4")),
     ).resolves.toBeUndefined();
     await expect(
-      repo().resolve(own, unpaid.id, now, approve),
+      repo().resolve(own, unpaid.id, now, approve, revision("proof-6")),
     ).resolves.toBeUndefined();
 
-    await expect(repo().resolve(own, a.id, now, approve)).resolves.toEqual({
+    await expect(
+      repo().resolve(own, a.id, now, approve, revision("proof-2")),
+    ).resolves.toEqual({
       id: a.id,
       startsAt: a.startsAt,
       kind: "appointment",
+      clientPhone: "5491112345678",
     });
     await expect(
-      repo().resolve(own, a.id, now, approve),
+      repo().resolve(own, a.id, now, approve, revision("proof-2")),
     ).resolves.toBeUndefined();
-    await expect(repo().resolve(own, b.id, now, reject)).resolves.toEqual({
+    await expect(
+      repo().resolve(own, b.id, now, reject, revision("proof-3")),
+    ).resolves.toEqual({
       id: b.id,
       startsAt: b.startsAt,
       kind: "appointment",
+      clientPhone: "5491112345678",
     });
     await expect(
-      repo().resolve(own, b.id, now, reject),
+      repo().resolve(own, b.id, now, reject, revision("proof-3")),
     ).resolves.toBeUndefined();
 
     const read = (id: string) =>

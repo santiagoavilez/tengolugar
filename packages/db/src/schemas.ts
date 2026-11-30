@@ -383,7 +383,10 @@ export type DepositRejectionReason = z.infer<
   typeof DepositRejectionReasonSchema
 >;
 export const DepositBookingSchema = z.object({ bookingId: z.string().uuid() });
-export const RejectDepositSchema = DepositBookingSchema.extend({
+export const ResolveDepositSchema = DepositBookingSchema.extend({
+  receiptRevision: z.string().regex(/^[a-f0-9]{32}$/),
+});
+export const RejectDepositSchema = ResolveDepositSchema.extend({
   reason: DepositRejectionReasonSchema,
 });
 

@@ -63,7 +63,7 @@ async function setup() {
   });
   const read = async (bookingId: string) =>
     (await db.select().from(Booking).where(eq(Booking.id, bookingId)))[0];
-  return { book, subscribe, send, run, db, read };
+  return { book, subscribe, send, run, db, read, repository };
 }
 
 it("claims the one-third reminder exactly once across overlapping runs and skips ineligible holds", async () => {
@@ -135,4 +135,64 @@ it("deletes a gone subscription but keeps unconfirmed claims without retrying", 
   expect((await read(unconfirmed.id))?.depositReminderSentAt).toEqual(NOW);
   await run();
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("retries a definite transient rejection once under the winning claim", async () => {
+  const { book, subscribe, send, run } = await setup();
+  const due = await book(60, -20, 10);
+  const expiring = await book(120, -30, 0);
+  await Promise.all([subscribe(due.id), subscribe(expiring.id)]);
+  const attempts = new Map<string, number>();
+  send.mockImplementation((_device, notice: { url: string }) => {
+    const attempt = (attempts.get(notice.url) ?? 0) + 1;
+    attempts.set(notice.url, attempt);
+    return Promise.resolve(
+      attempt === 1
+        ? { ok: false, gone: false, error: "status 503" }
+        : { ok: true },
+    );
+  });
+
+  const runs = await Promise.all([run(), run()]);
+  expect(runs.reduce((count, run) => count + run.expirySent, 0)).toBe(1);
+  expect(runs.reduce((count, run) => count + run.remindersSent, 0)).toBe(1);
+  await run();
+  expect(send).toHaveBeenCalledTimes(4);
+});
+
+it("drains past the first 25 reminders and counts subscribed eligible holds that expire unsent", async () => {
+  const { book, subscribe, send, run } = await setup();
+  const missed = await book(60, -30, 0);
+  await subscribe(missed.id);
+  for (let index = 0; index < 26; index++) {
+    const current = await book(
+      120 + index * 60,
+      -22,
+      index === 25 ? 1 : 2 + index * 0.2,
+    );
+    await subscribe(current.id);
+  }
+
+  expect(await run()).toMatchObject({ remindersSent: 26, missedReminders: 1 });
+  const reminderCalls = send.mock.calls
+    .map(([, notice]) => notice as { url: string })
+    .filter(({ url }) => !url.endsWith("-60"));
+  expect(reminderCalls.at(-1)?.url).toBe("/reserva/token-1560");
+  expect(await run()).toMatchObject({ remindersSent: 0, missedReminders: 0 });
+});
+
+it("does not push expiry to a device unsubscribed before the claim", async () => {
+  const { book, subscribe, send, run, db, repository } = await setup();
+  const due = await book(60, -30, 0);
+  await subscribe(due.id);
+  const expire = repository.expire.bind(repository);
+  vi.spyOn(repository, "expire").mockImplementationOnce(async (...args) => {
+    await db
+      .delete(BookingReminder)
+      .where(eq(BookingReminder.bookingId, due.id));
+    return expire(...args);
+  });
+
+  expect(await run()).toMatchObject({ expired: 1, expirySent: 0 });
+  expect(send).not.toHaveBeenCalled();
 });

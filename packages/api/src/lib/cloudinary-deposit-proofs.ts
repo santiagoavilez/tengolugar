@@ -262,24 +262,31 @@ export const createCloudinaryDepositProofs = (deps: {
     async listOldProofs(cutoff, limit) {
       const prefix = `${folder}/deposit-proofs/`;
       const escaped = prefix.replace(/[!(){}[\]*^~?:\\=&><"\s]/gu, "\\$&");
-      const result = (await adminRequest("search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          expression: `resource_type:image AND type:authenticated AND public_id:${escaped}* AND created_at<"${cutoff.toISOString()}"`,
-          max_results: limit,
-          sort_by: [{ created_at: "asc" }],
-        }),
-      })) as { resources: CloudinaryAsset[] };
-      return result.resources
-        .filter(
-          (asset) =>
+      const publicIds = new Set<string>();
+      let cursor: string | undefined;
+      for (let page = 0; page < 3; page++) {
+        const result = (await adminRequest("search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            expression: `resource_type:image AND type:authenticated AND public_id:${escaped}* AND created_at<"${cutoff.toISOString()}"`,
+            max_results: limit,
+            sort_by: [{ created_at: "asc" }],
+            next_cursor: cursor,
+          }),
+        })) as { resources: CloudinaryAsset[]; next_cursor?: string };
+        for (const asset of result.resources)
+          if (
             asset.type === "authenticated" &&
             asset.resource_type === "image" &&
             asset.public_id.startsWith(prefix) &&
-            new Date(asset.created_at) < cutoff,
-        )
-        .map((asset) => asset.public_id);
+            new Date(asset.created_at) < cutoff
+          )
+            publicIds.add(asset.public_id);
+        if (!result.next_cursor || result.next_cursor === cursor) break;
+        cursor = result.next_cursor;
+      }
+      return [...publicIds];
     },
   };
 };

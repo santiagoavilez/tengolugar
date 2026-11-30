@@ -288,13 +288,23 @@ export const createWaitlistRepository = (db: DbType) => {
   };
 
   /** The person booked with the barber: their open entry is done. */
-  const markBooked = async (professionalId: string, phone: string) => {
+  const markBooked = async (
+    professionalId: string,
+    phone: string,
+    accountId?: string,
+  ) => {
     await db
       .update(WaitlistEntry)
       .set({ status: "booked" })
       .where(
         and(
           eq(WaitlistEntry.professionalId, professionalId),
+          eq(
+            WaitlistEntry.accountId,
+            // The older manual-booking hook only supplies the professional ID.
+            accountId ??
+              sql`(select ${Professional.accountId} from ${Professional} where ${Professional.id} = ${professionalId})`,
+          ),
           eq(WaitlistEntry.clientPhone, phone),
           inArray(WaitlistEntry.status, [...OPEN]),
         ),

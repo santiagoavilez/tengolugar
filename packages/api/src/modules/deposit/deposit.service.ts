@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import type { DepositRejectionReason } from "@acme/db";
 
 import type { ProfessionalCancellationHook } from "../booking/professional-cancellation";
+import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { DepositAccess } from "./deposit-policy";
 import type {
   DepositRepository,
@@ -36,11 +37,13 @@ const alreadyResolved = () =>
 export const createDepositService = ({
   repository,
   onCancelled,
+  onBooked,
   proofs,
   now = () => new Date(),
 }: {
   repository: DepositRepository;
   onCancelled: ProfessionalCancellationHook;
+  onBooked?: WaitlistHooks["onBooked"];
   proofs: DepositProofReaderPort;
   now?: () => Date;
 }) => {
@@ -48,6 +51,7 @@ export const createDepositService = ({
     scope: DepositScope,
     access: DepositAccess,
     id: string,
+    receiptRevision: string,
     resolution: DepositResolution,
   ) => {
     requireAccess(access);
@@ -66,9 +70,26 @@ export const createDepositService = ({
     )
       throw alreadyResolved();
 
-    const updated = await repository.resolve(scope, id, current, resolution);
-    if (!updated) throw alreadyResolved();
+    const updated = await repository.resolve(
+      scope,
+      id,
+      current,
+      resolution,
+      receiptRevision,
+    );
+    if (!updated)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message:
+          "El comprobante cambió o la seña ya no está pendiente. Revisá el estado y volvé a intentar.",
+      });
     if (resolution.status === "cancelled") await onCancelled(scope, updated);
+    else
+      await onBooked?.(
+        scope.professionalId,
+        updated.clientPhone,
+        scope.accountId,
+      );
     return { id: updated.id, status: resolution.status };
   };
 
@@ -85,16 +106,33 @@ export const createDepositService = ({
         clientPhone: visiblePhone(deposit.clientPhone, clerkUserId),
       }));
     },
-    approveDeposit: (scope: DepositScope, access: DepositAccess, id: string) =>
-      resolve(scope, access, id, { status: "confirmed" }),
-    payAtVenue: (scope: DepositScope, access: DepositAccess, id: string) =>
-      resolve(scope, access, id, { status: "confirmed", payAtVenue: true }),
+    approveDeposit: (
+      scope: DepositScope,
+      access: DepositAccess,
+      id: string,
+      receiptRevision: string,
+    ) => resolve(scope, access, id, receiptRevision, { status: "confirmed" }),
+    payAtVenue: (
+      scope: DepositScope,
+      access: DepositAccess,
+      id: string,
+      receiptRevision: string,
+    ) =>
+      resolve(scope, access, id, receiptRevision, {
+        status: "confirmed",
+        payAtVenue: true,
+      }),
     rejectDeposit: (
       scope: DepositScope,
       access: DepositAccess,
       id: string,
       reason: DepositRejectionReason,
-    ) => resolve(scope, access, id, { status: "cancelled", reason }),
+      receiptRevision: string,
+    ) =>
+      resolve(scope, access, id, receiptRevision, {
+        status: "cancelled",
+        reason,
+      }),
     async resolveLateDeposit(
       scope: DepositScope,
       access: DepositAccess,

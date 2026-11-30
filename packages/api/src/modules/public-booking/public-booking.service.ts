@@ -530,7 +530,12 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       timeZone: account.timezone,
     });
-    await waitlist.onBooked(professional.id, input.clientPhone);
+    if (start.status === "confirmed")
+      await waitlist.onBooked(
+        professional.id,
+        input.clientPhone,
+        professional.accountId,
+      );
     return {
       accessToken,
       startsAt: input.startsAt,
@@ -872,8 +877,12 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       timeZone: row.timezone,
     });
-    if (booking.clientPhone)
-      await waitlist.onBooked(booking.professionalId, booking.clientPhone);
+    if (booking.status === "confirmed" && booking.clientPhone)
+      await waitlist.onBooked(
+        booking.professionalId,
+        booking.clientPhone,
+        booking.accountId,
+      );
     // Other bookings can never overlap the old range (the exclusion
     // constraint), so only the new one can still cover it: then nothing freed.
     if (input.startsAt >= booking.endsAt || endsAt <= booking.startsAt)

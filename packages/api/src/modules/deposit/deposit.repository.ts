@@ -41,6 +41,7 @@ export const createDepositRepository = (db: typeof Db) => {
       eq(Booking.lateProof, true),
       isNull(Booking.lateResolvedAt),
     );
+  const receiptRevision = sql<string>`md5(${Booking.depositProofPublicId})`;
 
   const listPending = (scope: DepositScope, now: Date) =>
     db
@@ -52,7 +53,12 @@ export const createDepositRepository = (db: typeof Db) => {
         startsAt: Booking.startsAt,
         amount: Booking.depositAmount,
         uploadedAt: Booking.depositProofUploadedAt,
-        lateTaken: sql<boolean>`${Booking.status} = 'expired'`,
+        receiptRevision,
+        lateReason: sql<"taken" | "phone_limit" | null>`case
+          when ${Booking.status} <> 'expired' then null
+          when ${Booking.holdExpiresAt} is null then 'phone_limit'
+          else 'taken'
+        end`,
         proofIsPdf: sql<boolean>`${Booking.depositProofPublicId} like ${`%${DEPOSIT_PROOF_PDF_SUFFIX}`}`,
       })
       .from(Booking)
@@ -92,6 +98,7 @@ export const createDepositRepository = (db: typeof Db) => {
     id: string,
     now: Date,
     resolution: DepositResolution,
+    revision: string,
   ) => {
     const [updated] = await db
       .update(Booking)
@@ -114,12 +121,14 @@ export const createDepositRepository = (db: typeof Db) => {
           eq(Booking.id, id),
           livePending(now),
           isNotNull(Booking.depositProofUploadedAt),
+          eq(receiptRevision, revision),
         ),
       )
       .returning({
         id: Booking.id,
         kind: Booking.kind,
         startsAt: Booking.startsAt,
+        clientPhone: Booking.clientPhone,
       });
     return updated;
   };

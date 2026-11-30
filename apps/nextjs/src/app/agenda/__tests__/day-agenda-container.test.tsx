@@ -183,6 +183,9 @@ describe("day agenda container", () => {
         startsAt: z("13:00"),
         uploadedAt: z("12:00"),
         amount: 2000,
+        receiptRevision: "a".repeat(32),
+        lateReason: null,
+        proofIsPdf: false,
       },
     ]);
     wrap();

@@ -113,20 +113,32 @@ export function PendingDepositsContainer({
       )}
       {pending.data?.map((deposit) => (
         <PendingDepositCard
-          key={deposit.bookingId}
+          key={`${deposit.bookingId}:${deposit.receiptRevision}`}
           deposit={deposit}
           timeZone={timeZone}
           now={now}
           busy={busy}
-          onApprove={() => approve.mutate({ bookingId: deposit.bookingId })}
+          onApprove={() =>
+            approve.mutate({
+              bookingId: deposit.bookingId,
+              receiptRevision: deposit.receiptRevision,
+            })
+          }
           onReject={(reason) =>
             reject.mutate(
-              { bookingId: deposit.bookingId, reason },
+              {
+                bookingId: deposit.bookingId,
+                receiptRevision: deposit.receiptRevision,
+                reason,
+              },
               { onSuccess: () => setRejected(deposit) },
             )
           }
           onPayAtVenue={() =>
-            payAtVenue.mutate({ bookingId: deposit.bookingId })
+            payAtVenue.mutate({
+              bookingId: deposit.bookingId,
+              receiptRevision: deposit.receiptRevision,
+            })
           }
           onNoShow={() =>
             markAttendance.mutate({ id: deposit.bookingId, status: "no_show" })

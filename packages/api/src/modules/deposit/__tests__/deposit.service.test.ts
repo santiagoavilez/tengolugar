@@ -6,7 +6,13 @@ import { createDepositService } from "../deposit.service";
 const now = new Date("2026-11-29T00:00:00Z");
 const scope = { accountId: "own", professionalId: "pro" };
 const access = { kind: "individual" } as const;
-const resolved = { id: "id", kind: "appointment", startsAt: now } as const;
+const revision = "a".repeat(32);
+const resolved = {
+  id: "id",
+  kind: "appointment",
+  startsAt: now,
+  clientPhone: "5491112345678",
+} as const;
 
 function createTestService() {
   const repository = {
@@ -43,7 +49,8 @@ describe("professional deposits", () => {
         startsAt: now,
         amount: 2000,
         uploadedAt: now,
-        lateTaken: false,
+        receiptRevision: revision,
+        lateReason: null,
         proofIsPdf: false,
       },
     ]);
@@ -59,7 +66,8 @@ describe("professional deposits", () => {
         startsAt: now,
         amount: 2000,
         uploadedAt: now,
-        lateTaken: false,
+        receiptRevision: revision,
+        lateReason: null,
         proofIsPdf: false,
       },
     ]);
@@ -71,18 +79,26 @@ describe("professional deposits", () => {
     repository.resolve
       .mockResolvedValueOnce(resolved)
       .mockResolvedValueOnce(undefined);
-    await expect(service.approveDeposit(scope, access, "id")).resolves.toEqual({
+    await expect(
+      service.approveDeposit(scope, access, "id", revision),
+    ).resolves.toEqual({
       id: "id",
       status: "confirmed",
     });
-    expect(repository.resolve).toHaveBeenCalledWith(scope, "id", now, {
-      status: "confirmed",
-    });
+    expect(repository.resolve).toHaveBeenCalledWith(
+      scope,
+      "id",
+      now,
+      {
+        status: "confirmed",
+      },
+      revision,
+    );
     await expect(
-      service.approveDeposit(scope, access, "id"),
+      service.approveDeposit(scope, access, "id", revision),
     ).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
-      message: "Esta seña ya fue resuelta o venció",
+      message: expect.stringContaining("El comprobante cambió"),
     });
     expect(onCancelled).not.toHaveBeenCalled();
   });
@@ -92,17 +108,25 @@ describe("professional deposits", () => {
     repository.resolve
       .mockResolvedValueOnce(resolved)
       .mockResolvedValueOnce(undefined);
-    await expect(service.payAtVenue(scope, access, "id")).resolves.toEqual({
+    await expect(
+      service.payAtVenue(scope, access, "id", revision),
+    ).resolves.toEqual({
       id: "id",
       status: "confirmed",
     });
-    expect(repository.resolve).toHaveBeenCalledWith(scope, "id", now, {
-      status: "confirmed",
-      payAtVenue: true,
-    });
-    await expect(service.payAtVenue(scope, access, "id")).rejects.toMatchObject(
-      { code: "PRECONDITION_FAILED" },
+    expect(repository.resolve).toHaveBeenCalledWith(
+      scope,
+      "id",
+      now,
+      {
+        status: "confirmed",
+        payAtVenue: true,
+      },
+      revision,
     );
+    await expect(
+      service.payAtVenue(scope, access, "id", revision),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(onCancelled).not.toHaveBeenCalled();
   });
 
@@ -118,12 +142,12 @@ describe("professional deposits", () => {
       });
       repository.resolve.mockResolvedValue(resolved);
       await expect(
-        service.approveDeposit(scope, access, "id"),
+        service.approveDeposit(scope, access, "id", revision),
       ).rejects.toMatchObject({
         code: "PRECONDITION_FAILED",
       });
       await expect(
-        service.rejectDeposit(scope, access, "id", "other"),
+        service.rejectDeposit(scope, access, "id", "other", revision),
       ).rejects.toMatchObject({
         code: "PRECONDITION_FAILED",
       });
@@ -137,21 +161,27 @@ describe("professional deposits", () => {
       .mockResolvedValueOnce(resolved)
       .mockResolvedValueOnce(undefined);
     await expect(
-      service.rejectDeposit(scope, access, "id", "wrong_amount"),
+      service.rejectDeposit(scope, access, "id", "wrong_amount", revision),
     ).resolves.toEqual({
       id: "id",
       status: "cancelled",
     });
-    expect(repository.resolve).toHaveBeenCalledWith(scope, "id", now, {
-      status: "cancelled",
-      reason: "wrong_amount",
-    });
+    expect(repository.resolve).toHaveBeenCalledWith(
+      scope,
+      "id",
+      now,
+      {
+        status: "cancelled",
+        reason: "wrong_amount",
+      },
+      revision,
+    );
     expect(onCancelled).toHaveBeenCalledWith(scope, resolved);
     await expect(
-      service.rejectDeposit(scope, access, "id", "other"),
+      service.rejectDeposit(scope, access, "id", "other", revision),
     ).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
-      message: "Esta seña ya fue resuelta o venció",
+      message: expect.stringContaining("El comprobante cambió"),
     });
     expect(onCancelled).toHaveBeenCalledTimes(1);
   });
@@ -185,8 +215,8 @@ describe("professional deposits", () => {
     const member = { kind: "shop", orgRole: "org:member" } as const;
     for (const action of [
       () => service.pendingDeposits(scope, member, "member"),
-      () => service.approveDeposit(scope, member, "id"),
-      () => service.rejectDeposit(scope, member, "id", "other"),
+      () => service.approveDeposit(scope, member, "id", revision),
+      () => service.rejectDeposit(scope, member, "id", "other", revision),
       () => service.openProof(scope, member, "id"),
     ]) {
       await expect(action()).rejects.toMatchObject({ code: "FORBIDDEN" });

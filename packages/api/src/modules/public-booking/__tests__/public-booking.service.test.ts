@@ -655,6 +655,7 @@ describe("public booking service: create", () => {
     expect(waitlist.onBooked).toHaveBeenCalledExactlyOnceWith(
       "pro_1",
       input.clientPhone,
+      "acc_1",
     );
   });
 
@@ -1156,7 +1157,11 @@ describe("public booking service: waitlist", () => {
       clientPhone: "5492984111222",
     });
 
-    expect(waitlist.onBooked).toHaveBeenCalledWith("pro_1", "5492984111222");
+    expect(waitlist.onBooked).toHaveBeenCalledWith(
+      "pro_1",
+      "5492984111222",
+      "acc_1",
+    );
   });
 
   it("offers the slot a client cancelled to the waitlist, and only then", async () => {

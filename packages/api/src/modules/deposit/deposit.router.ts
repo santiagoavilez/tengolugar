@@ -1,6 +1,10 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 
-import { DepositBookingSchema, RejectDepositSchema } from "@acme/db";
+import {
+  DepositBookingSchema,
+  RejectDepositSchema,
+  ResolveDepositSchema,
+} from "@acme/db";
 import { db } from "@acme/db/client";
 
 import type { TRPCContext } from "../../trpc";
@@ -19,6 +23,7 @@ import { createDepositService } from "./deposit.service";
 const deposits = createDepositService({
   repository: createDepositRepository(db),
   onCancelled: createProfessionalCancellationHook(waitlistHooks),
+  onBooked: waitlistHooks.onBooked,
   proofs: cloudinaryDepositProofs,
 });
 const scope = ({ accountId, professionalId }: DepositScope) => ({
@@ -34,14 +39,24 @@ export const createDepositRouter = () =>
       deposits.pendingDeposits(scope(ctx), individual, ctx.auth.userId),
     ),
     approveDeposit: professionalProcedure
-      .input(DepositBookingSchema)
+      .input(ResolveDepositSchema)
       .mutation(({ ctx, input }) =>
-        deposits.approveDeposit(scope(ctx), individual, input.bookingId),
+        deposits.approveDeposit(
+          scope(ctx),
+          individual,
+          input.bookingId,
+          input.receiptRevision,
+        ),
       ),
     payAtVenue: professionalProcedure
-      .input(DepositBookingSchema)
+      .input(ResolveDepositSchema)
       .mutation(({ ctx, input }) =>
-        deposits.payAtVenue(scope(ctx), individual, input.bookingId),
+        deposits.payAtVenue(
+          scope(ctx),
+          individual,
+          input.bookingId,
+          input.receiptRevision,
+        ),
       ),
     rejectDeposit: professionalProcedure
       .input(RejectDepositSchema)
@@ -51,6 +66,7 @@ export const createDepositRouter = () =>
           individual,
           input.bookingId,
           input.reason,
+          input.receiptRevision,
         ),
       ),
     resolveLateDeposit: professionalProcedure

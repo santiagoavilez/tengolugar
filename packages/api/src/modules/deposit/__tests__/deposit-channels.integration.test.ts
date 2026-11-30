@@ -8,6 +8,7 @@ import {
   PhoneVerificationProof,
   Professional,
   Service,
+  WaitlistEntry,
   WeeklySchedule,
 } from "@acme/db";
 import {
@@ -128,6 +129,24 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     db,
     ip: null,
   } as unknown as Parameters<typeof caller>[0]);
+  await db.insert(WaitlistEntry).values({
+    ...owner,
+    preferredBand: "any",
+    clientName: "Ana",
+    clientPhone,
+    expiresAt: at(360),
+  });
+  const waitlistStatus = async () =>
+    (
+      await db.query.WaitlistEntry.findFirst({
+        where: eq(WaitlistEntry.accountId, account.id),
+      })
+    )?.status;
+  const reopenWaitlist = () =>
+    db
+      .update(WaitlistEntry)
+      .set({ status: "active" })
+      .where(eq(WaitlistEntry.accountId, account.id));
   const created = await visitor.publicBooking.create({
     slug: professional.slug,
     serviceId: service.id,
@@ -137,6 +156,7 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     proofToken,
   });
   expect(created.deposit).toBeTruthy();
+  expect(await waitlistStatus()).toBe("active");
   const [hold] = await db
     .select()
     .from(Booking)
@@ -154,13 +174,23 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
   expect(await runDepositHoldJob()).toMatchObject({ failed: 1, expired: 0 });
   vi.setSystemTime(at(30));
   expect(await runDepositHoldJob()).toMatchObject({ failed: 1, expired: 1 });
+  expect(await waitlistStatus()).toBe("active");
   expect(transport.push).toHaveBeenCalledTimes(2);
 
   const receipt = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])]);
   expect(await uploadDepositProof(created.accessToken, receipt)).toMatchObject({
     outcome: "reactivated",
   });
-  await panel.deposit.approveDeposit({ bookingId: hold.id });
+  expect(await waitlistStatus()).toBe("active");
+  const resolutionInput = async (bookingId: string) => {
+    const card = (await panel.deposit.pendingDeposits()).find(
+      (entry) => entry.bookingId === bookingId,
+    );
+    if (!card) throw new Error("missing pending receipt");
+    return { bookingId, receiptRevision: card.receiptRevision };
+  };
+  await panel.deposit.approveDeposit(await resolutionInput(hold.id));
+  expect(await waitlistStatus()).toBe("booked");
   const seedPending = (start: number) =>
     seedBooking(account.id, professional.id, {
       serviceId: service.id,
@@ -181,11 +211,15 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     });
     return pending.id;
   };
-  await panel.deposit.payAtVenue({ bookingId: await onTime(180) });
+  await reopenWaitlist();
+  await panel.deposit.payAtVenue(await resolutionInput(await onTime(180)));
+  expect(await waitlistStatus()).toBe("booked");
+  await reopenWaitlist();
   await panel.deposit.rejectDeposit({
-    bookingId: await onTime(240),
+    ...(await resolutionInput(await onTime(240))),
     reason: "not_received",
   });
+  expect(await waitlistStatus()).toBe("active");
   const noShow = await onTime(300);
   vi.setSystemTime(at(301));
   expect(

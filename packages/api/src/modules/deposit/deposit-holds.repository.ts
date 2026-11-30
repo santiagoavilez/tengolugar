@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  or,
   Professional,
   sql,
 } from "@acme/db";
@@ -22,6 +23,10 @@ interface HoldKey {
   id: string;
   accountId: string;
   professionalId: string;
+}
+interface ReminderCursor {
+  deadline: Date;
+  id: string;
 }
 
 export const createDepositHoldRepository = (db: typeof Db) => {
@@ -46,6 +51,19 @@ export const createDepositHoldRepository = (db: typeof Db) => {
       eq(BookingReminder.p256dh, device.p256dh),
       eq(BookingReminder.auth, device.auth),
     );
+  const deviceFields = {
+    id: BookingReminder.id,
+    endpoint: BookingReminder.endpoint,
+    p256dh: BookingReminder.p256dh,
+    auth: BookingReminder.auth,
+  };
+  const window = sql`(${Booking.holdExpiresAt} - ${Booking.createdAt})`;
+  const awaitingReminder = () =>
+    and(
+      isNotNull(Booking.accessToken),
+      isNull(Booking.depositReminderSentAt),
+      sql`${window} >= interval '10 minutes'`,
+    );
 
   // Cross-account cron discovery, like receipt retention. Writes still use the
   // account and professional IDs from the selected booking.
@@ -63,12 +81,7 @@ export const createDepositHoldRepository = (db: typeof Db) => {
         timezone: Account.timezone,
         businessName: Booking.locationName,
         professionalName: Professional.name,
-        device: {
-          id: BookingReminder.id,
-          endpoint: BookingReminder.endpoint,
-          p256dh: BookingReminder.p256dh,
-          auth: BookingReminder.auth,
-        },
+        device: deviceFields,
       })
       .from(Booking)
       .innerJoin(Account, eq(Account.id, Booking.accountId))
@@ -88,13 +101,10 @@ export const createDepositHoldRepository = (db: typeof Db) => {
       );
 
   const due = (at: Date) => {
-    const window = sql`(${Booking.holdExpiresAt} - ${Booking.createdAt})`;
     return and(
       unpaid(),
       gt(Booking.holdExpiresAt, at),
-      isNotNull(Booking.accessToken),
-      isNull(Booking.depositReminderSentAt),
-      sql`${window} >= interval '10 minutes'`,
+      awaitingReminder(),
       sql`(${Booking.holdExpiresAt} - ${at.toISOString()}::timestamptz) * 3 <= ${window}`,
     );
   };
@@ -105,18 +115,31 @@ export const createDepositHoldRepository = (db: typeof Db) => {
         .where(and(unpaid(), lte(Booking.holdExpiresAt, at)))
         .orderBy(asc(Booking.holdExpiresAt), asc(Booking.id))
         .limit(BATCH_SIZE),
-    listDue: (at: Date) =>
+    listDue: (at: Date, cursor?: ReminderCursor) =>
       candidates()
-        .where(and(due(at), isNotNull(BookingReminder.id)))
+        .where(
+          and(
+            due(at),
+            isNotNull(BookingReminder.id),
+            cursor &&
+              or(
+                gt(Booking.holdExpiresAt, cursor.deadline),
+                and(
+                  eq(Booking.holdExpiresAt, cursor.deadline),
+                  gt(Booking.id, cursor.id),
+                ),
+              ),
+          ),
+        )
         .orderBy(asc(Booking.holdExpiresAt), asc(Booking.id))
         .limit(BATCH_SIZE),
     async expire(key: HoldKey, at: Date, status: "expired") {
-      const rows = await db
+      const [expired] = await db
         .update(Booking)
         .set({ status, updatedAt: at })
         .where(and(owns(key), unpaid(), lte(Booking.holdExpiresAt, at)))
-        .returning({ id: Booking.id });
-      return rows.length > 0;
+        .returning({ awaitingReminder: sql<boolean>`(${awaitingReminder()})` });
+      return expired;
     },
     async claimReminder(
       key: HoldKey,
@@ -141,10 +164,38 @@ export const createDepositHoldRepository = (db: typeof Db) => {
         .returning({ id: Booking.id });
       return rows.length > 0;
     },
+    async findDevice(key: HoldKey, status: "pending_deposit" | "expired") {
+      const [device] = await db
+        .select(deviceFields)
+        .from(BookingReminder)
+        .innerJoin(
+          Booking,
+          and(
+            eq(Booking.id, BookingReminder.bookingId),
+            eq(Booking.accountId, BookingReminder.accountId),
+          ),
+        )
+        .where(
+          and(
+            owns(key),
+            eq(Booking.status, status),
+            isNull(Booking.depositProofUploadedAt),
+          ),
+        )
+        .limit(1);
+      return device;
+    },
     async dropDevice(key: HoldKey, device: PushDevice & { id: string }) {
       const rows = await db
         .delete(BookingReminder)
-        .where(deviceMatches(key, device))
+        .where(
+          and(
+            deviceMatches(key, device),
+            exists(
+              db.select({ id: Booking.id }).from(Booking).where(owns(key)),
+            ),
+          ),
+        )
         .returning({ id: BookingReminder.id });
       return rows.length > 0;
     },

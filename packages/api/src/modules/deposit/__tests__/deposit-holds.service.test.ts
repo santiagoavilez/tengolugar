@@ -22,8 +22,9 @@ it("still expires unpaid holds when push is not configured", async () => {
   const repository = {
     listExpiring: vi.fn().mockResolvedValue([row]),
     listDue: vi.fn().mockResolvedValue([]),
-    expire: vi.fn().mockResolvedValue(true),
+    expire: vi.fn().mockResolvedValue({ awaitingReminder: false }),
     claimReminder: vi.fn(),
+    findDevice: vi.fn(),
     dropDevice: vi.fn(),
   };
 

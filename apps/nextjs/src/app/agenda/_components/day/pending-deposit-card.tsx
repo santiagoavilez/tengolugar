@@ -55,22 +55,26 @@ export function PendingDepositCard({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<DepositRejectionReason | "">("");
   const reasonId = useId();
-  const receipt = `/api/deposit-proof/${deposit.bookingId}`;
-  const unresolvedStarted = !deposit.lateTaken && deposit.startsAt <= now;
+  const receipt = `/api/deposit-proof/${deposit.bookingId}?revision=${deposit.receiptRevision}`;
+  const lateReason = deposit.lateReason;
+  const unresolvedStarted = !lateReason && deposit.startsAt <= now;
   const startsAt = new Intl.DateTimeFormat("es-AR", {
     timeZone,
     hourCycle: "h23",
     dateStyle: "medium",
     timeStyle: "short",
   }).format(deposit.startsAt);
-  const clientChat = deposit.lateTaken
+  const greeting = deposit.clientName ? `Hola ${deposit.clientName}` : "Hola";
+  const clientChat = lateReason
     ? normalizedWhatsappUrl(
         deposit.clientPhone,
-        lateDepositClientMessage(
-          deposit.clientName ?? "",
-          deposit.startsAt,
-          timeZone,
-        ),
+        lateReason === "phone_limit"
+          ? `${greeting}, recibí la seña, pero no pude confirmar el turno porque alcanzaste el límite de turnos reservados. ¿Coordinamos la devolución o buscamos otro horario?`
+          : lateDepositClientMessage(
+              deposit.clientName ?? "",
+              deposit.startsAt,
+              timeZone,
+            ),
       )
     : null;
 
@@ -78,7 +82,11 @@ export function PendingDepositCard({
     <Card>
       <CardHeader>
         <CardTitle>
-          {deposit.lateTaken ? "Seña tardía: lugar tomado" : "Nueva seña"}
+          {lateReason === "phone_limit"
+            ? "Seña tardía: límite de turnos alcanzado"
+            : lateReason === "taken"
+              ? "Seña tardía: lugar tomado"
+              : "Nueva seña"}
         </CardTitle>
         <CardDescription>{deposit.clientName ?? "Cliente"}</CardDescription>
         {unresolvedStarted && (
@@ -138,7 +146,7 @@ export function PendingDepositCard({
         )}
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
-        {deposit.lateTaken ? (
+        {lateReason ? (
           <>
             {clientChat ? (
               <Button asChild variant="outline" size="sm">
