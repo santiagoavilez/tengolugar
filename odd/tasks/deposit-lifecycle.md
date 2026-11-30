@@ -30,6 +30,32 @@ The user's handoff is the spec, verbatim, in `## Handoff` below (sections 1-7 = 
 | U4  | S5, S8.8, 13-14           | Panel actions: "Seña recibida", "Cobrar todo en el local" (`payAtVenue`), "Rechazar comprobante" + wa.me, "No vino" on SENA_ENVIADA, derived "Seña sin confirmar" badge; upload push copy                  | codex | implemented; verification pending |
 | U5  | S5, S8.18                 | PDF receipts (D4), client receipt proxy by token, review advisories: proxy 7 s timeout covers the body stream; upload refuses requests without Content-Length with a size message                          | codex | done (see git log)                |
 | U6  | S8 (all), S8.19-20        | e2e of the lifecycle + zero-WhatsApp regression test                                                                                                                                                       | codex | done (see git log)                |
+| R1  | S2, S4, S5                | Adversarial fixes, reschedule and revival: F1, F2, F3, F5, F6, F7                                                                                                                                          | codex | pending                           |
+| R2  | S5, S3, S7                | Adversarial fixes, panel and crons: F4, F8, F9, F10, F12, F14                                                                                                                                              | codex | pending                           |
+| R3  | S3, S8                    | Adversarial fixes, client page and tests: F11, F13, F16, F17, F18, F19                                                                                                                                     | codex | pending                           |
+
+## Adversarial review findings (2026-11-30)
+
+Phased Codex adversarial review of the branch (snapshots excluded). Open findings to fix (F15, stale profile tab overwriting the alias, is out by the user's decision; requiring Content-Length again is rejected, see U5):
+
+- F1 (high): public reschedule bypasses the deposit rules: an unpaid booking can move to a slot < 10 min away or at/before its stored deadline (`public-booking.service.ts` reschedule ~710-734; also filter `rescheduleSlots`).
+- F2 (high): late revival bypasses the 2-future-bookings-per-phone cap (`public-booking.repository.ts` ~393-438); at the cap keep the receipt for staff follow-up without saying "lugar tomado".
+- F3 (high): reschedule drops `payAtVenue` (and its resolution time) on the replacement row (`public-booking.service.ts` ~781-790).
+- F4 (high): approve/reject/pay-at-venue are not bound to the receipt the professional saw; a replaced receipt (or none) can be resolved. Pass an opaque receipt revision (e.g. upload time or id hash) from the card and require it in the conditional update; on mismatch refresh and ask again (`deposit.repository.ts` ~66-85).
+- F5 (high): after a late reactivation, a corrected receipt returns success but is not saved; and the client page never offers replacing a pending receipt. Allow replacement while pending and before start (deposit.md D3), keep U6's terminal-replay refusal, add a "Cambiar comprobante" action on `/reserva/{token}`.
+- F6 (medium): proof writes and expiry checks compare against a clock sampled before the row lock; lock first, then use database `now()` (`public-booking.repository.ts` ~328-381).
+- F7 (medium): a failed revival still commits the expiry of other overlapping elapsed holds; move that cleanup inside the revival savepoint (~422-441).
+- F8 (medium): a definite push rejection permanently consumes the expiry/reminder notice; retry definite transient failures within a bounded window, keep ambiguous (timeout) sends deduplicated (`deposit-holds.service.ts` ~36-105).
+- F9 (medium): the 25-per-run cap can drop reminders whose deadline passes; drain more earliest-deadline batches within a runtime budget and count misses (`deposit-holds.repository.ts` ~90-112).
+- F10 (medium): expiry push can go to a device unsubscribed between discovery and claim; resolve the current subscription after winning the claim (~103-119).
+- F11 (medium): a NOT_FOUND poll after a successful load keeps rendering the old booking and polling; treat NOT_FOUND as authoritative (`reservation-container.tsx` ~134-151).
+- F12 (medium): an unpaid hold closes the client's waitlist entry (`onBooked` on create); close it only when the booking is confirmed, keep it open if the hold expires.
+- F13 (medium): a fast device clock hides the upload form; base the countdown on server-relative time and never hide/block upload only because the local clock hit zero (`deposit-proof-container.tsx`).
+- F14 (medium): the orphan sweep always reads the first Cloudinary search page; follow `next_cursor` within a bounded scan budget (`cloudinary-deposit-proofs.ts` ~204-224).
+- F16 (test): the zero-WhatsApp test lacks a due hold without push subscription (`deposit-channels.integration.test.ts`).
+- F17 (test): the lazy-expiry e2e never checks the slot is bookable again before cron (`e2e/deposit.spec.ts` ~146-164).
+- F18 (test): the near-term e2e can hit the 5/hour IP booking limit on repeated runs; isolate its rate-limit bucket in test setup only.
+- F19 (test): no e2e goes through the real upload form and the professional's receipt view; stub Cloudinary at the server boundary for e2e if feasible, else document why not.
 
 ## Handoff
 
@@ -237,3 +263,4 @@ Nuevo campo en la configuración del negocio o de la profesional (donde viva hoy
 - L12 (2026-11-29): parent gate after U5 green: unit db 157, api 611, web 825, pr-guard 9; integration 33 + 175; lint, typecheck, build. The client receipt proxy (`/api/deposit-proof/client?token=`) carries the booking token in the query, the same bearer exposure `/reserva/{token}` already has (Sentry drops queries). PDF delivery from Cloudinary is unverified against a real account (Free plans may need PDF delivery enabled).
 - L13 (2026-11-29): U6 refuses terminal late-receipt replays, bounds stalled Cloudinary body reads, and lets the reservation fall back to browser loading on non-404 server failures. Added WhatsApp link regressions, a zero-send integration test using the real router wiring, and Playwright coverage with seeded receipts and the authenticated expiry cron. Both package Vitest attempts stopped at `spawn EPERM`; Playwright was not run in this environment.
 - L14 (2026-11-29): parent gate after U6 green: unit db 157, api 617, web 831, pr-guard 9; integration 33 + 176; lint, typecheck, build; `e2e/deposit.spec.ts` 4 passed (1.5 min). Codex stalled after writing L13 and was stopped; the parent ran the checks. Next: phased adversarial review of the whole branch against main (snapshots excluded).
+- L15 (2026-11-30): user, verbatim: "dale arregla todo menos el 15." Findings recorded above; fixes split into R1-R3, each a fresh Codex thread (no `--resume`, see the token-cost lesson in memory).
