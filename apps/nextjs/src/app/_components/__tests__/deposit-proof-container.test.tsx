@@ -211,7 +211,7 @@ describe("deposit proof container", () => {
     expect(fetchProof).not.toHaveBeenCalled();
   });
 
-  it("closes the receipt form and prompts for a new slot when the countdown reaches zero", async () => {
+  it("keeps the upload open when a fast device clock reaches zero before the server expires the hold", async () => {
     vi.useFakeTimers();
     show({ ...deposit(), holdExpiresAt: new Date(Date.now() + 2000) });
     chooseReceipt();
@@ -219,14 +219,14 @@ describe("deposit proof container", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
 
-    expect(
-      screen.getByText(/Se liberó tu reserva porque no recibimos la seña/),
-    ).toBeVisible();
+    // Only the server decides expiry: ask it, but keep the form meanwhile.
+    expect(refresh).toHaveBeenCalledOnce();
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Enviar comprobante" }),
+      screen.queryByText(/Se liberó tu reserva porque no recibimos la seña/),
     ).not.toBeInTheDocument();
-    expect(disposePreview).toHaveBeenCalledExactlyOnceWith(previewUrl);
-    expect(refresh).toHaveBeenCalledOnce();
+    fetchProof.mockResolvedValueOnce(Response.json({ ok: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar comprobante" }));
+    expect(fetchProof).toHaveBeenCalledOnce();
   });
 });

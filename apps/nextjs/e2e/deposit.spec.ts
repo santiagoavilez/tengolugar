@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { signInAsE2EUser } from "./helpers/auth";
 import {
   readBooking,
+  resetBookingRateLimit,
   seedDeposit,
   seedDepositHold,
   seedDepositProof,
@@ -105,6 +106,7 @@ test("a deposit slot less than ten minutes away offers manual WhatsApp instead",
     locationAddress: "Calle 123",
   });
   await seedPublicPhoneProof(page, userId, "5492984111222");
+  await resetBookingRateLimit();
   // Align to the five-minute grid, with at least four minutes to finish the UI.
   const nextGridSlot = Math.ceil((Date.now() + 240_000) / 300_000) * 300_000;
   const near = localTime(new Date(nextGridSlot));
@@ -142,9 +144,18 @@ test("an elapsed hold appears expired before cron and a seeded late receipt is v
 }) => {
   const userId = requireE2EUserId();
   await seedOnboardedBarber(userId);
-  await seedService(userId, { name: "Corte", durationMin: 30, price: 8000 });
+  await seedService(userId, { name: "Corte", durationMin: 5, price: 8000 });
   const now = Date.now();
-  const startsAt = new Date(now + 3_600_000);
+  // On the five-minute grid, so the freed slot is listed on the public page.
+  const startsAt = new Date(Math.ceil((now + 3_600_000) / 300_000) * 300_000);
+  const slotLocal = localTime(startsAt);
+  const slotDate = slotLocal.slice(0, 10);
+  const slotTime = slotLocal.slice(11, 16);
+  await seedNearTermSchedule(
+    userId,
+    slotDate,
+    Number(slotTime.slice(0, 2)) * 60 + Number(slotTime.slice(3)),
+  );
   const hold = await seedDepositHold(
     userId,
     startsAt,
@@ -161,6 +172,18 @@ test("an elapsed hold appears expired before cron and a seeded late receipt is v
   expect(await readBooking(hold.id)).toMatchObject({
     status: "pending_deposit",
   });
+  // Before the cron runs, the elapsed hold already frees its slot publicly.
+  await page.goto(`/${SLUG}`, { waitUntil: "commit" });
+  const sheet = page.getByRole("dialog", { name: "¿Cuándo venís?" });
+  await expect(async () => {
+    if (!(await sheet.isVisible()))
+      await page.getByRole("radio", { name: /Corte/ }).click();
+    await expect(sheet).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await showWeekOf(page, slotDate);
+  await expect(
+    page.getByRole("button", { name: slotName(slotDate, slotTime) }),
+  ).toBeVisible();
   const cron = "/api/cron/deposit-holds";
   expect((await request.get(cron)).status()).toBe(401);
   expect(
@@ -182,7 +205,7 @@ test("an elapsed hold appears expired before cron and a seeded late receipt is v
 
   // Fake Cloudinary credentials: seed the committed free-slot upload outcome.
   await seedDepositProof(hold.token, true);
-  await page.reload({ waitUntil: "commit" });
+  await page.goto(`/reserva/${hold.token}`, { waitUntil: "commit" });
   await expect(
     page.getByText("Recibimos tu comprobante, tu turno sigue en pie"),
   ).toBeVisible();

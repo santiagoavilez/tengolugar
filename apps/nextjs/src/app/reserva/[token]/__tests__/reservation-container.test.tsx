@@ -303,22 +303,14 @@ describe("reservation container", () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each(["cancelled", "expired", "pending_deposit"])(
+  it.each(["cancelled", "expired"])(
     "shows a released slot after hold expiry (status=%s)",
     async (status) => {
-      const cleanedUp = status !== "pending_deposit";
       api.get.mockResolvedValue(
         view({
           status,
-          depositExpired: cleanedUp || undefined,
-          deposit: cleanedUp
-            ? null
-            : {
-                amount: 5000,
-                alias: "manuel.turnos",
-                holdExpiresAt: new Date(Date.now() - 1000),
-                proofUploaded: false,
-              },
+          depositExpired: true,
+          deposit: null,
           isUpcoming: false,
           canCancel: false,
           canReschedule: false,
@@ -342,6 +334,25 @@ describe("reservation container", () => {
       ).toHaveAttribute("href", "/manuel");
     },
   );
+
+  it("keeps the upload open when only the device clock says the hold elapsed", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "pending_deposit",
+        deposit: {
+          amount: 5000,
+          alias: "manuel.turnos",
+          holdExpiresAt: new Date(Date.now() - 1000),
+          proofUploaded: false,
+        },
+      }),
+    );
+    wrap({ fresh: true });
+
+    expect(
+      await screen.findByLabelText("Comprobante de la transferencia"),
+    ).toBeVisible();
+  });
 
   it("offers upload but not payment instructions for an expired hold before the appointment", async () => {
     api.get.mockResolvedValue(
@@ -483,6 +494,33 @@ describe("reservation container", () => {
       focusManager.setFocused(true);
       await advance(30_000);
       expect(screen.getByText("Tu turno está confirmado")).toBeVisible();
+    } finally {
+      mounted.unmount();
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides the booking and stops polling when a later poll says NOT_FOUND", async () => {
+    vi.useFakeTimers();
+    focusManager.setFocused(true);
+    api.get.mockResolvedValueOnce(view()).mockRejectedValue(
+      Object.assign(new Error("No encontramos este turno"), {
+        data: { code: "NOT_FOUND" },
+      }),
+    );
+    const mounted = wrap();
+    try {
+      const advance = (ms: number) =>
+        act(async () => vi.advanceTimersByTimeAsync(ms));
+      await advance(50);
+      expect(screen.getByText("Tu turno está confirmado")).toBeVisible();
+      await advance(30_000);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("No encontramos este turno")).toBeVisible();
+      expect(screen.queryByText("Tu turno está confirmado")).toBeNull();
+      await advance(90_000);
+      expect(api.get).toHaveBeenCalledTimes(2);
     } finally {
       mounted.unmount();
       focusManager.setFocused(undefined);

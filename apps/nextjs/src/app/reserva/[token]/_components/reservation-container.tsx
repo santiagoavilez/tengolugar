@@ -32,6 +32,9 @@ import { ReservationView } from "./reservation-view";
 const DAYS_SHOWN = 14;
 const RESERVATION_POLL_MS = 30_000;
 
+const isNotFound = (error: { data?: { code?: string } | null } | null) =>
+  error?.data?.code === "NOT_FOUND";
+
 // The server decides; this only warns before the client picks a time they
 // could not change again.
 const insideWindow = (startsAt: Date, hours: number) =>
@@ -65,7 +68,8 @@ export function ReservationContainer(props: {
     // An unknown token will not become known by retrying.
     retry: false,
     staleTime: 0,
-    refetchInterval: ({ state }) => (state.data ? RESERVATION_POLL_MS : false),
+    refetchInterval: ({ state }) =>
+      state.data && !isNotFound(state.error) ? RESERVATION_POLL_MS : false,
     refetchIntervalInBackground: false,
   });
   const refreshDeposit = useCallback(
@@ -96,7 +100,10 @@ export function ReservationContainer(props: {
     }),
   );
 
-  const timezone = query.data?.timezone;
+  // NOT_FOUND is authoritative even after a successful load; other errors keep
+  // the cached booking on screen.
+  const bookingData = isNotFound(query.error) ? undefined : query.data;
+  const timezone = bookingData?.timezone;
   const days = useMemo(
     () =>
       timezone ? bookingDays(todayIn(new Date(), timezone), DAYS_SHOWN) : [],
@@ -138,19 +145,19 @@ export function ReservationContainer(props: {
   );
 
   // Remember an upcoming booking for "Tus turnos" on the barber's page.
-  const slug = query.data?.isUpcoming ? query.data.professional.slug : null;
+  const slug = bookingData?.isUpcoming ? bookingData.professional.slug : null;
   useEffect(() => {
     if (slug) saveBooking({ token: props.token, slug });
   }, [slug, props.token]);
 
   if (query.isPending) return <PageLoader />;
 
-  if (!query.data)
+  if (!bookingData)
     return (
       <div className="space-y-4 text-center">
         <h1 className="text-2xl font-bold">No encontramos este turno</h1>
         <p className="text-muted-foreground">
-          {query.error.data?.code === "NOT_FOUND"
+          {isNotFound(query.error)
             ? "Revisá que el link esté completo."
             : "No pudimos cargarlo. Probá de nuevo en un rato."}
         </p>
@@ -160,7 +167,7 @@ export function ReservationContainer(props: {
       </div>
     );
 
-  const data = query.data;
+  const data = bookingData;
   const pendingDeposit = data.status === "pending_deposit";
   const lateOutcome =
     data.lateDeposit === "taken" ||

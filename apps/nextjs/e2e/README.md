@@ -54,7 +54,7 @@ The dev DB (5434) holds your local data and must never be wiped. The integration
 
 Run only `deposit.spec.ts` with `pnpm --filter @acme/nextjs test:e2e deposit.spec.ts`. The spec checks the near-term WhatsApp offer, lazy expiry and the bearer-protected cron, the late receipt view, and the professional review actions. Dates use Buenos Aires time relative to the test run.
 
-The test server uses fake Cloudinary credentials. For receipt scenarios, `seedDepositHold` creates the timed booking; `seedDepositProof(token, true)` seeds the committed free-slot late upload. Playwright checks the customer and agenda views; API tests cover the actual upload and slot transition. The spec only checks WhatsApp link destinations.
+The test server uses fake Cloudinary credentials. For receipt scenarios, `seedDepositHold` creates the timed booking; `seedDepositProof(token, true)` seeds the committed free-slot late upload. Playwright checks the customer and agenda views; API tests cover the actual upload and slot transition. The real upload form stays unexercised on purpose: the route calls `https://api.cloudinary.com` from the server (hardcoded in `cloudinary-deposit-proofs.ts`), which `page.route` cannot intercept, and stubbing it would need a test-only branch in production code. Route and container tests cover the upload instead. `resetBookingRateLimit()` clears the e2e database's `bookingCreate:*` counters so the near-term scenario does not hit the 5/hour IP limit on repeated runs; the expiry scenario asserts the freed slot is bookable on the public page before the cron runs. The spec only checks WhatsApp link destinations.
 
 ## Gotchas
 

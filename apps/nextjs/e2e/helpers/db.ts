@@ -479,3 +479,16 @@ export const seedNearTermSchedule = async (
       [accountId, professionalId, day, startMinute, startMinute + 5],
     );
   });
+
+/**
+ * Clears the e2e database's public-booking IP counters (`bookingCreate:<ip>`,
+ * 5 per hour) so a scenario that books through the page does not depend on how
+ * many times the suite ran this hour. Test setup only: production limits are
+ * never touched, and the e2e database holds no other visitor's counters.
+ */
+export const resetBookingRateLimit = async (): Promise<void> =>
+  withClient(async (client) => {
+    await client.query(
+      "delete from rate_limit where key like 'bookingCreate:%'",
+    );
+  });

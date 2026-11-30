@@ -226,6 +226,29 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     await panel.booking.markAttendance({ id: noShow, status: "no_show" }),
   ).toMatchObject({ status: "no_show" });
   expect(transport.upload).toHaveBeenCalledTimes(4);
+  // A due hold with no push subscription still expires, silently.
+  const pushesBefore = transport.push.mock.calls.length;
+  const unsubscribed = await seedBooking(account.id, professional.id, {
+    serviceId: service.id,
+    startsAt: at(600),
+    endsAt: at(630),
+    createdAt: at(240),
+    status: "pending_deposit",
+    holdExpiresAt: at(290),
+    accessToken: randomBytes(32).toString("base64url"),
+    depositAmount: 2000,
+    clientName: "Ana",
+    clientPhone,
+  });
+  expect(await runDepositHoldJob()).toMatchObject({ expired: 1 });
+  expect(
+    (
+      await db.query.Booking.findFirst({
+        where: eq(Booking.id, unsubscribed.id),
+      })
+    )?.status,
+  ).toBe("expired");
+  expect(transport.push).toHaveBeenCalledTimes(pushesBefore);
   expect(transport.whatsappCode).not.toHaveBeenCalled();
   expect(transport.whatsappReminder).not.toHaveBeenCalled();
 

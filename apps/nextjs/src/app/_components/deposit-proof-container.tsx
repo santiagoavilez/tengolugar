@@ -39,7 +39,9 @@ export function DepositProofContainer(props: {
       ? null
       : Math.max(0, Math.ceil((deadline - now) / 1000));
   const countingDown = secondsLeft !== null && secondsLeft > 0;
-  const previewFile = received || secondsLeft === 0 ? null : file;
+  // The device clock can run ahead of the server: reaching zero only asks the
+  // server (onChanged); the form stays until it reports the hold expired.
+  const previewFile = received ? null : file;
   const pdfFile =
     previewFile &&
     (previewFile.type === "application/pdf" || /\.pdf$/i.test(previewFile.name))
@@ -90,13 +92,7 @@ export function DepositProofContainer(props: {
   };
 
   const sendProof = async () => {
-    if (
-      !file ||
-      sending ||
-      received ||
-      (deadline !== undefined && deadline <= Date.now())
-    )
-      return;
+    if (!file || sending || received) return;
     const form = new FormData();
     form.set("token", token);
     form.set("file", file);
@@ -151,7 +147,7 @@ export function DepositProofContainer(props: {
       amount={deposit.amount}
       late={props.late}
       alias={deposit.alias}
-      secondsLeft={secondsLeft}
+      secondsLeft={countingDown ? secondsLeft : null}
       received={received}
       reactivated={props.reactivated}
       replacing={replacing}
