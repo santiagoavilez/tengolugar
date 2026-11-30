@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { DEPOSIT_HOLD_MINUTES } from "@acme/db";
-import { Card, CardContent } from "@acme/ui/card";
 import { toast } from "@acme/ui/toast";
 
 import type { ExceptionValue } from "~/lib/schedule-exceptions";
@@ -76,22 +74,6 @@ export function ScheduleContainer() {
 
   const onError = (error: Parameters<typeof errorMessage>[0]) =>
     toast.error(errorMessage(error));
-
-  const saveHold = useMutation(
-    trpc.account.updateSettings.mutationOptions({
-      onSuccess: async () => {
-        toast.success("Plazo guardado");
-        await queryClient.invalidateQueries({
-          queryKey: trpc.account.me.queryKey(),
-        });
-      },
-      onError,
-    }),
-  );
-  const holdMinutes = me.data?.account.holdMinutes;
-  const legacyHold =
-    holdMinutes !== undefined &&
-    !DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === holdMinutes);
 
   const saveWeek = useMutation(
     trpc.schedule.setWeekly.mutationOptions({
@@ -172,41 +154,6 @@ export function ScheduleContainer() {
             onAdd={() => setAdding(true)}
             onDelete={(id) => remove.mutate({ id })}
           />
-          <Card>
-            <CardContent className="flex flex-col gap-3 p-4">
-              <label htmlFor="deposit-hold" className="block font-semibold">
-                Tiempo para mandar la seña
-              </label>
-              <select
-                id="deposit-hold"
-                aria-describedby="deposit-hold-help"
-                className="h-11 w-full rounded-md border bg-background px-3"
-                value={holdMinutes}
-                disabled={saveHold.isPending}
-                onChange={(e) =>
-                  saveHold.mutate({ holdMinutes: Number(e.target.value) })
-                }
-              >
-                {legacyHold && (
-                  <option value={holdMinutes} disabled>
-                    {holdMinutes} minutos (actual)
-                  </option>
-                )}
-                {DEPOSIT_HOLD_MINUTES.map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {minutes} minutos
-                  </option>
-                ))}
-              </select>
-              <p
-                id="deposit-hold-help"
-                className="text-sm text-muted-foreground"
-              >
-                Si la clienta no sube el comprobante en este tiempo, el lugar se
-                libera solo.
-              </p>
-            </CardContent>
-          </Card>
         </>
       )}
       <ExceptionFormDialog

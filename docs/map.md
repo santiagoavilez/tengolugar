@@ -204,6 +204,7 @@ erDiagram
     text slug UK
     text whatsapp
     integer depositAmount
+    boolean depositEnabled
     smallint minLeadMinutes
     boolean isActive
   }

@@ -3,13 +3,25 @@ import { describe, expect, it } from "vitest";
 import { depositTerms } from "../deposit-policy";
 
 describe("depositTerms", () => {
-  const professional = { depositAmount: 5000, transferAlias: "ana.unas" };
+  const professional = {
+    depositEnabled: true,
+    depositAmount: 5000,
+    transferAlias: "ana.unas",
+  };
 
   it("asks for the professional's amount to the professional's alias", () => {
     expect(depositTerms({ professional })).toEqual({
       amount: 5000,
       alias: "ana.unas",
     });
+  });
+
+  it("asks for nothing while the professional has not opted in, even with terms", () => {
+    expect(
+      depositTerms({
+        professional: { ...professional, depositEnabled: false },
+      }),
+    ).toBeNull();
   });
 
   it("asks for nothing without an amount or without an alias", () => {

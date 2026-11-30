@@ -7,7 +7,10 @@ import { createPublicBookingService } from "../public-booking.service";
 const STARTS = new Date("2026-11-09T13:00:00Z");
 const MINUTE = 60_000;
 
-const profile = (deposit: { depositAmount: number | null }) => ({
+const profile = (deposit: {
+  depositAmount: number | null;
+  depositEnabled?: boolean;
+}) => ({
   professional: {
     id: "pro_1",
     accountId: "acc_1",
@@ -19,6 +22,7 @@ const profile = (deposit: { depositAmount: number | null }) => ({
     minLeadMinutes: 0,
     clerkUserId: "user_ana",
     transferAlias: "ana.unas",
+    depositEnabled: true,
     ...deposit,
   },
   account: {
@@ -34,7 +38,10 @@ const profile = (deposit: { depositAmount: number | null }) => ({
   },
 });
 
-const setup = (deposit: { depositAmount: number | null }, lead = 180) => {
+const setup = (
+  deposit: { depositAmount: number | null; depositEnabled?: boolean },
+  lead = 180,
+) => {
   const now = new Date(STARTS.getTime() - lead * MINUTE);
   const currentProfile = profile(deposit);
   const repository = {
@@ -165,6 +172,22 @@ describe("public booking with a deposit (S5)", () => {
 
   it("confirms right away when the professional asks for no deposit", async () => {
     const { book, inserted } = setup({ depositAmount: null }, 8);
+
+    const result = await book();
+
+    expect(inserted()).toMatchObject({
+      status: "confirmed",
+      holdExpiresAt: null,
+      depositAmount: null,
+    });
+    expect(result.deposit).toBeNull();
+  });
+
+  it("confirms right away when the professional turned deposits off, even with an amount and alias", async () => {
+    const { book, inserted } = setup(
+      { depositAmount: 5000, depositEnabled: false },
+      180,
+    );
 
     const result = await book();
 

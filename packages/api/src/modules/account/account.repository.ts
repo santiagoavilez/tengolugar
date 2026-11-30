@@ -29,8 +29,12 @@ interface EditProfileInput {
   locationAddress: string;
   city: string;
   province: string;
-  depositAmount?: number | null;
-  transferAlias?: string | null;
+}
+interface DepositSettingsInput {
+  depositEnabled: boolean;
+  depositAmount: number | null;
+  transferAlias: string | null;
+  holdMinutes: number;
 }
 
 export const createAccountRepository = (db: DbType, now = () => new Date()) => {
@@ -169,8 +173,6 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
           name: input.name,
           whatsapp: input.whatsapp,
           bio: input.bio,
-          depositAmount: input.depositAmount,
-          transferAlias: input.transferAlias,
           updatedAt,
         })
         .where(
@@ -199,6 +201,39 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
           .insert(TrialPhone)
           .values({ phone: input.whatsapp })
           .onConflictDoNothing();
+      return { account, professional };
+    });
+
+  /** Deposit terms live on the professional, the hold on the account: one transaction saves both. */
+  const updateDeposit = (
+    accountId: string,
+    professionalId: string,
+    input: DepositSettingsInput,
+  ) =>
+    db.transaction(async (tx) => {
+      const updatedAt = new Date();
+      const [professional] = await tx
+        .update(Professional)
+        .set({
+          depositEnabled: input.depositEnabled,
+          depositAmount: input.depositAmount,
+          transferAlias: input.transferAlias,
+          updatedAt,
+        })
+        .where(
+          and(
+            eq(Professional.accountId, accountId),
+            eq(Professional.id, professionalId),
+          ),
+        )
+        .returning();
+      if (!professional) return null;
+      const [account] = await tx
+        .update(Account)
+        .set({ holdMinutes: input.holdMinutes, updatedAt })
+        .where(eq(Account.id, accountId))
+        .returning();
+      if (!account) throw new Error("Account update returned no row");
       return { account, professional };
     });
 
@@ -253,6 +288,7 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
     editProfile,
     replacePhoto,
     isTrialPhoneClaimed,
+    updateDeposit,
   };
 };
 export type AccountRepository = ReturnType<typeof createAccountRepository>;

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
 import type {
+  DepositSettingsSchema,
   EditProfileSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
@@ -233,6 +234,20 @@ export const createAccountService = ({
     return row.professional;
   };
 
+  const updateDeposit = async (
+    accountId: string,
+    professionalId: string,
+    input: z.infer<typeof DepositSettingsSchema>,
+  ) => {
+    const row = await repository.updateDeposit(
+      accountId,
+      professionalId,
+      input,
+    );
+    if (!row) throw notFound();
+    return row;
+  };
+
   const updateSettings = async (
     accountId: string,
     data: z.infer<typeof UpdateAccountSettingsSchema>,
@@ -249,6 +264,7 @@ export const createAccountService = ({
     signPhotoUpload,
     updateProfile,
     updateSettings,
+    updateDeposit,
     editProfile,
     updatePhoto,
     phoneCodeRequired,

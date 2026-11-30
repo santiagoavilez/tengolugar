@@ -190,6 +190,13 @@
       "when": 1795987709345,
       "tag": "0026_deposit_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796046737678,
+      "tag": "0027_deposit_opt_in",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import {
   CreateServiceSchema,
   CreateWeeklyScheduleSchema,
   DeleteScheduleExceptionSchema,
+  DepositSettingsSchema,
   ListNotificationsSchema,
   ListScheduleExceptionsSchema,
   MarkAttendanceSchema,
@@ -828,5 +829,63 @@ describe("AttendanceStatsSchema", () => {
       { from: "2026-02-30", to: "2026-03-01" },
     ])
       expect(AttendanceStatsSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("DepositSettingsSchema", () => {
+  const on = {
+    depositEnabled: true,
+    depositAmount: 5000,
+    transferAlias: "  ana.unas ",
+    holdMinutes: 30,
+  };
+  const messages = (input: unknown) => {
+    const result = DepositSettingsSchema.safeParse(input);
+    return result.success
+      ? {}
+      : Object.fromEntries(
+          result.error.issues.map((i) => [i.path.join("."), i.message]),
+        );
+  };
+
+  it("accepts enabled terms and trims the alias", () => {
+    expect(DepositSettingsSchema.parse(on)).toEqual({
+      ...on,
+      transferAlias: "ana.unas",
+    });
+  });
+
+  it("requires an amount and an alias while deposits are on", () => {
+    expect(
+      messages({ ...on, depositAmount: null, transferAlias: " " }),
+    ).toEqual({
+      depositAmount: "Ingresá el monto de la seña",
+      transferAlias: "Ingresá el alias para transferencias",
+    });
+    expect(messages({ ...on, depositAmount: 0 })).toEqual({
+      depositAmount: "Ingresá el monto de la seña",
+    });
+  });
+
+  it("lets deposits be off with or without terms, storing a blank alias as null", () => {
+    expect(
+      DepositSettingsSchema.parse({
+        ...on,
+        depositEnabled: false,
+        depositAmount: null,
+        transferAlias: "",
+      }),
+    ).toEqual({
+      depositEnabled: false,
+      depositAmount: null,
+      transferAlias: null,
+      holdMinutes: 30,
+    });
+  });
+
+  it("only takes the offered hold times", () => {
+    expect(messages({ ...on, holdMinutes: 45 })).toEqual({
+      holdMinutes: "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+    });
   });
 });

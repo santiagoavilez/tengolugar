@@ -96,6 +96,7 @@ export const createPublicBookingRepository = (
           bio: Professional.bio,
           minLeadMinutes: Professional.minLeadMinutes,
           clerkUserId: Professional.clerkUserId,
+          depositEnabled: Professional.depositEnabled,
           depositAmount: Professional.depositAmount,
           transferAlias: Professional.transferAlias,
         },

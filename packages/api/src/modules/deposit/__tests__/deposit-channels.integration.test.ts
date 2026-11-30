@@ -72,6 +72,7 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     .update(Professional)
     .set({
       clerkUserId: account.ownerClerkUserId,
+      depositEnabled: true,
       depositAmount: 2000,
       transferAlias: "deposits.test",
       whatsapp: "5492984123456",

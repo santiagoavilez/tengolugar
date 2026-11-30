@@ -13,6 +13,7 @@ const mockService = vi.hoisted(() => ({
   signPhotoUpload: vi.fn(),
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
+  updateDeposit: vi.fn(),
   editProfile: vi.fn(),
   phoneCodeRequired: vi.fn(),
   requestPhoneCode: vi.fn(),
@@ -150,7 +151,7 @@ describe("account router", () => {
     expect(mockService.checkSlug).toHaveBeenCalledWith("ciro");
   });
 
-  it("editProfile passes normalized deposit settings and explicit clears to the tenant", async () => {
+  it("editProfile passes the normalized profile to the tenant", async () => {
     const details = {
       name: "Juan",
       whatsapp: "2984 123456",
@@ -160,44 +161,48 @@ describe("account router", () => {
     };
     mockService.editProfile.mockResolvedValue({ saved: true });
 
-    expect(
-      await as("user_1").editProfile({
-        ...details,
-        depositAmount: 5000,
-        transferAlias: "  ana.unas  ",
-      }),
-    ).toEqual({ saved: true });
-    await as("user_1").editProfile({
-      ...details,
-      depositAmount: null,
-      transferAlias: null,
-    });
+    expect(await as("user_1").editProfile(details)).toEqual({ saved: true });
 
-    expect(mockService.editProfile).toHaveBeenCalledTimes(2);
-    expect(mockService.editProfile).toHaveBeenNthCalledWith(
-      1,
+    expect(mockService.editProfile).toHaveBeenCalledExactlyOnceWith(
+      "acc_1",
+      "pro_1",
+      { ...details, whatsapp: "5492984123456" },
+      "user_1",
+    );
+  });
+
+  it("updateDeposit saves the validated settings for the context's ids only", async () => {
+    await as("user_1").updateDeposit({
+      depositEnabled: true,
+      depositAmount: 5000,
+      transferAlias: "  ana.unas  ",
+      holdMinutes: 30,
+      accountId: "evil",
+      professionalId: "evil",
+    } as any);
+
+    expect(mockService.updateDeposit).toHaveBeenCalledExactlyOnceWith(
       "acc_1",
       "pro_1",
       {
-        ...details,
-        whatsapp: "5492984123456",
+        depositEnabled: true,
         depositAmount: 5000,
         transferAlias: "ana.unas",
+        holdMinutes: 30,
       },
-      "user_1",
     );
-    expect(mockService.editProfile).toHaveBeenNthCalledWith(
-      2,
-      "acc_1",
-      "pro_1",
-      {
-        ...details,
-        whatsapp: "5492984123456",
+  });
+
+  it("updateDeposit refuses to turn deposits on without an amount and an alias", async () => {
+    await expect(
+      as("user_1").updateDeposit({
+        depositEnabled: true,
         depositAmount: null,
         transferAlias: null,
-      },
-      "user_1",
-    );
+        holdMinutes: 30,
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateDeposit).not.toHaveBeenCalled();
   });
 
   it("checkSlug lets a malformed slug reach the service (it answers invalid)", async () => {
@@ -257,6 +262,13 @@ describe("account router", () => {
         () => demo.updateProfile({ name: "Otro" }),
         () => demo.updateSettings({ slotStepMin: 15 }),
         () =>
+          demo.updateDeposit({
+            depositEnabled: false,
+            depositAmount: null,
+            transferAlias: null,
+            holdMinutes: 30,
+          }),
+        () =>
           demo.editProfile({
             name: "Otro",
             whatsapp: "2984 123456",
@@ -276,6 +288,7 @@ describe("account router", () => {
         mockService.updatePhoto,
         mockService.updateProfile,
         mockService.updateSettings,
+        mockService.updateDeposit,
         mockService.editProfile,
       ])
         expect(fn).not.toHaveBeenCalled();

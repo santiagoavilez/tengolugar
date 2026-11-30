@@ -1,0 +1,2 @@
+ALTER TABLE "professional" ADD COLUMN "deposit_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "professional" ADD CONSTRAINT "professional_deposit_terms" CHECK (NOT "professional"."deposit_enabled" OR ("professional"."deposit_amount" > 0 AND length(btrim("professional"."transfer_alias")) > 0));

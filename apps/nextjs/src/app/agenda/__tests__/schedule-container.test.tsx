@@ -12,7 +12,6 @@ import { ScheduleContainer } from "../_components/schedule/schedule-container";
 
 const api = vi.hoisted(() => ({
   me: vi.fn(),
-  updateSettings: vi.fn(),
   getWeekly: vi.fn(),
   listExceptions: vi.fn(),
   setWeekly: vi.fn(),
@@ -32,12 +31,6 @@ vi.mock("~/trpc/react", () => ({
       me: {
         queryOptions: () => ({ queryKey: ["account", "me"], queryFn: api.me }),
         queryKey: () => ["account", "me"],
-      },
-      updateSettings: {
-        mutationOptions: (o: object) => ({
-          mutationFn: api.updateSettings,
-          ...o,
-        }),
       },
     },
     schedule: {
@@ -91,38 +84,21 @@ describe("schedule container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.me.mockResolvedValue({
-      account: { timezone: "America/Argentina/Buenos_Aires", holdMinutes: 30 },
+      account: { timezone: "America/Argentina/Buenos_Aires" },
       professional: {},
     });
     api.getWeekly.mockResolvedValue([]);
     api.listExceptions.mockResolvedValue([]);
   });
 
-  it("saves the deposit hold with account settings and shows the saved value", async () => {
-    api.updateSettings.mockImplementation(() => {
-      api.me.mockResolvedValue({
-        account: {
-          timezone: "America/Argentina/Buenos_Aires",
-          holdMinutes: 60,
-        },
-        professional: {},
-      });
-      return Promise.resolve();
-    });
+  it("no longer shows the deposit hold: it moved to Ajustes → Seña", async () => {
     wrap();
-    const select = await screen.findByLabelText("Tiempo para mandar la seña");
-    expect(select).toHaveValue("30");
     expect(
-      within(select)
-        .getAllByRole("option")
-        .map((o) => o.getAttribute("value")),
-    ).toEqual(["15", "30", "60", "120"]);
-    expect(select).toHaveAccessibleDescription(
-      "Si la clienta no sube el comprobante en este tiempo, el lugar se libera solo.",
-    );
-    fireEvent.change(select, { target: { value: "60" } });
-    await waitFor(() => expect(select).toHaveValue("60"));
-    expect(api.updateSettings.mock.calls[0]?.[0]).toEqual({ holdMinutes: 60 });
+      await screen.findByRole("button", { name: /usar horario sugerido/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText("Tiempo para mandar la seña"),
+    ).not.toBeInTheDocument();
   });
 
   it("sends a barber who has not onboarded to /agenda", async () => {

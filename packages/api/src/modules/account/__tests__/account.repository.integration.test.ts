@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Account, count, PhotoDeletion, Professional } from "@acme/db";
 import {
   closeTestDb,
+  pgErrorCode,
   seedAccount,
   seedProfessional,
   setupTestDb,
@@ -185,27 +186,55 @@ describe("account repository (real Postgres)", () => {
     ).toBe("Juan");
   });
 
-  it("persists deposit settings, leaves omitted values alone, and clears explicit nulls", async () => {
+  it("updateDeposit saves the opt-in, terms and hold together, scoped to the tenant", async () => {
     const account = await seedAccount("deposit");
     const professional = await seedProfessional(account.id, "deposit");
-    const details = { ...input, locationName: null, bio: null };
-    const edit = (settings: {
-      depositAmount?: number | null;
-      transferAlias?: string | null;
-    }) =>
-      repo().editProfile(account.id, professional.id, {
-        ...details,
-        ...settings,
-      });
-    const terms = { depositAmount: 5000, transferAlias: "ana.unas" };
-    const cleared = { depositAmount: null, transferAlias: null };
+    const other = await seedAccount("other");
+    const on = {
+      depositEnabled: true,
+      depositAmount: 5000,
+      transferAlias: "ana.unas",
+      holdMinutes: 60,
+    };
 
-    expect((await edit(terms))?.professional).toMatchObject(terms);
-    expect((await edit({}))?.professional).toMatchObject(terms);
-    expect((await edit(cleared))?.professional).toMatchObject(cleared);
-    expect((await testDb().select().from(Professional))[0]).toMatchObject(
-      cleared,
-    );
+    const saved = await repo().updateDeposit(account.id, professional.id, on);
+    expect(saved?.professional).toMatchObject({
+      depositEnabled: true,
+      depositAmount: 5000,
+      transferAlias: "ana.unas",
+    });
+    expect(saved?.account.holdMinutes).toBe(60);
+    expect(
+      await repo().updateDeposit(other.id, professional.id, on),
+    ).toBeNull();
+
+    const off = await repo().updateDeposit(account.id, professional.id, {
+      ...on,
+      depositEnabled: false,
+      depositAmount: null,
+      transferAlias: null,
+    });
+    expect(off?.professional).toMatchObject({
+      depositEnabled: false,
+      depositAmount: null,
+      transferAlias: null,
+    });
+  });
+
+  it("the database refuses enabled deposits without an amount and an alias", async () => {
+    const account = await seedAccount("check");
+    const professional = await seedProfessional(account.id, "check");
+
+    await expect(
+      repo().updateDeposit(account.id, professional.id, {
+        depositEnabled: true,
+        depositAmount: 5000,
+        transferAlias: "  ",
+        holdMinutes: 30,
+      }),
+    ).rejects.toSatisfy((error) => pgErrorCode(error) === "23514");
+    const [row] = await testDb().select().from(Professional);
+    expect(row?.depositEnabled).toBe(false);
   });
 
   it("replacePhoto returns the photo it replaced", async () => {

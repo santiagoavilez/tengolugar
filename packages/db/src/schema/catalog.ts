@@ -41,6 +41,8 @@ export const Professional = pgTable(
     transferAlias: text(),
     /** Whole currency units (ARS has no practical cents). */
     depositAmount: integer(),
+    /** Opt-in: only then do bookings wait for a deposit the professional reviews by hand. */
+    depositEnabled: boolean().notNull().default(false),
     minLeadMinutes: smallint().notNull().default(30),
     cancellationNote: text(),
     isActive: boolean().notNull().default(true),
@@ -54,6 +56,11 @@ export const Professional = pgTable(
       t.clerkUserId,
     ),
     check("professional_slug_format", sql`${t.slug} ~ '^[a-z0-9-]+$'`),
+    // Enabled deposits always have terms to show the client.
+    check(
+      "professional_deposit_terms",
+      sql`NOT ${t.depositEnabled} OR (${t.depositAmount} > 0 AND length(btrim(${t.transferAlias})) > 0)`,
+    ),
   ],
 );
 

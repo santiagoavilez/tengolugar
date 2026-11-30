@@ -105,17 +105,17 @@ const MINUTE_OF_DAY = z.number().int().min(0).max(1440);
 export const DEPOSIT_HOLD_MINUTES = [15, 30, 60, 120] as const;
 
 // Account settings only: kind and Clerk ids are set by onboarding code.
+const HOLD_MINUTES = z
+  .number()
+  .refine(
+    (value) => DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value),
+    "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+  );
 const accountRefine = {
   name: NAME,
   timezone: IANA_TIMEZONE.optional(),
   slotStepMin: z.number().int().min(5).max(240).optional(),
-  holdMinutes: z
-    .number()
-    .refine(
-      (value) => DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value),
-      "Elegí un plazo de 15, 30, 60 o 120 minutos.",
-    )
-    .optional(),
+  holdMinutes: HOLD_MINUTES.optional(),
   cancellationWindowHours: z
     .number({ invalid_type_error: "Ingresá el plazo en horas" })
     .int("Ingresá una cantidad entera de horas")
@@ -290,9 +290,39 @@ export const OnboardSchema = z.object({
 export const EditProfileSchema = OnboardSchema.omit({
   slug: true,
   photoPublicId: true,
-}).extend(
-  UpdateProfileSchema.pick({ depositAmount: true, transferAlias: true }).shape,
-);
+});
+
+/**
+ * Ajustes → Seña. Deposits are opt-in; while on, the amount and alias the
+ * client sees are required (the DB check `professional_deposit_terms` agrees).
+ */
+export const DepositSettingsSchema = z
+  .object({
+    depositEnabled: z.boolean(),
+    depositAmount: MONEY.nullable(),
+    transferAlias: z
+      .string()
+      .trim()
+      .max(255, "Máximo 255 caracteres")
+      .nullable()
+      .transform((value) => (value === "" ? null : value)),
+    holdMinutes: HOLD_MINUTES,
+  })
+  .superRefine((value, ctx) => {
+    if (!value.depositEnabled) return;
+    if (!value.depositAmount)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["depositAmount"],
+        message: "Ingresá el monto de la seña",
+      });
+    if (!value.transferAlias)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["transferAlias"],
+        message: "Ingresá el alias para transferencias",
+      });
+  });
 
 export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
 

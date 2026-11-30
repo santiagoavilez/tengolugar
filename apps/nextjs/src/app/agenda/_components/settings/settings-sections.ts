@@ -16,6 +16,11 @@ export const SETTINGS_GROUPS = [
         href: "/agenda/horarios",
       },
       {
+        label: "Seña",
+        detail: "Cobrar una seña antes de confirmar cada reserva",
+        href: "/agenda/sena",
+      },
+      {
         label: "Ayuda",
         detail: "Compartir tu link, activar avisos e instalar la app",
         href: "/agenda/ayuda",

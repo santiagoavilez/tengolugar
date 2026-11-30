@@ -412,7 +412,7 @@ export const seedDeposit = async (
   withClient(async (client) => {
     const { professionalId } = await findOwner(client, clerkUserId);
     await client.query(
-      "update professional set deposit_amount = $1, transfer_alias = $2 where id = $3",
+      "update professional set deposit_enabled = true, deposit_amount = $1, transfer_alias = $2 where id = $3",
       [deposit.amount, deposit.alias, professionalId],
     );
   });

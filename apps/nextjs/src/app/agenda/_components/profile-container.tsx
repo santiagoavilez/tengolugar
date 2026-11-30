@@ -96,8 +96,6 @@ export function ProfileContainer() {
               province: account.province ?? "",
               locationName: account.locationName ?? "",
               bio: professional.bio ?? "",
-              depositAmount: professional.depositAmount ?? null,
-              transferAlias: professional.transferAlias ?? null,
             }}
             publicLink={`${linkHost}/${professional.slug}`}
             onSubmit={(values) => editProfile.mutate(values)}

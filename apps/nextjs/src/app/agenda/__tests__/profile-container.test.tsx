@@ -190,48 +190,15 @@ describe("profile container", () => {
       expect(screen.queryByLabelText("Tu link")).not.toBeInTheDocument();
     });
 
-    it("prefills and saves the deposit amount in pesos and the trimmed transfer alias", async () => {
-      api.editProfile.mockResolvedValue({});
+    it("no longer edits the deposit: it moved to Ajustes → Seña", async () => {
       await openEditor();
 
-      const amount = screen.getByLabelText("Monto de la seña en pesos");
-      const alias = screen.getByLabelText("Alias para transferencias");
-      expect(amount).toHaveValue(5000);
-      expect(alias).toHaveValue("juan.turnos");
-      fireEvent.change(amount, { target: { value: "7500" } });
-      fireEvent.change(alias, { target: { value: "  juan.nuevo  " } });
-      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-
-      await waitFor(() => expect(api.editProfile).toHaveBeenCalledOnce());
-      expect(api.editProfile.mock.calls[0]?.[0]).toMatchObject({
-        depositAmount: 7500,
-        transferAlias: "juan.nuevo",
-      });
       expect(
-        await screen.findByRole("button", { name: "Editar perfil" }),
-      ).toBeVisible();
-    });
-
-    it("sends null when the deposit amount and alias are cleared", async () => {
-      api.editProfile.mockResolvedValue({});
-      await openEditor();
-
-      fireEvent.change(screen.getByLabelText("Monto de la seña en pesos"), {
-        target: { value: "" },
-      });
-      fireEvent.change(screen.getByLabelText("Alias para transferencias"), {
-        target: { value: "" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-
-      await waitFor(() => expect(api.editProfile).toHaveBeenCalledOnce());
-      expect(api.editProfile.mock.calls[0]?.[0]).toMatchObject({
-        depositAmount: null,
-        transferAlias: null,
-      });
+        screen.queryByLabelText("Monto de la seña en pesos"),
+      ).not.toBeInTheDocument();
       expect(
-        await screen.findByRole("button", { name: "Editar perfil" }),
-      ).toBeVisible();
+        screen.queryByLabelText("Alias para transferencias"),
+      ).not.toBeInTheDocument();
     });
 
     it("saves the edited fields, clearing a blanked optional one, and closes the editor", async () => {
@@ -254,8 +221,6 @@ describe("profile container", () => {
         city: "General Roca",
         province: "Río Negro",
         bio: "Cortes clásicos",
-        depositAmount: 5000,
-        transferAlias: "juan.turnos",
       });
       expect(
         await screen.findByRole("button", { name: "Editar perfil" }),
