@@ -1,0 +1,211 @@
+import { createHash, randomBytes } from "node:crypto";
+import { afterAll, expect, it, vi } from "vitest";
+
+import {
+  Booking,
+  BookingReminder,
+  eq,
+  PhoneVerificationProof,
+  Professional,
+  Service,
+  WeeklySchedule,
+} from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  seedBooking,
+  seedProfessional,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+const transport = vi.hoisted(() => ({
+  whatsappCode: vi.fn(() => Promise.resolve()),
+  whatsappReminder: vi.fn(() => Promise.resolve()),
+  push: vi.fn(() => Promise.resolve({ ok: false, gone: false })),
+  upload: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@acme/db/client", async () => ({
+  db: (await import("@acme/db/testing")).testDb(),
+}));
+vi.mock("../../../lib/whatsapp-code-sender", () => ({
+  whatsAppCodeSender: () => ({ sendCode: transport.whatsappCode }),
+}));
+vi.mock("../../../lib/whatsapp-reminder-sender", () => ({
+  whatsAppReminderSender: () => ({ send: transport.whatsappReminder }),
+}));
+vi.mock("../../../lib/web-push-sender", () => ({
+  createWebPushSender: () => ({ send: transport.push }),
+}));
+vi.mock("../../../lib/cloudinary-deposit-proofs", () => ({
+  cloudinaryDepositProofs: { folder: "test", upload: transport.upload },
+}));
+
+afterAll(async () => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  await closeTestDb();
+});
+
+it("runs deposit events with WhatsApp enabled without sending a Cloud API message", async () => {
+  await setupTestDb();
+  await truncateAll();
+  vi.stubEnv("WHATSAPP_BOOKING_CODE", "true");
+  vi.stubEnv("VAPID_PUBLIC_KEY", "test");
+  vi.stubEnv("VAPID_PRIVATE_KEY", "test");
+  vi.stubEnv("VAPID_SUBJECT", "mailto:test@example.test");
+  const db = testDb();
+  const now = new Date("2026-11-09T12:00:00Z"); // Monday 09:00 in Buenos Aires.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  const account = await seedAccount("deposit-channels");
+  const professional = await seedProfessional(account.id, "deposit-channels");
+  await db
+    .update(Professional)
+    .set({
+      clerkUserId: account.ownerClerkUserId,
+      depositAmount: 2000,
+      transferAlias: "deposits.test",
+      whatsapp: "5492984123456",
+      minLeadMinutes: 0,
+    })
+    .where(eq(Professional.id, professional.id));
+  const owner = { accountId: account.id, professionalId: professional.id };
+  const [service] = await db
+    .insert(Service)
+    .values({
+      ...owner,
+      name: "Corte",
+      durationMin: 30,
+      price: 5000,
+    })
+    .returning();
+  if (!service) throw new Error("missing service fixture");
+  await db.insert(WeeklySchedule).values({
+    ...owner,
+    dayOfWeek: 1,
+    startMinute: 540,
+    endMinute: 1080,
+  });
+  const clientPhone = "5492984111222";
+  const proofToken = randomBytes(32).toString("base64url");
+  await db.insert(PhoneVerificationProof).values({
+    accountId: account.id,
+    phone: clientPhone,
+    expiresAt: at(180),
+    tokenHash: createHash("sha256").update(proofToken).digest("hex"),
+  });
+
+  const { createCallerFactory, createTRPCRouter } =
+    await import("../../../trpc");
+  const { createPublicBookingRouter, uploadDepositProof } =
+    await import("../../public-booking/public-booking.router");
+  const { createDepositRouter } = await import("../deposit.router");
+  const { createBookingRouter } = await import("../../booking/booking.router");
+  const { runDepositHoldJob, sendDueReminders } =
+    await import("../../booking-reminder/booking-reminder.router");
+  const caller = createCallerFactory(
+    createTRPCRouter({
+      publicBooking: createPublicBookingRouter(),
+      deposit: createDepositRouter(),
+      booking: createBookingRouter(),
+    }),
+  );
+  const visitor = caller({
+    auth: { userId: null },
+    db,
+    ip: null,
+  } as unknown as Parameters<typeof caller>[0]);
+  const panel = caller({
+    auth: { userId: account.ownerClerkUserId },
+    db,
+    ip: null,
+  } as unknown as Parameters<typeof caller>[0]);
+  const created = await visitor.publicBooking.create({
+    slug: professional.slug,
+    serviceId: service.id,
+    startsAt: at(120),
+    clientName: "Ana",
+    clientPhone,
+    proofToken,
+  });
+  expect(created.deposit).toBeTruthy();
+  const [hold] = await db
+    .select()
+    .from(Booking)
+    .where(eq(Booking.accessToken, created.accessToken));
+  if (!hold) throw new Error("missing deposit hold");
+  const device = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/test",
+    p256dh: "test",
+    auth: "test",
+  };
+  await db
+    .insert(BookingReminder)
+    .values({ accountId: account.id, bookingId: hold.id, ...device });
+  vi.setSystemTime(at(20));
+  expect(await runDepositHoldJob()).toMatchObject({ failed: 1, expired: 0 });
+  vi.setSystemTime(at(30));
+  expect(await runDepositHoldJob()).toMatchObject({ failed: 1, expired: 1 });
+  expect(transport.push).toHaveBeenCalledTimes(2);
+
+  const receipt = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])]);
+  expect(await uploadDepositProof(created.accessToken, receipt)).toMatchObject({
+    outcome: "reactivated",
+  });
+  await panel.deposit.approveDeposit({ bookingId: hold.id });
+  const seedPending = (start: number) =>
+    seedBooking(account.id, professional.id, {
+      serviceId: service.id,
+      startsAt: at(start),
+      endsAt: at(start + 30),
+      status: "pending_deposit",
+      holdExpiresAt: at(60),
+      accessToken: randomBytes(32).toString("base64url"),
+      depositAmount: 2000,
+      clientName: "Ana",
+      clientPhone,
+    });
+  const onTime = async (start: number) => {
+    const pending = await seedPending(start);
+    if (!pending.accessToken) throw new Error("missing deposit token");
+    expect(await uploadDepositProof(pending.accessToken, receipt)).toEqual({
+      ok: true,
+    });
+    return pending.id;
+  };
+  await panel.deposit.payAtVenue({ bookingId: await onTime(180) });
+  await panel.deposit.rejectDeposit({
+    bookingId: await onTime(240),
+    reason: "not_received",
+  });
+  const noShow = await onTime(300);
+  vi.setSystemTime(at(301));
+  expect(
+    await panel.booking.markAttendance({ id: noShow, status: "no_show" }),
+  ).toMatchObject({ status: "no_show" });
+  expect(transport.upload).toHaveBeenCalledTimes(4);
+  expect(transport.whatsappCode).not.toHaveBeenCalled();
+  expect(transport.whatsappReminder).not.toHaveBeenCalled();
+
+  // Positive controls: the wired senders still run for non-deposit events.
+  await visitor.publicBooking.requestCode({
+    slug: professional.slug,
+    clientPhone: "5492984222333",
+  });
+  expect(transport.whatsappCode).toHaveBeenCalledOnce();
+  await seedBooking(account.id, professional.id, {
+    serviceId: service.id,
+    startsAt: at(1740),
+    endsAt: at(1770),
+    createdAt: at(-2880),
+    clientName: "Ana",
+    clientPhone,
+    accessToken: randomBytes(32).toString("base64url"),
+  });
+  expect(await sendDueReminders()).toMatchObject({ whatsappSent: 1 });
+  expect(transport.whatsappReminder).toHaveBeenCalledOnce();
+});

@@ -6,13 +6,14 @@ import ReservationPage from "../page";
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
+  context: vi.fn(() => Promise.resolve({})),
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
 }));
 vi.mock("next/navigation", () => ({ notFound: api.notFound }));
 vi.mock("@acme/api", () => ({
-  createTRPCClerkContext: () => Promise.resolve({}),
+  createTRPCClerkContext: api.context,
   createCaller: () => ({ publicBooking: { get: api.get } }),
 }));
 vi.mock("../_components/reservation-container", () => ({
@@ -20,7 +21,7 @@ vi.mock("../_components/reservation-container", () => ({
     initialData,
   }: {
     initialData?: { clientName: string };
-  }) => <div>{initialData?.clientName}</div>,
+  }) => <div>{initialData?.clientName ?? "Client loads reservation"}</div>,
 }));
 
 const run = (token: string) =>
@@ -42,15 +43,21 @@ it("rejects malformed and unknown reservation tokens through Next.js notFound", 
   expect(api.notFound).toHaveBeenCalledTimes(2);
 });
 
-it("hydrates a valid reservation and does not misclassify an upstream error as 404", async () => {
+it("hydrates a valid reservation", async () => {
   api.get.mockResolvedValueOnce({ clientName: "Ana" });
   render(await run(token));
   expect(screen.getByText("Ana")).toBeVisible();
-  api.get.mockRejectedValueOnce(
-    new TRPCError({ code: "INTERNAL_SERVER_ERROR" }),
-  );
-  await expect(run(token)).rejects.toMatchObject({
-    code: "INTERNAL_SERVER_ERROR",
-  });
-  expect(api.notFound).not.toHaveBeenCalled();
 });
+
+it.each(["caller", "context"])(
+  "falls back to client loading on a transient %s failure",
+  async (source) => {
+    const failure = new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    (source === "caller" ? api.get : api.context).mockRejectedValueOnce(
+      failure,
+    );
+    render(await run(token));
+    expect(screen.getByText("Client loads reservation")).toBeVisible();
+    expect(api.notFound).not.toHaveBeenCalled();
+  },
+);

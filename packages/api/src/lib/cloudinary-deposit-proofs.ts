@@ -20,6 +20,50 @@ const badGateway = () =>
     message: "No pudimos cargar el comprobante. Probá de nuevo.",
   });
 
+const READ_TIMEOUT_MS = 7_000;
+
+const withBodyIdleDeadline = (body: ReadableStream<Uint8Array>) => {
+  const reader = body.getReader();
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    clearTimeout(idleTimer);
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  };
+
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(stream) {
+        const fail = () => {
+          console.error("Cloudinary deposit proof body failed");
+          stream.error(badGateway());
+          cancel();
+        };
+        idleTimer = setTimeout(fail, READ_TIMEOUT_MS);
+        try {
+          const chunk = await reader.read();
+          if (cancelled) return;
+          if (chunk.done) {
+            stream.close();
+            reader.releaseLock();
+          } else {
+            stream.enqueue(chunk.value);
+          }
+        } catch {
+          if (!cancelled) fail();
+        } finally {
+          clearTimeout(idleTimer);
+        }
+      },
+      cancel,
+      // Do not prefetch: only pending downstream reads consume the idle budget.
+    },
+    { highWaterMark: 0 },
+  );
+};
+
 interface CloudinaryAsset {
   public_id: string;
   type: string;
@@ -177,7 +221,7 @@ export const createCloudinaryDepositProofs = (deps: {
           signal: controller.signal,
         };
         // Only bound the wait for headers; keep the accepted stream alive.
-        const timer = setTimeout(() => controller.abort(), 7_000);
+        const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
         let response: Response;
         try {
           response = await doFetch(url, init);
@@ -199,7 +243,7 @@ export const createCloudinaryDepositProofs = (deps: {
           void response.body?.cancel().catch(() => undefined);
           throw badGateway();
         }
-        return { body: response.body, contentType: mime };
+        return { body: withBodyIdleDeadline(response.body), contentType: mime };
       } catch {
         // Fetch failures may contain the signed download URL.
         console.error("Cloudinary deposit proof download failed");

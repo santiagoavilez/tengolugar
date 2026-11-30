@@ -541,12 +541,11 @@ export const createPublicBookingService = ({
   };
 
   type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
-  const recordedLateOutcome = (booking: Row["booking"]) =>
-    booking.lateProof && booking.depositProofUploadedAt
-      ? booking.status === "expired"
-        ? ("taken" as const)
-        : ("reactivated" as const)
-      : undefined;
+  const recordedLateOutcome = (booking: Row["booking"]) => {
+    if (!booking.lateProof || !booking.depositProofUploadedAt) return;
+    if (booking.status === "expired") return "taken";
+    if (ACTIVE.includes(booking.status)) return "reactivated";
+  };
 
   // Explicit view of ONE booking: never the token, the client phone or private IDs.
   const view = (row: Row, status: string) => {

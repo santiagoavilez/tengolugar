@@ -27,7 +27,8 @@ it("streams a signed authenticated Cloudinary image without returning its URL", 
   });
   fetch.mockResolvedValue(body);
   const fetched = await proofs.read(publicId);
-  expect(fetched).toEqual({ body: body.body, contentType: "image/png" });
+  expect(fetched.contentType).toBe("image/png");
+  expect(await new Response(fetched.body).text()).toBe("abc");
   expect(fetch).toHaveBeenCalledWith(
     "https://res.cloudinary.com/cloud/image/authenticated/s--ufrnBPoX--/v1/" +
       publicId,
@@ -108,6 +109,83 @@ it("times out only waiting for Cloudinary headers and leaves an accepted body un
     await vi.advanceTimersByTimeAsync(8000);
     expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
     expect(await new Response(response.body).text()).toBe("image bytes");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("resets the idle deadline on progress without counting time between downstream reads", async () => {
+  vi.useFakeTimers();
+  try {
+    const { fetch, proofs } = setup();
+    const upstream = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = upstream.writable.getWriter();
+    fetch.mockResolvedValueOnce(
+      new Response(upstream.readable, {
+        headers: { "Content-Type": "image/png" },
+      }),
+    );
+    const reader = (await proofs.read(publicId)).body.getReader();
+    await vi.advanceTimersByTimeAsync(8000);
+    for (const chunk of [new Uint8Array([1]), new Uint8Array([2])]) {
+      const next = reader.read();
+      await vi.advanceTimersByTimeAsync(6000);
+      await writer.write(chunk);
+      await expect(next).resolves.toEqual({ done: false, value: chunk });
+      await vi.advanceTimersByTimeAsync(8000);
+    }
+    const end = reader.read();
+    await writer.close();
+    await expect(end).resolves.toMatchObject({ done: true });
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("errors a stalled PDF body and cancels upstream without leaking its signed URL", async () => {
+  vi.useFakeTimers();
+  try {
+    const { fetch, proofs } = setup();
+    const cancel = vi.fn();
+    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
+    fetch.mockResolvedValueOnce(
+      new Response(new ReadableStream<Uint8Array>({ cancel }), {
+        headers: { "Content-Type": "application/pdf" },
+      }),
+    );
+    const reader = (await proofs.read(publicId + "-pdf")).body.getReader();
+    const stalled = expect(reader.read()).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(7000);
+    await stalled;
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Cloudinary deposit proof body failed",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels the upstream body when the client disconnects during a read", async () => {
+  vi.useFakeTimers();
+  try {
+    const { fetch, proofs } = setup();
+    const cancel = vi.fn();
+    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
+    fetch.mockResolvedValueOnce(
+      new Response(new ReadableStream<Uint8Array>({ cancel }), {
+        headers: { "Content-Type": "image/png" },
+      }),
+    );
+    const reader = (await proofs.read(publicId)).body.getReader();
+    const pending = reader.read();
+    await Promise.resolve();
+    await reader.cancel();
+    await expect(pending).resolves.toMatchObject({ done: true });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(log).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }

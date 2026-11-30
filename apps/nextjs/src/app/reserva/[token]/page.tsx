@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TRPCError } from "@trpc/server";
 
+import type { RouterOutputs } from "@acme/api";
 import { createCaller, createTRPCClerkContext } from "@acme/api";
 import { PublicBookingTokenSchema } from "@acme/db";
 
@@ -21,12 +22,15 @@ export default async function ReservationPage(props: {
 }) {
   const { token } = await props.params;
   if (!PublicBookingTokenSchema.safeParse({ token }).success) notFound();
-  const initialData = await createCaller(await createTRPCClerkContext())
-    .publicBooking.get({ token })
-    .catch((error: unknown) => {
-      if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
-      throw error;
-    });
+  let initialData: RouterOutputs["publicBooking"]["get"] | undefined;
+  try {
+    initialData = await createCaller(
+      await createTRPCClerkContext(),
+    ).publicBooking.get({ token });
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+    // Let the browser load the reservation and render its own retry state.
+  }
   const { nuevo } = await props.searchParams;
   return (
     <main className="mx-auto w-full max-w-md px-4 py-10">

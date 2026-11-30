@@ -30,6 +30,31 @@ const image = (bytes: number[], type = "application/octet-stream") =>
   new Blob([Uint8Array.from(bytes)], { type });
 const jpeg = image([0xff, 0xd8, 0xff, 0xe0]);
 
+it.each(["cancelled", "no_show", "completed"])(
+  "refuses a receipt retry after the reactivated booking becomes %s",
+  async (status) => {
+    const { service, row, repository, upload, notifyBarber } =
+      createTestService();
+    repository.findByToken.mockResolvedValue({
+      ...row,
+      booking: {
+        ...booking,
+        status,
+        lateProof: true,
+        depositProofUploadedAt: NOW,
+        depositProofPublicId: "late-receipt",
+      },
+    });
+    await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject(
+      {
+        code: "PRECONDITION_FAILED",
+      },
+    );
+    expect(upload).not.toHaveBeenCalled();
+    expect(notifyBarber).not.toHaveBeenCalled();
+  },
+);
+
 function createTestService() {
   const record = vi
     .fn<PublicBookingRepository["recordDepositProof"]>()

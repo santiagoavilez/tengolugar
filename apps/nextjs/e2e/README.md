@@ -50,6 +50,12 @@ The dev DB (5434) holds your local data and must never be wiped. The integration
 - Navigate with `page.goto(url, { waitUntil: "commit" })` and then wait for a concrete locator. Routes with Suspense/streaming never fire `domcontentloaded`, and `goto` hangs for the whole timeout.
 - A spec must be able to fail: after writing one, break the asserted behavior once and confirm it goes red.
 
+## Deposit lifecycle
+
+Run only `deposit.spec.ts` with `pnpm --filter @acme/nextjs test:e2e deposit.spec.ts`. The spec checks the near-term WhatsApp offer, lazy expiry and the bearer-protected cron, the late receipt view, and the professional review actions. Dates use Buenos Aires time relative to the test run.
+
+The test server uses fake Cloudinary credentials. For receipt scenarios, `seedDepositHold` creates the timed booking; `seedDepositProof(token, true)` seeds the committed free-slot late upload. Playwright checks the customer and agenda views; API tests cover the actual upload and slot transition. The spec only checks WhatsApp link destinations.
+
 ## Gotchas
 
 - Port: the app runs on **3100** (`E2E_PORT` in `test-config.ts`, used by both `webServer` and `baseURL`), never 3000. A server that is already on 3100 is reused, so stop it if it runs against another database. The dev server gets `POSTGRES_URL` forced to the e2e DB, so the `.env` URL is never used.
