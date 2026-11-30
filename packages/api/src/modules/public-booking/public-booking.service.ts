@@ -543,7 +543,8 @@ export const createPublicBookingService = ({
   type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
   const recordedLateOutcome = (booking: Row["booking"]) => {
     if (!booking.lateProof || !booking.depositProofUploadedAt) return;
-    if (booking.status === "expired") return "taken";
+    if (booking.status === "expired")
+      return booking.holdExpiresAt === null ? "follow_up" : "taken";
     if (ACTIVE.includes(booking.status)) return "reactivated";
   };
 
@@ -564,7 +565,7 @@ export const createPublicBookingService = ({
         cancellationWindowHours * 3_600_000;
     const lateDeposit =
       b.lateProof && b.depositProofUploadedAt && status === "expired"
-        ? "taken"
+        ? recordedLateOutcome(b)
         : b.lateProof &&
             b.depositProofUploadedAt &&
             status === "pending_deposit"
@@ -674,7 +675,8 @@ export const createPublicBookingService = ({
     const { bytes, mime } = await readDepositProofFile(file);
     const { booking, timezone } = await requireByToken(token);
     const recorded = recordedLateOutcome(booking);
-    if (recorded) return { ok: true as const, outcome: recorded };
+    if (recorded && booking.status !== "pending_deposit")
+      return { ok: true as const, outcome: recorded };
     const { accountId, professionalId, id } = booking;
     const current = now();
     if (booking.startsAt <= current) throw proofAfterStart();
@@ -692,19 +694,30 @@ export const createPublicBookingService = ({
     // Only a definite miss is safe to compensate: an interrupted response
     // from the database does not prove the reference failed to commit.
     const scope = { accountId, professionalId, id, token };
-    const onTime = late
-      ? null
-      : await repository.recordDepositProof(scope, publicId, now());
+    const onTime =
+      booking.status === "expired"
+        ? null
+        : await repository.recordDepositProof(scope, publicId);
     // The deadline may pass while Cloudinary stages the upload.
     const updated = onTime
       ? { ...onTime, outcome: undefined }
-      : await repository.recordLateDepositProof(scope, publicId, now);
+      : await repository.recordLateDepositProof(
+          scope,
+          publicId,
+          MAX_UPCOMING_PER_PHONE,
+        );
     if (!updated) {
       await destroyProof(depositProofs, publicId);
       // A concurrent upload can win while this asset is staged.
       const current = await repository.findByToken(token);
       const recorded = current && recordedLateOutcome(current.booking);
-      if (recorded) return { ok: true as const, outcome: recorded };
+      if (
+        current &&
+        recorded &&
+        (current.booking.status !== "pending_deposit" ||
+          current.booking.startsAt > now())
+      )
+        return { ok: true as const, outcome: recorded };
       if (booking.startsAt <= now()) throw proofAfterStart();
       throw noLongerPending();
     }
@@ -725,7 +738,9 @@ export const createPublicBookingService = ({
           ? `${client} mandó la seña tarde, el turno sigue en pie, validala`
           : outcome === "taken"
             ? `${client} transfirió la seña tarde y el lugar ya estaba ocupado`
-            : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
+            : outcome === "follow_up"
+              ? `${client} mandó la seña tarde, pero el turno no se reactivó porque alcanzó el límite de turnos. Revisá el comprobante.`
+              : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
       startsAt: booking.startsAt,
       timeZone: timezone,
     });
@@ -755,15 +770,32 @@ export const createPublicBookingService = ({
     return { row, found, service, closed: isClosed(found) };
   };
 
+  const canMoveDepositHold = (
+    booking: Row["booking"],
+    startsAt: Date,
+    current: Date,
+  ) => {
+    if (depositState(booking) !== "pending_deposit") return true;
+    return (
+      startsAt.getTime() - current.getTime() >=
+        MIN_DEPOSIT_BOOKING_LEAD_MIN * MS_PER_MIN &&
+      (!booking.holdExpiresAt || startsAt > booking.holdExpiresAt)
+    );
+  };
+
   const rescheduleSlots = async (token: string, date: string) => {
     const { row, found, service, closed } = await rescheduleContext(token);
     assertBookableDate(date, found);
+    const slots = closed
+      ? []
+      : await freeSlots(found, service.durationMin, date, row.booking.id);
+    const current = now();
     return {
       timezone: row.timezone,
       date,
-      slots: closed
-        ? []
-        : await freeSlots(found, service.durationMin, date, row.booking.id),
+      slots: slots.filter(({ startsAt }) =>
+        canMoveDepositHold(row.booking, startsAt, current),
+      ),
     };
   };
 
@@ -783,14 +815,15 @@ export const createPublicBookingService = ({
     const date = localDate(input.startsAt, row.timezone);
     assertBookableDate(date, found);
     const free = await freeSlots(found, service.durationMin, date, booking.id);
+    const current = now();
     if (
+      !canMoveDepositHold(booking, input.startsAt, current) ||
       !free.some((slot) => slot.startsAt.getTime() === input.startsAt.getTime())
     )
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
-    const current = now();
     try {
       await repository.replaceBooking(
         booking.accountId,
@@ -805,6 +838,8 @@ export const createPublicBookingService = ({
           depositAmount: booking.depositAmount,
           depositProofPublicId: booking.depositProofPublicId,
           depositProofUploadedAt: booking.depositProofUploadedAt,
+          depositResolvedAt: booking.depositResolvedAt,
+          payAtVenue: booking.payAtVenue,
           ...(booking.lateProof ? { lateProof: true } : {}),
           serviceId: service.id,
           // The client keeps the price they booked at.

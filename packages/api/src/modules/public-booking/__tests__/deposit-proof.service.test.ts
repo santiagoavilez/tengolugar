@@ -110,7 +110,7 @@ it.each([
   [image([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), "image/png"],
   [new Blob(["RIFF\x00\x00\x00\x00WEBP"]), "image/webp"],
 ] as const)(
-  "uploads a magic-byte image without a transaction, records its fresh ID and timestamp, then notifies (%s)",
+  "stages a magic-byte image before asking the repository to record it, then notifies (%s)",
   async (file, mime) => {
     const {
       service,
@@ -118,12 +118,9 @@ it.each([
       upload,
       record,
       destroy,
-      now,
       recordNotice,
       notifyBarber,
     } = createTestService();
-    const uploadedAt = new Date(NOW.getTime() + 500);
-    now.mockReturnValueOnce(NOW).mockReturnValueOnce(uploadedAt);
     const notice = {
       title: "Nueva seña",
       body: "Ana mandó el comprobante de la seña del lun 9/11 10:00. Revisá que te haya llegado.",
@@ -145,7 +142,6 @@ it.each([
     expect(record).toHaveBeenCalledExactlyOnceWith(
       SCOPE,
       upload.mock.calls[0]?.[0],
-      uploadedAt,
     );
     expect(upload.mock.invocationCallOrder[0]).toBeLessThan(
       record.mock.invocationCallOrder[0] ?? 0,
@@ -184,7 +180,6 @@ it("uploads real PDF bytes as a private PDF-marked asset, not by declared MIME t
   expect(record).toHaveBeenCalledExactlyOnceWith(
     SCOPE,
     upload.mock.calls[0]?.[0],
-    NOW,
   );
 });
 
@@ -318,11 +313,9 @@ it("destroys the just-uploaded asset if both guarded updates miss", async () => 
     record,
     recordLate,
     destroy,
-    now,
     recordNotice,
     notifyBarber,
   } = createTestService();
-  now.mockReturnValueOnce(NOW).mockReturnValueOnce(HOLD);
   record.mockResolvedValueOnce(null);
 
   await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject({
@@ -335,8 +328,8 @@ it("destroys the just-uploaded asset if both guarded updates miss", async () => 
     "image/jpeg",
   );
   const id = upload.mock.calls[0]?.[0];
-  expect(record).toHaveBeenCalledExactlyOnceWith(SCOPE, id, HOLD);
-  expect(recordLate).toHaveBeenCalledExactlyOnceWith(SCOPE, id, now);
+  expect(record).toHaveBeenCalledExactlyOnceWith(SCOPE, id);
+  expect(recordLate).toHaveBeenCalledExactlyOnceWith(SCOPE, id, 2);
   expect(destroy).toHaveBeenCalledExactlyOnceWith(id);
   expect(record.mock.invocationCallOrder[0]).toBeLessThan(
     destroy.mock.invocationCallOrder[0] ?? 0,
@@ -368,32 +361,53 @@ it.each([
       upload,
       notifyBarber,
       recordNotice,
-      now,
     } = createTestService();
     repository.findByToken.mockResolvedValueOnce({
       ...row,
       booking: { ...booking, status, holdExpiresAt: NOW, clientName: "Juli" },
     });
     recordLate.mockResolvedValueOnce({ previousPublicId: null, outcome });
+    if (status === "pending_deposit") record.mockResolvedValueOnce(null);
 
     await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
       ok: true,
       outcome,
     });
-    expect(record).not.toHaveBeenCalled();
+    expect(record).toHaveBeenCalledTimes(status === "pending_deposit" ? 1 : 0);
     expect(recordLate).toHaveBeenCalledExactlyOnceWith(
       SCOPE,
       upload.mock.calls[0]?.[0],
-      now,
+      2,
     );
     expect(notifyBarber.mock.calls[0]?.at(-1)).toMatchObject({ body });
     expect(recordNotice.mock.calls[0]?.at(-1)).toMatchObject({ body });
   },
 );
 
+it("replaces an already uploaded late proof while the reactivated booking is pending", async () => {
+  const { service, repository, row, upload, record, destroy } =
+    createTestService();
+  repository.findByToken.mockResolvedValue({
+    ...row,
+    booking: {
+      ...booking,
+      holdExpiresAt: null,
+      lateProof: true,
+      depositProofUploadedAt: NOW,
+      depositProofPublicId: "old-late-proof",
+    },
+  });
+  record.mockResolvedValueOnce({ previousPublicId: "old-late-proof" });
+
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
+    ok: true,
+  });
+  expect(record).toHaveBeenCalledWith(SCOPE, upload.mock.calls[0]?.[0]);
+  expect(destroy).toHaveBeenCalledExactlyOnceWith("old-late-proof");
+});
+
 it.each([
   ["expired", "taken"],
-  ["pending_deposit", "reactivated"],
   ["confirmed", "reactivated"],
 ] as const)(
   "replays an already committed %s late receipt without writing again",
@@ -426,6 +440,23 @@ it.each([
       expect(mock).not.toHaveBeenCalled();
   },
 );
+
+it("refuses to replace a late proof once its pending booking starts", async () => {
+  const { service, repository, row, upload } = createTestService();
+  repository.findByToken.mockResolvedValueOnce({
+    ...row,
+    booking: {
+      ...booking,
+      startsAt: NOW,
+      depositProofUploadedAt: NOW,
+      lateProof: true,
+    },
+  });
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).rejects.toMatchObject({
+    code: "PRECONDITION_FAILED",
+  });
+  expect(upload).not.toHaveBeenCalled();
+});
 
 it("cleans only its own staged asset and replays a concurrent late receipt after the write misses", async () => {
   const {
@@ -509,7 +540,6 @@ it("switches to the replacement booking's canonical ID before removing its moved
   expect(record).toHaveBeenCalledExactlyOnceWith(
     { ...SCOPE, id: replacementId },
     upload.mock.calls[0]?.[0],
-    NOW,
   );
   expect(destroy).toHaveBeenCalledExactlyOnceWith(previousId);
   expect(recordNotice).toHaveBeenCalledOnce();
@@ -536,7 +566,7 @@ it("uploads a different ID on every attempt and succeeds even when notice delive
     );
     const secondId = upload.mock.calls[1]?.[0];
     expect(secondId).not.toBe(firstId);
-    expect(record).toHaveBeenNthCalledWith(2, SCOPE, secondId, NOW);
+    expect(record).toHaveBeenNthCalledWith(2, SCOPE, secondId);
     expect(destroy).toHaveBeenCalledExactlyOnceWith(firstId);
     expect(recordNotice).toHaveBeenCalledTimes(2);
     expect(notifyBarber).toHaveBeenCalledTimes(2);

@@ -13,6 +13,9 @@ export function DepositProof(props: {
   alias: string | null;
   secondsLeft: number | null;
   received: boolean;
+  reactivated?: boolean;
+  replacing: boolean;
+  onReplace?: () => void;
   selected: boolean;
   previewUrl: string | null;
   pdfName: string | undefined;
@@ -25,9 +28,18 @@ export function DepositProof(props: {
 }) {
   if (props.received)
     return (
-      <p role="status">
-        Recibimos tu comprobante, el profesional lo va a revisar
-      </p>
+      <>
+        <p role="status">
+          {props.reactivated
+            ? "Recibimos tu comprobante, tu turno sigue en pie"
+            : "Recibimos tu comprobante, el profesional lo va a revisar"}
+        </p>
+        {props.onReplace && (
+          <Button type="button" variant="outline" onClick={props.onReplace}>
+            Cambiar comprobante
+          </Button>
+        )}
+      </>
     );
 
   if (props.secondsLeft === 0) return <DepositExpiryMessage />;
@@ -37,7 +49,7 @@ export function DepositProof(props: {
       aria-label="Seña por transferencia"
       className="flex flex-col gap-4 rounded-xl border p-4"
     >
-      {!props.late && (
+      {!props.late && !props.replacing && (
         <>
           <div>
             <p className="text-sm text-muted-foreground">Monto de la seña</p>

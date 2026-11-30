@@ -27,6 +27,7 @@ import {
   lockBookingSchedule,
 } from "../booking/booking.repository";
 import {
+  depositState,
   lateDepositState,
   transitionDeposit,
 } from "../deposit/deposit-transition";
@@ -60,7 +61,10 @@ interface DepositProofScope {
 // resolve the owner ids from the row, and then scope every query by them. The
 // slot inputs and the insert are the booking module's own repository queries
 // (same hold-expiry and overlap rules), reused instead of copied.
-export const createPublicBookingRepository = (db: DbType) => {
+export const createPublicBookingRepository = (
+  db: DbType,
+  proofTime?: () => Date,
+) => {
   const bookings = createBookingRepository(db);
   const gallery = createGalleryRepository(db);
 
@@ -181,6 +185,11 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row?.total ?? 0;
   };
 
+  const lockPhone = (tx: TxType, professionalId: string, phone: string) =>
+    tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${phone}`}))`,
+    );
+
   // Count and insert in ONE transaction, serialized per (barber, phone) by an
   // advisory lock, so parallel requests cannot overshoot the limit.
   const insertWithPhoneLimit = (
@@ -197,9 +206,7 @@ export const createPublicBookingRepository = (db: DbType) => {
       data,
       now,
       async (tx: TxType) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
-        );
+        await lockPhone(tx, professionalId, data.clientPhone);
         const upcoming = await countUpcomingByPhone(
           tx,
           accountId,
@@ -344,67 +351,73 @@ export const createPublicBookingRepository = (db: DbType) => {
       eq(Booking.kind, "appointment"),
     );
 
-  const recordDepositProof = async (
-    scope: DepositProofScope,
-    publicId: string,
-    uploadedAt: Date,
-  ) => {
-    const liveBooking = and(
-      proofScope(scope),
-      gt(Booking.startsAt, uploadedAt),
-      eq(Booking.status, "pending_deposit"),
-      eq(Booking.lateProof, false),
-      or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, uploadedAt)),
-    );
-    // Lock the eligible row in this statement so concurrent uploads return
-    // the asset they actually replaced, not one from a stale read.
-    const previous = db.$with("previous_proof").as(
-      db
-        .select({
-          id: Booking.id,
-          depositProofPublicId: Booking.depositProofPublicId,
-        })
-        .from(Booking)
-        .where(liveBooking)
-        .for("update"),
-    );
-    const [updated] = await db
-      .with(previous)
-      .update(Booking)
-      .set({
-        depositProofPublicId: publicId,
-        depositProofUploadedAt: uploadedAt,
-        holdExpiresAt: null,
-        updatedAt: uploadedAt,
+  const readProofTime = async (tx: TxType, scope: DepositProofScope) => {
+    if (proofTime) return proofTime();
+    // now() is pinned to the transaction start, including any lock wait.
+    const [row] = await tx
+      .select({
+        milliseconds: sql<number>`extract(epoch from clock_timestamp())::double precision * 1000`,
       })
-      .from(previous)
-      .where(eq(Booking.id, previous.id))
-      .returning({ previousPublicId: previous.depositProofPublicId });
-    return updated ?? null;
+      .from(Booking)
+      .where(proofScope(scope));
+    if (!row) throw new Error("Locked booking did not return a timestamp");
+    return new Date(row.milliseconds);
   };
+
+  const lockProofBooking = async (tx: TxType, scope: DepositProofScope) => {
+    const [booking] = await tx
+      .select({
+        status: Booking.status,
+        startsAt: Booking.startsAt,
+        endsAt: Booking.endsAt,
+        clientPhone: Booking.clientPhone,
+        holdExpiresAt: Booking.holdExpiresAt,
+        depositProofUploadedAt: Booking.depositProofUploadedAt,
+        depositProofPublicId: Booking.depositProofPublicId,
+      })
+      .from(Booking)
+      .where(proofScope(scope))
+      .for("update");
+    return booking;
+  };
+
+  const recordDepositProof = (scope: DepositProofScope, publicId: string) =>
+    db.transaction(async (tx) => {
+      const booking = await lockProofBooking(tx, scope);
+      if (!booking) return null;
+      const at = await readProofTime(tx, scope);
+      if (
+        booking.startsAt <= at ||
+        lateDepositState(booking, at) === "expired" ||
+        transitionDeposit(depositState(booking), "upload") !== "proof_uploaded"
+      )
+        return null;
+
+      await tx
+        .update(Booking)
+        .set({
+          depositProofPublicId: publicId,
+          depositProofUploadedAt: at,
+          holdExpiresAt: null,
+          updatedAt: at,
+        })
+        .where(proofScope(scope));
+      return { previousPublicId: booking.depositProofPublicId };
+    });
 
   const recordLateDepositProof = (
     scope: DepositProofScope,
     publicId: string,
-    now: () => Date,
+    maxUpcoming: number,
   ) =>
     db.transaction(async (tx) => {
       const { accountId, professionalId } = scope;
       await lockBookingSchedule(tx, accountId, professionalId);
-      const [booking] = await tx
-        .select({
-          status: Booking.status,
-          startsAt: Booking.startsAt,
-          endsAt: Booking.endsAt,
-          holdExpiresAt: Booking.holdExpiresAt,
-          depositProofUploadedAt: Booking.depositProofUploadedAt,
-          depositProofPublicId: Booking.depositProofPublicId,
-        })
-        .from(Booking)
-        .where(proofScope(scope))
-        .for("update");
+      const booking = await lockProofBooking(tx, scope);
       if (!booking) return null;
-      const at = now();
+      if (booking.clientPhone)
+        await lockPhone(tx, professionalId, booking.clientPhone);
+      const at = await readProofTime(tx, scope);
       if (booking.startsAt <= at) return null;
       const state = lateDepositState(booking, at);
       if (state !== "expired") return null;
@@ -416,21 +429,39 @@ export const createPublicBookingRepository = (db: DbType) => {
         updatedAt: at,
       };
       const previousPublicId = booking.depositProofPublicId;
+      if (booking.clientPhone) {
+        const upcoming = await countUpcomingByPhone(
+          tx,
+          accountId,
+          professionalId,
+          booking.clientPhone,
+          at,
+        );
+        if (upcoming >= maxUpcoming) {
+          // The receipt ends the hold, but stays on the expired booking for staff.
+          // Retaining the elapsed deadline is reserved for actual slot conflicts.
+          await tx
+            .update(Booking)
+            .set({ ...proof, status: "expired", holdExpiresAt: null })
+            .where(proofScope(scope));
+          return { previousPublicId, outcome: "follow_up" as const };
+        }
+      }
       if (
         transitionDeposit(state, "accept_late_proof") === "proof_uploaded" &&
         !(await hasScheduleException(tx, accountId, professionalId, booking))
       ) {
-        await expireOverlappingHolds(
-          tx,
-          accountId,
-          professionalId,
-          booking,
-          at,
-        );
         try {
           // The exclusion constraint is the final judge. Roll back only the
           // attempted revival so the late receipt can still be saved if taken.
           await tx.transaction(async (savepoint) => {
+            await expireOverlappingHolds(
+              savepoint,
+              accountId,
+              professionalId,
+              booking,
+              at,
+            );
             await savepoint
               .update(Booking)
               .set({ ...proof, status: "pending_deposit", holdExpiresAt: null })
@@ -442,7 +473,7 @@ export const createPublicBookingRepository = (db: DbType) => {
         }
       }
 
-      const status = transitionDeposit(state, "record_taken_proof");
+      const status = transitionDeposit(state, "record_unrevived_proof");
       if (status !== "expired") return null;
       await tx
         .update(Booking)
@@ -471,9 +502,7 @@ export const createPublicBookingRepository = (db: DbType) => {
         // Same lock as create: a replacement never temporarily frees a phone-cap
         // place for a concurrent create, even though it does not increase the count.
         if (data.clientPhone) {
-          await tx.execute(
-            sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
-          );
+          await lockPhone(tx, professionalId, data.clientPhone);
         }
         const [old] = await tx
           .update(Booking)
@@ -492,6 +521,10 @@ export const createPublicBookingRepository = (db: DbType) => {
               eq(Booking.accessToken, data.accessToken ?? ""),
               // Do not carry a stale deposit state across the move.
               eq(Booking.status, data.status),
+              eq(Booking.payAtVenue, data.payAtVenue ?? false),
+              data.depositResolvedAt
+                ? eq(Booking.depositResolvedAt, data.depositResolvedAt)
+                : isNull(Booking.depositResolvedAt),
               data.depositProofUploadedAt
                 ? eq(
                     Booking.depositProofUploadedAt,

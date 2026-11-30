@@ -6,7 +6,7 @@ type DepositAction =
   | "upload"
   | "expire"
   | "accept_late_proof"
-  | "record_taken_proof"
+  | "record_unrevived_proof"
   | "approve"
   | "pay_at_venue"
   | "reject"
@@ -33,7 +33,7 @@ const transitions: Record<
   confirmed: { no_show: "no_show", cancel: "cancelled" },
   expired: {
     accept_late_proof: "proof_uploaded",
-    record_taken_proof: "expired",
+    record_unrevived_proof: "expired",
   },
   cancelled: {},
   no_show: {},

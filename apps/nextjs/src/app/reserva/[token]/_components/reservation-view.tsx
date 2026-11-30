@@ -44,7 +44,7 @@ export interface ReservationData {
 /** The client's own booking: what, when, where, and cancel or reschedule. */
 export function ReservationView(props: {
   data: ReservationData;
-  lateOutcome?: "reactivated" | "taken";
+  lateOutcome?: "reactivated" | "taken" | "follow_up";
   lateUploadClosed?: boolean;
   confirmingCancel: boolean;
   isCancelling: boolean;
@@ -66,7 +66,10 @@ export function ReservationView(props: {
     .filter(Boolean)
     .join(" · ");
   const map = mapsUrl(data.locationName, data.locationAddress);
-  const contactBusiness = props.lateOutcome === "taken" || data.depositRejected;
+  const contactBusiness =
+    props.lateOutcome === "taken" ||
+    props.lateOutcome === "follow_up" ||
+    data.depositRejected;
   const chat = contactBusiness
     ? normalizedWhatsappUrl(data.professional.whatsapp)
     : barberWhatsappUrl(data.professional.whatsapp);

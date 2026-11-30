@@ -163,12 +163,15 @@ export function ReservationContainer(props: {
   const data = query.data;
   const pendingDeposit = data.status === "pending_deposit";
   const lateOutcome =
-    data.lateDeposit === "taken" || data.lateDeposit === "reactivated"
+    data.lateDeposit === "taken" ||
+    data.lateDeposit === "follow_up" ||
+    data.lateDeposit === "reactivated"
       ? data.lateDeposit
       : (pendingDeposit || data.status === "expired") &&
           lastLateProof?.token === props.token
         ? lastLateProof.outcome
         : undefined;
+  const notReactivated = lateOutcome === "taken" || lateOutcome === "follow_up";
   const locationName = data.locationName?.trim();
   const business = locationName?.length ? locationName : data.professional.name;
   const depositState =
@@ -177,8 +180,11 @@ export function ReservationContainer(props: {
         El lugar ya fue tomado. Le avisamos a {business} para que te devuelva la
         seña o te ofrezca otro horario.
       </p>
-    ) : lateOutcome === "reactivated" ? (
-      <p role="status">Recibimos tu comprobante, tu turno sigue en pie</p>
+    ) : lateOutcome === "follow_up" ? (
+      <p role="status">
+        Recibimos tu comprobante, pero el turno no se reactivó. Le avisamos a{" "}
+        {business} para que revise la seña.
+      </p>
     ) : (!data.depositExpired || data.lateDeposit === "upload") &&
       data.deposit ? (
       <DepositProofContainer
@@ -186,8 +192,12 @@ export function ReservationContainer(props: {
         token={props.token}
         deposit={data.deposit}
         late={data.lateDeposit === "upload"}
+        reactivated={lateOutcome === "reactivated"}
+        canReplace={pendingDeposit && data.isUpcoming}
         onChanged={refreshDeposit}
       />
+    ) : lateOutcome === "reactivated" ? (
+      <p role="status">Recibimos tu comprobante, tu turno sigue en pie</p>
     ) : null;
   const deposit = (
     <>
@@ -216,7 +226,7 @@ export function ReservationContainer(props: {
     props.fresh &&
     data.isUpcoming &&
     data.status !== "cancelled" &&
-    lateOutcome !== "taken"
+    !notReactivated
   ) {
     const serviceName = data.service?.name ?? "Turno";
     return (
@@ -255,7 +265,7 @@ export function ReservationContainer(props: {
       {banner}
       <ReservationView
         data={
-          lateOutcome === "taken"
+          notReactivated
             ? {
                 ...data,
                 isUpcoming: false,
@@ -277,7 +287,7 @@ export function ReservationContainer(props: {
           setRescheduleDate(days[0]?.date ?? null);
         }}
         rescheduler={
-          lateOutcome !== "taken" &&
+          !notReactivated &&
           rescheduleDate && (
             <ReschedulePanel
               days={days}

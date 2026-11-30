@@ -156,6 +156,47 @@ describe("client cancellation window and reschedule", () => {
   });
 
   it.each([
+    { lead: 9, deadlineLead: 5 },
+    { lead: 30, deadlineLead: 30 },
+  ])(
+    "hides and rejects an unpaid slot at lead $lead with deadline $deadlineLead",
+    async ({ lead, deadlineLead }) => {
+      const { service, repository, row } = setup();
+      const startsAt = new Date(NOW.getTime() + lead * 60_000);
+      Object.assign(row.booking, {
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + deadlineLead * 60_000),
+      });
+      repository.findProfile.mockResolvedValue({
+        professional: { id: "p", accountId: "a", minLeadMinutes: 0 },
+        account: {
+          timezone: row.timezone,
+          slotStepMin: 1,
+          accessStatus: "active",
+          accessUntil: new Date("2999-01-01T00:00:00Z"),
+        },
+      });
+      repository.listWeekly.mockResolvedValue([
+        { dayOfWeek: 4, startMinute: 540, endMinute: 780 },
+      ]);
+
+      const slots = await service.rescheduleSlots(token, "2026-11-05");
+      expect(slots.slots.map((slot) => slot.startsAt)).not.toContainEqual(
+        startsAt,
+      );
+      expect(slots.slots.map((slot) => slot.startsAt)).toContainEqual(
+        new Date(NOW.getTime() + Math.max(10, deadlineLead + 1) * 60_000),
+      );
+      await expect(
+        service.reschedule({ token, startsAt }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(repository.replaceBooking).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     { booked: 7000, kept: 7000 },
     // A booking from before prices were stored takes the current one.
     { booked: null, kept: 8000 },
@@ -244,6 +285,22 @@ describe("client cancellation window and reschedule", () => {
     });
     expect(repository.replaceBooking.mock.invocationCallOrder[0]).toBeLessThan(
       recordNotice.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("keeps the pay-at-venue decision and its resolution timestamp on a move", async () => {
+    const { service, repository, row } = setup();
+    Object.assign(row.booking, { payAtVenue: true, depositResolvedAt: NOW });
+
+    await service.reschedule({ token, startsAt: next });
+
+    expect(repository.replaceBooking).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "old",
+      expect.objectContaining({ payAtVenue: true, depositResolvedAt: NOW }),
+      NOW,
+      NOW,
     );
   });
 

@@ -257,6 +257,52 @@ describe("reservation container", () => {
     expect(receipt).toHaveAttribute("referrerpolicy", "no-referrer");
   });
 
+  it.each([undefined, "reactivated"])(
+    "lets the client change an upcoming pending receipt (late outcome: %s)",
+    async (lateDeposit) => {
+      api.get.mockResolvedValue(
+        view({
+          status: "pending_deposit",
+          hasDepositProof: true,
+          lateDeposit,
+          deposit: {
+            amount: 5000,
+            alias: null,
+            holdExpiresAt: null,
+            proofUploaded: true,
+          },
+        }),
+      );
+      wrap();
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Cambiar comprobante" }),
+      );
+      expect(
+        screen.getByLabelText("Comprobante de la transferencia"),
+      ).toBeVisible();
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows neutral follow-up copy for a receipt saved without reactivation", async () => {
+    api.get.mockResolvedValue(
+      view({
+        status: "expired",
+        isUpcoming: false,
+        depositExpired: true,
+        lateDeposit: "follow_up",
+        hasDepositProof: true,
+      }),
+    );
+    wrap();
+
+    expect(await screen.findByText(/para que revise la seña/i)).toBeVisible();
+    expect(
+      screen.queryByText(/el lugar ya fue tomado/i),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(["cancelled", "expired", "pending_deposit"])(
     "shows a released slot after hold expiry (status=%s)",
     async (status) => {

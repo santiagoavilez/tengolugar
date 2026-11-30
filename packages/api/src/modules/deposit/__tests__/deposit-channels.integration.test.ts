@@ -57,7 +57,11 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
   vi.stubEnv("VAPID_PRIVATE_KEY", "test");
   vi.stubEnv("VAPID_SUBJECT", "mailto:test@example.test");
   const db = testDb();
-  const now = new Date("2026-11-09T12:00:00Z"); // Monday 09:00 in Buenos Aires.
+  // Receipt writes use Postgres time, so simulated appointments must still
+  // be in the real future. Keep 09:00 Buenos Aires for the schedule fixture.
+  const now = new Date();
+  now.setUTCDate(now.getUTCDate() + 1);
+  now.setUTCHours(12, 0, 0, 0);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
   const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
@@ -86,7 +90,7 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
   if (!service) throw new Error("missing service fixture");
   await db.insert(WeeklySchedule).values({
     ...owner,
-    dayOfWeek: 1,
+    dayOfWeek: now.getUTCDay(),
     startMinute: 540,
     endMinute: 1080,
   });

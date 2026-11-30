@@ -7,7 +7,7 @@ import type { RouterOutputs } from "@acme/api";
 import { DepositProof } from "./deposit-proof";
 
 type Deposit = NonNullable<RouterOutputs["publicBooking"]["get"]["deposit"]>;
-export type LateProofOutcome = "reactivated" | "taken";
+export type LateProofOutcome = "reactivated" | "taken" | "follow_up";
 
 const MAX_PROOF_BYTES = 4 * 1024 * 1024;
 const UPLOAD_ERROR = "No pudimos subir el comprobante. Probá de nuevo.";
@@ -16,6 +16,8 @@ export function DepositProofContainer(props: {
   deposit: Deposit;
   token: string;
   late?: boolean;
+  reactivated?: boolean;
+  canReplace?: boolean;
   onChanged: (outcome?: LateProofOutcome) => void;
 }) {
   const { deposit, token, onChanged } = props;
@@ -24,11 +26,14 @@ export function DepositProofContainer(props: {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [uploaded, setUploaded] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [error, setError] = useState<string>();
   const [copyMessage, setCopyMessage] = useState<string>();
-  const received = deposit.proofUploaded || uploaded;
+  const received = !replacing && (deposit.proofUploaded || uploaded);
   const deadline =
-    received || props.late ? undefined : deposit.holdExpiresAt?.getTime();
+    received || props.late || replacing
+      ? undefined
+      : deposit.holdExpiresAt?.getTime();
   const secondsLeft =
     deadline === undefined
       ? null
@@ -113,10 +118,13 @@ export function DepositProofContainer(props: {
         result.ok === true
       ) {
         setUploaded(true);
+        setReplacing(false);
         setFile(null);
         const outcome = "outcome" in result ? result.outcome : undefined;
         onChanged(
-          outcome === "reactivated" || outcome === "taken"
+          outcome === "reactivated" ||
+            outcome === "taken" ||
+            outcome === "follow_up"
             ? outcome
             : undefined,
         );
@@ -145,6 +153,9 @@ export function DepositProofContainer(props: {
       alias={deposit.alias}
       secondsLeft={secondsLeft}
       received={received}
+      reactivated={props.reactivated}
+      replacing={replacing}
+      onReplace={props.canReplace ? () => setReplacing(true) : undefined}
       selected={file !== null}
       previewUrl={previewImage ? previewUrl : null}
       pdfName={pdfFile?.name}
