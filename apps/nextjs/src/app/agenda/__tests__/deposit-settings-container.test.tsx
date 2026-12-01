@@ -115,6 +115,7 @@ describe("deposit settings container", () => {
         depositAmount: 5000,
         transferAlias: "ana.unas",
         holdMinutes: 60,
+        savedMode: "off",
       }),
     );
     expect(api.toast.success).toHaveBeenCalledWith("Seña guardada");
@@ -196,6 +197,7 @@ describe("deposit settings container", () => {
         depositAmount: 5000,
         transferAlias: "ana.unas",
         holdMinutes: 30,
+        savedMode: "transfer",
       }),
     );
   });
@@ -222,6 +224,51 @@ describe("deposit settings container", () => {
       }),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("reloads the settings when another tab already changed the mode", async () => {
+    api.me
+      .mockResolvedValueOnce(
+        me({ depositMode: "off", depositAmount: null, transferAlias: null }),
+      )
+      .mockResolvedValue(
+        me({
+          depositMode: "transfer",
+          depositAmount: 5000,
+          transferAlias: "ana.unas",
+        }),
+      );
+    api.updateDeposit.mockRejectedValue(
+      Object.assign(
+        new Error("La seña cambió en otra pestaña o dispositivo."),
+        {
+          data: { code: "CONFLICT" },
+        },
+      ),
+    );
+    wrap();
+    fireEvent.click(await depositSwitch());
+    fireEvent.change(screen.getByLabelText("Monto de la seña en pesos"), {
+      target: { value: "5000" },
+    });
+    fireEvent.change(screen.getByLabelText("Alias para transferencias"), {
+      target: { value: "ana.unas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Sí, cobrar seña",
+      }),
+    );
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalled());
+    // The screen now shows what is really saved.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("switch", { name: "Cobrar seña" }),
+      ).toHaveAttribute("aria-checked", "true"),
+    );
+    expect(api.me).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the saved state when the warning is cancelled", async () => {

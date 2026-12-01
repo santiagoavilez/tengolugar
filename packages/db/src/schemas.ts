@@ -335,6 +335,14 @@ export const DepositSettingsSchema = z
       });
   });
 
+/**
+ * The save also names the mode the screen loaded (`savedMode`): a tab left open
+ * from before a change elsewhere must not switch deposits back silently.
+ */
+export const UpdateDepositSchema = DepositSettingsSchema.and(
+  z.object({ savedMode: z.enum(depositMode.enumValues) }),
+);
+
 export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
 
 /** A gallery photo the barber just uploaded (its Cloudinary public id). */

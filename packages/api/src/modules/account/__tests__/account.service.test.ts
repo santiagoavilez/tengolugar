@@ -155,6 +155,25 @@ describe("account service", () => {
     });
   });
 
+  it("updateDeposit refuses a save from a screen that loaded another mode", async () => {
+    const { service, repository } = createTestService();
+    repository.updateDeposit.mockResolvedValueOnce("mode_changed");
+
+    await expect(
+      service.updateDeposit("a", "p", {
+        depositMode: "off",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+        holdMinutes: 30,
+        savedMode: "off",
+      }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message:
+        "La seña cambió en otra pestaña o dispositivo. Revisá cómo quedó y volvé a guardar.",
+    });
+  });
+
   it("updateDeposit saves through the repository and answers NOT_FOUND for a missing professional", async () => {
     const { service, repository } = createTestService();
     const settings = {
@@ -162,6 +181,7 @@ describe("account service", () => {
       depositAmount: 5000,
       transferAlias: "ana.unas",
       holdMinutes: 30,
+      savedMode: "off" as const,
     };
     repository.updateDeposit.mockResolvedValueOnce({ saved: true });
     repository.updateDeposit.mockResolvedValueOnce(null);

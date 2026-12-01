@@ -195,15 +195,18 @@ describe("account repository (real Postgres)", () => {
       depositAmount: 5000,
       transferAlias: "ana.unas",
       holdMinutes: 60,
+      savedMode: "off" as const,
     };
 
     const saved = await repo().updateDeposit(account.id, professional.id, on);
-    expect(saved?.professional).toMatchObject({
-      depositMode: "transfer" as const,
-      depositAmount: 5000,
-      transferAlias: "ana.unas",
+    expect(saved).toMatchObject({
+      professional: {
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+      },
+      account: { holdMinutes: 60 },
     });
-    expect(saved?.account.holdMinutes).toBe(60);
     expect(
       await repo().updateDeposit(other.id, professional.id, on),
     ).toBeNull();
@@ -213,12 +216,39 @@ describe("account repository (real Postgres)", () => {
       depositMode: "off",
       depositAmount: null,
       transferAlias: null,
+      savedMode: "transfer",
     });
-    expect(off?.professional).toMatchObject({
-      depositMode: "off",
-      depositAmount: null,
-      transferAlias: null,
+    expect(off).toMatchObject({
+      professional: {
+        depositMode: "off",
+        depositAmount: null,
+        transferAlias: null,
+      },
     });
+  });
+
+  it("updateDeposit refuses a save from a screen that still shows the old mode", async () => {
+    const account = await seedAccount("stale");
+    const professional = await seedProfessional(account.id, "stale");
+    const on = {
+      depositMode: "transfer" as const,
+      depositAmount: 5000,
+      transferAlias: "ana.unas",
+      holdMinutes: 60,
+      savedMode: "off" as const,
+    };
+    await repo().updateDeposit(account.id, professional.id, on);
+
+    // A tab opened while deposits were off saves new terms with the switch off.
+    expect(
+      await repo().updateDeposit(account.id, professional.id, {
+        ...on,
+        depositMode: "off",
+        depositAmount: 7000,
+      }),
+    ).toBe("mode_changed");
+    const [row] = await testDb().select().from(Professional);
+    expect(row).toMatchObject({ depositMode: "transfer", depositAmount: 5000 });
   });
 
   it("the database refuses enabled deposits without an amount and an alias", async () => {
@@ -231,6 +261,7 @@ describe("account repository (real Postgres)", () => {
         depositAmount: 5000,
         transferAlias: "  ",
         holdMinutes: 30,
+        savedMode: "off",
       }),
     ).rejects.toSatisfy((error) => pgErrorCode(error) === "23514");
     const [row] = await testDb().select().from(Professional);

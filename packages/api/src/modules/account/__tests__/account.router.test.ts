@@ -177,6 +177,7 @@ describe("account router", () => {
       depositAmount: 5000,
       transferAlias: "  ana.unas  ",
       holdMinutes: 30,
+      savedMode: "off",
       accountId: "evil",
       professionalId: "evil",
     } as any);
@@ -189,8 +190,21 @@ describe("account router", () => {
         depositAmount: 5000,
         transferAlias: "ana.unas",
         holdMinutes: 30,
+        savedMode: "off",
       },
     );
+  });
+
+  it("updateDeposit refuses a save that does not say which mode the form loaded", async () => {
+    await expect(
+      as("user_1").updateDeposit({
+        depositMode: "off",
+        depositAmount: null,
+        transferAlias: null,
+        holdMinutes: 30,
+      } as any),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateDeposit).not.toHaveBeenCalled();
   });
 
   it("updateDeposit refuses to turn deposits on without an amount and an alias", async () => {
@@ -200,6 +214,7 @@ describe("account router", () => {
         depositAmount: null,
         transferAlias: null,
         holdMinutes: 30,
+        savedMode: "off",
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mockService.updateDeposit).not.toHaveBeenCalled();

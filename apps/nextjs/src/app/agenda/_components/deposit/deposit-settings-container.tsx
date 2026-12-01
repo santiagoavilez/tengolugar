@@ -24,7 +24,14 @@ export function DepositSettingsContainer() {
           queryKey: trpc.account.me.queryKey(),
         });
       },
-      onError: (error) => toast.error(errorMessage(error)),
+      onError: async (error) => {
+        toast.error(errorMessage(error));
+        // Changed in another tab or device: show what is really saved.
+        if (error.data?.code === "CONFLICT")
+          await queryClient.invalidateQueries({
+            queryKey: trpc.account.me.queryKey(),
+          });
+      },
     }),
   );
 
@@ -48,7 +55,9 @@ export function DepositSettingsContainer() {
           holdMinutes: account.holdMinutes,
         }}
         isPending={save.isPending}
-        onSubmit={(values) => save.mutate(values)}
+        onSubmit={(values) =>
+          save.mutate({ ...values, savedMode: professional.depositMode })
+        }
       />
     );
   };

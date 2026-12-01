@@ -2,12 +2,12 @@ import type { TRPCRouterRecord } from "@trpc/server";
 
 import {
   CheckSlugSchema,
-  DepositSettingsSchema,
   EditProfileSchema,
   OnboardSchema,
   SignupRequestPhoneCodeSchema,
   SignupVerifyPhoneCodeSchema,
   UpdateAccountSettingsSchema,
+  UpdateDepositSchema,
   UpdatePhotoSchema,
   UpdateProfileSchema,
 } from "@acme/db";
@@ -76,7 +76,7 @@ export const createAccountRouter = () =>
       ),
     // Ajustes → Seña: opt-in deposits, their terms and the hold, saved together.
     updateDeposit: nonDemoProfessionalProcedure
-      .input(DepositSettingsSchema)
+      .input(UpdateDepositSchema)
       .mutation(({ ctx, input }) =>
         service.updateDeposit(ctx.accountId, ctx.professionalId, input),
       ),

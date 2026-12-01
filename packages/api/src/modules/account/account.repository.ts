@@ -208,9 +208,23 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
   const updateDeposit = (
     accountId: string,
     professionalId: string,
-    input: DepositSettingsInput,
+    input: DepositSettingsInput & {
+      savedMode: DepositSettingsInput["depositMode"];
+    },
   ) =>
     db.transaction(async (tx) => {
+      const owner = and(
+        eq(Professional.accountId, accountId),
+        eq(Professional.id, professionalId),
+      );
+      const [current] = await tx
+        .select({ depositMode: Professional.depositMode })
+        .from(Professional)
+        .where(owner)
+        .for("update");
+      if (!current) return null;
+      if (current.depositMode !== input.savedMode)
+        return "mode_changed" as const;
       const updatedAt = new Date();
       const [professional] = await tx
         .update(Professional)
