@@ -356,6 +356,12 @@ describe("public booking (real Postgres)", () => {
         lateProof: true,
         depositProofPublicId: "too-late",
       });
+      // On reload the client sees the same "not reactivated" outcome.
+      expect(await service().get(token)).toMatchObject({
+        status: "expired",
+        lateDeposit: "follow_up",
+        hasDepositProof: true,
+      });
     },
   );
 

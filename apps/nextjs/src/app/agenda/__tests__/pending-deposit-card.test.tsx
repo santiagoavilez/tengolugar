@@ -90,6 +90,11 @@ it("explains a receipt that arrived once the appointment had started", () => {
     "text",
   );
   expect(message).toContain("cuando el turno ya había empezado");
+  // A late receipt is followed up by hand, never marked as a no-show here.
+  expect(screen.queryByText("Seña sin confirmar")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "No vino" }),
+  ).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Marcar como resuelto" }),
   ).toBeEnabled();
@@ -200,6 +205,17 @@ it("unlocks a PDF receipt only after the professional downloads it", () => {
 
   fireEvent.click(
     screen.getByRole("link", { name: "Descargar comprobante PDF" }),
+  );
+
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();
+});
+
+it("unlocks a PDF receipt opened with the middle button too", () => {
+  setup(undefined, true);
+
+  fireEvent(
+    screen.getByRole("link", { name: "Descargar comprobante PDF" }),
+    new MouseEvent("auxclick", { bubbles: true, button: 1 }),
   );
 
   expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();

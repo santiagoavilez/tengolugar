@@ -110,6 +110,7 @@ export function PendingDepositCard({
           <a
             href={receipt}
             onClick={markSeen}
+            onAuxClick={markSeen}
             className="w-fit text-sm underline"
           >
             Descargar comprobante PDF
