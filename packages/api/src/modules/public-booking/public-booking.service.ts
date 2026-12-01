@@ -555,6 +555,12 @@ export const createPublicBookingService = ({
     if (ACTIVE.includes(booking.status)) return "reactivated";
   };
 
+  // Blank counts as no alias.
+  const liveAlias = (alias: string | null) => {
+    const trimmed = alias?.trim();
+    return trimmed?.length ? trimmed : null;
+  };
+
   // Explicit view of ONE booking: never the token, the client phone or private IDs.
   const view = (row: Row, status: string) => {
     const { booking: b } = row;
@@ -596,7 +602,7 @@ export const createPublicBookingService = ({
           ? {
               amount: b.depositAmount,
               // The alias stored at booking time; older rows fall back to today's.
-              alias: b.depositAlias ?? (row.transferAlias?.trim() || null),
+              alias: b.depositAlias ?? liveAlias(row.transferAlias),
               holdExpiresAt: b.holdExpiresAt,
               proofUploaded: b.depositProofUploadedAt != null,
               // Lets the page count down against this clock, not the device's.
