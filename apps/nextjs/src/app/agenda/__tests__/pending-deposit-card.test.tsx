@@ -20,7 +20,7 @@ const timeZone = "America/Argentina/Buenos_Aires";
 function setup(
   now = new Date(deposit.startsAt.getTime() - 1),
   proofIsPdf = false,
-  lateReason: "taken" | "phone_limit" | null = null,
+  lateReason: "taken" | "phone_limit" | "started" | null = null,
 ) {
   const onApprove = vi.fn();
   const onReject = vi.fn();
@@ -76,6 +76,23 @@ it("explains the phone limit and keeps staff follow-up actions", () => {
   );
   expect(message).toContain("alcanzaste el límite de turnos reservados");
   expect(message).not.toContain("tomado");
+});
+
+it("explains a receipt that arrived once the appointment had started", () => {
+  setup(deposit.startsAt, false, "started");
+
+  expect(screen.getByText("Seña tardía: el turno ya empezó")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Seña recibida" }),
+  ).not.toBeInTheDocument();
+  const chat = screen.getByRole("link", { name: "Avisarle por WhatsApp" });
+  const message = new URL(chat.getAttribute("href") ?? "").searchParams.get(
+    "text",
+  );
+  expect(message).toContain("cuando el turno ya había empezado");
+  expect(
+    screen.getByRole("button", { name: "Marcar como resuelto" }),
+  ).toBeEnabled();
 });
 
 it("links to the protected PDF instead of rendering its bytes as an image", () => {

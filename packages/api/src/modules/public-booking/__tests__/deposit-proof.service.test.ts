@@ -483,6 +483,42 @@ it("cleans only its own staged asset and replays a concurrent late receipt after
   expect(notifyBarber).not.toHaveBeenCalled();
 });
 
+it("keeps a receipt whose upload crossed the appointment start for follow-up", async () => {
+  const {
+    service,
+    repository,
+    row,
+    upload,
+    destroy,
+    recordLate,
+    notifyBarber,
+  } = createTestService();
+  repository.findByToken.mockResolvedValueOnce({
+    ...row,
+    booking: { ...booking, status: "expired", holdExpiresAt: NOW },
+  });
+  recordLate.mockResolvedValueOnce({
+    previousPublicId: null,
+    outcome: "started",
+  });
+
+  await expect(service.uploadDepositProof(TOKEN, jpeg)).resolves.toEqual({
+    ok: true,
+    outcome: "follow_up",
+  });
+
+  expect(upload).toHaveBeenCalledOnce();
+  expect(destroy).not.toHaveBeenCalled();
+  expect(notifyBarber).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    expect.objectContaining({
+      title: "Seña tardía",
+      body: expect.stringContaining("cuando el turno ya había empezado"),
+    }),
+  );
+});
+
 it("refuses an expired booking at its start without staging an asset", async () => {
   const { service, repository, row, upload } = createTestService();
   repository.findByToken.mockResolvedValueOnce({

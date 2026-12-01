@@ -274,7 +274,7 @@ describe("public booking (real Postgres)", () => {
   });
 
   it.each(["deadline", "start"] as const)(
-    "does not record a proof using time from before a lock that crosses the %s",
+    "does not revive or confirm using time from before a lock that crosses the %s",
     async (boundary) => {
       const { account, professional } = await seedBarber(`lock-${boundary}`);
       const repository = createPublicBookingRepository(bookingDb());
@@ -314,9 +314,25 @@ describe("public booking (real Postgres)", () => {
             : repository.recordDepositProof(scope, "too-late");
         await tx.execute(sql`select pg_sleep(1.1)`);
       });
-      expect(await writing).toBeNull();
+      const written = await writing;
       const stored = await testDb().query.Booking.findFirst({ where: ownsRow });
-      expect(stored?.depositProofPublicId).toBeNull();
+      if (boundary === "deadline") {
+        expect(written).toBeNull();
+        expect(stored?.depositProofPublicId).toBeNull();
+        return;
+      }
+      // The client paid and started uploading before the start: the receipt is
+      // kept for the professional's follow-up, and the booking stays expired.
+      expect(written).toEqual({
+        previousPublicId: null,
+        outcome: "started",
+      });
+      expect(stored).toMatchObject({
+        status: "expired",
+        holdExpiresAt: null,
+        lateProof: true,
+        depositProofPublicId: "too-late",
+      });
     },
   );
 

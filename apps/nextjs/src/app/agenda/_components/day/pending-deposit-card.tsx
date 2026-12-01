@@ -74,11 +74,13 @@ export function PendingDepositCard({
         deposit.clientPhone,
         lateReason === "phone_limit"
           ? `${greeting}, recibí la seña, pero no pude confirmar el turno porque alcanzaste el límite de turnos reservados. ¿Coordinamos la devolución o buscamos otro horario?`
-          : lateDepositClientMessage(
-              deposit.clientName ?? "",
-              deposit.startsAt,
-              timeZone,
-            ),
+          : lateReason === "started"
+            ? `${greeting}, recibí tu comprobante cuando el turno ya había empezado. ¿Coordinamos la devolución o buscamos otro horario?`
+            : lateDepositClientMessage(
+                deposit.clientName ?? "",
+                deposit.startsAt,
+                timeZone,
+              ),
       )
     : null;
 
@@ -88,9 +90,11 @@ export function PendingDepositCard({
         <CardTitle>
           {lateReason === "phone_limit"
             ? "Seña tardía: límite de turnos alcanzado"
-            : lateReason === "taken"
-              ? "Seña tardía: lugar tomado"
-              : "Nueva seña"}
+            : lateReason === "started"
+              ? "Seña tardía: el turno ya empezó"
+              : lateReason === "taken"
+                ? "Seña tardía: lugar tomado"
+                : "Nueva seña"}
         </CardTitle>
         <CardDescription>{deposit.clientName ?? "Cliente"}</CardDescription>
         {unresolvedStarted && (

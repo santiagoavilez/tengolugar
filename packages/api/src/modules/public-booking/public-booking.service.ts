@@ -749,10 +749,15 @@ export const createPublicBookingService = ({
             ? `${client} transfirió la seña tarde y el lugar ya estaba ocupado`
             : outcome === "follow_up"
               ? `${client} mandó la seña tarde, pero el turno no se reactivó porque alcanzó el límite de turnos. Revisá el comprobante.`
-              : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
+              : outcome === "started"
+                ? `${client} mandó la seña cuando el turno ya había empezado. Revisá el comprobante.`
+                : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
       startsAt: booking.startsAt,
       timeZone: timezone,
     });
+    // The client sees one "not reactivated" outcome; the professional, why.
+    if (outcome === "started")
+      return { ok: true as const, outcome: "follow_up" as const };
     return outcome ? { ok: true as const, outcome } : { ok: true as const };
   };
 

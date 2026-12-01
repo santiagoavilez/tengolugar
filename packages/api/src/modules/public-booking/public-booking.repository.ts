@@ -418,7 +418,6 @@ export const createPublicBookingRepository = (
       if (booking.clientPhone)
         await lockPhone(tx, professionalId, booking.clientPhone);
       const at = await readProofTime(tx, scope);
-      if (booking.startsAt <= at) return null;
       const state = lateDepositState(booking, at);
       if (state !== "expired") return null;
 
@@ -429,6 +428,15 @@ export const createPublicBookingRepository = (
         updatedAt: at,
       };
       const previousPublicId = booking.depositProofPublicId;
+      if (booking.startsAt <= at) {
+        // The service admits uploads only before the start, so this one crossed it
+        // while storing: the client paid, so keep the receipt for staff, never revive.
+        await tx
+          .update(Booking)
+          .set({ ...proof, status: "expired", holdExpiresAt: null })
+          .where(proofScope(scope));
+        return { previousPublicId, outcome: "started" as const };
+      }
       if (booking.clientPhone) {
         const upcoming = await countUpcomingByPhone(
           tx,

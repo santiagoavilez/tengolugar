@@ -54,8 +54,9 @@ export const createDepositRepository = (db: typeof Db) => {
         amount: Booking.depositAmount,
         uploadedAt: Booking.depositProofUploadedAt,
         receiptRevision,
-        lateReason: sql<"taken" | "phone_limit" | null>`case
+        lateReason: sql<"taken" | "phone_limit" | "started" | null>`case
           when ${Booking.status} <> 'expired' then null
+          when ${Booking.depositProofUploadedAt} >= ${Booking.startsAt} then 'started'
           when ${Booking.holdExpiresAt} is null then 'phone_limit'
           else 'taken'
         end`,

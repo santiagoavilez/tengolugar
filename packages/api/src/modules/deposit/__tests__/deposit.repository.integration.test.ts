@@ -122,6 +122,19 @@ describe("deposit repositories (real Postgres)", () => {
     ]);
   });
 
+  it("projects a receipt that arrived after the start apart from the phone cap", async () => {
+    const own = await seedScope("own");
+    const booking = await proofBooking(own, 2, {
+      status: "expired",
+      lateProof: true,
+      holdExpiresAt: null,
+      depositProofUploadedAt: plusHours(3),
+    });
+    await expect(repo().listPending(own, now)).resolves.toMatchObject([
+      { bookingId: booking.id, lateReason: "started" },
+    ]);
+  });
+
   it("keeps an unresolved late receipt scoped and out of pruning until it is resolved", async () => {
     const own = await seedScope("own");
     const colleague = await seedScope("colleague", own.accountId);
