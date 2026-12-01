@@ -920,6 +920,16 @@ describe("DepositSettingsSchema", () => {
   });
 
   it("only takes the offered hold times", () => {
+    // Every message, not just the last: the form shows the first one.
+    for (const holdMinutes of [0, 1441, 30.5])
+      expect(
+        new Set(
+          DepositSettingsSchema.safeParse({
+            ...on,
+            holdMinutes,
+          }).error?.issues.map((i) => i.message),
+        ),
+      ).toEqual(new Set(["Elegí un plazo de 15, 30, 60 o 120 minutos."]));
     expect(messages({ ...on, holdMinutes: 45 })).toEqual({
       holdMinutes: "Elegí un plazo de 15, 30, 60 o 120 minutos.",
     });

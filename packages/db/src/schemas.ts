@@ -311,7 +311,11 @@ export const DepositSettingsSchema = z
       .nullable()
       .transform((value) => (value === "" ? null : value)),
     // Today's choices apply only while on: a stored older hold must not block turning off.
-    holdMinutes: z.number().int().min(1).max(1440),
+    holdMinutes: z
+      .number()
+      .int("Elegí un plazo de 15, 30, 60 o 120 minutos.")
+      .min(1, "Elegí un plazo de 15, 30, 60 o 120 minutos.")
+      .max(1440, "Elegí un plazo de 15, 30, 60 o 120 minutos."),
   })
   .superRefine((value, ctx) => {
     if (value.depositMode !== "transfer") return;
