@@ -50,7 +50,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # pr-guard diffs origin/<base>...HEAD, so it needs full history.
           fetch-depth: 0

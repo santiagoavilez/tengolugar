@@ -41,7 +41,7 @@ jobs:
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
       TARGET_URL: postgres://postgres@localhost:5432/restore_check
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Check secrets
         run: |
@@ -70,7 +70,7 @@ jobs:
           rm db.dump
           echo "DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ env.DATE }}
           path: db.dump.gpg
