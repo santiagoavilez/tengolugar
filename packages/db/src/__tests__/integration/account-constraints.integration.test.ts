@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -28,6 +29,44 @@ describe("account model constraints (real migrations on Postgres)", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(truncateAll);
+
+  describe("Transfer deposit terms", () => {
+    it.each([
+      { depositAmount: null, transferAlias: "ana.unas" },
+      { depositAmount: 5000, transferAlias: null },
+      { depositAmount: 0, transferAlias: "ana.unas" },
+      { depositAmount: 5000, transferAlias: "   " },
+    ])("rejects transfer deposits with %o", async (terms) => {
+      const account = await seedAccount("terms");
+      const professional = await seedProfessional(account.id, "terms");
+      await expect(
+        testDb()
+          .update(Professional)
+          .set({ depositMode: "transfer", ...terms })
+          .where(eq(Professional.id, professional.id)),
+      ).rejects.toSatisfy(code(CHECK));
+    });
+
+    it("accepts transfer deposits with an amount and an alias, and off without them", async () => {
+      const account = await seedAccount("terms-ok");
+      const professional = await seedProfessional(account.id, "terms-ok");
+      const set = (values: Partial<typeof Professional.$inferInsert>) =>
+        testDb()
+          .update(Professional)
+          .set(values)
+          .where(eq(Professional.id, professional.id));
+      await set({
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+      });
+      await set({
+        depositMode: "off",
+        depositAmount: null,
+        transferAlias: null,
+      });
+    });
+  });
 
   describe("Account kind checks", () => {
     it("rejects a shop without a Clerk organization", async () => {

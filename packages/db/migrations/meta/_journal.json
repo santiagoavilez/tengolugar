@@ -218,6 +218,13 @@
       "when": 1796145158707,
       "tag": "0030_booking_deposit_alias",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796156663785,
+      "tag": "0031_deposit_terms_not_null",
+      "breakpoints": true
     }
   ]
 }

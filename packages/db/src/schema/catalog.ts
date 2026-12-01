@@ -60,10 +60,11 @@ export const Professional = pgTable(
       t.clerkUserId,
     ),
     check("professional_slug_format", sql`${t.slug} ~ '^[a-z0-9-]+$'`),
-    // Transfer deposits always have terms to show the client.
+    // Transfer deposits always have terms to show the client. coalesce: a NULL
+    // term would make the check NULL, and Postgres accepts a NULL check.
     check(
       "professional_deposit_transfer_terms",
-      sql`${t.depositMode} <> 'transfer' OR (${t.depositAmount} > 0 AND length(btrim(${t.transferAlias})) > 0)`,
+      sql`${t.depositMode} <> 'transfer' OR (coalesce(${t.depositAmount}, 0) > 0 AND length(btrim(coalesce(${t.transferAlias}, ''))) > 0)`,
     ),
   ],
 );
