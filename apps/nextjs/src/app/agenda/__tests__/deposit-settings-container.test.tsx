@@ -229,6 +229,50 @@ describe("deposit settings container", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("turns deposits off keeping the terms saved just before, not the ones loaded first", async () => {
+    api.me
+      .mockResolvedValueOnce(
+        me({
+          depositMode: "transfer",
+          depositAmount: 5000,
+          transferAlias: "ana.unas",
+        }),
+      )
+      .mockResolvedValue(
+        me({
+          depositMode: "transfer",
+          depositAmount: 7000,
+          transferAlias: "ana.nuevo",
+        }),
+      );
+    wrap();
+    await depositSwitch();
+    fireEvent.change(screen.getByLabelText("Monto de la seña en pesos"), {
+      target: { value: "7000" },
+    });
+    fireEvent.change(screen.getByLabelText("Alias para transferencias"), {
+      target: { value: "ana.nuevo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(await depositSwitch());
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Sí, dejar de cobrar",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.updateDeposit.mock.calls[1]?.[0]).toMatchObject({
+        depositMode: "off",
+        depositAmount: 7000,
+        transferAlias: "ana.nuevo",
+      }),
+    );
+  });
+
   it("reloads the settings when another tab already changed the mode", async () => {
     api.me
       .mockResolvedValueOnce(

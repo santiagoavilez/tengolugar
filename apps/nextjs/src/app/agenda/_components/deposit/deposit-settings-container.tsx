@@ -46,8 +46,14 @@ export function DepositSettingsContainer() {
     const { account, professional } = me.data;
     return (
       <DepositSettingsForm
-        // Remount on every saved state so the switch compares against it.
-        key={professional.depositMode}
+        // Remount on every saved state, so the switch and the reset of the
+        // hidden terms compare against what is really saved.
+        key={[
+          professional.depositMode,
+          professional.depositAmount,
+          professional.transferAlias,
+          account.holdMinutes,
+        ].join("|")}
         defaultValues={{
           depositMode: professional.depositMode,
           depositAmount: professional.depositAmount,
