@@ -907,6 +907,12 @@ describe("DepositSettingsSchema", () => {
     },
   );
 
+  it("keeps a stored hold outside today's choices while deposits are off", () => {
+    expect(messages({ ...on, depositMode: "off", holdMinutes: 45 })).toEqual(
+      {},
+    );
+  });
+
   it("keeps a stored alias in any shape while deposits are off", () => {
     expect(messages({ ...on, depositMode: "off", transferAlias: "x" })).toEqual(
       {},

@@ -310,10 +310,17 @@ export const DepositSettingsSchema = z
       .max(255, "Máximo 255 caracteres")
       .nullable()
       .transform((value) => (value === "" ? null : value)),
-    holdMinutes: HOLD_MINUTES,
+    // Today's choices apply only while on: a stored older hold must not block turning off.
+    holdMinutes: z.number().int().min(1).max(1440),
   })
   .superRefine((value, ctx) => {
     if (value.depositMode !== "transfer") return;
+    if (!DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value.holdMinutes))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["holdMinutes"],
+        message: "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+      });
     if (!value.depositAmount)
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

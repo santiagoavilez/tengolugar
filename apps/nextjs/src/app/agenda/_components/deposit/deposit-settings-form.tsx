@@ -82,11 +82,20 @@ export function DepositSettingsForm(props: {
             role="switch"
             aria-checked={enabled}
             aria-labelledby="deposit-enabled-label"
-            onClick={() =>
+            onClick={() => {
+              // Turning off hides the terms: put back what is saved, so a half-typed
+              // value nobody can see neither blocks the save nor gets stored.
+              if (enabled)
+                for (const field of [
+                  "depositAmount",
+                  "transferAlias",
+                  "holdMinutes",
+                ] as const)
+                  form.resetField(field);
               form.setValue("depositMode", enabled ? "off" : "transfer", {
                 shouldDirty: true,
-              })
-            }
+              });
+            }}
             className={cn(
               "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               enabled ? "bg-primary" : "bg-input",

@@ -39,12 +39,15 @@ vi.mock("~/trpc/react", () => ({
   }),
 }));
 
-const me = (deposit: {
-  depositMode: "off" | "transfer";
-  depositAmount: number | null;
-  transferAlias: string | null;
-}) => ({
-  account: { timezone: "America/Argentina/Buenos_Aires", holdMinutes: 30 },
+const me = (
+  deposit: {
+    depositMode: "off" | "transfer";
+    depositAmount: number | null;
+    transferAlias: string | null;
+  },
+  holdMinutes = 30,
+) => ({
+  account: { timezone: "America/Argentina/Buenos_Aires", holdMinutes },
   professional: deposit,
 });
 
@@ -269,6 +272,63 @@ describe("deposit settings container", () => {
       ).toHaveAttribute("aria-checked", "true"),
     );
     expect(api.me).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns deposits off with a hold from before today's choices", async () => {
+    api.me.mockResolvedValue(
+      me(
+        {
+          depositMode: "transfer",
+          depositAmount: 5000,
+          transferAlias: "ana.unas",
+        },
+        45,
+      ),
+    );
+    wrap();
+    fireEvent.click(await depositSwitch());
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "¿Dejar de cobrar seña?" }),
+      ).getByRole("button", { name: "Sí, dejar de cobrar" }),
+    );
+
+    await waitFor(() =>
+      expect(api.updateDeposit.mock.calls[0]?.[0]).toMatchObject({
+        depositMode: "off",
+        holdMinutes: 45,
+      }),
+    );
+  });
+
+  it("drops half-typed terms that the switch now hides", async () => {
+    api.me.mockResolvedValue(
+      me({
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+      }),
+    );
+    wrap();
+    const toggle = await depositSwitch();
+    fireEvent.change(screen.getByLabelText("Alias para transferencias"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Sí, dejar de cobrar",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.updateDeposit.mock.calls[0]?.[0]).toMatchObject({
+        depositMode: "off",
+        transferAlias: "ana.unas",
+      }),
+    );
   });
 
   it("keeps the saved state when the warning is cancelled", async () => {
