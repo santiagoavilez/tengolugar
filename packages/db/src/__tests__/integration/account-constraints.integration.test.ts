@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -65,6 +66,49 @@ describe("account model constraints (real migrations on Postgres)", () => {
         depositAmount: null,
         transferAlias: null,
       });
+    });
+
+    it("migration 0031 turns off transfer deposits stored without terms instead of failing", async () => {
+      const account = await seedAccount("terms-0031");
+      const professional = await seedProfessional(account.id, "terms-0031");
+      // Back to the check before 0031, which let NULL terms through (NULL > 0 is unknown).
+      await testDb().execute(
+        sql.raw(`ALTER TABLE "professional" DROP CONSTRAINT "professional_deposit_transfer_terms";
+          ALTER TABLE "professional" ADD CONSTRAINT "professional_deposit_transfer_terms" CHECK ("professional"."deposit_mode" <> 'transfer' OR ("professional"."deposit_amount" > 0 AND length(btrim("professional"."transfer_alias")) > 0));`),
+      );
+      await testDb()
+        .update(Professional)
+        .set({
+          depositMode: "transfer",
+          depositAmount: 5000,
+          transferAlias: null,
+        })
+        .where(eq(Professional.id, professional.id));
+
+      const migration = readFileSync(
+        new URL(
+          "../../../migrations/0031_deposit_terms_not_null.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      for (const statement of migration.split("--> statement-breakpoint"))
+        await testDb().execute(sql.raw(statement));
+
+      const [row] = await testDb()
+        .select({
+          depositMode: Professional.depositMode,
+          depositAmount: Professional.depositAmount,
+        })
+        .from(Professional)
+        .where(eq(Professional.id, professional.id));
+      expect(row).toEqual({ depositMode: "off", depositAmount: 5000 });
+      await expect(
+        testDb()
+          .update(Professional)
+          .set({ depositMode: "transfer" })
+          .where(eq(Professional.id, professional.id)),
+      ).rejects.toSatisfy(code(CHECK));
     });
   });
 
