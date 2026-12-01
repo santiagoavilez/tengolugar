@@ -146,12 +146,17 @@ describe("deposit repositories (real Postgres)", () => {
       now: () => now,
     });
     const access = { kind: "individual" } as const;
-    const proof = await proxy.openProof(own, access, late.id);
+    const proof = await proxy.openProof(
+      own,
+      access,
+      late.id,
+      revision("proof-2"),
+    );
     await expect(new Response(proof.body).text()).resolves.toBe(
       "private late proof",
     );
     await expect(
-      proxy.openProof(colleague, access, late.id),
+      proxy.openProof(colleague, access, late.id, revision("proof-2")),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(read).toHaveBeenCalledOnce();
     expect(await pruneRepo().findExpiredProofs(plusHours(-720), 20)).toEqual(
@@ -253,13 +258,23 @@ describe("deposit repositories (real Postgres)", () => {
     await expect(
       repo().listPending({ ...own, accountId: abroad.accountId }, now),
     ).resolves.toEqual([]);
-    await expect(repo().findProof(own, foreign.id)).resolves.toBeUndefined();
     await expect(
-      repo().findProof({ ...own, accountId: abroad.accountId }, earlier.id),
+      repo().findProof(own, foreign.id, revision("proof-3")),
     ).resolves.toBeUndefined();
-    await expect(repo().findProof(own, earlier.id)).resolves.toEqual({
-      publicId: "proof-3",
-    });
+    await expect(
+      repo().findProof(
+        { ...own, accountId: abroad.accountId },
+        earlier.id,
+        revision("proof-3"),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo().findProof(own, earlier.id, revision("proof-3")),
+    ).resolves.toEqual({ publicId: "proof-3" });
+    // A card opened before the client replaced the receipt never gets the new one.
+    await expect(
+      repo().findProof(own, earlier.id, revision("replaced-proof")),
+    ).resolves.toBeUndefined();
   });
 
   it("guards approvals and rejections by both tenant IDs, live hold and pending status", async () => {

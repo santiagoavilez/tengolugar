@@ -133,7 +133,12 @@ export const createDepositRepository = (db: typeof Db) => {
     return updated;
   };
 
-  const findProof = async (scope: DepositScope, id: string) => {
+  // Only the revision the card showed: a replaced receipt is never served in its place.
+  const findProof = async (
+    scope: DepositScope,
+    id: string,
+    revision: string,
+  ) => {
     const [proof] = await db
       .select({ publicId: Booking.depositProofPublicId })
       .from(Booking)
@@ -142,6 +147,7 @@ export const createDepositRepository = (db: typeof Db) => {
           owns(scope),
           eq(Booking.id, id),
           isNotNull(Booking.depositProofPublicId),
+          eq(receiptRevision, revision),
         ),
       )
       .limit(1);

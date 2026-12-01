@@ -94,6 +94,16 @@ beforeEach(() => {
   api.refresh.mockResolvedValue(undefined);
 });
 
+// Decisions unlock once the receipt image is on screen (next/image reports it after decoding).
+const openReceipt = async () => {
+  fireEvent.load(
+    await screen.findByRole("img", { name: "Comprobante de seña" }),
+  );
+  const reject = screen.getByRole("button", { name: "Rechazar comprobante" });
+  await waitFor(() => expect(reject).toBeEnabled());
+  return reject;
+};
+
 it("shows the late receipt for a taken slot and resolves it without approving", async () => {
   api.list
     .mockReset()
@@ -147,7 +157,8 @@ function setup() {
 
 it("submits approval for the card booking and refreshes both the queue and agenda", async () => {
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Seña recibida" }));
+  await openReceipt();
+  fireEvent.click(screen.getByRole("button", { name: "Seña recibida" }));
   await waitFor(() =>
     expect(api.approve).toHaveBeenCalledWith(
       { bookingId: "booking-id", receiptRevision },
@@ -163,9 +174,7 @@ it("submits approval for the card booking and refreshes both the queue and agend
 
 it("submits the selected rejection reason for the card booking and refreshes both views", async () => {
   setup();
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Rechazar comprobante" }),
-  );
+  fireEvent.click(await openReceipt());
   fireEvent.change(screen.getByRole("combobox"), {
     target: { value: "other" },
   });
@@ -191,9 +200,7 @@ it.each(["2984 123456", "interno 7"])(
       .mockResolvedValueOnce([{ ...deposit, clientPhone }])
       .mockResolvedValue([]);
     setup();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Rechazar comprobante" }),
-    );
+    fireEvent.click(await openReceipt());
     fireEvent.change(screen.getByRole("combobox"), {
       target: { value: "not_received" },
     });
@@ -230,7 +237,8 @@ it("refreshes both views when the deposit was already resolved elsewhere, so the
     new Error("Esta seña ya fue resuelta o venció."),
   );
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Seña recibida" }));
+  await openReceipt();
+  fireEvent.click(screen.getByRole("button", { name: "Seña recibida" }));
   await waitFor(() =>
     expect(screen.queryByText("Nueva seña")).not.toBeInTheDocument(),
   );

@@ -2,6 +2,7 @@ import type { Browser } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { signInAsE2EUser } from "./helpers/auth";
+import { PHOTO } from "./helpers/cloudinary";
 import {
   readBooking,
   resetBookingRateLimit,
@@ -33,6 +34,12 @@ const localTime = (date: Date) =>
 /** A signed-in barber in their own browser context: the visitor stays anonymous. */
 const barberPage = async (browser: Browser) => {
   const context = await browser.newContext({ baseURL: BASE_URL });
+  // Seeded receipts are not in Cloudinary: serve the card a real image so it
+  // loads, which is what unlocks "Seña recibida" and "Rechazar comprobante".
+  await context.route(
+    /\/api\/deposit-proof\/[0-9a-f-]{36}\?revision=/,
+    (route) => route.fulfill({ path: PHOTO, contentType: "image/png" }),
+  );
   const page = await context.newPage();
   await signInAsE2EUser(page);
   return { page, close: () => context.close() };

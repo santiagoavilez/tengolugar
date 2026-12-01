@@ -116,16 +116,32 @@ it("requires a receipt revision for every decision on a pending deposit", async 
 
 it("keeps receipt bytes out of the app router but uses the same Clerk scope", async () => {
   expect(createDepositRouter()).not.toHaveProperty("openProof");
+  const receiptRevision = "b".repeat(32);
   await openDepositProof(
     { auth: { userId: "owner" }, db: {} } as TRPCContext,
     bookingId,
+    receiptRevision,
   );
-  expect(service.openProof).toHaveBeenCalledWith(scope, access, bookingId);
+  expect(service.openProof).toHaveBeenCalledWith(
+    scope,
+    access,
+    bookingId,
+    receiptRevision,
+  );
   await expect(
     openDepositProof(
       { auth: { userId: null }, db: {} } as TRPCContext,
       bookingId,
+      receiptRevision,
     ),
   ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  // Without the revision the card showed, no receipt is served.
+  await expect(
+    openDepositProof(
+      { auth: { userId: "owner" }, db: {} } as TRPCContext,
+      bookingId,
+      "",
+    ),
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   expect(service.openProof).toHaveBeenCalledTimes(1);
 });

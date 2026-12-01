@@ -80,12 +80,20 @@ export const createDepositRouter = () =>
 const createReceiptCaller = createCallerFactory(
   createTRPCRouter({
     openProof: professionalProcedure
-      .input(DepositBookingSchema)
+      .input(ResolveDepositSchema)
       .query(({ ctx, input }) =>
-        deposits.openProof(scope(ctx), individual, input.bookingId),
+        deposits.openProof(
+          scope(ctx),
+          individual,
+          input.bookingId,
+          input.receiptRevision,
+        ),
       ),
   }),
 );
 
-export const openDepositProof = (ctx: TRPCContext, bookingId: string) =>
-  createReceiptCaller(ctx).openProof({ bookingId });
+export const openDepositProof = (
+  ctx: TRPCContext,
+  bookingId: string,
+  receiptRevision: string,
+) => createReceiptCaller(ctx).openProof({ bookingId, receiptRevision });

@@ -190,11 +190,15 @@ describe("professional deposits", () => {
     const { service, repository, proofs } = createTestService();
     repository.findProof.mockResolvedValue(undefined);
     await expect(
-      service.openProof(scope, access, "foreign"),
+      service.openProof(scope, access, "foreign", revision),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
-    expect(repository.findProof).toHaveBeenCalledWith(scope, "foreign");
+    expect(repository.findProof).toHaveBeenCalledWith(
+      scope,
+      "foreign",
+      revision,
+    );
     expect(proofs.read).not.toHaveBeenCalled();
   });
 
@@ -203,7 +207,9 @@ describe("professional deposits", () => {
     const body = new ReadableStream();
     repository.findProof.mockResolvedValue({ publicId: "private" });
     proofs.read.mockResolvedValue({ body, contentType: "image/png" });
-    await expect(service.openProof(scope, access, "id")).resolves.toEqual({
+    await expect(
+      service.openProof(scope, access, "id", revision),
+    ).resolves.toEqual({
       body,
       contentType: "image/png",
     });
@@ -217,7 +223,7 @@ describe("professional deposits", () => {
       () => service.pendingDeposits(scope, member, "member"),
       () => service.approveDeposit(scope, member, "id", revision),
       () => service.rejectDeposit(scope, member, "id", "other", revision),
-      () => service.openProof(scope, member, "id"),
+      () => service.openProof(scope, member, "id", revision),
     ]) {
       await expect(action()).rejects.toMatchObject({ code: "FORBIDDEN" });
     }

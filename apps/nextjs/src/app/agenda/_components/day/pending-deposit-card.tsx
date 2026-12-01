@@ -56,6 +56,10 @@ export function PendingDepositCard({
   const [reason, setReason] = useState<DepositRejectionReason | "">("");
   const reasonId = useId();
   const receipt = `/api/deposit-proof/${deposit.bookingId}?revision=${deposit.receiptRevision}`;
+  // Approving or rejecting needs THIS receipt on screen; a replacement locks it again.
+  const [seenRevision, setSeenRevision] = useState<string | null>(null);
+  const seen = seenRevision === deposit.receiptRevision;
+  const markSeen = () => setSeenRevision(deposit.receiptRevision);
   const lateReason = deposit.lateReason;
   const unresolvedStarted = !lateReason && deposit.startsAt <= now;
   const startsAt = new Intl.DateTimeFormat("es-AR", {
@@ -99,7 +103,11 @@ export function PendingDepositCard({
           {deposit.amount !== null && <> · {formatPrice(deposit.amount)}</>}
         </p>
         {deposit.proofIsPdf ? (
-          <a href={receipt} className="w-fit text-sm underline">
+          <a
+            href={receipt}
+            onClick={markSeen}
+            className="w-fit text-sm underline"
+          >
             Descargar comprobante PDF
           </a>
         ) : (
@@ -114,11 +122,17 @@ export function PendingDepositCard({
               unoptimized
               src={receipt}
               alt="Comprobante de seña"
+              onLoad={markSeen}
               width={160}
               height={112}
               className="h-28 w-40 rounded-md border object-contain"
             />
           </a>
+        )}
+        {!lateReason && !seen && (
+          <p className="text-sm text-muted-foreground">
+            Mirá el comprobante para confirmarlo o rechazarlo.
+          </p>
         )}
         {rejecting && (
           <div className="flex flex-col gap-2">
@@ -172,7 +186,7 @@ export function PendingDepositCard({
               type="button"
               variant="destructive"
               size="sm"
-              disabled={busy || reason === ""}
+              disabled={busy || !seen || reason === ""}
               onClick={() => {
                 if (reason) onReject(reason);
               }}
@@ -194,7 +208,12 @@ export function PendingDepositCard({
           </>
         ) : (
           <>
-            <Button type="button" size="sm" disabled={busy} onClick={onApprove}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || !seen}
+              onClick={onApprove}
+            >
               Seña recibida
             </Button>
             <Button
@@ -210,7 +229,7 @@ export function PendingDepositCard({
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy}
+              disabled={busy || !seen}
               onClick={() => setRejecting(true)}
             >
               Rechazar comprobante

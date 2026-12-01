@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { PendingDepositCard } from "../_components/day/pending-deposit-card";
@@ -26,9 +26,9 @@ function setup(
   const onReject = vi.fn();
   const onPayAtVenue = vi.fn();
   const onNoShow = vi.fn();
-  render(
+  const card = (receiptRevision = revision) => (
     <PendingDepositCard
-      deposit={{ ...deposit, proofIsPdf, lateReason }}
+      deposit={{ ...deposit, receiptRevision, proofIsPdf, lateReason }}
       timeZone={timeZone}
       now={now}
       onApprove={onApprove}
@@ -37,10 +37,28 @@ function setup(
       onNoShow={onNoShow}
       onResolveLate={vi.fn()}
       busy={false}
-    />,
+    />
   );
-  return { onApprove, onReject, onPayAtVenue, onNoShow };
+  const { rerender } = render(card());
+  return {
+    onApprove,
+    onReject,
+    onPayAtVenue,
+    onNoShow,
+    replaceReceipt: (next: string) => rerender(card(next)),
+  };
 }
+
+// The professional has the receipt in front of them once its image loads
+// (next/image reports the load after decoding, so it lands a tick later).
+const showReceipt = async () => {
+  fireEvent.load(screen.getByRole("img", { name: "Comprobante de seña" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByText("Mirá el comprobante para confirmarlo o rechazarlo."),
+    ).not.toBeInTheDocument(),
+  );
+};
 
 it("explains the phone limit and keeps staff follow-up actions", () => {
   setup(deposit.startsAt, false, "phone_limit");
@@ -71,7 +89,7 @@ it("links to the protected PDF instead of rendering its bytes as an image", () =
   );
 });
 
-it("shows the receipt and its date, amount and service, and opens the private proxy to enlarge", () => {
+it("shows the receipt and its date, amount and service, and opens the private proxy to enlarge", async () => {
   const { onApprove } = setup();
 
   expect(screen.getByText("Nueva seña")).toBeVisible();
@@ -90,6 +108,7 @@ it("shows the receipt and its date, amount and service, and opens the private pr
     "href",
     `/api/deposit-proof/booking-id?revision=${revision}`,
   );
+  await showReceipt();
   fireEvent.click(screen.getByRole("button", { name: "Seña recibida" }));
   expect(
     screen.queryByRole("button", { name: "No vino" }),
@@ -97,8 +116,9 @@ it("shows the receipt and its date, amount and service, and opens the private pr
   expect(onApprove).toHaveBeenCalledOnce();
 });
 
-it("asks for an explicit rejection reason before submitting it", () => {
+it("asks for an explicit rejection reason before submitting it", async () => {
   const { onReject } = setup();
+  await showReceipt();
   fireEvent.click(screen.getByRole("button", { name: "Rechazar comprobante" }));
 
   const reason = screen.getByRole("combobox", { name: "Motivo del rechazo" });
@@ -117,9 +137,10 @@ it("asks for an explicit rejection reason before submitting it", () => {
   expect(onReject).toHaveBeenCalledWith("unreadable");
 });
 
-it("keeps all choices and adds the unresolved badge and no-show action at the appointment start", () => {
+it("keeps all choices and adds the unresolved badge and no-show action at the appointment start", async () => {
   const { onPayAtVenue, onNoShow } = setup(deposit.startsAt);
   expect(screen.getByText("Seña sin confirmar")).toBeVisible();
+  await showReceipt();
   expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();
   expect(
     screen.getByRole("button", { name: "Rechazar comprobante" }),
@@ -130,4 +151,55 @@ it("keeps all choices and adds the unresolved badge and no-show action at the ap
   fireEvent.click(screen.getByRole("button", { name: "No vino" }));
   expect(onPayAtVenue).toHaveBeenCalledOnce();
   expect(onNoShow).toHaveBeenCalledOnce();
+});
+
+it("keeps the receipt decisions locked until the receipt image is on screen", async () => {
+  const { onPayAtVenue } = setup();
+  const approve = screen.getByRole("button", { name: "Seña recibida" });
+  const reject = screen.getByRole("button", { name: "Rechazar comprobante" });
+  expect(approve).toBeDisabled();
+  expect(reject).toBeDisabled();
+  expect(
+    screen.getByText("Mirá el comprobante para confirmarlo o rechazarlo."),
+  ).toBeVisible();
+  // Collecting everything at the venue does not depend on the receipt.
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cobrar todo en el local" }),
+  );
+  expect(onPayAtVenue).toHaveBeenCalledOnce();
+
+  await showReceipt();
+
+  expect(approve).toBeEnabled();
+  expect(reject).toBeEnabled();
+  expect(
+    screen.queryByText("Mirá el comprobante para confirmarlo o rechazarlo."),
+  ).not.toBeInTheDocument();
+});
+
+it("unlocks a PDF receipt only after the professional downloads it", () => {
+  setup(undefined, true);
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeDisabled();
+
+  fireEvent.click(
+    screen.getByRole("link", { name: "Descargar comprobante PDF" }),
+  );
+
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();
+});
+
+it("locks the decisions again when the client replaces the receipt", async () => {
+  const { replaceReceipt } = setup();
+  await showReceipt();
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeEnabled();
+
+  replaceReceipt("b".repeat(32));
+
+  expect(screen.getByRole("button", { name: "Seña recibida" })).toBeDisabled();
+  expect(
+    screen.getByRole("img", { name: "Comprobante de seña" }),
+  ).toHaveAttribute(
+    "src",
+    `/api/deposit-proof/booking-id?revision=${"b".repeat(32)}`,
+  );
 });

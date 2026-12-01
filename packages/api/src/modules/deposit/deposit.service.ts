@@ -147,9 +147,14 @@ export const createDepositService = ({
         });
       return resolved;
     },
-    async openProof(scope: DepositScope, access: DepositAccess, id: string) {
+    async openProof(
+      scope: DepositScope,
+      access: DepositAccess,
+      id: string,
+      revision: string,
+    ) {
       requireAccess(access);
-      const proof = await repository.findProof(scope, id);
+      const proof = await repository.findProof(scope, id, revision);
       if (!proof?.publicId)
         throw new TRPCError({
           code: "NOT_FOUND",

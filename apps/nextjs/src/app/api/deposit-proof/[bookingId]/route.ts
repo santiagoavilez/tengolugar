@@ -14,8 +14,12 @@ export async function GET(
 ) {
   try {
     const { bookingId } = await params;
+    // The card's revision: a receipt replaced since then answers 404, not the new file.
+    const revision = new URL(request.url).searchParams.get("revision") ?? "";
     const ctx = await createTRPCClerkContext(request.headers);
-    return depositProofDownload(await openDepositProof(ctx, bookingId));
+    return depositProofDownload(
+      await openDepositProof(ctx, bookingId, revision),
+    );
   } catch (error) {
     return depositProofDownloadFailed(error);
   }
