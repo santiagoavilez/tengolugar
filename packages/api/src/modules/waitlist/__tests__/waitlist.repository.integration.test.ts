@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { eq, WaitlistEntry, WaitlistNotice } from "@acme/db";
+import { Booking, eq, WaitlistEntry, WaitlistNotice } from "@acme/db";
 import {
   closeTestDb,
   pgErrorCode,
@@ -176,6 +176,33 @@ describe("waitlist repository (real Postgres)", () => {
     expect(await repo().listFreedSlots(accA.id, proA.id, at(10), NOW)).toEqual([
       { startsAt: at(13) },
     ]);
+  });
+
+  it("sees a freed slot as taken only while a live booking covers its start", async () => {
+    const { accA, accB, proA, proB } = await seed();
+    const start = at(13);
+    const covering = (over = {}) => ({
+      startsAt: new Date(start.getTime() - 900_000),
+      endsAt: new Date(start.getTime() + 900_000),
+      ...over,
+    });
+    const taken = () => repo().isSlotTaken(accA.id, proA.id, start, NOW);
+
+    await seedBooking(accA.id, proA.id, covering({ status: "cancelled" }));
+    await seedBooking(accB.id, proB.id, covering());
+    const hold = await seedBooking(
+      accA.id,
+      proA.id,
+      covering({ status: "pending_deposit", holdExpiresAt: NOW }),
+    );
+    // Cancelled, another account's, and an elapsed hold leave it free.
+    expect(await taken()).toBe(false);
+
+    await testDb()
+      .update(Booking)
+      .set({ holdExpiresAt: new Date(NOW.getTime() + 600_000) })
+      .where(eq(Booking.id, hold.id));
+    expect(await taken()).toBe(true);
   });
 
   it("expires the open entries that are due, and only those", async () => {

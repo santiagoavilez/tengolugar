@@ -149,7 +149,7 @@ Rule anchors: `packages/api/src/modules/booking/booking.service.ts:241`, `packag
 
 ## Edge cases and failure handling
 
-Postgres SQLSTATE 23P01 becomes conflict error (`CONFLICT`). Normal inserts cancel only overlapping expired holds inside the same transaction; failure rolls cleanup back. Historical entries do not clean holds. Cancellation is idempotent, but completed/no_show cannot be cancelled. Concurrent cancellation/attendance uses guarded updates and re-read/refusal, not blind overwrite. Cancelling an appointment invokes waitlist.onSlotFreed; cancelling a block does not. The barber's own actions do not send barber push notices.
+Postgres SQLSTATE 23P01 becomes conflict error (`CONFLICT`). Normal inserts cancel only overlapping expired holds inside the same transaction; failure rolls cleanup back. Historical entries do not clean holds. Cancellation is idempotent, but completed/no_show cannot be cancelled. Concurrent cancellation/attendance uses guarded updates and re-read/refusal, not blind overwrite. Cancelling an appointment invokes waitlist.onSlotFreed; cancelling a block does not. onSlotFreed pushes nothing when a live booking (confirmed, or an unpaid hold still running) already covers the freed start again (`isSlotTaken`), so a rejected receipt never advertises a slot another client is holding. The barber's own actions do not send barber push notices.
 
 ## Security and tenant isolation notes
 

@@ -25,6 +25,7 @@ export interface WaitlistServiceDeps {
     | "findOpenEntry"
     | "markBooked"
     | "expireDue"
+    | "isSlotTaken"
   >;
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
@@ -210,6 +211,16 @@ export const createWaitlistService = ({
       if (!pro) return;
       // An expired account takes no bookings: telling a client a slot opened would mislead.
       if (isAccessExpired(pro, current)) return;
+      // Someone may have taken it again (a new hold, say) before this runs.
+      if (
+        await repository.isSlotTaken(
+          slot.accountId,
+          slot.professionalId,
+          slot.startsAt,
+          current,
+        )
+      )
+        return;
       const band = bandOf(slot.startsAt, pro.timezone);
       const entries = await repository.listOpen(
         slot.accountId,
