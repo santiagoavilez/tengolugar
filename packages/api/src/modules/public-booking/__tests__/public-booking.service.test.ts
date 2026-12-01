@@ -628,6 +628,7 @@ describe("public booking service: create", () => {
         status: "confirmed",
         holdExpiresAt: null,
         depositAmount: null,
+        depositAlias: null,
         serviceId: "svc_1",
         startsAt: z("13:00"),
         endsAt: z("13:30"),
@@ -830,6 +831,7 @@ describe("public booking service: get and cancel", () => {
       locationAddress: "Roca 123",
       accessToken: "secret",
       depositProofPublicId: "proof",
+      depositAlias: "ana.unas",
       ...over,
     },
     service: { name: "Corte", durationMin: 30, price: 8000 },
@@ -840,7 +842,6 @@ describe("public booking service: get and cancel", () => {
       whatsapp: "5492984123456",
     },
     professionalClerkUserId: "user_manuel",
-    transferAlias: "ana.unas",
     cancellationWindowHours: 0,
     timezone: "America/Argentina/Buenos_Aires",
   });
@@ -950,6 +951,24 @@ describe("public booking service: get and cancel", () => {
       depositExpired: true,
       lateDeposit: "upload",
       canCancel: false,
+    });
+  });
+
+  it("shows the alias stored on the booking, not the professional's current one", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue({
+      ...row({
+        status: "pending_deposit",
+        depositAmount: 5000,
+        depositAlias: "alias.viejo",
+        holdExpiresAt: z("13:00"),
+      }),
+      // A stale field from the live profile must never reach the client.
+      transferAlias: "alias.nuevo",
+    });
+
+    expect((await service.get("t")).deposit).toMatchObject({
+      alias: "alias.viejo",
     });
   });
 

@@ -304,6 +304,28 @@ describe("client cancellation window and reschedule", () => {
     );
   });
 
+  it("keeps the deposit amount and alias stored at booking time on a move", async () => {
+    const { service, repository, row } = setup();
+    Object.assign(row.booking, {
+      depositAmount: 5000,
+      depositAlias: "ana.unas",
+    });
+
+    await service.reschedule({ token, startsAt: next });
+
+    expect(repository.replaceBooking).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "old",
+      expect.objectContaining({
+        depositAmount: 5000,
+        depositAlias: "ana.unas",
+      }),
+      NOW,
+      NOW,
+    );
+  });
+
   it("does nothing when the client selects the current start", async () => {
     const { service, repository, recordNotice, waitlist } = setup();
     await service.reschedule({ token, startsAt: start });

@@ -104,7 +104,7 @@ Choosing --> Confirmed: Accepted insertion commits
 | File                                                                   | Role                                                                                                             |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `apps/nextjs/src/app/[slug]/page.tsx`                                  | Server composition: BarberHeader, GalleryStrip, MyBookings, BookingFlow, PlaceSection, HoursSection, BookingBar. |
-| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker and WeekGrid (week of free times) in a sheet; ClientForm and PhoneCodeForm; refresh on conflict. |
+| `apps/nextjs/src/app/[slug]/_components/booking-flow.tsx`              | ServicePicker and WeekGrid (week of free times) in a sheet; ClientForm and PhoneCodeForm; refresh on conflict.   |
 | `packages/api/src/modules/public-booking/public-booking.service.ts`    | Profile projection, date checks, slot revalidation, initial state and post-commit hooks.                         |
 | `packages/api/src/modules/public-booking/public-booking.repository.ts` | Slug/token lookup, composed booking/gallery reads, locked phone cap.                                             |
 | `packages/api/src/modules/booking/booking.repository.ts`               | Shared insert transaction and overlap protection.                                                                |
@@ -116,7 +116,7 @@ Rule anchors: `packages/api/src/modules/public-booking/public-booking.service.ts
 - API horizon: today through 60 days ahead, inclusive, in business local time zone (`Account.timezone`). UI shows 14 days (visible date count (`DAYS_SHOWN`) in public booking form (`BookingFlow`)).
 - Default timezone: `America/Argentina/Buenos_Aires`; grid 30 minutes; default barber lead 30 minutes (`packages/db/src/schema/account.ts`, `packages/db/src/schema/catalog.ts`).
 - At most 2 future active appointments per phone/barber. Confirmed and live pending holds count. Count and insert share a per-barber/phone lock.
-- `initialState()` currently always confirms; deposit fields exist but this flow does not collect a deposit. Price and location are copied into the booking.
+- `initialState()` confirms right away unless the professional opted in to deposits (`deposit_mode = 'transfer'`); then the booking starts `pending_deposit` with a hold. Price, location, the deposit amount and the transfer alias are copied into the booking, so a later profile edit never changes what a pending client must pay or where (`booking.deposit_alias`, migration 0030).
 - Create: 5 requests/IP/fixed hour; cancel/reschedule share 20/IP/hour (`packages/api/src/modules/rate-limit/rate-limit.service.ts`).
 - Open status looks ahead 7 days; it describes working hours, not whether every slot is free.
 

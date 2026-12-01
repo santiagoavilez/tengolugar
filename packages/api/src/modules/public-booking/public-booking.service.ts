@@ -125,6 +125,7 @@ const initialState = (
       status: "confirmed" as const,
       holdExpiresAt: null,
       depositAmount: null,
+      depositAlias: null,
     };
   const lead = startsAt.getTime() - current.getTime();
   if (lead < MIN_DEPOSIT_BOOKING_LEAD_MIN * MS_PER_MIN)
@@ -140,6 +141,7 @@ const initialState = (
     status: "pending_deposit" as const,
     holdExpiresAt: new Date(current.getTime() + window),
     depositAmount: terms.amount,
+    depositAlias: terms.alias,
   };
 };
 
@@ -593,7 +595,7 @@ export const createPublicBookingService = ({
         b.depositAmount != null
           ? {
               amount: b.depositAmount,
-              alias: row.transferAlias?.trim() ? row.transferAlias : null,
+              alias: b.depositAlias,
               holdExpiresAt: b.holdExpiresAt,
               proofUploaded: b.depositProofUploadedAt != null,
               // Lets the page count down against this clock, not the device's.
@@ -843,6 +845,7 @@ export const createPublicBookingService = ({
             booking.status === "pending_deposit" ? booking.status : "confirmed",
           holdExpiresAt: booking.holdExpiresAt,
           depositAmount: booking.depositAmount,
+          depositAlias: booking.depositAlias,
           depositProofPublicId: booking.depositProofPublicId,
           depositProofUploadedAt: booking.depositProofUploadedAt,
           depositResolvedAt: booking.depositResolvedAt,

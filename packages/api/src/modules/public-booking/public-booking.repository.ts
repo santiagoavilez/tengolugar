@@ -272,7 +272,6 @@ export const createPublicBookingRepository = (
         },
         // Outside `professional`: it decides `isDemo` and never reaches the client.
         professionalClerkUserId: Professional.clerkUserId,
-        transferAlias: Professional.transferAlias,
         timezone: Account.timezone,
         cancellationWindowHours: Account.cancellationWindowHours,
       })

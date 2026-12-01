@@ -96,6 +96,8 @@ describe("public booking with a deposit (S5)", () => {
       status: "pending_deposit",
       holdExpiresAt: new Date(now.getTime() + 30 * MINUTE),
       depositAmount: 5000,
+      // Where the money goes is fixed at booking time, like the amount.
+      depositAlias: "ana.unas",
     });
     expect(result.deposit).toEqual({
       amount: 5000,

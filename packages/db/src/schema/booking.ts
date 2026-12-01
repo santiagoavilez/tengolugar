@@ -67,6 +67,8 @@ export const Booking = pgTable(
     accessToken: text().unique("booking_access_token_unique"),
     /** Whole currency units. */
     depositAmount: integer(),
+    /** Snapshot of the transfer alias at booking time: later edits never redirect a pending payment. */
+    depositAlias: text(),
     depositProofPublicId: text(),
     depositProofUploadedAt: timestamptz(),
     depositResolvedAt: timestamptz(),
