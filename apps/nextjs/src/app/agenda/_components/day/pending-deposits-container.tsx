@@ -101,7 +101,7 @@ export function PendingDepositsContainer({
   return (
     <section
       aria-label="Señas pendientes"
-      className="grid gap-3 sm:grid-cols-2"
+      className="grid w-full gap-3 sm:grid-cols-2"
     >
       {rejected && (
         <RejectedDepositContact
