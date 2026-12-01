@@ -36,7 +36,7 @@
   "devDependencies": {
     "@acme/prettier-config": "workspace:*",
     "prettier": "catalog:",
-    "turbo": "^2.5.1",
+    "turbo": "^2.11.13",
     "typescript": "catalog:",
     "vitest": "^3.2.4"
   },
