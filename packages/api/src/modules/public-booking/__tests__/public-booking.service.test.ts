@@ -972,6 +972,24 @@ describe("public booking service: get and cancel", () => {
     });
   });
 
+  it("falls back to the professional's alias for a booking stored without one", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue({
+      ...row({
+        status: "pending_deposit",
+        depositAmount: 5000,
+        depositAlias: null,
+        holdExpiresAt: z("13:00"),
+      }),
+      // A booking written while the previous version was still serving.
+      transferAlias: " ana.unas ",
+    });
+
+    expect((await service.get("t")).deposit).toMatchObject({
+      alias: "ana.unas",
+    });
+  });
+
   it("get marks a booking with the demo barber, without exposing whose Clerk user it is", async () => {
     const repository = {
       findByToken: vi.fn().mockResolvedValue(row()),

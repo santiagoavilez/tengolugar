@@ -116,7 +116,7 @@ Rule anchors: `packages/api/src/modules/public-booking/public-booking.service.ts
 - API horizon: today through 60 days ahead, inclusive, in business local time zone (`Account.timezone`). UI shows 14 days (visible date count (`DAYS_SHOWN`) in public booking form (`BookingFlow`)).
 - Default timezone: `America/Argentina/Buenos_Aires`; grid 30 minutes; default barber lead 30 minutes (`packages/db/src/schema/account.ts`, `packages/db/src/schema/catalog.ts`).
 - At most 2 future active appointments per phone/barber. Confirmed and live pending holds count. Count and insert share a per-barber/phone lock.
-- `initialState()` confirms right away unless the professional opted in to deposits (`deposit_mode = 'transfer'`); then the booking starts `pending_deposit` with a hold. Price, location, the deposit amount and the transfer alias are copied into the booking, so a later profile edit never changes what a pending client must pay or where (`booking.deposit_alias`, migration 0030).
+- `initialState()` confirms right away unless the professional opted in to deposits (`deposit_mode = 'transfer'`); then the booking starts `pending_deposit` with a hold. Price, location, the deposit amount and the transfer alias are copied into the booking, so a later profile edit never changes what a pending client must pay or where (`booking.deposit_alias`, migration 0030). A row stored without its own alias (written by the previous version during a deploy) shows the professional's current alias.
 - Create: 5 requests/IP/fixed hour; cancel/reschedule share 20/IP/hour (`packages/api/src/modules/rate-limit/rate-limit.service.ts`).
 - Open status looks ahead 7 days; it describes working hours, not whether every slot is free.
 

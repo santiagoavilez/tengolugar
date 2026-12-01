@@ -178,6 +178,29 @@ describe("public booking (real Postgres)", () => {
     });
   });
 
+  it("shows the client the alias stored on the booking, not the professional's current one", async () => {
+    const { account, professional, svc } = await seedBarber("stored-alias");
+    await testDb()
+      .update(Professional)
+      .set({ transferAlias: "alias.nuevo" })
+      .where(eq(Professional.id, professional.id));
+    await seedBooking(account.id, professional.id, {
+      startsAt: at("14:00"),
+      endsAt: at("14:30"),
+      status: "pending_deposit",
+      holdExpiresAt: new Date(NOW.getTime() + 600_000),
+      depositAmount: 5000,
+      depositAlias: "alias.viejo",
+      accessToken: "stored-alias-token",
+      serviceId: svc.id,
+    });
+
+    expect((await service().get("stored-alias-token")).deposit).toMatchObject({
+      amount: 5000,
+      alias: "alias.viejo",
+    });
+  });
+
   it("records a late proof for follow-up at the phone cap without claiming the slot was taken", async () => {
     const { account, professional, svc } = await seedBarber("late-phone-cap");
     await book(professional.slug, svc.id, at("12:00"));

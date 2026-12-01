@@ -595,7 +595,8 @@ export const createPublicBookingService = ({
         b.depositAmount != null
           ? {
               amount: b.depositAmount,
-              alias: b.depositAlias,
+              // The alias stored at booking time; older rows fall back to today's.
+              alias: b.depositAlias ?? (row.transferAlias?.trim() || null),
               holdExpiresAt: b.holdExpiresAt,
               proofUploaded: b.depositProofUploadedAt != null,
               // Lets the page count down against this clock, not the device's.

@@ -272,6 +272,8 @@ export const createPublicBookingRepository = (
         },
         // Outside `professional`: it decides `isDemo` and never reaches the client.
         professionalClerkUserId: Professional.clerkUserId,
+        // Only for bookings stored without their own alias (written before 0030).
+        transferAlias: Professional.transferAlias,
         timezone: Account.timezone,
         cancellationWindowHours: Account.cancellationWindowHours,
       })
