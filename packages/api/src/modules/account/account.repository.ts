@@ -31,7 +31,7 @@ interface EditProfileInput {
   province: string;
 }
 interface DepositSettingsInput {
-  depositEnabled: boolean;
+  depositMode: "off" | "transfer";
   depositAmount: number | null;
   transferAlias: string | null;
   holdMinutes: number;
@@ -215,7 +215,7 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
       const [professional] = await tx
         .update(Professional)
         .set({
-          depositEnabled: input.depositEnabled,
+          depositMode: input.depositMode,
           depositAmount: input.depositAmount,
           transferAlias: input.transferAlias,
           updatedAt,

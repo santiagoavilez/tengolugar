@@ -4,7 +4,7 @@ import { depositTerms } from "../deposit-policy";
 
 describe("depositTerms", () => {
   const professional = {
-    depositEnabled: true,
+    depositMode: "transfer" as const,
     depositAmount: 5000,
     transferAlias: "ana.unas",
   };
@@ -19,7 +19,7 @@ describe("depositTerms", () => {
   it("asks for nothing while the professional has not opted in, even with terms", () => {
     expect(
       depositTerms({
-        professional: { ...professional, depositEnabled: false },
+        professional: { ...professional, depositMode: "off" },
       }),
     ).toBeNull();
   });

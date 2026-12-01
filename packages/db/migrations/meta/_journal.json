@@ -197,6 +197,20 @@
       "when": 1796046737678,
       "tag": "0027_deposit_opt_in",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796055629442,
+      "tag": "0028_deposit_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796055641814,
+      "tag": "0029_drop_deposit_enabled",
+      "breakpoints": true
     }
   ]
 }

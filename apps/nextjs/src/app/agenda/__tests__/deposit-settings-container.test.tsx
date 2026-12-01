@@ -40,7 +40,7 @@ vi.mock("~/trpc/react", () => ({
 }));
 
 const me = (deposit: {
-  depositEnabled: boolean;
+  depositMode: "off" | "transfer";
   depositAmount: number | null;
   transferAlias: string | null;
 }) => ({
@@ -70,7 +70,7 @@ describe("deposit settings container", () => {
 
   it("starts off: bookings confirm on their own and no terms are asked", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: false, depositAmount: null, transferAlias: null }),
+      me({ depositMode: "off", depositAmount: null, transferAlias: null }),
     );
     wrap();
 
@@ -83,7 +83,7 @@ describe("deposit settings container", () => {
 
   it("warns that bookings stop being automatic before turning deposits on", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: false, depositAmount: null, transferAlias: null }),
+      me({ depositMode: "off", depositAmount: null, transferAlias: null }),
     );
     wrap();
     fireEvent.click(await depositSwitch());
@@ -111,7 +111,7 @@ describe("deposit settings container", () => {
 
     await waitFor(() =>
       expect(api.updateDeposit.mock.calls[0]?.[0]).toEqual({
-        depositEnabled: true,
+        depositMode: "transfer",
         depositAmount: 5000,
         transferAlias: "ana.unas",
         holdMinutes: 60,
@@ -122,7 +122,7 @@ describe("deposit settings container", () => {
 
   it("asks for the amount and alias before turning deposits on", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: false, depositAmount: null, transferAlias: null }),
+      me({ depositMode: "off", depositAmount: null, transferAlias: null }),
     );
     wrap();
     fireEvent.click(await depositSwitch());
@@ -140,7 +140,11 @@ describe("deposit settings container", () => {
 
   it("warns that bookings become automatic before turning deposits off, keeping the terms", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: true, depositAmount: 5000, transferAlias: "ana" }),
+      me({
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana",
+      }),
     );
     wrap();
     const toggle = await depositSwitch();
@@ -165,7 +169,7 @@ describe("deposit settings container", () => {
 
     await waitFor(() =>
       expect(api.updateDeposit.mock.calls[0]?.[0]).toEqual({
-        depositEnabled: false,
+        depositMode: "off",
         depositAmount: 5000,
         transferAlias: "ana",
         holdMinutes: 30,
@@ -175,7 +179,11 @@ describe("deposit settings container", () => {
 
   it("saves new terms without a warning while deposits stay on", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: true, depositAmount: 5000, transferAlias: "ana" }),
+      me({
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana",
+      }),
     );
     wrap();
     await depositSwitch();
@@ -186,7 +194,7 @@ describe("deposit settings container", () => {
 
     await waitFor(() =>
       expect(api.updateDeposit.mock.calls[0]?.[0]).toMatchObject({
-        depositEnabled: true,
+        depositMode: "transfer",
         depositAmount: 7000,
       }),
     );
@@ -195,7 +203,11 @@ describe("deposit settings container", () => {
 
   it("keeps the saved state when the warning is cancelled", async () => {
     api.me.mockResolvedValue(
-      me({ depositEnabled: true, depositAmount: 5000, transferAlias: "ana" }),
+      me({
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana",
+      }),
     );
     wrap();
     fireEvent.click(await depositSwitch());

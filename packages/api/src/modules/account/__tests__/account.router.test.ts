@@ -173,7 +173,7 @@ describe("account router", () => {
 
   it("updateDeposit saves the validated settings for the context's ids only", async () => {
     await as("user_1").updateDeposit({
-      depositEnabled: true,
+      depositMode: "transfer",
       depositAmount: 5000,
       transferAlias: "  ana.unas  ",
       holdMinutes: 30,
@@ -185,7 +185,7 @@ describe("account router", () => {
       "acc_1",
       "pro_1",
       {
-        depositEnabled: true,
+        depositMode: "transfer",
         depositAmount: 5000,
         transferAlias: "ana.unas",
         holdMinutes: 30,
@@ -196,7 +196,7 @@ describe("account router", () => {
   it("updateDeposit refuses to turn deposits on without an amount and an alias", async () => {
     await expect(
       as("user_1").updateDeposit({
-        depositEnabled: true,
+        depositMode: "transfer",
         depositAmount: null,
         transferAlias: null,
         holdMinutes: 30,
@@ -263,7 +263,7 @@ describe("account router", () => {
         () => demo.updateSettings({ slotStepMin: 15 }),
         () =>
           demo.updateDeposit({
-            depositEnabled: false,
+            depositMode: "off",
             depositAmount: null,
             transferAlias: null,
             holdMinutes: 30,

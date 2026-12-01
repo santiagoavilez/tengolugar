@@ -158,7 +158,7 @@ describe("account service", () => {
   it("updateDeposit saves through the repository and answers NOT_FOUND for a missing professional", async () => {
     const { service, repository } = createTestService();
     const settings = {
-      depositEnabled: true,
+      depositMode: "transfer" as const,
       depositAmount: 5000,
       transferAlias: "ana.unas",
       holdMinutes: 30,

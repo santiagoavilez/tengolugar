@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 
 const profile = (deposit: {
   depositAmount: number | null;
-  depositEnabled?: boolean;
+  depositMode?: "off" | "transfer";
 }) => ({
   professional: {
     id: "pro_1",
@@ -22,7 +22,7 @@ const profile = (deposit: {
     minLeadMinutes: 0,
     clerkUserId: "user_ana",
     transferAlias: "ana.unas",
-    depositEnabled: true,
+    depositMode: "transfer",
     ...deposit,
   },
   account: {
@@ -39,7 +39,7 @@ const profile = (deposit: {
 });
 
 const setup = (
-  deposit: { depositAmount: number | null; depositEnabled?: boolean },
+  deposit: { depositAmount: number | null; depositMode?: "off" | "transfer" },
   lead = 180,
 ) => {
   const now = new Date(STARTS.getTime() - lead * MINUTE);
@@ -185,7 +185,7 @@ describe("public booking with a deposit (S5)", () => {
 
   it("confirms right away when the professional turned deposits off, even with an amount and alias", async () => {
     const { book, inserted } = setup(
-      { depositAmount: 5000, depositEnabled: false },
+      { depositAmount: 5000, depositMode: "off" },
       180,
     );
 

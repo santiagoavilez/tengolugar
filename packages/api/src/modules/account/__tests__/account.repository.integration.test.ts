@@ -191,7 +191,7 @@ describe("account repository (real Postgres)", () => {
     const professional = await seedProfessional(account.id, "deposit");
     const other = await seedAccount("other");
     const on = {
-      depositEnabled: true,
+      depositMode: "transfer" as const,
       depositAmount: 5000,
       transferAlias: "ana.unas",
       holdMinutes: 60,
@@ -199,7 +199,7 @@ describe("account repository (real Postgres)", () => {
 
     const saved = await repo().updateDeposit(account.id, professional.id, on);
     expect(saved?.professional).toMatchObject({
-      depositEnabled: true,
+      depositMode: "transfer" as const,
       depositAmount: 5000,
       transferAlias: "ana.unas",
     });
@@ -210,12 +210,12 @@ describe("account repository (real Postgres)", () => {
 
     const off = await repo().updateDeposit(account.id, professional.id, {
       ...on,
-      depositEnabled: false,
+      depositMode: "off",
       depositAmount: null,
       transferAlias: null,
     });
     expect(off?.professional).toMatchObject({
-      depositEnabled: false,
+      depositMode: "off",
       depositAmount: null,
       transferAlias: null,
     });
@@ -227,14 +227,14 @@ describe("account repository (real Postgres)", () => {
 
     await expect(
       repo().updateDeposit(account.id, professional.id, {
-        depositEnabled: true,
+        depositMode: "transfer" as const,
         depositAmount: 5000,
         transferAlias: "  ",
         holdMinutes: 30,
       }),
     ).rejects.toSatisfy((error) => pgErrorCode(error) === "23514");
     const [row] = await testDb().select().from(Professional);
-    expect(row?.depositEnabled).toBe(false);
+    expect(row?.depositMode).toBe("off");
   });
 
   it("replacePhoto returns the photo it replaced", async () => {

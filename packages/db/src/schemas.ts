@@ -11,6 +11,7 @@ import {
 import {
   Account,
   ClientNote,
+  depositMode,
   Professional,
   ScheduleException,
   Service,
@@ -293,12 +294,12 @@ export const EditProfileSchema = OnboardSchema.omit({
 });
 
 /**
- * Ajustes → Seña. Deposits are opt-in; while on, the amount and alias the
- * client sees are required (the DB check `professional_deposit_terms` agrees).
+ * Ajustes → Seña. Deposits are opt-in; for transfers the amount and alias the
+ * client sees are required (the DB check `professional_deposit_transfer_terms` agrees).
  */
 export const DepositSettingsSchema = z
   .object({
-    depositEnabled: z.boolean(),
+    depositMode: z.enum(depositMode.enumValues),
     depositAmount: MONEY.nullable(),
     transferAlias: z
       .string()
@@ -309,7 +310,7 @@ export const DepositSettingsSchema = z
     holdMinutes: HOLD_MINUTES,
   })
   .superRefine((value, ctx) => {
-    if (!value.depositEnabled) return;
+    if (value.depositMode !== "transfer") return;
     if (!value.depositAmount)
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

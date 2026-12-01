@@ -834,7 +834,7 @@ describe("AttendanceStatsSchema", () => {
 
 describe("DepositSettingsSchema", () => {
   const on = {
-    depositEnabled: true,
+    depositMode: "transfer",
     depositAmount: 5000,
     transferAlias: "  ana.unas ",
     holdMinutes: 30,
@@ -871,12 +871,12 @@ describe("DepositSettingsSchema", () => {
     expect(
       DepositSettingsSchema.parse({
         ...on,
-        depositEnabled: false,
+        depositMode: "off",
         depositAmount: null,
         transferAlias: "",
       }),
     ).toEqual({
-      depositEnabled: false,
+      depositMode: "off",
       depositAmount: null,
       transferAlias: null,
       holdMinutes: 30,

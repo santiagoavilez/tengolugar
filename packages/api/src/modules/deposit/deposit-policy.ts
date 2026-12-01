@@ -11,7 +11,7 @@ import { hasCapability } from "../../auth/capabilities";
  */
 export interface DepositTermsInput {
   professional: {
-    depositEnabled: boolean;
+    depositMode: "off" | "transfer";
     depositAmount: number | null;
     transferAlias: string | null;
   };
@@ -26,7 +26,7 @@ export const depositTerms = ({
   professional,
 }: DepositTermsInput): DepositTerms | null => {
   // Opt-in (Ajustes → Seña): without it every booking confirms on its own.
-  if (!professional.depositEnabled) return null;
+  if (professional.depositMode !== "transfer") return null;
   const amount = professional.depositAmount ?? 0;
   const alias = professional.transferAlias?.trim() ?? "";
   if (amount <= 0 || !alias) return null;

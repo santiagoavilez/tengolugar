@@ -51,13 +51,14 @@ export function DepositSettingsForm(props: {
   const [confirming, setConfirming] = useState<DepositSettingsValues | null>(
     null,
   );
-  const enabled = form.watch("depositEnabled");
+  const enabled = form.watch("depositMode") === "transfer";
   const holdMinutes = form.watch("holdMinutes");
   const warning =
-    confirming && WARNINGS[confirming.depositEnabled ? "on" : "off"];
+    confirming &&
+    WARNINGS[confirming.depositMode === "transfer" ? "on" : "off"];
 
   const submit = form.handleSubmit((values) => {
-    if (values.depositEnabled === props.defaultValues.depositEnabled)
+    if (values.depositMode === props.defaultValues.depositMode)
       props.onSubmit(values);
     else setConfirming(values);
   });
@@ -82,7 +83,9 @@ export function DepositSettingsForm(props: {
             aria-checked={enabled}
             aria-labelledby="deposit-enabled-label"
             onClick={() =>
-              form.setValue("depositEnabled", !enabled, { shouldDirty: true })
+              form.setValue("depositMode", enabled ? "off" : "transfer", {
+                shouldDirty: true,
+              })
             }
             className={cn(
               "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
