@@ -138,12 +138,35 @@ describe("deposit settings container", () => {
     expect(api.updateDeposit).not.toHaveBeenCalled();
   });
 
+  it("refuses an alias outside the BCRA format before asking anything", async () => {
+    api.me.mockResolvedValue(
+      me({ depositMode: "off", depositAmount: null, transferAlias: null }),
+    );
+    wrap();
+    fireEvent.click(await depositSwitch());
+    fireEvent.change(screen.getByLabelText("Monto de la seña en pesos"), {
+      target: { value: "5000" },
+    });
+    fireEvent.change(screen.getByLabelText("Alias para transferencias"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(
+      await screen.findByText(
+        "El alias tiene entre 6 y 20 caracteres: letras, números, puntos o guiones",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.updateDeposit).not.toHaveBeenCalled();
+  });
+
   it("warns that bookings become automatic before turning deposits off, keeping the terms", async () => {
     api.me.mockResolvedValue(
       me({
         depositMode: "transfer",
         depositAmount: 5000,
-        transferAlias: "ana",
+        transferAlias: "ana.unas",
       }),
     );
     wrap();
@@ -171,7 +194,7 @@ describe("deposit settings container", () => {
       expect(api.updateDeposit.mock.calls[0]?.[0]).toEqual({
         depositMode: "off",
         depositAmount: 5000,
-        transferAlias: "ana",
+        transferAlias: "ana.unas",
         holdMinutes: 30,
       }),
     );
@@ -182,7 +205,7 @@ describe("deposit settings container", () => {
       me({
         depositMode: "transfer",
         depositAmount: 5000,
-        transferAlias: "ana",
+        transferAlias: "ana.unas",
       }),
     );
     wrap();
@@ -206,7 +229,7 @@ describe("deposit settings container", () => {
       me({
         depositMode: "transfer",
         depositAmount: 5000,
-        transferAlias: "ana",
+        transferAlias: "ana.unas",
       }),
     );
     wrap();

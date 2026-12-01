@@ -883,6 +883,36 @@ describe("DepositSettingsSchema", () => {
     });
   });
 
+  it.each([
+    "x",
+    "ana",
+    "alias.demasiado.largo.x",
+    "ana unas",
+    "ana_unas",
+    "añá.uñas",
+  ])(
+    "refuses %j as an alias while deposits are on (BCRA: 6-20 letters, digits, dots or hyphens)",
+    (transferAlias) => {
+      expect(messages({ ...on, transferAlias })).toEqual({
+        transferAlias:
+          "El alias tiene entre 6 y 20 caracteres: letras, números, puntos o guiones",
+      });
+    },
+  );
+
+  it.each(["ana.unas", "MANU-77", "a1b2c3", "alias.de.veinte.cha"])(
+    "accepts the alias %j",
+    (transferAlias) => {
+      expect(messages({ ...on, transferAlias })).toEqual({});
+    },
+  );
+
+  it("keeps a stored alias in any shape while deposits are off", () => {
+    expect(messages({ ...on, depositMode: "off", transferAlias: "x" })).toEqual(
+      {},
+    );
+  });
+
   it("only takes the offered hold times", () => {
     expect(messages({ ...on, holdMinutes: 45 })).toEqual({
       holdMinutes: "Elegí un plazo de 15, 30, 60 o 120 minutos.",

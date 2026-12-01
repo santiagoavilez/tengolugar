@@ -293,6 +293,9 @@ export const EditProfileSchema = OnboardSchema.omit({
   photoPublicId: true,
 });
 
+/** BCRA transfer alias: 6 to 20 letters (no ñ or accents), digits, dots or hyphens. */
+const TRANSFER_ALIAS = /^[A-Za-z0-9.-]{6,20}$/;
+
 /**
  * Ajustes → Seña. Deposits are opt-in; for transfers the amount and alias the
  * client sees are required (the DB check `professional_deposit_transfer_terms` agrees).
@@ -322,6 +325,13 @@ export const DepositSettingsSchema = z
         code: z.ZodIssueCode.custom,
         path: ["transferAlias"],
         message: "Ingresá el alias para transferencias",
+      });
+    else if (!TRANSFER_ALIAS.test(value.transferAlias))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["transferAlias"],
+        message:
+          "El alias tiene entre 6 y 20 caracteres: letras, números, puntos o guiones",
       });
   });
 
