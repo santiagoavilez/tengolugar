@@ -29,6 +29,7 @@ const renderDialog = (
     // Before the appointment starts: no attendance yet.
     now: z("12:00"),
     professionalName: "Santi",
+    bookingLink: "https://tengolugar.com/santi",
     isPending: false,
     isMarking: false,
     onCancelBooking: vi.fn(),
@@ -150,7 +151,89 @@ describe("booking dialog", () => {
     expect(screen.getByText("¿Cancelar este turno?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Sí, cancelar" }));
 
-    expect(props.onCancelBooking).toHaveBeenCalledWith("b1");
+    expect(props.onCancelBooking).toHaveBeenCalledWith("b1", undefined);
+  });
+
+  it("offers a WhatsApp draft only after the cancellation succeeds", () => {
+    const booking = { ...appointment, clientPhone: "011 15-1234-5678" };
+    const props = renderDialog(booking);
+    expect(
+      screen.queryByRole("link", { name: "Avisar por WhatsApp" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar turno" }));
+    fireEvent.change(screen.getByLabelText("Motivo (opcional)"), {
+      target: { value: "  Cambio   de horario  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sí, cancelar" }));
+    expect(props.onCancelBooking).toHaveBeenCalledWith(
+      "b1",
+      "Cambio de horario",
+    );
+    expect(
+      screen.queryByRole("link", { name: "Avisar por WhatsApp" }),
+    ).toBeNull();
+  });
+
+  it("shows a link validation error without cancelling, and accepts a corrected reason", () => {
+    const props = renderDialog(appointment);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar turno" }));
+    const reason = screen.getByLabelText("Motivo (opcional)");
+    const confirm = screen.getByRole("button", { name: "Sí, cancelar" });
+    fireEvent.change(reason, {
+      target: { value: "Miralo en WWW.example.com" },
+    });
+    fireEvent.click(confirm);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "El motivo no puede tener links.",
+    );
+    expect(props.onCancelBooking).not.toHaveBeenCalled();
+
+    fireEvent.change(reason, { target: { value: "Cambio de horario" } });
+    fireEvent.click(confirm);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(props.onCancelBooking).toHaveBeenCalledWith(
+      "b1",
+      "Cambio de horario",
+    );
+  });
+
+  it("shows the prepared link after success without an automatic notice", () => {
+    renderDialog(
+      { ...appointment, clientPhone: "011 15-1234-5678" },
+      {
+        cancellation: { noticeSent: false, reason: "Cambio de horario" },
+      },
+    );
+    const link = screen.getByRole("link", { name: "Avisar por WhatsApp" });
+    const url = new URL(link.getAttribute("href") ?? "");
+    expect(url.origin + url.pathname).toBe("https://wa.me/5491112345678");
+    expect(url.searchParams.get("text")).toContain("Motivo: Cambio de horario");
+    expect(screen.queryByRole("button", { name: "Cancelar turno" })).toBeNull();
+  });
+
+  it("confirms an automatic notice without offering a duplicate manual send", () => {
+    renderDialog(appointment, { cancellation: { noticeSent: true } });
+    expect(
+      screen.getByText("Le avisamos al cliente por WhatsApp."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Avisar por WhatsApp" }),
+    ).toBeNull();
+  });
+
+  it("does not offer a manual send without a phone", () => {
+    renderDialog(
+      { ...appointment, clientPhone: null },
+      {
+        cancellation: { noticeSent: false },
+      },
+    );
+    expect(screen.getByText("Turno cancelado")).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Avisar por WhatsApp" }),
+    ).toBeNull();
   });
 
   it("can back out of the confirmation", () => {
@@ -181,7 +264,7 @@ describe("booking dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quitar bloqueo" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, quitar" }));
 
-    expect(props.onCancelBooking).toHaveBeenCalledWith("b2");
+    expect(props.onCancelBooking).toHaveBeenCalledWith("b2", undefined);
   });
 
   it("shows a server error inline", () => {

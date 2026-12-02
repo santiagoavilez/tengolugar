@@ -16,7 +16,11 @@ export class DeliveryUnconfirmedError extends Error {
 }
 
 export interface WhatsAppCodeSender {
-  sendCode(phone: string, code: string): Promise<void>;
+  sendCode(
+    phone: string,
+    code: string,
+    accountId?: string | null,
+  ): Promise<void>;
 }
 
 export interface VerificationCode {
@@ -73,6 +77,8 @@ const hashCode = (code: string) => {
 export const createPhoneVerificationService = (deps: {
   repository: PhoneVerificationRepository;
   sender: WhatsAppCodeSender;
+  scope?: "signup";
+  findAccountId?: (clerkUserId: string) => Promise<string | null>;
   now?: () => Date;
   generateCode?: () => string;
   generateToken?: () => string;
@@ -108,8 +114,20 @@ export const createPhoneVerificationService = (deps: {
         return { ...reserved, expiresAt };
       },
     );
+    // Signup/profile codes stay scoped to the Clerk user; this is only for the send log.
+    let sendAccountId: string | null = accountId;
+    if (deps.scope === "signup") {
+      try {
+        sendAccountId = (await deps.findAccountId?.(accountId)) ?? null;
+      } catch {
+        console.error(
+          "phone verification: could not read WhatsApp log account",
+        );
+        sendAccountId = null;
+      }
+    }
     try {
-      await deps.sender.sendCode(phone, code);
+      await deps.sender.sendCode(phone, code, sendAccountId);
     } catch (error) {
       // Keep the code and its budget slot; older codes stay valid too, since
       // either message may be the one that arrived.

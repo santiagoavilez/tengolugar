@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
+import {
+  CANCELLATION_REASON_MAX_LENGTH,
+  CancellationReasonSchema,
+} from "@acme/db";
 import { Badge } from "@acme/ui/badge";
 import { Button } from "@acme/ui/button";
+import { Input } from "@acme/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -12,7 +17,12 @@ import {
 } from "@acme/ui/sheet";
 
 import type { DayBooking, DayReminder } from "./types";
-import { formatRange, reminderMessage, whatsappUrl } from "~/lib/agenda-day";
+import {
+  cancellationWhatsappUrl,
+  formatRange,
+  reminderMessage,
+  whatsappUrl,
+} from "~/lib/agenda-day";
 import { longDate, timeOf, todayIn } from "~/lib/schedule-exceptions";
 
 export type Attendance = "completed" | "no_show";
@@ -23,11 +33,13 @@ interface DialogProps {
   now: Date;
   /** The barber's name, signed in the WhatsApp reminder. */
   professionalName: string;
+  bookingLink?: string;
+  cancellation?: { noticeSent: boolean; reason?: string };
   isPending: boolean;
   isMarking: boolean;
   /** Server error shown inline. */
   error?: string;
-  onCancelBooking: (id: string) => void;
+  onCancelBooking: (id: string, reason?: string) => void;
   onMarkAttendance: (id: string, status: Attendance) => void;
   /** The barber opened the WhatsApp reminder: record it as sent. */
   onRemind: (id: string) => void;
@@ -42,11 +54,68 @@ export function BookingDialog(props: DialogProps) {
       onOpenChange={(open) => !open && props.onClose()}
     >
       <SheetContent className="gap-4 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        {props.booking && (
-          <Details key={props.booking.id} {...props} booking={props.booking} />
-        )}
+        {props.booking &&
+          (props.cancellation ? (
+            <CancellationResult
+              {...props}
+              booking={props.booking}
+              cancellation={props.cancellation}
+            />
+          ) : (
+            <Details
+              key={props.booking.id}
+              {...props}
+              booking={props.booking}
+            />
+          ))}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function CancellationResult({
+  booking,
+  cancellation,
+  professionalName,
+  bookingLink,
+  timeZone,
+  onClose,
+}: DialogProps & {
+  booking: DayBooking;
+  cancellation: NonNullable<DialogProps["cancellation"]>;
+}) {
+  const draft = cancellation.noticeSent
+    ? null
+    : cancellationWhatsappUrl({
+        phone: booking.clientPhone,
+        clientName: booking.clientName,
+        startsAt: booking.startsAt,
+        professionalName,
+        timeZone,
+        reason: cancellation.reason,
+        bookingLink,
+      });
+  return (
+    <>
+      <div className="flex flex-col gap-1 pr-12 pt-2">
+        <SheetTitle>Turno cancelado</SheetTitle>
+        <SheetDescription role="status">
+          {cancellation.noticeSent
+            ? "Le avisamos al cliente por WhatsApp."
+            : "El horario quedó libre."}
+        </SheetDescription>
+      </div>
+      {draft && (
+        <Button asChild variant="outline" className="w-full">
+          <a href={draft} target="_blank" rel="noreferrer">
+            Avisar por WhatsApp
+          </a>
+        </Button>
+      )}
+      <Button type="button" variant="outline" onClick={onClose}>
+        Volver a la agenda
+      </Button>
+    </>
   );
 }
 
@@ -65,6 +134,10 @@ const reminderText = (reminder: DayReminder, timeZone: string) =>
 
 function Details(props: DialogProps & { booking: DayBooking }) {
   const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string>();
+  const reasonId = useId();
+  const reasonErrorId = `${reasonId}-error`;
   const { booking } = props;
   const isBlock = booking.kind === "block";
   const whatsapp = whatsappUrl(booking.clientPhone);
@@ -200,16 +273,51 @@ function Details(props: DialogProps & { booking: DayBooking }) {
       )}
 
       {confirming ? (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">
             {isBlock ? "¿Quitar este bloqueo?" : "¿Cancelar este turno?"}
           </p>
+          {!isBlock && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={reasonId} className="text-sm font-medium">
+                Motivo (opcional)
+              </label>
+              <Input
+                id={reasonId}
+                value={reason}
+                maxLength={CANCELLATION_REASON_MAX_LENGTH}
+                disabled={props.isPending}
+                aria-invalid={Boolean(reasonError)}
+                aria-describedby={reasonError ? reasonErrorId : undefined}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  setReasonError(undefined);
+                }}
+              />
+              {reasonError && (
+                <p
+                  id={reasonErrorId}
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {reasonError}
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex gap-2">
             <Button
               type="button"
               variant="destructive"
               disabled={props.isPending}
-              onClick={() => props.onCancelBooking(booking.id)}
+              onClick={() => {
+                const result = CancellationReasonSchema.safeParse(reason);
+                if (!result.success) {
+                  setReasonError(result.error.issues[0]?.message);
+                  return;
+                }
+                props.onCancelBooking(booking.id, result.data);
+              }}
             >
               {props.isPending
                 ? "Guardando..."
@@ -220,7 +328,12 @@ function Details(props: DialogProps & { booking: DayBooking }) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setConfirming(false)}
+              disabled={props.isPending}
+              onClick={() => {
+                setReason("");
+                setReasonError(undefined);
+                setConfirming(false);
+              }}
             >
               No
             </Button>

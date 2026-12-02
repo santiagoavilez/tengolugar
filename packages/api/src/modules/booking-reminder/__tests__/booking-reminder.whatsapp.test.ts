@@ -11,6 +11,7 @@ const NOW = new Date("2026-03-10T23:30:00Z");
 const at = (iso: string) => new Date(iso);
 
 const due = (overrides: Record<string, unknown> = {}) => ({
+  accountId: "a-wa",
   bookingId: "b-wa",
   startsAt: at("2026-03-11T13:00:00Z"), // tomorrow 10:00 local
   accessToken: "tok_wa",
@@ -151,16 +152,20 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       at("2026-03-12T23:30:00Z"),
       48,
     );
-    expect(whatsapp.send).toHaveBeenCalledWith("5492984123456", {
-      clientName: "Ana María",
-      serviceName: "Limpieza facial",
-      date: "miércoles 11/03",
-      time: "10:00",
-      professionalName: "Juan",
-      place: "Islas Malvinas 221",
-      helpPhone: "+5492991234567",
-      token: "tok_wa",
-    });
+    expect(whatsapp.send).toHaveBeenCalledWith(
+      "5492984123456",
+      {
+        clientName: "Ana María",
+        serviceName: "Limpieza facial",
+        date: "miércoles 11/03",
+        time: "10:00",
+        professionalName: "Juan",
+        place: "Islas Malvinas 221",
+        helpPhone: "+5492991234567",
+        token: "tok_wa",
+      },
+      { accountId: "a-wa", bookingId: "b-wa" },
+    );
     expect(repository.claimWhatsApp).toHaveBeenCalledWith("b-wa", NOW);
     expect(repository.claimWhatsApp.mock.invocationCallOrder[0]).toBeLessThan(
       whatsapp.send.mock.invocationCallOrder[0] ?? 0,
@@ -224,17 +229,20 @@ describe("booking reminder service: daily send by WhatsApp", () => {
         serviceName: "atención",
         place: "Estudio Centro",
       }),
+      { accountId: "a-wa", bookingId: "no-address" },
     );
     expect(whatsapp.send).toHaveBeenNthCalledWith(
       2,
       "5492984123456",
       expect.objectContaining({ place: "el local" }),
+      expect.objectContaining({ accountId: "a-wa" }),
     );
     // Only digits reach Meta, whatever the stored format.
     expect(whatsapp.send).toHaveBeenNthCalledWith(
       3,
       "5492984123456",
       expect.objectContaining({ helpPhone: "+5492991234567" }),
+      { accountId: "a-wa", bookingId: "formatted" },
     );
     expect(whatsapp.send).toHaveBeenCalledTimes(3);
     expect(repository.claimWhatsApp).not.toHaveBeenCalledWith("no-phone", NOW);
@@ -264,6 +272,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     expect(whatsapp.send).toHaveBeenCalledWith(
       "5492984123456",
       expect.objectContaining({ date: "miércoles 11/03" }),
+      { accountId: "a-wa", bookingId: "b-wa" },
     );
   });
 
@@ -286,6 +295,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     expect(whatsapp.send).toHaveBeenLastCalledWith(
       "5492984123456",
       expect.objectContaining({ clientName: "cliente" }),
+      { accountId: "a-wa", bookingId: "good" },
     );
     expect(log).toHaveBeenCalled();
     expect(result).toMatchObject({ whatsappSent: 1, whatsappFailed: 1 });

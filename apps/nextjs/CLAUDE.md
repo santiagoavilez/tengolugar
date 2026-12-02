@@ -135,6 +135,10 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` are optional server-only env declarations. See README for the production requirement and development console fallback.
 - Existing public-booking and notification e2e seed a real hashed proof through `e2e/helpers/db.ts::seedPublicPhoneProof` and preload its browser token. They neither send paid messages nor expose plaintext verification codes. Unit tests cover the code step separately. Parent owns migration generation and all execution for T1; no passing runtime result is claimed here.
 
+## Professional cancellation
+
+- The day and week booking sheet sends the optional cancellation reason to `booking.cancel`. The agenda refetch hides the cancelled booking while the sheet keeps its result until dismissed. A replay with a stored notice claim does not offer **Avisar por WhatsApp** again. When the action is available for a valid client phone, it opens a draft using the server's saved reason, not the submitted text. See [cancellation notice setup and local smoke test](../../docs/features/reminders-notifications.md#professional-cancellation-notice).
+
 ## Booking deposits
 
 - Deposits are opt-in, in **Ajustes → Seña** (`/agenda/sena`, `DepositSettingsContainer` + `DepositSettingsForm`). The **Cobrar seña** switch shows the amount in whole pesos, the transfer alias and **Tiempo para mandar la seña** (15, 30, 60 or 120 minutes; the maximum for new bookings, an existing deadline does not change). One **Guardar** sends all of it to `account.updateDeposit`, together with the mode the screen loaded (`savedMode`); if deposits were switched in another tab or device the API answers `CONFLICT` ("La seña cambió en otra pestaña o dispositivo. Revisá cómo quedó y volvé a guardar.") and the screen reloads the saved state. Saving a changed switch first opens a confirmation: turning it on warns that clients must now send a receipt the professional reviews by hand, so bookings stop confirming on their own; turning it off warns that new bookings confirm on their own and pending ones stay as they are. The amount and alias are required while it is on, and the alias must follow the BCRA format (6 to 20 letters, digits, dots or hyphens; `DepositSettingsSchema`); a stored alias in another shape, or a stored hold outside today's choices, is kept while deposits are off. Turning the switch off puts the hidden terms back to their saved values, so a half-typed value neither blocks the save nor gets stored. Perfil and Horarios no longer show deposit fields.
@@ -165,6 +169,10 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - Read-only is enforced by the API: a refused change shows the server's message ("Tu cuenta está en solo lectura...", `error.data.reason === "ACCESS_EXPIRED"`) wherever the screen already shows mutation errors.
 - `/admin` (back office, private and reserved): `admin/layout.tsx` calls `notFound()` unless `isAdminUser` (`@acme/api`, env `ADMIN_USER_IDS`); the API's `adminProcedure` refuses too. `AdminContainer` (`admin.*`, invalidates `trpc.admin.pathFilter()`) feeds `AccountsTable` (plain table, dates in Buenos Aires, "+30 días", "Suspender"/"Reactivar", a date field saved as the end of that day in Buenos Aires).
 - `/{slug}`: when `publicBooking.profile.available` is false the page shows "Agenda no disponible por el momento, contactá al negocio." instead of `BookingFlow` (and its waitlist); `MyBookings` stays, so existing bookings can still be opened and cancelled.
+
+## Admin WhatsApp costs
+
+- The **WhatsApp (mes)** column of `AccountsTable` formats each account's `admin.accounts.whatsappThisMonth` as a message count and estimated USD. The API uses the current UTC calendar month. This is not a delivery or billing report.
 
 ## Barber signup and profile WhatsApp
 

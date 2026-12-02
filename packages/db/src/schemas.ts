@@ -431,7 +431,25 @@ export const CreateAppointmentSchema = z.object({
   clientPhone: optionalText(50),
 });
 
-export const CancelBookingSchema = z.object({ id: z.string().uuid() });
+export const CANCELLATION_REASON_MAX_LENGTH = 200;
+export const CancellationReasonSchema = z
+  .string()
+  .trim()
+  .max(
+    CANCELLATION_REASON_MAX_LENGTH,
+    `Máximo ${CANCELLATION_REASON_MAX_LENGTH} caracteres`,
+  )
+  .refine(
+    (reason) => !/www\.|:\/\//i.test(reason),
+    "El motivo no puede tener links.",
+  )
+  .transform((reason) => reason.replace(/\s+/g, " ") || undefined)
+  .optional();
+
+export const CancelBookingSchema = z.object({
+  id: z.string().uuid(),
+  reason: CancellationReasonSchema,
+});
 
 export const DepositRejectionReasonSchema = z.enum([
   "not_received",

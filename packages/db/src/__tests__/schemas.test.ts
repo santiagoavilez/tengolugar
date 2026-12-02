@@ -35,6 +35,42 @@ import {
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
+describe("CancelBookingSchema reason", () => {
+  it("accepts no reason and makes an empty reason absent", () => {
+    expect(CancelBookingSchema.parse({ id: uuid }).reason).toBeUndefined();
+    expect(
+      CancelBookingSchema.parse({ id: uuid, reason: " \t\n " }).reason,
+    ).toBeUndefined();
+  });
+
+  it("returns single-line text for the template and rejects long reasons", () => {
+    expect(
+      CancelBookingSchema.parse({
+        id: uuid,
+        reason: "  Cambio\n de\t horario ",
+      }).reason,
+    ).toBe("Cambio de horario");
+    expect(
+      CancelBookingSchema.safeParse({ id: uuid, reason: "x".repeat(201) })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each(["http://", "HTTPS://", "WWW.", "app://"])(
+    "rejects a cancellation reason containing %s",
+    (prefix) => {
+      const result = CancelBookingSchema.safeParse({
+        id: uuid,
+        reason: `Consultá ${prefix}example.com`,
+      });
+
+      expect(result.error?.issues).toMatchObject([
+        { path: ["reason"], message: "El motivo no puede tener links." },
+      ]);
+    },
+  );
+});
+
 describe("UpdateAccountSettingsSchema (fields)", () => {
   const base = { name: "Barber�a Juan" };
   it("accepts a name and applies no kind or ids", () => {

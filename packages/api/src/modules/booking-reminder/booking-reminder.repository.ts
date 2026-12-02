@@ -178,6 +178,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     db
       .select({
         bookingId: Booking.id,
+        accountId: Booking.accountId,
         startsAt: Booking.startsAt,
         accessToken: Booking.accessToken,
         clientName: Booking.clientName,

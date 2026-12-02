@@ -15,6 +15,7 @@ import { createDepositHoldRepository } from "../deposit/deposit-holds.repository
 import { createDepositHoldJob } from "../deposit/deposit-holds.service";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createBookingReminderRepository } from "./booking-reminder.repository";
 import { createBookingReminderService } from "./booking-reminder.service";
 
@@ -33,7 +34,7 @@ const reminders = createBookingReminderService({
   // Same switch as the booking code: both need the dedicated WhatsApp number.
   whatsapp:
     process.env.WHATSAPP_BOOKING_CODE === "true"
-      ? whatsAppReminderSender()
+      ? whatsAppReminderSender(createWhatsAppMessageRepository(db).record)
       : null,
   isDemoUser,
 });

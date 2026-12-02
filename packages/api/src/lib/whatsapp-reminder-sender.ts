@@ -1,5 +1,7 @@
 import type { WhatsAppReminderPort } from "../modules/booking-reminder/booking-reminder.service";
+import type { RecordWhatsAppMessage } from "./whatsapp-message-log";
 import { UnconfirmedSendError } from "./unconfirmed-send-error";
+import { logWhatsAppFetch } from "./whatsapp-message-log";
 
 /** Meta's numeric error code from a refusal body; null when there is none. */
 export const metaErrorCode = async (
@@ -12,6 +14,8 @@ export const metaErrorCode = async (
     return null;
   }
 };
+
+const template = "booking_reminder_v2";
 
 /**
  * Meta Graph adapter for the day-before reminder: the `booking_reminder_v2`
@@ -27,14 +31,26 @@ export const createWhatsAppReminderSender = (deps: {
   accessToken?: string;
   production: boolean;
   fetch?: typeof fetch;
+  record?: RecordWhatsAppMessage;
 }): WhatsAppReminderPort => ({
-  send: async (phone, reminder) => {
+  send: async (phone, reminder, context) => {
     if (!deps.phoneNumberId || !deps.accessToken) {
       if (deps.production) throw new Error("WhatsApp credentials are missing");
       console.info("WhatsApp reminder (development only)");
       return;
     }
-    const response = await (deps.fetch ?? fetch)(
+    const send = logWhatsAppFetch(
+      {
+        record: deps.record,
+        phone,
+        ...context,
+        template,
+        category: "utility",
+        httpFailure: "definite",
+      },
+      deps.fetch ?? fetch,
+    );
+    const { response, outcome } = await send(
       `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
       {
         method: "POST",
@@ -48,7 +64,7 @@ export const createWhatsAppReminderSender = (deps: {
           to: phone,
           type: "template",
           template: {
-            name: "booking_reminder_v2",
+            name: template,
             language: { code: "es_AR" },
             components: [
               {
@@ -84,7 +100,7 @@ export const createWhatsAppReminderSender = (deps: {
         named ? error.name : "connection error",
       );
     });
-    if (response.ok) return;
+    if (outcome === "sent") return;
     const code = await metaErrorCode(response);
     throw new Error(
       `WhatsApp reminder failed: HTTP ${response.status}` +
@@ -93,9 +109,10 @@ export const createWhatsAppReminderSender = (deps: {
   },
 });
 
-export const whatsAppReminderSender = () =>
+export const whatsAppReminderSender = (record?: RecordWhatsAppMessage) =>
   createWhatsAppReminderSender({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
     production: process.env.NODE_ENV === "production",
+    record,
   });

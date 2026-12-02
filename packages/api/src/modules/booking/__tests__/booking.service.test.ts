@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ScheduleConflictError } from "@acme/db";
 
+import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
+import { createWhatsAppCancellationSender } from "../../../lib/whatsapp-cancellation-sender";
 import { DEMO_SEED_PHONES } from "../../demo/demo-seed";
 import { createBookingService } from "../booking.service";
 
@@ -13,9 +15,12 @@ const BA = {
 };
 const iso = (d: Date) => d.toISOString();
 
-const createTestService = () => {
+const createTestService = (
+  deps: Partial<Parameters<typeof createBookingService>[0]> = {},
+) => {
   const repository = {
     findAccount: vi.fn(),
+    findCancellationNoticeProfile: vi.fn(),
     listWeekly: vi.fn(),
     listExceptions: vi.fn(),
     listBookings: vi.fn(),
@@ -23,6 +28,8 @@ const createTestService = () => {
     insertBooking: vi.fn(),
     findBooking: vi.fn(),
     markCancelled: vi.fn(),
+    claimCancellationNotice: vi.fn(),
+    releaseCancellationNotice: vi.fn(),
     markAttendance: vi.fn(),
     listAttendance: vi.fn(),
     listReminderCandidates: vi.fn(),
@@ -30,7 +37,7 @@ const createTestService = () => {
     listClients: vi.fn(),
     listClientVisits: vi.fn(),
   };
-  const service = createBookingService({ repository, now: () => NOW });
+  const service = createBookingService({ repository, now: () => NOW, ...deps });
   return { service, repository };
 };
 
@@ -695,13 +702,25 @@ describe("booking service: cancel", () => {
     repository.markCancelled.mockResolvedValue({
       id: "b1",
       status: "cancelled",
+      cancellationReason: null,
     });
 
     const result = await service.cancel("a", "p", "b1");
 
     expect(repository.findBooking).toHaveBeenCalledWith("a", "p", "b1");
-    expect(repository.markCancelled).toHaveBeenCalledWith("a", "p", "b1", NOW);
-    expect(result).toEqual({ id: "b1", status: "cancelled" });
+    expect(repository.markCancelled).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "b1",
+      NOW,
+      null,
+    );
+    expect(result).toEqual({
+      id: "b1",
+      status: "cancelled",
+      noticeSent: false,
+      reason: null,
+    });
   });
 
   it("returns an explicit shape without tokens or deposit data", async () => {
@@ -729,21 +748,40 @@ describe("booking service: cancel", () => {
       await service.cancel("a", "p", "b1"),
       await service.cancel("a", "p", "b1"),
     ])
-      expect(Object.keys(result).sort()).toEqual(["id", "status"]);
+      expect(Object.keys(result).sort()).toEqual([
+        "id",
+        "noticeSent",
+        "reason",
+        "status",
+      ]);
   });
 
-  it("re-reads when the guarded update loses a race: cancelled is a no-op", async () => {
-    const { service, repository } = createTestService();
-    repository.findBooking
-      .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
-      .mockResolvedValueOnce({ id: "b1", status: "cancelled" });
-    repository.markCancelled.mockResolvedValue(null);
+  it.each([NOW, null])(
+    "returns the persisted cancellation after losing the update race (claim: %s)",
+    async (claim) => {
+      const send = vi.fn();
+      const { service, repository } = createTestService({
+        whatsappCancellation: { send },
+      });
+      repository.findBooking
+        .mockResolvedValueOnce({ id: "b1", status: "confirmed" })
+        .mockResolvedValueOnce({
+          id: "b1",
+          status: "cancelled",
+          cancellationNoticeSentAt: claim,
+          cancellationReason: "Original reason",
+        });
+      repository.markCancelled.mockResolvedValue(null);
 
-    expect(await service.cancel("a", "p", "b1")).toEqual({
-      id: "b1",
-      status: "cancelled",
-    });
-  });
+      expect(await service.cancel("a", "p", "b1", "Retry reason")).toEqual({
+        id: "b1",
+        status: "cancelled",
+        noticeSent: claim !== null,
+        reason: "Original reason",
+      });
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
 
   it("re-reads when the guarded update loses a race: completed is refused", async () => {
     const { service, repository } = createTestService();
@@ -771,15 +809,32 @@ describe("booking service: cancel", () => {
     });
   });
 
-  it("is a no-op for a booking that is already cancelled", async () => {
-    const { service, repository } = createTestService();
-    repository.findBooking.mockResolvedValue({ id: "b1", status: "cancelled" });
+  it.each([NOW, null])(
+    "returns the persisted cancellation on retry without sending (claim: %s)",
+    async (claim) => {
+      const send = vi.fn();
+      const { service, repository } = createTestService({
+        whatsappCancellation: { send },
+      });
+      repository.findBooking.mockResolvedValue({
+        id: "b1",
+        status: "cancelled",
+        cancellationNoticeSentAt: claim,
+        cancellationReason: "Original reason",
+      });
 
-    const result = await service.cancel("a", "p", "b1");
+      const result = await service.cancel("a", "p", "b1", "Retry reason");
 
-    expect(repository.markCancelled).not.toHaveBeenCalled();
-    expect(result).toEqual({ id: "b1", status: "cancelled" });
-  });
+      expect(repository.markCancelled).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        id: "b1",
+        status: "cancelled",
+        noticeSent: claim !== null,
+        reason: "Original reason",
+      });
+    },
+  );
 
   it("explains why an elapsed deposit hold is no longer cancellable", async () => {
     const { service, repository } = createTestService();
@@ -816,6 +871,226 @@ describe("booking service: cancel", () => {
       message: "Turno no encontrado",
     });
   });
+});
+
+describe("booking service: cancellation notice", () => {
+  const booking = {
+    id: "b1",
+    kind: "appointment",
+    status: "confirmed",
+    createdBy: null,
+    accessToken: "private-booking-token",
+    startsAt: new Date("2026-11-06T01:15:00Z"),
+    clientPhone: "5491112345678",
+  };
+  const profile = {
+    ...BA,
+    name: "  Estudio\t Centro  ",
+    slug: "estudio-centro",
+    accessStatus: "active",
+    accessUntil: new Date("2026-12-05T12:00:00Z"),
+  };
+
+  const setup = (
+    row: Record<string, unknown> = {},
+    account: Record<string, unknown> = {},
+  ) => {
+    const send = vi.fn().mockResolvedValue(true);
+    const log = vi.fn();
+    const isDemoUser = vi.fn().mockReturnValue(false);
+    const { service, repository } = createTestService({
+      whatsappCancellation: { send },
+      isDemoUser,
+      log,
+    });
+    repository.findBooking.mockResolvedValue({ ...booking, ...row });
+    repository.markCancelled.mockImplementation(
+      (
+        _accountId,
+        _professionalId,
+        _id,
+        _at,
+        cancellationReason: string | null,
+      ) =>
+        Promise.resolve({
+          ...booking,
+          ...row,
+          status: "cancelled",
+          cancelledBy: "professional",
+          cancellationReason,
+        }),
+    );
+    repository.findCancellationNoticeProfile.mockResolvedValue({
+      ...profile,
+      ...account,
+    });
+    repository.claimCancellationNotice.mockResolvedValue(true);
+    return { service, repository, send, isDemoUser, log };
+  };
+
+  it("stores the cleaned reason and sends only after the cancellation and claim", async () => {
+    const { service, repository, send } = setup();
+
+    await expect(
+      service.cancel("a", "p", "b1", "  Cambio\n de\t horario ", "user_1"),
+    ).resolves.toEqual({
+      id: "b1",
+      status: "cancelled",
+      noticeSent: true,
+      reason: "Cambio de horario",
+    });
+    expect(repository.markCancelled).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "b1",
+      NOW,
+      "Cambio de horario",
+    );
+    expect(repository.claimCancellationNotice).toHaveBeenCalledWith(
+      "a",
+      "p",
+      "b1",
+      NOW,
+    );
+    expect(repository.markCancelled).toHaveBeenCalledBefore(
+      repository.claimCancellationNotice,
+    );
+    expect(repository.claimCancellationNotice).toHaveBeenCalledBefore(send);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      "5491112345678",
+      {
+        name: "Estudio Centro",
+        date: "05/11/2026",
+        time: "22:15",
+        reason: "Cambio de horario",
+        slug: "estudio-centro",
+      },
+      { accountId: "a", bookingId: "b1" },
+    );
+  });
+
+  it.each([
+    ["manual booking even with a token", { createdBy: "professional" }],
+    ["booking without a token", { accessToken: null }],
+    ["booking without a phone", { clientPhone: null }],
+    ["past appointment", { startsAt: new Date(NOW.getTime() - 1) }],
+    ["appointment starting now", { startsAt: NOW }],
+    ["block", { kind: "block" }],
+  ] as const)("does not claim or send for a %s", async (_, row) => {
+    const { service, repository, send } = setup(row);
+    await expect(service.cancel("a", "p", "b1")).resolves.toMatchObject({
+      noticeSent: false,
+    });
+    expect(repository.claimCancellationNotice).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not notify a booking that the client already cancelled", async () => {
+    const { service, repository, send } = setup({
+      status: "cancelled",
+      cancelledBy: "client",
+    });
+    await expect(service.cancel("a", "p", "b1")).resolves.toMatchObject({
+      noticeSent: false,
+    });
+    expect(repository.markCancelled).not.toHaveBeenCalled();
+    expect(repository.claimCancellationNotice).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("still cancels for expired accounts and demo users, without sending", async () => {
+    const expired = setup({}, { accessUntil: new Date("2026-10-01") });
+    const demo = setup();
+    demo.isDemoUser.mockReturnValue(true);
+    for (const { service, repository, send } of [expired, demo]) {
+      await expect(
+        service.cancel("a", "p", "b1", undefined, "user_1"),
+      ).resolves.toMatchObject({ status: "cancelled", noticeSent: false });
+      expect(repository.claimCancellationNotice).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    }
+    expect(demo.isDemoUser).toHaveBeenCalledWith("user_1");
+  });
+
+  it("sends once when two calls try to claim the notice", async () => {
+    const { service, repository, send } = setup();
+    repository.claimCancellationNotice
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const results = await Promise.all([
+      service.cancel("a", "p", "b1", "  "),
+      service.cancel("a", "p", "b1"),
+    ]);
+    expect(results.map(({ noticeSent }) => noticeSent)).toEqual([true, false]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[1]).toMatchObject({ reason: "No informado" });
+    expect(repository.markCancelled.mock.calls[0]?.[4]).toBeNull();
+  });
+
+  it.each([
+    ["a definite Meta refusal", new Error("HTTP 400 (Meta code 132001)"), true],
+    [
+      "an unconfirmed send",
+      new UnconfirmedSendError("WhatsApp reminder", "TimeoutError"),
+      false,
+    ],
+  ] as const)(
+    "keeps cancellation successful after %s",
+    async (_, error, release) => {
+      const { service, repository, send, log } = setup();
+      send.mockRejectedValue(error);
+      await expect(service.cancel("a", "p", "b1")).resolves.toEqual({
+        id: "b1",
+        status: "cancelled",
+        noticeSent: false,
+        reason: null,
+      });
+      expect(log).toHaveBeenCalled();
+      if (release) {
+        expect(repository.releaseCancellationNotice).toHaveBeenCalledWith(
+          "a",
+          "p",
+          "b1",
+          NOW,
+        );
+      } else {
+        expect(repository.releaseCancellationNotice).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each([
+    { status: 504, outcome: "unconfirmed", release: false },
+    { status: 400, outcome: "failed", release: true },
+  ])(
+    "records one $outcome cancellation on HTTP $status and handles the claim",
+    async ({ status, outcome, release }) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response(null, { status }));
+      const record = vi.fn().mockResolvedValue(undefined);
+      const { service, repository, send } = setup();
+      const sender = createWhatsAppCancellationSender({
+        production: true,
+        phoneNumberId: "123",
+        accessToken: "secret",
+        fetch,
+        record,
+      });
+      send.mockImplementation(sender.send.bind(sender));
+
+      await expect(service.cancel("a", "p", "b1")).resolves.toMatchObject({
+        status: "cancelled",
+      });
+      expect(repository.claimCancellationNotice).toHaveBeenCalledTimes(1);
+      expect(record).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ accountId: "a", bookingId: "b1", outcome }),
+      );
+      expect(repository.releaseCancellationNotice).toHaveBeenCalledTimes(
+        release ? 1 : 0,
+      );
+    },
+  );
 });
 
 describe("booking service: markAttendance", () => {

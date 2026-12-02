@@ -29,6 +29,7 @@ import {
   RATE_LIMITS,
 } from "../rate-limit/rate-limit.service";
 import { waitlistHooks } from "../waitlist/waitlist.router";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createPublicBookingRepository } from "./public-booking.repository";
 import { createPublicBookingService } from "./public-booking.service";
 
@@ -36,7 +37,7 @@ const publicBooking = createPublicBookingService({
   repository: createPublicBookingRepository(db),
   phoneVerification: createPhoneVerificationService({
     repository: createPhoneVerificationRepository(db),
-    sender: whatsAppCodeSender(),
+    sender: whatsAppCodeSender(createWhatsAppMessageRepository(db).record),
   }),
   notifyBarber,
   isDemoUser,

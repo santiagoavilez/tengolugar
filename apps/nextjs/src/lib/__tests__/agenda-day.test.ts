@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   blockEnd,
+  cancellationWhatsappUrl,
   computeWindow,
   dayBounds,
   formatDayTitle,
@@ -27,6 +28,41 @@ const span = (from: string, to: string) => ({
   endsAt: z(`2026-11-09T${to}:00Z`),
 });
 const { start: dayStart, end: dayEnd } = dayBounds("2026-11-09", BA);
+
+describe("cancellationWhatsappUrl", () => {
+  const args = {
+    clientName: "Juan",
+    professionalName: "Estudio Centro",
+    startsAt: span("13:00", "13:30").startsAt,
+    timeZone: BA,
+    reason: "Cambio de horario",
+    bookingLink: "https://tengolugar.com/estudio-centro",
+  };
+
+  it.each(["011 15-1234-5678", "+54 9 11 1234 5678"])(
+    "normalizes %s and prepares the local time, reason and rebooking link",
+    (phone) => {
+      const url = new URL(cancellationWhatsappUrl({ ...args, phone }) ?? "");
+      expect(url.origin + url.pathname).toBe("https://wa.me/5491112345678");
+      expect(url.searchParams.get("text")).toBe(
+        "Hola Juan, se canceló tu turno con Estudio Centro del lunes 9 de noviembre a las 10:00. Motivo: Cambio de horario\nPara reservar otro turno: https://tengolugar.com/estudio-centro",
+      );
+    },
+  );
+
+  it("omits an absent reason and does not link an invalid or masked phone", () => {
+    const url = new URL(
+      cancellationWhatsappUrl({
+        ...args,
+        phone: "011 15-1234-5678",
+        reason: undefined,
+      }) ?? "",
+    );
+    expect(url.searchParams.get("text")).not.toContain("Motivo:");
+    for (const phone of [null, "1234", "•••••••••678"])
+      expect(cancellationWhatsappUrl({ ...args, phone })).toBeNull();
+  });
+});
 
 describe("parseDateParam", () => {
   it("keeps a real date and falls back to today for anything else", () => {

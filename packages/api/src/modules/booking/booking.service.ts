@@ -3,10 +3,12 @@ import { TRPCError } from "@trpc/server";
 
 import {
   BookingDurationSchema,
+  CancellationReasonSchema,
   normalizeArgentineWhatsapp,
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
@@ -19,7 +21,23 @@ import {
   transitionDeposit,
 } from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
+import { createCancellationNotice } from "./cancellation-notice";
 import { createProfessionalCancellationHook } from "./professional-cancellation";
+
+export interface WhatsAppCancellationPort {
+  /** True when Meta accepted it; false on a local dry run. */
+  send(
+    phone: string,
+    notice: {
+      name: string;
+      date: string;
+      time: string;
+      reason: string;
+      slug: string;
+    },
+    context?: WhatsAppBookingContext,
+  ): Promise<boolean>;
+}
 
 export interface BookingServiceDeps {
   repository: BookingRepository;
@@ -27,6 +45,9 @@ export interface BookingServiceDeps {
   now?: () => Date;
   /** A cancelled appointment frees a slot; a booking closes an entry. */
   waitlist?: WaitlistHooks;
+  whatsappCancellation?: WhatsAppCancellationPort;
+  isDemoUser?: (clerkUserId: string | null) => boolean;
+  log?: (message: string, error: unknown) => void;
 }
 
 export interface TimeRange {
@@ -73,6 +94,18 @@ type BookingRow = Omit<
   Awaited<ReturnType<BookingRepository["insertBooking"]>>,
   "overlapWarning"
 >;
+
+const storedCancellation = (
+  booking: Pick<
+    BookingRow,
+    "id" | "cancellationReason" | "cancellationNoticeSentAt"
+  >,
+) => ({
+  id: booking.id,
+  status: "cancelled" as const,
+  noticeSent: Boolean(booking.cancellationNoticeSentAt),
+  reason: booking.cancellationReason,
+});
 
 const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
   b.startsAt.getTime() - b.createdAt.getTime() >=
@@ -145,8 +178,17 @@ export const createBookingService = ({
   repository,
   now = () => new Date(),
   waitlist = NO_WAITLIST,
+  whatsappCancellation,
+  isDemoUser = () => false,
+  log = (message, error) => console.error(message, error),
 }: BookingServiceDeps) => {
   const onCancelled = createProfessionalCancellationHook(waitlist);
+  const sendCancellationNotice = createCancellationNotice({
+    repository,
+    sender: whatsappCancellation,
+    isDemoUser,
+    log,
+  });
   // Overlap is decided by Postgres (EXCLUDE constraint), never by a pre-check.
   const insert = async (
     accountId: string,
@@ -325,11 +367,12 @@ export const createBookingService = ({
     accountId: string,
     professionalId: string,
     id: string,
+    reason?: string,
+    clerkUserId?: string,
   ) => {
     const booking = await repository.findBooking(accountId, professionalId, id);
     if (!booking) throw notFound("Turno no encontrado");
-    if (booking.status === "cancelled")
-      return { id: booking.id, status: booking.status };
+    if (booking.status === "cancelled") return storedCancellation(booking);
     const at = now();
     if (
       booking.status === "expired" ||
@@ -338,21 +381,32 @@ export const createBookingService = ({
       throw refuseExpired();
     if (booking.status === "completed" || booking.status === "no_show")
       throw refuseFinished();
+    const cancellationReason = CancellationReasonSchema.parse(reason) ?? null;
     const cancelled = await repository.markCancelled(
       accountId,
       professionalId,
       id,
       at,
+      cancellationReason,
     );
     if (cancelled) {
-      await onCancelled({ accountId, professionalId }, booking);
-      return { id: cancelled.id, status: cancelled.status };
+      const owner = { accountId, professionalId };
+      const [, noticeSent] = await Promise.all([
+        onCancelled(owner, booking),
+        sendCancellationNotice(
+          owner,
+          cancelled,
+          at,
+          cancelled.cancellationReason,
+          clerkUserId ?? null,
+        ),
+      ]);
+      return { ...storedCancellation(cancelled), noticeSent };
     }
     // The guarded UPDATE lost a race: decide from what the row is now.
     const current = await repository.findBooking(accountId, professionalId, id);
     if (!current) throw notFound("Turno no encontrado");
-    if (current.status === "cancelled")
-      return { id: current.id, status: current.status };
+    if (current.status === "cancelled") return storedCancellation(current);
     if (
       current.status === "expired" ||
       lateDepositState(current, now()) === "expired"
