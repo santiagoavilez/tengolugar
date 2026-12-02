@@ -55,6 +55,20 @@ describe("CancelBookingSchema reason", () => {
         .success,
     ).toBe(false);
   });
+
+  it.each(["http://", "HTTPS://", "WWW.", "app://"])(
+    "rejects a cancellation reason containing %s",
+    (prefix) => {
+      const result = CancelBookingSchema.safeParse({
+        id: uuid,
+        reason: `Consultá ${prefix}example.com`,
+      });
+
+      expect(result.error?.issues).toMatchObject([
+        { path: ["reason"], message: "El motivo no puede tener links." },
+      ]);
+    },
+  );
 });
 
 describe("UpdateAccountSettingsSchema (fields)", () => {

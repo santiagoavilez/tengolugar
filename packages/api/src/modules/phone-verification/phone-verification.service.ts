@@ -91,11 +91,6 @@ export const createPhoneVerificationService = (deps: {
     deps.generateToken ?? (() => randomBytes(32).toString("base64url"));
 
   const requestCode = async (accountId: string, phone: string) => {
-    // Signup/profile codes stay scoped to the Clerk user, even when a billable account exists.
-    const sendAccountId =
-      deps.scope === "signup"
-        ? ((await deps.findAccountId?.(accountId)) ?? null)
-        : accountId;
     const code = generateCode();
     const reservation = await deps.repository.withPhoneLock(
       accountId,
@@ -119,6 +114,18 @@ export const createPhoneVerificationService = (deps: {
         return { ...reserved, expiresAt };
       },
     );
+    // Signup/profile codes stay scoped to the Clerk user; this is only for the send log.
+    let sendAccountId: string | null = accountId;
+    if (deps.scope === "signup") {
+      try {
+        sendAccountId = (await deps.findAccountId?.(accountId)) ?? null;
+      } catch {
+        console.error(
+          "phone verification: could not read WhatsApp log account",
+        );
+        sendAccountId = null;
+      }
+    }
     try {
       await deps.sender.sendCode(phone, code, sendAccountId);
     } catch (error) {

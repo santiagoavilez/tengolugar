@@ -91,6 +91,21 @@ describe("admin service: list", () => {
     });
     expect(log).toHaveBeenCalled();
   });
+
+  it("still lists the accounts when monthly WhatsApp costs are unavailable", async () => {
+    const { service, repository, users, listMonthlyCosts, log } =
+      createTestService();
+    repository.listAccounts.mockResolvedValue([ROW]);
+    users.mockResolvedValue(new Map());
+    listMonthlyCosts.mockRejectedValue(
+      new Error("WhatsApp message data is unavailable"),
+    );
+
+    await expect(service.list()).resolves.toMatchObject([
+      { id: ROW.id, whatsappThisMonth: null },
+    ]);
+    expect(log).toHaveBeenCalledWith("admin: could not read WhatsApp costs");
+  });
 });
 
 describe("admin service: actions", () => {

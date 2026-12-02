@@ -88,7 +88,7 @@ describe("WhatsApp cancellation sender", () => {
       await expect(sender.send(phone, notice)).rejects.toBeInstanceOf(
         UnconfirmedSendError,
       );
-      expect(timeout).toHaveBeenCalledWith(10_000);
+      expect(timeout).toHaveBeenCalledWith(5_000);
       expect(fetch.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     } finally {
       timeout.mockRestore();

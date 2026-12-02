@@ -45,7 +45,7 @@ export const createWhatsAppCancellationSender = (deps: {
           Authorization: `Bearer ${deps.accessToken}`,
           "Content-Type": "application/json",
         },
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(5_000),
         body: JSON.stringify({
           messaging_product: "whatsapp",
           to: phone,

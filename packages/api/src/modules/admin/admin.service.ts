@@ -33,7 +33,7 @@ export interface AdminServiceDeps {
   >;
   users: ClerkUsersPort;
   now?: () => Date;
-  log?: (message: string, error: unknown) => void;
+  log?: (message: string, error?: unknown) => void;
 }
 
 const notFound = () =>
@@ -68,11 +68,14 @@ export const createAdminService = ({
         rows.map((r) => r.id),
         new Date(Date.UTC(year, month, 1)),
         new Date(Date.UTC(year, month + 1, 1)),
-      ),
+      ).catch(() => {
+        log("admin: could not read WhatsApp costs");
+        return null;
+      }),
     ]);
-    const byAccount = new Map(
-      costs.map(({ accountId, ...cost }) => [accountId, cost]),
-    );
+    const byAccount =
+      costs &&
+      new Map(costs.map(({ accountId, ...cost }) => [accountId, cost]));
     return rows.map((r) => {
       const user = r.ownerClerkUserId ? found.get(r.ownerClerkUserId) : null;
       return {
@@ -80,10 +83,12 @@ export const createAdminService = ({
         ...getAccessState(r, current),
         email: user?.email ?? null,
         lastActiveAt: user?.lastActiveAt ?? null,
-        whatsappThisMonth: byAccount.get(r.id) ?? {
-          messages: 0,
-          estimatedUsd: 0,
-        },
+        whatsappThisMonth:
+          byAccount &&
+          (byAccount.get(r.id) ?? {
+            messages: 0,
+            estimatedUsd: 0,
+          }),
       };
     });
   };

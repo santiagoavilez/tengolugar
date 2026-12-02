@@ -439,6 +439,10 @@ export const CancellationReasonSchema = z
     CANCELLATION_REASON_MAX_LENGTH,
     `Máximo ${CANCELLATION_REASON_MAX_LENGTH} caracteres`,
   )
+  .refine(
+    (reason) => !/www\.|:\/\//i.test(reason),
+    "El motivo no puede tener links.",
+  )
   .transform((reason) => reason.replace(/\s+/g, " ") || undefined)
   .optional();
 

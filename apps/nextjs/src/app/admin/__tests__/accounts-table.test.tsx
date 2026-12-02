@@ -46,6 +46,12 @@ describe("AccountsTable", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a dash when monthly WhatsApp costs are unavailable", () => {
+    renderTable({ ...ROW, whatsappThisMonth: null });
+
+    expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+  });
+
   it("shows the account, its contact, access and activity", () => {
     renderTable();
     const row = screen.getByRole("row", { name: /Manuel/ });

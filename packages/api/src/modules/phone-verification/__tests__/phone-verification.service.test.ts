@@ -92,6 +92,46 @@ it.each([ACCOUNT, null])(
   },
 );
 
+it("sends a signup code without account attribution when the lookup fails", async () => {
+  const sender = { sendCode: vi.fn().mockResolvedValue(undefined) };
+  const service = createPhoneVerificationService({
+    repository: createPhoneVerificationFake(),
+    sender,
+    scope: "signup",
+    findAccountId: vi.fn().mockRejectedValue(new Error("storage down")),
+    now: () => START,
+    generateCode: () => "123456",
+  });
+
+  await service.requestCode("user_signup", PHONE);
+
+  expect(sender.sendCode).toHaveBeenCalledExactlyOnceWith(
+    PHONE,
+    "123456",
+    null,
+  );
+});
+
+it("skips account attribution for a signup request over the phone budget", async () => {
+  const findAccountId = vi.fn().mockResolvedValue(ACCOUNT);
+  const service = createPhoneVerificationService({
+    repository: createPhoneVerificationFake(),
+    sender: { sendCode: vi.fn().mockResolvedValue(undefined) },
+    scope: "signup",
+    findAccountId,
+    now: () => START,
+  });
+  for (let i = 0; i < 3; i++) await service.requestCode("user_signup", PHONE);
+  findAccountId.mockClear();
+
+  await expect(service.requestCode("user_signup", PHONE)).rejects.toMatchObject(
+    {
+      code: "TOO_MANY_REQUESTS",
+    },
+  );
+  expect(findAccountId).not.toHaveBeenCalled();
+});
+
 it("allows only three sent codes per phone across accounts in a rolling hour", async () => {
   const { service, sender, advance } = setup();
   for (let i = 0; i < 3; i++) await service.requestCode(ACCOUNT, PHONE);

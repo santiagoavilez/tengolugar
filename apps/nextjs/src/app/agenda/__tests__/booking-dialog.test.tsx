@@ -174,6 +174,31 @@ describe("booking dialog", () => {
     ).toBeNull();
   });
 
+  it("shows a link validation error without cancelling, and accepts a corrected reason", () => {
+    const props = renderDialog(appointment);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar turno" }));
+    const reason = screen.getByLabelText("Motivo (opcional)");
+    const confirm = screen.getByRole("button", { name: "Sí, cancelar" });
+    fireEvent.change(reason, {
+      target: { value: "Miralo en WWW.example.com" },
+    });
+    fireEvent.click(confirm);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "El motivo no puede tener links.",
+    );
+    expect(props.onCancelBooking).not.toHaveBeenCalled();
+
+    fireEvent.change(reason, { target: { value: "Cambio de horario" } });
+    fireEvent.click(confirm);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(props.onCancelBooking).toHaveBeenCalledWith(
+      "b1",
+      "Cambio de horario",
+    );
+  });
+
   it("shows the prepared link after success without an automatic notice", () => {
     renderDialog(
       { ...appointment, clientPhone: "011 15-1234-5678" },

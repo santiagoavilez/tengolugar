@@ -98,8 +98,14 @@ export function AccountsTable(props: {
               <td className="p-2">{row.bookings7d}</td>
               <td className="p-2">{row.linkBookings7d}</td>
               <td className="whitespace-nowrap p-2">
-                {row.whatsappThisMonth.messages} · US${" "}
-                {usdAmount.format(row.whatsappThisMonth.estimatedUsd)}
+                {row.whatsappThisMonth ? (
+                  <>
+                    {row.whatsappThisMonth.messages} · US${" "}
+                    {usdAmount.format(row.whatsappThisMonth.estimatedUsd)}
+                  </>
+                ) : (
+                  "—"
+                )}
               </td>
               <td className="p-2">
                 {row.lastActiveAt

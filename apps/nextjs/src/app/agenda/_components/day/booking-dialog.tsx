@@ -135,7 +135,9 @@ const reminderText = (reminder: DayReminder, timeZone: string) =>
 function Details(props: DialogProps & { booking: DayBooking }) {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string>();
   const reasonId = useId();
+  const reasonErrorId = `${reasonId}-error`;
   const { booking } = props;
   const isBlock = booking.kind === "block";
   const whatsapp = whatsappUrl(booking.clientPhone);
@@ -285,8 +287,22 @@ function Details(props: DialogProps & { booking: DayBooking }) {
                 value={reason}
                 maxLength={CANCELLATION_REASON_MAX_LENGTH}
                 disabled={props.isPending}
-                onChange={(event) => setReason(event.target.value)}
+                aria-invalid={Boolean(reasonError)}
+                aria-describedby={reasonError ? reasonErrorId : undefined}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  setReasonError(undefined);
+                }}
               />
+              {reasonError && (
+                <p
+                  id={reasonErrorId}
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {reasonError}
+                </p>
+              )}
             </div>
           )}
           <div className="flex gap-2">
@@ -294,12 +310,14 @@ function Details(props: DialogProps & { booking: DayBooking }) {
               type="button"
               variant="destructive"
               disabled={props.isPending}
-              onClick={() =>
-                props.onCancelBooking(
-                  booking.id,
-                  CancellationReasonSchema.parse(reason),
-                )
-              }
+              onClick={() => {
+                const result = CancellationReasonSchema.safeParse(reason);
+                if (!result.success) {
+                  setReasonError(result.error.issues[0]?.message);
+                  return;
+                }
+                props.onCancelBooking(booking.id, result.data);
+              }}
             >
               {props.isPending
                 ? "Guardando..."
@@ -313,6 +331,7 @@ function Details(props: DialogProps & { booking: DayBooking }) {
               disabled={props.isPending}
               onClick={() => {
                 setReason("");
+                setReasonError(undefined);
                 setConfirming(false);
               }}
             >
