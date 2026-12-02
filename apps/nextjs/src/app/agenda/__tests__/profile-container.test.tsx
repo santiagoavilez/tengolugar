@@ -127,6 +127,8 @@ describe("profile container", () => {
         whatsapp: "5492984123456",
         photoPublicId: "dev/professionals/user_1/old",
         bio: "Cortes clásicos",
+        depositAmount: 5000,
+        transferAlias: "juan.turnos",
       },
     };
     // Restored even when a test fails midway, so no stub leaks into the next test.
@@ -186,6 +188,17 @@ describe("profile container", () => {
         screen.getByText(/Tu link no se puede cambiar/),
       ).toBeInTheDocument();
       expect(screen.queryByLabelText("Tu link")).not.toBeInTheDocument();
+    });
+
+    it("no longer edits the deposit: it moved to Ajustes → Seña", async () => {
+      await openEditor();
+
+      expect(
+        screen.queryByLabelText("Monto de la seña en pesos"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByLabelText("Alias para transferencias"),
+      ).not.toBeInTheDocument();
     });
 
     it("saves the edited fields, clearing a blanked optional one, and closes the editor", async () => {

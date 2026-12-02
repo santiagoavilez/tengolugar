@@ -1,0 +1,4 @@
+ALTER TABLE "professional" DROP CONSTRAINT "professional_deposit_transfer_terms";--> statement-breakpoint
+-- The previous check let NULL terms through; turn those deposits off (new bookings confirm on their own) instead of failing the deploy.
+UPDATE "professional" SET "deposit_mode" = 'off' WHERE "deposit_mode" = 'transfer' AND (coalesce("deposit_amount", 0) <= 0 OR length(btrim(coalesce("transfer_alias", ''))) = 0);--> statement-breakpoint
+ALTER TABLE "professional" ADD CONSTRAINT "professional_deposit_transfer_terms" CHECK ("professional"."deposit_mode" <> 'transfer' OR (coalesce("professional"."deposit_amount", 0) > 0 AND length(btrim(coalesce("professional"."transfer_alias", ''))) > 0));

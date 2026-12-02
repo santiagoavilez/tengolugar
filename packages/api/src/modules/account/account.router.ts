@@ -7,6 +7,7 @@ import {
   SignupRequestPhoneCodeSchema,
   SignupVerifyPhoneCodeSchema,
   UpdateAccountSettingsSchema,
+  UpdateDepositSchema,
   UpdatePhotoSchema,
   UpdateProfileSchema,
 } from "@acme/db";
@@ -72,6 +73,12 @@ export const createAccountRouter = () =>
       .input(UpdateProfileSchema)
       .mutation(({ ctx, input }) =>
         service.updateProfile(ctx.accountId, ctx.professionalId, input),
+      ),
+    // Ajustes → Seña: opt-in deposits, their terms and the hold, saved together.
+    updateDeposit: nonDemoProfessionalProcedure
+      .input(UpdateDepositSchema)
+      .mutation(({ ctx, input }) =>
+        service.updateDeposit(ctx.accountId, ctx.professionalId, input),
       ),
     updateSettings: nonDemoProfessionalProcedure
       .input(UpdateAccountSettingsSchema)

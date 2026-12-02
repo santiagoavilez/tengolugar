@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   day: vi.fn(),
   services: vi.fn(),
   weekly: vi.fn(),
+  pendingDeposits: vi.fn(),
   createAppointment: vi.fn(),
   createBlock: vi.fn(),
   cancel: vi.fn(),
@@ -44,6 +45,8 @@ const api = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
+// The pending-deposits card reads the public app URL for its WhatsApp links.
+vi.mock("~/env", () => ({ env: {} }));
 vi.mock("@acme/ui/toast", () => ({ toast: api.toast }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: api.push }),
@@ -91,6 +94,18 @@ vi.mock("~/trpc/react", () => ({
     account: {
       me: { queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }) },
     },
+    deposit: {
+      pendingDeposits: {
+        queryOptions: () => ({
+          queryKey: ["pending-deposits"],
+          queryFn: api.pendingDeposits,
+        }),
+      },
+      approveDeposit: { mutationOptions: (o: object) => o },
+      payAtVenue: { mutationOptions: (o: object) => o },
+      rejectDeposit: { mutationOptions: (o: object) => o },
+      resolveLateDeposit: { mutationOptions: (o: object) => o },
+    },
     service: {
       list: {
         queryOptions: () => ({ queryKey: ["services"], queryFn: api.services }),
@@ -132,6 +147,7 @@ const wrap = () =>
 describe("day agenda container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    api.pendingDeposits.mockResolvedValue([]);
     api.me.mockResolvedValue({ professional: { name: "Santi" } });
     api.search = new URLSearchParams("fecha=2026-11-09");
     api.day.mockResolvedValue({
@@ -155,6 +171,26 @@ describe("day agenda container", () => {
     api.weekly.mockResolvedValue([
       { dayOfWeek: 1, startMinute: 540, endMinute: 780 },
     ]);
+  });
+
+  it("shows the pending deposit queue alongside the day agenda", async () => {
+    api.pendingDeposits.mockResolvedValue([
+      {
+        bookingId: "deposit",
+        clientName: "Ana",
+        clientPhone: null,
+        service: "Corte",
+        startsAt: z("13:00"),
+        uploadedAt: z("12:00"),
+        amount: 2000,
+        receiptRevision: "a".repeat(32),
+        lateReason: null,
+        proofIsPdf: false,
+      },
+    ]);
+    wrap();
+    expect(await screen.findByText("Nueva seña")).toBeVisible();
+    expect(screen.getByText("Ana")).toBeVisible();
   });
 
   it("saves an overlapping historical visit and shows the non-blocking server warning", async () => {

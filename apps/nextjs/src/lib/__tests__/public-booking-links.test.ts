@@ -5,6 +5,7 @@ import {
   bookingMessage,
   bookingWhen,
   mapsUrl,
+  normalizedWhatsappUrl,
 } from "../public-booking-links";
 
 const BA = "America/Argentina/Buenos_Aires";
@@ -24,6 +25,20 @@ describe("bookingWhen", () => {
       "Lunes 9 de noviembre · 22:30–23:00",
     );
   });
+});
+
+it.each(["+54 9 2984 123456", "+54 2984 123456", "2984 123456"])(
+  "normalizes %s and escapes manual WhatsApp copy",
+  (phone) => {
+    expect(normalizedWhatsappUrl(phone, "Seña\nDía & hora")).toBe(
+      "https://wa.me/5492984123456?text=Se%C3%B1a%0AD%C3%ADa%20%26%20hora",
+    );
+  },
+);
+
+it("returns no manual link for an invalid number", () => {
+  expect(normalizedWhatsappUrl("1234", "Seña")).toBeNull();
+  expect(normalizedWhatsappUrl(null, "Seña")).toBeNull();
 });
 
 describe("bookingMessage and barberWhatsappUrl", () => {

@@ -153,6 +153,33 @@ describe("booking flow", () => {
     api.weekSlots.mockResolvedValue(TWO_DAYS);
   });
 
+  it("offers the business WhatsApp when the API refuses a near-term deposit booking", async () => {
+    const message =
+      "Este turno es muy pronto para reservar online, escribile directamente a Barbería Centro";
+    api.weekSlots.mockResolvedValue(TWO_DAYS);
+    api.create.mockRejectedValue(
+      Object.assign(new Error(message), {
+        data: { code: "UNPROCESSABLE_CONTENT" },
+      }),
+    );
+    wrap({ phoneCodeRequired: false, whatsapp: "2984 123456" });
+    fireEvent.click(screen.getByRole("radio", { name: /^Corte(?! y)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoy 09:00" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    fireEvent.change(screen.getByLabelText("Tu nombre"), {
+      target: { value: "Juli" },
+    });
+    fireEvent.change(screen.getByLabelText("Tu WhatsApp"), {
+      target: { value: "5492984111222" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(
+      screen.getByRole("link", { name: "Escribir por WhatsApp" }),
+    ).toHaveAttribute("href", "https://wa.me/5492984123456");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it("starts with the services only; choosing one opens the day and time sheet", async () => {
     wrap();
 

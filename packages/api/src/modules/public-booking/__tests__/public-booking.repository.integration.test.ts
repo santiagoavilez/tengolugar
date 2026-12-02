@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -35,17 +35,15 @@ import { createPublicBookingService } from "../public-booking.service";
 const NOW = new Date("2026-11-05T12:00:00Z");
 const at = (hhmm: string, day = "09") =>
   new Date(`2026-11-${day}T${hhmm}:00.000Z`);
+const bookingDb = () =>
+  testDb() as unknown as Parameters<typeof createPublicBookingRepository>[0];
 
 const service = (
   over: Partial<Parameters<typeof createPublicBookingService>[0]> = {},
 ) =>
   createPublicBookingService({
     phoneVerification: verifiedPhonePort(),
-    repository: createPublicBookingRepository(
-      testDb() as unknown as Parameters<
-        typeof createPublicBookingRepository
-      >[0],
-    ),
+    repository: createPublicBookingRepository(bookingDb(), () => NOW),
     now: () => NOW,
     ...over,
   });
@@ -103,6 +101,481 @@ describe("public booking (real Postgres)", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
   beforeEach(truncateAll);
+
+  it("allows exactly one active booking when late revival races a new public booking", async () => {
+    const { account, professional, svc } = await seedBarber("race");
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      status: "pending_deposit",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-race-token",
+      serviceId: svc.id,
+    });
+    const client = service({
+      depositProofs: {
+        folder: "test",
+        upload: () => Promise.resolve(),
+        destroy: () => Promise.resolve(),
+      },
+    });
+    const receipt = new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]);
+    const [proof, replacement] = await Promise.allSettled([
+      client.uploadDepositProof("late-race-token", receipt),
+      book("race", svc.id, late.startsAt),
+    ]);
+    const rows = await testDb().select().from(Booking);
+    expect(
+      rows.filter(
+        (row) => row.status === "confirmed" || row.status === "pending_deposit",
+      ),
+    ).toHaveLength(1);
+    expect(proof).toMatchObject({ status: "fulfilled" });
+    expect(rows.find((row) => row.id === late.id)).toMatchObject({
+      status:
+        replacement.status === "fulfilled" ? "expired" : "pending_deposit",
+      lateProof: true,
+      depositProofPublicId: expect.any(String),
+    });
+    expect(await client.get("late-race-token")).toMatchObject({
+      lateDeposit: replacement.status === "fulfilled" ? "taken" : "reactivated",
+    });
+  });
+
+  it("keeps a late receipt on the expired row when the overlap constraint rejects revival", async () => {
+    const { account, professional, svc } = await seedBarber("taken");
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      status: "expired",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-taken-token",
+      serviceId: svc.id,
+    });
+    await book("taken", svc.id, late.startsAt);
+    const client = service({
+      depositProofs: {
+        folder: "test",
+        upload: () => Promise.resolve(),
+        destroy: () => Promise.resolve(),
+      },
+    });
+    await expect(
+      client.uploadDepositProof(
+        "late-taken-token",
+        new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]),
+      ),
+    ).resolves.toEqual({ ok: true, outcome: "taken" });
+    const row = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, late.id),
+    });
+    expect(row).toMatchObject({
+      status: "expired",
+      lateProof: true,
+      depositProofPublicId: expect.any(String),
+    });
+  });
+
+  it("shows the client the alias stored on the booking, not the professional's current one", async () => {
+    const { account, professional, svc } = await seedBarber("stored-alias");
+    await testDb()
+      .update(Professional)
+      .set({ transferAlias: "alias.nuevo" })
+      .where(eq(Professional.id, professional.id));
+    await seedBooking(account.id, professional.id, {
+      startsAt: at("14:00"),
+      endsAt: at("14:30"),
+      status: "pending_deposit",
+      holdExpiresAt: new Date(NOW.getTime() + 600_000),
+      depositAmount: 5000,
+      depositAlias: "alias.viejo",
+      accessToken: "stored-alias-token",
+      serviceId: svc.id,
+    });
+
+    expect((await service().get("stored-alias-token")).deposit).toMatchObject({
+      amount: 5000,
+      alias: "alias.viejo",
+    });
+  });
+
+  it("falls back to the professional's current alias for a booking stored without one", async () => {
+    const { account, professional, svc } = await seedBarber("no-alias");
+    await testDb()
+      .update(Professional)
+      .set({ transferAlias: " alias.actual " })
+      .where(eq(Professional.id, professional.id));
+    await seedBooking(account.id, professional.id, {
+      startsAt: at("14:00"),
+      endsAt: at("14:30"),
+      status: "pending_deposit",
+      holdExpiresAt: new Date(NOW.getTime() + 600_000),
+      depositAmount: 5000,
+      accessToken: "no-alias-token",
+      serviceId: svc.id,
+    });
+
+    expect((await service().get("no-alias-token")).deposit).toMatchObject({
+      amount: 5000,
+      alias: "alias.actual",
+    });
+  });
+
+  it("records a late proof for follow-up at the phone cap without claiming the slot was taken", async () => {
+    const { account, professional, svc } = await seedBarber("late-phone-cap");
+    await book(professional.slug, svc.id, at("12:00"));
+    await book(professional.slug, svc.id, at("12:30"));
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("14:00"),
+      endsAt: at("14:30"),
+      status: "expired",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-phone-cap-token",
+      clientPhone: "5492984111222",
+      serviceId: svc.id,
+    });
+    const client = service({
+      depositProofs: {
+        folder: "test",
+        upload: () => Promise.resolve(),
+        destroy: () => Promise.resolve(),
+      },
+    });
+    await expect(
+      client.uploadDepositProof(
+        "late-phone-cap-token",
+        new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]),
+      ),
+    ).resolves.toEqual({ ok: true, outcome: "follow_up" });
+    expect(await client.get("late-phone-cap-token")).toMatchObject({
+      status: "expired",
+      lateDeposit: "follow_up",
+      hasDepositProof: true,
+    });
+    const row = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, late.id),
+    });
+    expect(row).toMatchObject({
+      status: "expired",
+      lateProof: true,
+      lateResolvedAt: null,
+    });
+    expect(await starts(professional.slug, svc.id)).toContain("14:00");
+  });
+
+  it("rolls back overlap cleanup if a different overlapping booking prevents revival", async () => {
+    const { account, professional, svc } = await seedBarber("late-savepoint");
+    const late = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("14:00"),
+      status: "expired",
+      holdExpiresAt: NOW,
+      depositAmount: 5000,
+      accessToken: "late-savepoint-token",
+      serviceId: svc.id,
+    });
+    const elapsed = await seedBooking(account.id, professional.id, {
+      startsAt: at("13:00"),
+      endsAt: at("13:30"),
+      status: "pending_deposit",
+      holdExpiresAt: NOW,
+    });
+    await book(professional.slug, svc.id, at("13:30"));
+
+    const repository = createPublicBookingRepository(bookingDb(), () => NOW);
+    await expect(
+      repository.recordLateDepositProof(
+        {
+          accountId: account.id,
+          professionalId: professional.id,
+          id: late.id,
+          token: "late-savepoint-token",
+        },
+        "kept-receipt",
+        2,
+      ),
+    ).resolves.toMatchObject({ outcome: "taken" });
+    const rows = await testDb()
+      .select()
+      .from(Booking)
+      .where(
+        and(
+          eq(Booking.accountId, account.id),
+          eq(Booking.professionalId, professional.id),
+        ),
+      );
+    expect(rows.find(({ id }) => id === elapsed.id)).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: NOW,
+      updatedAt: elapsed.updatedAt,
+    });
+    expect(rows.find(({ id }) => id === late.id)).toMatchObject({
+      status: "expired",
+      depositProofPublicId: "kept-receipt",
+    });
+  });
+
+  it.each(["deadline", "start"] as const)(
+    "does not revive or confirm using time from before a lock that crosses the %s",
+    async (boundary) => {
+      const { account, professional } = await seedBarber(`lock-${boundary}`);
+      const repository = createPublicBookingRepository(bookingDb());
+      const sampledAt = new Date();
+      const cutoff = new Date(sampledAt.getTime() + 1_000);
+      const startsAt =
+        boundary === "start" ? cutoff : new Date(cutoff.getTime() + 3_600_000);
+      const token = `proof-lock-${boundary}`;
+      const row = await seedBooking(account.id, professional.id, {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 1_800_000),
+        status: boundary === "start" ? "expired" : "pending_deposit",
+        holdExpiresAt: boundary === "start" ? sampledAt : cutoff,
+        accessToken: token,
+      });
+      const scope = {
+        accountId: account.id,
+        professionalId: professional.id,
+        id: row.id,
+        token,
+      };
+      const ownsRow = and(
+        eq(Booking.accountId, scope.accountId),
+        eq(Booking.professionalId, scope.professionalId),
+        eq(Booking.id, scope.id),
+      );
+      let writing: Promise<unknown> | undefined;
+      await testDb().transaction(async (tx) => {
+        await tx
+          .select({ id: Booking.id })
+          .from(Booking)
+          .where(ownsRow)
+          .for("update");
+        writing =
+          boundary === "start"
+            ? repository.recordLateDepositProof(scope, "too-late", 2)
+            : repository.recordDepositProof(scope, "too-late");
+        await tx.execute(sql`select pg_sleep(1.1)`);
+      });
+      const written = await writing;
+      const stored = await testDb().query.Booking.findFirst({ where: ownsRow });
+      if (boundary === "deadline") {
+        expect(written).toBeNull();
+        expect(stored?.depositProofPublicId).toBeNull();
+        return;
+      }
+      // The client paid and started uploading before the start: the receipt is
+      // kept for the professional's follow-up, and the booking stays expired.
+      expect(written).toEqual({
+        previousPublicId: null,
+        outcome: "started",
+      });
+      expect(stored).toMatchObject({
+        status: "expired",
+        holdExpiresAt: null,
+        lateProof: true,
+        depositProofPublicId: "too-late",
+      });
+      // On reload the client sees the same "not reactivated" outcome.
+      expect(await service().get(token)).toMatchObject({
+        status: "expired",
+        lateDeposit: "follow_up",
+        hasDepositProof: true,
+      });
+    },
+  );
+
+  it("records proof against only a live scoped booking and returns the previous asset", async () => {
+    const a = await seedBarber("receipt-a");
+    const b = await seedBarber("receipt-b");
+    const row = await seedBooking(a.account.id, a.professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      accessToken: "receipt-private-token",
+    });
+    let proofAt = NOW;
+    const repository = createPublicBookingRepository(
+      bookingDb(),
+      () => proofAt,
+    );
+    const scope = {
+      accountId: a.account.id,
+      professionalId: a.professional.id,
+      id: row.id,
+      token: "receipt-private-token",
+    };
+    const publicId = `test/deposit-proofs/${a.account.id}/${row.id}/first`;
+    const nextId = `test/deposit-proofs/${a.account.id}/${row.id}/second`;
+    const thirdId = `test/deposit-proofs/${a.account.id}/${row.id}/third`;
+    const save = (bookingScope: typeof scope, uploadedAt: Date) => {
+      proofAt = uploadedAt;
+      return repository.recordDepositProof(bookingScope, publicId);
+    };
+    const read = () =>
+      testDb().query.Booking.findFirst({ where: eq(Booking.id, row.id) });
+
+    expect(await save({ ...scope, accountId: b.account.id }, NOW)).toBeNull();
+    expect(
+      await save({ ...scope, professionalId: b.professional.id }, NOW),
+    ).toBeNull();
+    expect(await save({ ...scope, token: "other-token" }, NOW)).toBeNull();
+    expect(await save(scope, new Date(NOW.getTime() + 60_000))).toBeNull();
+    expect(await read()).toMatchObject({
+      depositProofPublicId: null,
+      depositProofUploadedAt: null,
+    });
+
+    expect(await save(scope, NOW)).toEqual({ previousPublicId: null });
+    expect(await read()).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: null,
+      depositProofPublicId: publicId,
+      depositProofUploadedAt: NOW,
+    });
+    // Before the 12:00 start: a receipt after the start is refused (S8.12).
+    const replacementAt = new Date(NOW.getTime() + 30_000);
+    proofAt = replacementAt;
+    const previousAssets = await Promise.all([
+      repository.recordDepositProof(scope, nextId),
+      repository.recordDepositProof(scope, thirdId),
+    ]);
+    const final = await read();
+    expect([nextId, thirdId]).toContain(final?.depositProofPublicId);
+    expect(previousAssets).toEqual(
+      expect.arrayContaining([
+        { previousPublicId: publicId },
+        {
+          previousPublicId:
+            final?.depositProofPublicId === nextId ? thirdId : nextId,
+        },
+      ]),
+    );
+    await testDb()
+      .update(Booking)
+      .set({ status: "confirmed" })
+      .where(eq(Booking.id, row.id));
+    expect(await save(scope, at("12:02"))).toBeNull();
+    expect(await read()).toMatchObject({
+      status: "confirmed",
+      holdExpiresAt: null,
+      depositProofPublicId: final?.depositProofPublicId,
+      depositProofUploadedAt: replacementAt,
+    });
+  });
+
+  it("carries the original unpaid window and deposit reminder claim through a reschedule", async () => {
+    const { account, professional, svc } = await seedBarber("unpaid");
+    const original = await seedBooking(account.id, professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      createdAt: new Date(NOW.getTime() - 40 * 60_000),
+      holdExpiresAt: new Date(NOW.getTime() + 20 * 60_000),
+      depositReminderSentAt: NOW,
+      accessToken: "unpaid-private-token",
+      serviceId: svc.id,
+    });
+    await testDb().insert(BookingReminder).values({
+      accountId: account.id,
+      bookingId: original.id,
+      endpoint: "https://fcm.googleapis.com/device",
+      p256dh: "key",
+      auth: "auth",
+    });
+
+    await service().reschedule({
+      token: "unpaid-private-token",
+      startsAt: at("13:00"),
+    });
+
+    const replacement = await testDb().query.Booking.findFirst({
+      where: eq(Booking.accessToken, "unpaid-private-token"),
+    });
+    expect(replacement).toMatchObject({
+      createdAt: original.createdAt,
+      holdExpiresAt: original.holdExpiresAt,
+      depositReminderSentAt: NOW,
+    });
+    expect(await testDb().select().from(BookingReminder)).toMatchObject([
+      { bookingId: replacement?.id },
+    ]);
+  });
+
+  it("moves an uploaded proof to the replacement row without duplicating its ID", async () => {
+    const { account, professional, svc } = await seedBarber("receipt");
+    const original = await seedBooking(account.id, professional.id, {
+      startsAt: at("12:00"),
+      endsAt: at("12:30"),
+      status: "pending_deposit",
+      depositAmount: 5000,
+      holdExpiresAt: null,
+      accessToken: "receipt-private-token",
+      serviceId: svc.id,
+      depositProofPublicId: "test/deposit-proofs/receipt/original",
+      depositProofUploadedAt: NOW,
+      lateProof: true,
+    });
+    const result = await service().reschedule({
+      token: "receipt-private-token",
+      startsAt: at("13:00"),
+    });
+    expect(result.accessToken).toBe(original.accessToken);
+    const rows = await testDb().select().from(Booking);
+    expect(rows.find((row) => row.id === original.id)).toMatchObject({
+      status: "cancelled",
+      depositProofPublicId: null,
+      depositProofUploadedAt: null,
+    });
+    const replacement = rows.find((row) => row.id !== original.id);
+    if (!replacement) throw new Error("Expected a replacement booking");
+    expect(replacement).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: null,
+      depositAmount: 5000,
+      depositProofPublicId: original.depositProofPublicId,
+      depositProofUploadedAt: NOW,
+      lateProof: true,
+    });
+    expect(
+      (await service().get("receipt-private-token")).deposit,
+    ).toMatchObject({
+      proofUploaded: true,
+      holdExpiresAt: null,
+    });
+
+    const repository = createPublicBookingRepository(bookingDb(), () => NOW);
+    const scope = {
+      accountId: account.id,
+      professionalId: professional.id,
+      token: "receipt-private-token",
+    };
+    const nextId = `test/deposit-proofs/${account.id}/${replacement.id}/new`;
+    expect(
+      await repository.recordDepositProof(
+        { ...scope, id: original.id },
+        nextId,
+      ),
+    ).toBeNull();
+    expect(
+      await repository.recordDepositProof(
+        { ...scope, id: replacement.id },
+        nextId,
+      ),
+    ).toEqual({ previousPublicId: original.depositProofPublicId });
+    const corrected = await testDb().query.Booking.findFirst({
+      where: eq(Booking.id, replacement.id),
+    });
+    expect(corrected).toMatchObject({
+      depositProofPublicId: nextId,
+      lateProof: true,
+    });
+  });
 
   it("finds an active slot booking only for the exact tenant, barber, start, service and phone", async () => {
     const a = await seedBarber("a");
@@ -542,6 +1015,23 @@ describe("public booking (real Postgres)", () => {
   });
 
   describe("slots", () => {
+    it("offers the slot at the unpaid deposit deadline even if the expiry cron has not run", async () => {
+      const { account, professional, svc } = await seedBarber("a");
+      const hold = await seedBooking(account.id, professional.id, {
+        startsAt: at("13:30"),
+        endsAt: at("14:00"),
+        status: "pending_deposit",
+        holdExpiresAt: NOW,
+      });
+
+      expect(await starts("a", svc.id)).toContain("13:30");
+      const [row] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(row?.status).toBe("pending_deposit");
+    });
+
     it("offers the whole shift when nothing blocks it", async () => {
       const { svc } = await seedBarber("a");
       expect(await starts("a", svc.id)).toEqual([

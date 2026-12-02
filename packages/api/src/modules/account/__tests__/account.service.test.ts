@@ -12,6 +12,7 @@ const createTestService = () => {
     editProfile: vi.fn(),
     replacePhoto: vi.fn(),
     isTrialPhoneClaimed: vi.fn(),
+    updateDeposit: vi.fn(),
   };
   const photos = {
     prefixFor: vi.fn((id: string) => `dev/professionals/${id}/`),
@@ -152,6 +153,46 @@ describe("account service", () => {
     expect(repository.updateAccount).toHaveBeenCalledWith("a", {
       slotStepMin: 15,
     });
+  });
+
+  it("updateDeposit refuses a save from a screen that loaded another mode", async () => {
+    const { service, repository } = createTestService();
+    repository.updateDeposit.mockResolvedValueOnce("mode_changed");
+
+    await expect(
+      service.updateDeposit("a", "p", {
+        depositMode: "off",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+        holdMinutes: 30,
+        savedMode: "off",
+      }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message:
+        "La seña cambió en otra pestaña o dispositivo. Revisá cómo quedó y volvé a guardar.",
+    });
+  });
+
+  it("updateDeposit saves through the repository and answers NOT_FOUND for a missing professional", async () => {
+    const { service, repository } = createTestService();
+    const settings = {
+      depositMode: "transfer" as const,
+      depositAmount: 5000,
+      transferAlias: "ana.unas",
+      holdMinutes: 30,
+      savedMode: "off" as const,
+    };
+    repository.updateDeposit.mockResolvedValueOnce({ saved: true });
+    repository.updateDeposit.mockResolvedValueOnce(null);
+
+    expect(await service.updateDeposit("a", "p", settings)).toEqual({
+      saved: true,
+    });
+    expect(repository.updateDeposit).toHaveBeenCalledWith("a", "p", settings);
+    await expect(
+      service.updateDeposit("a", "p", settings),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("update throws NOT_FOUND when the row no longer exists", async () => {

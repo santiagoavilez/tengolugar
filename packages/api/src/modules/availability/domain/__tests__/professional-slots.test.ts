@@ -156,7 +156,7 @@ describe("computeProfessionalSlots - bookings", () => {
     expect(starts(input)).toHaveLength(3);
   });
 
-  it.each(["cancelled", "completed", "no_show"])(
+  it.each(["cancelled", "expired", "completed", "no_show"])(
     "%s does not block",
     (status) => {
       const input = buildInput({ ...shortDay, bookings: [booking(status)] });

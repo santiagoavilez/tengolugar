@@ -225,6 +225,38 @@ export const createWaitlistRepository = (db: DbType) => {
       .then((rows) => rows.map((r) => ({ startsAt: new Date(r.startsAt) })));
   };
 
+  /**
+   * A live booking (confirmed, or an unpaid hold still running) covers this start:
+   * the slot was taken again between the cancellation and the notice.
+   */
+  const isSlotTaken = async (
+    accountId: string,
+    professionalId: string,
+    startsAt: Date,
+    now: Date,
+  ) => {
+    const [row] = await db
+      .select({ id: Booking.id })
+      .from(Booking)
+      .where(
+        and(
+          eq(Booking.accountId, accountId),
+          eq(Booking.professionalId, professionalId),
+          lte(Booking.startsAt, startsAt),
+          gt(Booking.endsAt, startsAt),
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  };
+
   /** Entries without push already told (by the barber) about these slots. */
   const listNotices = (accountId: string, entryIds: string[]) =>
     entryIds.length === 0
@@ -288,13 +320,23 @@ export const createWaitlistRepository = (db: DbType) => {
   };
 
   /** The person booked with the barber: their open entry is done. */
-  const markBooked = async (professionalId: string, phone: string) => {
+  const markBooked = async (
+    professionalId: string,
+    phone: string,
+    accountId?: string,
+  ) => {
     await db
       .update(WaitlistEntry)
       .set({ status: "booked" })
       .where(
         and(
           eq(WaitlistEntry.professionalId, professionalId),
+          eq(
+            WaitlistEntry.accountId,
+            // The older manual-booking hook only supplies the professional ID.
+            accountId ??
+              sql`(select ${Professional.accountId} from ${Professional} where ${Professional.id} = ${professionalId})`,
+          ),
           eq(WaitlistEntry.clientPhone, phone),
           inArray(WaitlistEntry.status, [...OPEN]),
         ),
@@ -317,6 +359,7 @@ export const createWaitlistRepository = (db: DbType) => {
   };
 
   return {
+    isSlotTaken,
     findProfile,
     findProfessional,
     upsertEntry,

@@ -8,6 +8,7 @@ import {
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { DepositProofReaderPort } from "../deposit/deposit.service";
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
@@ -19,6 +20,16 @@ import {
   OPEN_STATUS_DAYS,
   openStatus,
 } from "../availability/domain";
+import { depositTerms } from "../deposit/deposit-policy";
+import {
+  DEPOSIT_PROOF_PDF_SUFFIX,
+  readDepositProofFile,
+} from "../deposit/deposit-proof-file";
+import {
+  depositState,
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
 import {
   BookingChangedError,
@@ -39,6 +50,12 @@ export interface PhoneVerificationPort {
   ): Promise<boolean>;
 }
 
+export interface DepositProofStoragePort {
+  folder: string;
+  upload(publicId: string, bytes: ArrayBuffer, mime: string): Promise<void>;
+  destroy(publicId: string): Promise<void>;
+}
+
 export interface PublicBookingServiceDeps {
   repository: PublicBookingRepository;
   phoneVerification: PhoneVerificationPort;
@@ -57,9 +74,13 @@ export interface PublicBookingServiceDeps {
   isDemoUser?: (clerkUserId: string | null) => boolean;
   /** Feature flag: false books without the WhatsApp code (no number yet). */
   requirePhoneCode?: boolean;
+  depositProofs?: DepositProofStoragePort;
+  readDepositProof?: DepositProofReaderPort["read"];
 }
 
 const MS_PER_MIN = 60_000;
+const MIN_DEPOSIT_BOOKING_LEAD_MIN = 10;
+const MIN_DEPOSIT_HOLD_MIN = 5;
 /** Anti-abuse: upcoming bookings one phone may hold with the same barber. */
 const MAX_UPCOMING_PER_PHONE = 2;
 const ACTIVE = ["confirmed", "pending_deposit"];
@@ -89,13 +110,40 @@ const addDays = (date: string, days: number) => {
 };
 
 /**
- * The ONE place that decides how a public booking starts. Slice 5 returns
- * `pending_deposit` + a hold here when the barber asks for a deposit.
+ * The ONE place that decides how a public booking starts: `pending_deposit`
+ * with the account's hold capped at half the time until the slot starts.
  */
-const initialState = () => ({
-  status: "confirmed" as const,
-  holdExpiresAt: null,
-});
+const initialState = (
+  terms: ReturnType<typeof depositTerms>,
+  holdMinutes: number,
+  current: Date,
+  startsAt: Date,
+  businessName: string,
+) => {
+  if (!terms)
+    return {
+      status: "confirmed" as const,
+      holdExpiresAt: null,
+      depositAmount: null,
+      depositAlias: null,
+    };
+  const lead = startsAt.getTime() - current.getTime();
+  if (lead < MIN_DEPOSIT_BOOKING_LEAD_MIN * MS_PER_MIN)
+    throw new TRPCError({
+      code: "UNPROCESSABLE_CONTENT",
+      message: `Este turno es muy pronto para reservar online, escribile directamente a ${businessName}`,
+    });
+  const window = Math.max(
+    MIN_DEPOSIT_HOLD_MIN * MS_PER_MIN,
+    Math.min(holdMinutes * MS_PER_MIN, lead / 2),
+  );
+  return {
+    status: "pending_deposit" as const,
+    holdExpiresAt: new Date(current.getTime() + window),
+    depositAmount: terms.amount,
+    depositAlias: terms.alias,
+  };
+};
 
 export const createPublicBookingService = ({
   repository,
@@ -108,6 +156,8 @@ export const createPublicBookingService = ({
   waitlist = NO_WAITLIST,
   isDemoUser = () => false,
   requirePhoneCode = true,
+  depositProofs,
+  readDepositProof,
 }: PublicBookingServiceDeps) => {
   const needsCode = (clerkUserId: string | null) =>
     requirePhoneCode && !isDemoUser(clerkUserId);
@@ -413,6 +463,8 @@ export const createPublicBookingService = ({
         startsAt: existing.startsAt,
         endsAt: existing.endsAt,
         serviceName: service.name,
+        // shortcut: a retried request does not repeat the deposit terms; its /reserva page shows them (T3).
+        deposit: null,
       };
     };
 
@@ -426,7 +478,16 @@ export const createPublicBookingService = ({
       if (existing) return existing;
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
     }
-
+    const current = now();
+    const terms = depositTerms(found);
+    const locationName = account.locationName?.trim();
+    const start = initialState(
+      terms,
+      account.holdMinutes,
+      current,
+      input.startsAt,
+      locationName?.length ? locationName : professional.name,
+    );
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
@@ -437,7 +498,8 @@ export const createPublicBookingService = ({
         professional.id,
         {
           kind: "appointment",
-          ...initialState(),
+          ...start,
+          ...(start.status === "pending_deposit" ? { createdAt: current } : {}),
           serviceId: service.id,
           price: service.price,
           startsAt: input.startsAt,
@@ -450,7 +512,7 @@ export const createPublicBookingService = ({
           createdBy: null,
           accessToken,
         },
-        now(),
+        current,
         MAX_UPCOMING_PER_PHONE,
       );
     } catch (error) {
@@ -470,34 +532,93 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       timeZone: account.timezone,
     });
-    await waitlist.onBooked(professional.id, input.clientPhone);
+    if (start.status === "confirmed")
+      await waitlist.onBooked(
+        professional.id,
+        input.clientPhone,
+        professional.accountId,
+      );
     return {
       accessToken,
       startsAt: input.startsAt,
       endsAt,
       serviceName: service.name,
+      deposit: terms && { ...terms, holdExpiresAt: start.holdExpiresAt },
     };
   };
 
   type Row = NonNullable<Awaited<ReturnType<typeof repository.findByToken>>>;
+  const recordedLateOutcome = (booking: Row["booking"]) => {
+    if (!booking.lateProof || !booking.depositProofUploadedAt) return;
+    if (booking.status === "expired")
+      return booking.holdExpiresAt === null ? "follow_up" : "taken";
+    if (ACTIVE.includes(booking.status)) return "reactivated";
+  };
 
-  // Explicit view of ONE booking: never the token, the phone, ids or deposit data.
+  // Blank counts as no alias.
+  const liveAlias = (alias: string | null) => {
+    const trimmed = alias?.trim();
+    return trimmed?.length ? trimmed : null;
+  };
+
+  // Explicit view of ONE booking: never the token, the client phone or private IDs.
   const view = (row: Row, status: string) => {
     const { booking: b } = row;
     const current = now();
     const cancellationWindowHours = row.cancellationWindowHours;
+    const timedOut =
+      status === "pending_deposit" &&
+      b.holdExpiresAt !== null &&
+      b.holdExpiresAt <= current;
     const isUpcoming =
-      ACTIVE.includes(status) &&
-      b.startsAt > current &&
-      (status !== "pending_deposit" ||
-        !b.holdExpiresAt ||
-        b.holdExpiresAt > current);
+      ACTIVE.includes(status) && b.startsAt > current && !timedOut;
     const canCancel =
       isUpcoming &&
       b.startsAt.getTime() - current.getTime() >=
         cancellationWindowHours * 3_600_000;
+    const lateDeposit =
+      b.lateProof && b.depositProofUploadedAt && status === "expired"
+        ? recordedLateOutcome(b)
+        : b.lateProof &&
+            b.depositProofUploadedAt &&
+            status === "pending_deposit"
+          ? "reactivated"
+          : (status === "pending_deposit" || status === "expired") &&
+              lateDepositState(b, current) === "expired"
+            ? b.startsAt > current
+              ? "upload"
+              : "closed"
+            : undefined;
     return {
       status,
+      ...(b.depositProofPublicId ? { hasDepositProof: true } : {}),
+      ...(status === "cancelled" && b.depositRejectionReason
+        ? { depositRejected: true }
+        : {}),
+      ...(lateDeposit ? { lateDeposit } : {}),
+      deposit:
+        (status === "pending_deposit" || lateDeposit === "upload") &&
+        b.depositAmount != null
+          ? {
+              amount: b.depositAmount,
+              // The alias stored at booking time; older rows fall back to today's.
+              alias: b.depositAlias ?? liveAlias(row.transferAlias),
+              holdExpiresAt: b.holdExpiresAt,
+              proofUploaded: b.depositProofUploadedAt != null,
+              // Lets the page count down against this clock, not the device's.
+              serverNow: current,
+            }
+          : null,
+      // Older lazy cleanup stored expired holds as actorless cancellations.
+      ...(timedOut ||
+      status === "expired" ||
+      (status === "cancelled" &&
+        b.cancelledAt &&
+        !b.cancelledBy &&
+        b.holdExpiresAt &&
+        b.holdExpiresAt <= current)
+        ? { depositExpired: true }
+        : {}),
       startsAt: b.startsAt,
       endsAt: b.endsAt,
       clientName: b.clientName,
@@ -524,6 +645,128 @@ export const createPublicBookingService = ({
     const row = await requireByToken(token);
     return view(row, row.booking.status);
   };
+  const openDepositProof = async (token: string) => {
+    const { booking } = await requireByToken(token);
+    if (!booking.depositProofPublicId)
+      throw notFound("No encontramos el comprobante.");
+    if (!readDepositProof)
+      throw new TRPCError({
+        code: "BAD_GATEWAY",
+        message: "No pudimos cargar el comprobante.",
+      });
+    return readDepositProof(booking.depositProofPublicId);
+  };
+
+  const noLongerPending = () =>
+    new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Este turno ya no admite comprobantes.",
+    });
+  const proofAfterStart = () =>
+    new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "El turno ya empezó y no admite comprobantes.",
+    });
+
+  const destroyProof = async (
+    storage: DepositProofStoragePort,
+    publicId: string,
+  ) => {
+    try {
+      await storage.destroy(publicId);
+    } catch {
+      console.error("Deposit proof asset cleanup failed", { publicId });
+    }
+  };
+
+  const uploadDepositProof = async (
+    token: string,
+    file: Pick<Blob, "size" | "arrayBuffer">,
+  ) => {
+    if (!depositProofs)
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "La subida de comprobantes no está configurada.",
+      });
+    const { bytes, mime } = await readDepositProofFile(file);
+    const { booking, timezone } = await requireByToken(token);
+    const recorded = recordedLateOutcome(booking);
+    if (recorded && booking.status !== "pending_deposit")
+      return { ok: true as const, outcome: recorded };
+    const { accountId, professionalId, id } = booking;
+    const current = now();
+    if (booking.startsAt <= current) throw proofAfterStart();
+    const late = lateDepositState(booking, current) === "expired";
+    if (
+      !late &&
+      transitionDeposit(depositState(booking), "upload") !== "proof_uploaded"
+    )
+      throw noLongerPending();
+
+    const suffix = mime === "application/pdf" ? DEPOSIT_PROOF_PDF_SUFFIX : "";
+    const uploadId = randomBytes(16).toString("hex") + suffix;
+    const publicId = `${depositProofs.folder}/deposit-proofs/${accountId}/${id}/${uploadId}`;
+    await depositProofs.upload(publicId, bytes, mime);
+    // Only a definite miss is safe to compensate: an interrupted response
+    // from the database does not prove the reference failed to commit.
+    const scope = { accountId, professionalId, id, token };
+    const onTime =
+      booking.status === "expired"
+        ? null
+        : await repository.recordDepositProof(scope, publicId);
+    // The deadline may pass while Cloudinary stages the upload.
+    const updated = onTime
+      ? { ...onTime, outcome: undefined }
+      : await repository.recordLateDepositProof(
+          scope,
+          publicId,
+          MAX_UPCOMING_PER_PHONE,
+        );
+    if (!updated) {
+      await destroyProof(depositProofs, publicId);
+      // A concurrent upload can win while this asset is staged.
+      const current = await repository.findByToken(token);
+      const recorded = current && recordedLateOutcome(current.booking);
+      if (
+        current &&
+        recorded &&
+        (current.booking.status !== "pending_deposit" ||
+          current.booking.startsAt > now())
+      )
+        return { ok: true as const, outcome: recorded };
+      if (booking.startsAt <= now()) throw proofAfterStart();
+      throw noLongerPending();
+    }
+
+    // A rescheduled booking can still reference the original booking's asset.
+    // Delete it only after the replacement ID has committed.
+    const { previousPublicId } = updated;
+    if (previousPublicId && previousPublicId !== publicId)
+      await destroyProof(depositProofs, previousPublicId);
+
+    const client = booking.clientName ?? "Una clienta";
+    const { outcome } = updated;
+    await tellBarber(accountId, professionalId, {
+      kind: "deposit_proof_uploaded",
+      title: outcome ? "Seña tardía" : "Nueva seña",
+      body:
+        outcome === "reactivated"
+          ? `${client} mandó la seña tarde, el turno sigue en pie, validala`
+          : outcome === "taken"
+            ? `${client} transfirió la seña tarde y el lugar ya estaba ocupado`
+            : outcome === "follow_up"
+              ? `${client} mandó la seña tarde, pero el turno no se reactivó porque alcanzó el límite de turnos. Revisá el comprobante.`
+              : outcome === "started"
+                ? `${client} mandó la seña cuando el turno ya había empezado. Revisá el comprobante.`
+                : `${client} mandó el comprobante de la seña del ${shortWhen(booking.startsAt, timezone)}. Revisá que te haya llegado.`,
+      startsAt: booking.startsAt,
+      timeZone: timezone,
+    });
+    // The client sees one "not reactivated" outcome; the professional, why.
+    if (outcome === "started")
+      return { ok: true as const, outcome: "follow_up" as const };
+    return outcome ? { ok: true as const, outcome } : { ok: true as const };
+  };
 
   const assertChangeable = (row: Row) => {
     const current = view(row, row.booking.status);
@@ -548,15 +791,32 @@ export const createPublicBookingService = ({
     return { row, found, service, closed: isClosed(found) };
   };
 
+  const canMoveDepositHold = (
+    booking: Row["booking"],
+    startsAt: Date,
+    current: Date,
+  ) => {
+    if (depositState(booking) !== "pending_deposit") return true;
+    return (
+      startsAt.getTime() - current.getTime() >=
+        MIN_DEPOSIT_BOOKING_LEAD_MIN * MS_PER_MIN &&
+      (!booking.holdExpiresAt || startsAt > booking.holdExpiresAt)
+    );
+  };
+
   const rescheduleSlots = async (token: string, date: string) => {
     const { row, found, service, closed } = await rescheduleContext(token);
     assertBookableDate(date, found);
+    const slots = closed
+      ? []
+      : await freeSlots(found, service.durationMin, date, row.booking.id);
+    const current = now();
     return {
       timezone: row.timezone,
       date,
-      slots: closed
-        ? []
-        : await freeSlots(found, service.durationMin, date, row.booking.id),
+      slots: slots.filter(({ startsAt }) =>
+        canMoveDepositHold(row.booking, startsAt, current),
+      ),
     };
   };
 
@@ -576,14 +836,15 @@ export const createPublicBookingService = ({
     const date = localDate(input.startsAt, row.timezone);
     assertBookableDate(date, found);
     const free = await freeSlots(found, service.durationMin, date, booking.id);
+    const current = now();
     if (
+      !canMoveDepositHold(booking, input.startsAt, current) ||
       !free.some((slot) => slot.startsAt.getTime() === input.startsAt.getTime())
     )
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
     const endsAt = new Date(
       input.startsAt.getTime() + service.durationMin * MS_PER_MIN,
     );
-    const current = now();
     try {
       await repository.replaceBooking(
         booking.accountId,
@@ -591,7 +852,17 @@ export const createPublicBookingService = ({
         booking.id,
         {
           kind: "appointment",
-          ...initialState(),
+          // A new time is not a new deposit: the state and its hold carry over.
+          status:
+            booking.status === "pending_deposit" ? booking.status : "confirmed",
+          holdExpiresAt: booking.holdExpiresAt,
+          depositAmount: booking.depositAmount,
+          depositAlias: booking.depositAlias,
+          depositProofPublicId: booking.depositProofPublicId,
+          depositProofUploadedAt: booking.depositProofUploadedAt,
+          depositResolvedAt: booking.depositResolvedAt,
+          payAtVenue: booking.payAtVenue,
+          ...(booking.lateProof ? { lateProof: true } : {}),
           serviceId: service.id,
           // The client keeps the price they booked at.
           price: booking.price ?? service.price,
@@ -623,8 +894,12 @@ export const createPublicBookingService = ({
       startsAt: input.startsAt,
       timeZone: row.timezone,
     });
-    if (booking.clientPhone)
-      await waitlist.onBooked(booking.professionalId, booking.clientPhone);
+    if (booking.status === "confirmed" && booking.clientPhone)
+      await waitlist.onBooked(
+        booking.professionalId,
+        booking.clientPhone,
+        booking.accountId,
+      );
     // Other bookings can never overlap the old range (the exclusion
     // constraint), so only the new one can still cover it: then nothing freed.
     if (input.startsAt >= booking.endsAt || endsAt <= booking.startsAt)
@@ -692,6 +967,8 @@ export const createPublicBookingService = ({
     verifyCode,
     create,
     get,
+    openDepositProof,
+    uploadDepositProof,
     cancel,
     rescheduleSlots,
     reschedule,

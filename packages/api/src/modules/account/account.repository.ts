@@ -30,6 +30,12 @@ interface EditProfileInput {
   city: string;
   province: string;
 }
+interface DepositSettingsInput {
+  depositMode: "off" | "transfer";
+  depositAmount: number | null;
+  transferAlias: string | null;
+  holdMinutes: number;
+}
 
 export const createAccountRepository = (db: DbType, now = () => new Date()) => {
   const isTrialPhoneClaimed = async (phone: string) => {
@@ -198,6 +204,53 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
       return { account, professional };
     });
 
+  /** Deposit terms live on the professional, the hold on the account: one transaction saves both. */
+  const updateDeposit = (
+    accountId: string,
+    professionalId: string,
+    input: DepositSettingsInput & {
+      savedMode: DepositSettingsInput["depositMode"];
+    },
+  ) =>
+    db.transaction(async (tx) => {
+      const owner = and(
+        eq(Professional.accountId, accountId),
+        eq(Professional.id, professionalId),
+      );
+      const [current] = await tx
+        .select({ depositMode: Professional.depositMode })
+        .from(Professional)
+        .where(owner)
+        .for("update");
+      if (!current) return null;
+      if (current.depositMode !== input.savedMode)
+        return "mode_changed" as const;
+      const updatedAt = new Date();
+      const [professional] = await tx
+        .update(Professional)
+        .set({
+          depositMode: input.depositMode,
+          depositAmount: input.depositAmount,
+          transferAlias: input.transferAlias,
+          updatedAt,
+        })
+        .where(
+          and(
+            eq(Professional.accountId, accountId),
+            eq(Professional.id, professionalId),
+          ),
+        )
+        .returning();
+      if (!professional) return null;
+      const [account] = await tx
+        .update(Account)
+        .set({ holdMinutes: input.holdMinutes, updatedAt })
+        .where(eq(Account.id, accountId))
+        .returning();
+      if (!account) throw new Error("Account update returned no row");
+      return { account, professional };
+    });
+
   /** Swaps the photo and returns the one it replaced; the row lock orders concurrent swaps. */
   /**
    * Swaps the photo and, in the same transaction, queues the replaced file
@@ -249,6 +302,7 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
     editProfile,
     replacePhoto,
     isTrialPhoneClaimed,
+    updateDeposit,
   };
 };
 export type AccountRepository = ReturnType<typeof createAccountRepository>;

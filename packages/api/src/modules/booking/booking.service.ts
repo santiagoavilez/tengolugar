@@ -13,7 +13,13 @@ import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { subtractRanges } from "../availability/domain";
 import { visiblePhone } from "../demo/demo-phone";
+import {
+  depositState,
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { NO_WAITLIST } from "../waitlist/waitlist.service";
+import { createProfessionalCancellationHook } from "./professional-cancellation";
 
 export interface BookingServiceDeps {
   repository: BookingRepository;
@@ -140,6 +146,7 @@ export const createBookingService = ({
   now = () => new Date(),
   waitlist = NO_WAITLIST,
 }: BookingServiceDeps) => {
+  const onCancelled = createProfessionalCancellationHook(waitlist);
   // Overlap is decided by Postgres (EXCLUDE constraint), never by a pre-check.
   const insert = async (
     accountId: string,
@@ -307,6 +314,11 @@ export const createBookingService = ({
       code: "BAD_REQUEST",
       message: "Este turno ya no se puede cancelar",
     });
+  const refuseExpired = () =>
+    new TRPCError({
+      code: "BAD_REQUEST",
+      message: "La reserva venció y ya no se puede cancelar.",
+    });
 
   /** Cancelling a cancelled booking is a no-op; finished ones are refused. */
   const cancel = async (
@@ -318,21 +330,22 @@ export const createBookingService = ({
     if (!booking) throw notFound("Turno no encontrado");
     if (booking.status === "cancelled")
       return { id: booking.id, status: booking.status };
+    const at = now();
+    if (
+      booking.status === "expired" ||
+      lateDepositState(booking, at) === "expired"
+    )
+      throw refuseExpired();
     if (booking.status === "completed" || booking.status === "no_show")
       throw refuseFinished();
     const cancelled = await repository.markCancelled(
       accountId,
       professionalId,
       id,
-      now(),
+      at,
     );
     if (cancelled) {
-      if (booking.kind === "appointment")
-        await waitlist.onSlotFreed({
-          accountId,
-          professionalId,
-          startsAt: booking.startsAt,
-        });
+      await onCancelled({ accountId, professionalId }, booking);
       return { id: cancelled.id, status: cancelled.status };
     }
     // The guarded UPDATE lost a race: decide from what the row is now.
@@ -340,6 +353,11 @@ export const createBookingService = ({
     if (!current) throw notFound("Turno no encontrado");
     if (current.status === "cancelled")
       return { id: current.id, status: current.status };
+    if (
+      current.status === "expired" ||
+      lateDepositState(current, now()) === "expired"
+    )
+      throw refuseExpired();
     throw refuseFinished();
   };
 
@@ -361,7 +379,11 @@ export const createBookingService = ({
     if (
       booking.kind !== "appointment" ||
       booking.status === "cancelled" ||
-      booking.status === "pending_deposit"
+      booking.status === "expired" ||
+      (booking.status === "pending_deposit" &&
+        (status !== "no_show" ||
+          booking.holdExpiresAt !== null ||
+          transitionDeposit(depositState(booking), "no_show") !== "no_show"))
     )
       throw unmarkable();
     const current = now();
@@ -521,14 +543,20 @@ export const createBookingService = ({
       (c) => visibleClientKey(c, clerkUserId) === key,
     );
     if (!client) return null;
+    const visits = await repository.listClientVisits(
+      accountId,
+      professionalId,
+      client.key,
+    );
     return {
       clientKey: client.key,
       name: client.name,
       phone: visiblePhone(client.phone, clerkUserId),
-      visits: await repository.listClientVisits(
-        accountId,
-        professionalId,
-        client.key,
+      // The existing history UI displays released holds with its cancelled label.
+      visits: visits.map((visit) =>
+        visit.status === "expired"
+          ? { ...visit, status: "cancelled" as const }
+          : visit,
       ),
     };
   };

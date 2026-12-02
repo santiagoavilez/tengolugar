@@ -5,6 +5,7 @@ import {
   check,
   foreignKey,
   integer,
+  pgEnum,
   pgTable,
   smallint,
   text,
@@ -14,6 +15,9 @@ import {
 
 import { createdAt, id, updatedAt } from "./_common";
 import { Account } from "./account";
+
+/** How clients pay the deposit: `off` = bookings confirm on their own. */
+export const depositMode = pgEnum("deposit_mode", ["off", "transfer"]);
 
 /** Shared FK column: every account-owned table uses this. */
 export const accountIdColumn = () =>
@@ -41,6 +45,8 @@ export const Professional = pgTable(
     transferAlias: text(),
     /** Whole currency units (ARS has no practical cents). */
     depositAmount: integer(),
+    /** Opt-in: only then do bookings wait for a deposit. */
+    depositMode: depositMode().notNull().default("off"),
     minLeadMinutes: smallint().notNull().default(30),
     cancellationNote: text(),
     isActive: boolean().notNull().default(true),
@@ -54,6 +60,12 @@ export const Professional = pgTable(
       t.clerkUserId,
     ),
     check("professional_slug_format", sql`${t.slug} ~ '^[a-z0-9-]+$'`),
+    // Transfer deposits always have terms to show the client. coalesce: a NULL
+    // term would make the check NULL, and Postgres accepts a NULL check.
+    check(
+      "professional_deposit_transfer_terms",
+      sql`${t.depositMode} <> 'transfer' OR (coalesce(${t.depositAmount}, 0) > 0 AND length(btrim(coalesce(${t.transferAlias}, ''))) > 0)`,
+    ),
   ],
 );
 

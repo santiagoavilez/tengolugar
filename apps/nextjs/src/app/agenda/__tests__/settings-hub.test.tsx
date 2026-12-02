@@ -15,7 +15,7 @@ describe("settings hub", () => {
       screen.queryByRole("link", { name: /Perfil y link público/ }),
     ).toBeNull();
     expect(screen.queryByRole("link", { name: /Fotos/ })).toBeNull();
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(4);
     expect(screen.getByRole("link", { name: /Ayuda/ })).toHaveAttribute(
       "href",
       "/agenda/ayuda",
@@ -28,6 +28,9 @@ describe("settings hub", () => {
     expect(
       within(business).getByRole("link", { name: /Horarios y días libres/ }),
     ).toHaveAttribute("href", "/agenda/horarios");
+    expect(
+      within(business).getByRole("link", { name: /Seña/ }),
+    ).toHaveAttribute("href", "/agenda/sena");
 
     const account = screen.getByRole("region", { name: "Cuenta" });
     expect(

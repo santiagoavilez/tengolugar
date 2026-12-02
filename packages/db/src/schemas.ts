@@ -11,6 +11,7 @@ import {
 import {
   Account,
   ClientNote,
+  depositMode,
   Professional,
   ScheduleException,
   Service,
@@ -102,12 +103,20 @@ const IANA_TIMEZONE = z.string().refine((tz) => {
 }, "Invalid IANA timezone");
 const MINUTE_OF_DAY = z.number().int().min(0).max(1440);
 
+export const DEPOSIT_HOLD_MINUTES = [15, 30, 60, 120] as const;
+
 // Account settings only: kind and Clerk ids are set by onboarding code.
+const HOLD_MINUTES = z
+  .number()
+  .refine(
+    (value) => DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value),
+    "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+  );
 const accountRefine = {
   name: NAME,
   timezone: IANA_TIMEZONE.optional(),
   slotStepMin: z.number().int().min(5).max(240).optional(),
-  holdMinutes: z.number().int().min(1).max(1440).optional(),
+  holdMinutes: HOLD_MINUTES.optional(),
   cancellationWindowHours: z
     .number({ invalid_type_error: "Ingresá el plazo en horas" })
     .int("Ingresá una cantidad entera de horas")
@@ -284,6 +293,67 @@ export const EditProfileSchema = OnboardSchema.omit({
   photoPublicId: true,
 });
 
+/** BCRA transfer alias: 6 to 20 letters (no ñ or accents), digits, dots or hyphens. */
+const TRANSFER_ALIAS = /^[A-Za-z0-9.-]{6,20}$/;
+
+/**
+ * Ajustes → Seña. Deposits are opt-in; for transfers the amount and alias the
+ * client sees are required (the DB check `professional_deposit_transfer_terms` agrees).
+ */
+export const DepositSettingsSchema = z
+  .object({
+    depositMode: z.enum(depositMode.enumValues),
+    depositAmount: MONEY.nullable(),
+    transferAlias: z
+      .string()
+      .trim()
+      .max(255, "Máximo 255 caracteres")
+      .nullable()
+      .transform((value) => (value === "" ? null : value)),
+    // Today's choices apply only while on: a stored older hold must not block turning off.
+    holdMinutes: z
+      .number()
+      .int("Elegí un plazo de 15, 30, 60 o 120 minutos.")
+      .min(1, "Elegí un plazo de 15, 30, 60 o 120 minutos.")
+      .max(1440, "Elegí un plazo de 15, 30, 60 o 120 minutos."),
+  })
+  .superRefine((value, ctx) => {
+    if (value.depositMode !== "transfer") return;
+    if (!DEPOSIT_HOLD_MINUTES.some((minutes) => minutes === value.holdMinutes))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["holdMinutes"],
+        message: "Elegí un plazo de 15, 30, 60 o 120 minutos.",
+      });
+    if (!value.depositAmount)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["depositAmount"],
+        message: "Ingresá el monto de la seña",
+      });
+    if (!value.transferAlias)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["transferAlias"],
+        message: "Ingresá el alias para transferencias",
+      });
+    else if (!TRANSFER_ALIAS.test(value.transferAlias))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["transferAlias"],
+        message:
+          "El alias tiene entre 6 y 20 caracteres: letras, números, puntos o guiones",
+      });
+  });
+
+/**
+ * The save also names the mode the screen loaded (`savedMode`): a tab left open
+ * from before a change elsewhere must not switch deposits back silently.
+ */
+export const UpdateDepositSchema = DepositSettingsSchema.and(
+  z.object({ savedMode: z.enum(depositMode.enumValues) }),
+);
+
 export const UpdatePhotoSchema = OnboardSchema.pick({ photoPublicId: true });
 
 /** A gallery photo the barber just uploaded (its Cloudinary public id). */
@@ -362,6 +432,23 @@ export const CreateAppointmentSchema = z.object({
 });
 
 export const CancelBookingSchema = z.object({ id: z.string().uuid() });
+
+export const DepositRejectionReasonSchema = z.enum([
+  "not_received",
+  "wrong_amount",
+  "unreadable",
+  "other",
+]);
+export type DepositRejectionReason = z.infer<
+  typeof DepositRejectionReasonSchema
+>;
+export const DepositBookingSchema = z.object({ bookingId: z.string().uuid() });
+export const ResolveDepositSchema = DepositBookingSchema.extend({
+  receiptRevision: z.string().regex(/^[a-f0-9]{32}$/),
+});
+export const RejectDepositSchema = ResolveDepositSchema.extend({
+  reason: DepositRejectionReasonSchema,
+});
 
 /** The barber reminded the client from their own WhatsApp. */
 export const MarkReminderSentSchema = z.object({ id: z.string().uuid() });

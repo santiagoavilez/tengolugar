@@ -76,6 +76,8 @@ const createTestService = () => {
     findByToken: vi.fn(),
     markCancelledByClient: vi.fn(),
     replaceBooking: vi.fn(),
+    recordDepositProof: vi.fn(),
+    recordLateDepositProof: vi.fn(),
   };
   const notifyBarber = vi.fn().mockResolvedValue(undefined);
   const recordNotice = vi.fn().mockResolvedValue(undefined);
@@ -377,7 +379,11 @@ describe("public booking service: create", () => {
 
     await expect(
       service.create({ ...input, proofToken: "valid" }),
-    ).resolves.toEqual({ ...existing, serviceName: SERVICE.name });
+    ).resolves.toEqual({
+      ...existing,
+      serviceName: SERVICE.name,
+      deposit: null,
+    });
     expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
@@ -496,6 +502,7 @@ describe("public booking service: create", () => {
     await expect(service.create(input)).resolves.toEqual({
       ...existing,
       serviceName: SERVICE.name,
+      deposit: null,
     });
     expect(repository.findActiveSlotBooking).toHaveBeenCalledWith(
       "acc_1",
@@ -620,6 +627,8 @@ describe("public booking service: create", () => {
         kind: "appointment",
         status: "confirmed",
         holdExpiresAt: null,
+        depositAmount: null,
+        depositAlias: null,
         serviceId: "svc_1",
         startsAt: z("13:00"),
         endsAt: z("13:30"),
@@ -639,6 +648,7 @@ describe("public booking service: create", () => {
       startsAt: z("13:00"),
       endsAt: z("13:30"),
       serviceName: "Corte",
+      deposit: null,
     });
     expect(repository.findActiveSlotBooking).not.toHaveBeenCalled();
     expect(notifyBarber).toHaveBeenCalledTimes(1);
@@ -646,6 +656,7 @@ describe("public booking service: create", () => {
     expect(waitlist.onBooked).toHaveBeenCalledExactlyOnceWith(
       "pro_1",
       input.clientPhone,
+      "acc_1",
     );
   });
 
@@ -820,6 +831,7 @@ describe("public booking service: get and cancel", () => {
       locationAddress: "Roca 123",
       accessToken: "secret",
       depositProofPublicId: "proof",
+      depositAlias: "ana.unas",
       ...over,
     },
     service: { name: "Corte", durationMin: 30, price: 8000 },
@@ -843,6 +855,7 @@ describe("public booking service: get and cancel", () => {
     expect(repository.findByToken).toHaveBeenCalledWith("t");
     expect(view).toEqual({
       status: "confirmed",
+      hasDepositProof: true,
       startsAt: z("13:00"),
       endsAt: z("13:30"),
       clientName: "Juan",
@@ -861,6 +874,119 @@ describe("public booking service: get and cancel", () => {
       canReschedule: true,
       cancellationWindowHours: 0,
       isDemo: false,
+      deposit: null,
+    });
+  });
+
+  it("projects only pending deposit details and keeps expired holds visible", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken
+      .mockResolvedValueOnce(
+        row({
+          status: "pending_deposit",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "pending_deposit",
+          depositAmount: 5000,
+          holdExpiresAt: null,
+          depositProofUploadedAt: NOW,
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "cancelled",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+          cancelledAt: z("12:00"),
+          cancelledBy: null,
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          status: "expired",
+          depositAmount: 5000,
+          holdExpiresAt: NOW,
+        }),
+      );
+
+    const expired = await service.get("t");
+    expect(expired.deposit).toEqual({
+      amount: 5000,
+      alias: "ana.unas",
+      holdExpiresAt: NOW,
+      proofUploaded: false,
+      // The server's clock, so the page can correct a skewed device clock.
+      serverNow: NOW,
+    });
+    expect(expired).toMatchObject({
+      depositExpired: true,
+      lateDeposit: "upload",
+      isUpcoming: false,
+      canCancel: false,
+    });
+    expect(expired).not.toHaveProperty("depositProofPublicId");
+    expect(expired).not.toHaveProperty("accountId");
+    expect(expired).not.toHaveProperty("clientPhone");
+    expect(await service.get("t")).toMatchObject({
+      deposit: {
+        amount: 5000,
+        alias: "ana.unas",
+        holdExpiresAt: null,
+        proofUploaded: true,
+      },
+      isUpcoming: true,
+    });
+    expect(await service.get("t")).toMatchObject({
+      deposit: null,
+      depositExpired: true,
+      isUpcoming: false,
+    });
+    expect(await service.get("t")).toMatchObject({
+      status: "expired",
+      deposit: { amount: 5000, proofUploaded: false },
+      depositExpired: true,
+      lateDeposit: "upload",
+      canCancel: false,
+    });
+  });
+
+  it("shows the alias stored on the booking, not the professional's current one", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue({
+      ...row({
+        status: "pending_deposit",
+        depositAmount: 5000,
+        depositAlias: "alias.viejo",
+        holdExpiresAt: z("13:00"),
+      }),
+      // A stale field from the live profile must never reach the client.
+      transferAlias: "alias.nuevo",
+    });
+
+    expect((await service.get("t")).deposit).toMatchObject({
+      alias: "alias.viejo",
+    });
+  });
+
+  it("falls back to the professional's alias for a booking stored without one", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue({
+      ...row({
+        status: "pending_deposit",
+        depositAmount: 5000,
+        depositAlias: null,
+        holdExpiresAt: z("13:00"),
+      }),
+      // A booking written while the previous version was still serving.
+      transferAlias: " ana.unas ",
+    });
+
+    expect((await service.get("t")).deposit).toMatchObject({
+      alias: "ana.unas",
     });
   });
 
@@ -879,6 +1005,20 @@ describe("public booking service: get and cancel", () => {
 
     expect(view.isDemo).toBe(true);
     expect(JSON.stringify(view)).not.toContain("user_manuel");
+  });
+
+  it("projects rejection separately from ordinary cancellation without exposing the private reason", async () => {
+    const { service, repository } = createTestService();
+    repository.findByToken.mockResolvedValue(
+      row({ status: "cancelled", depositRejectionReason: "wrong_amount" }),
+    );
+    const view = await service.get("t");
+    expect(view).toMatchObject({
+      status: "cancelled",
+      depositRejected: true,
+      canCancel: false,
+    });
+    expect(view).not.toHaveProperty("depositRejectionReason");
   });
 
   it("get: canCancel is false once started or no longer active; unknown token is NOT_FOUND", async () => {
@@ -912,6 +1052,31 @@ describe("public booking service: get and cancel", () => {
     );
     expect(view.status).toBe("cancelled");
     expect(view.canCancel).toBe(false);
+  });
+
+  it("does not offer a late upload when the hold deadline passes after cancellation", async () => {
+    const { repository } = createTestService();
+    let current = NOW;
+    const deadline = new Date(NOW.getTime() + 60_000);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification: verifiedPhonePort(),
+      now: () => current,
+    });
+    repository.findByToken.mockResolvedValue(
+      row({
+        status: "pending_deposit",
+        holdExpiresAt: deadline,
+        depositAmount: 5000,
+      }),
+    );
+    repository.markCancelledByClient.mockImplementation(() => {
+      current = deadline;
+      return Promise.resolve({ id: "bk_1" });
+    });
+    const view = await service.cancel("t");
+    expect(view).toMatchObject({ status: "cancelled", deposit: null });
+    expect(view).not.toHaveProperty("lateDeposit");
   });
 
   it("tells the barber when the client cancels, and only then", async () => {
@@ -1031,7 +1196,11 @@ describe("public booking service: waitlist", () => {
       clientPhone: "5492984111222",
     });
 
-    expect(waitlist.onBooked).toHaveBeenCalledWith("pro_1", "5492984111222");
+    expect(waitlist.onBooked).toHaveBeenCalledWith(
+      "pro_1",
+      "5492984111222",
+      "acc_1",
+    );
   });
 
   it("offers the slot a client cancelled to the waitlist, and only then", async () => {

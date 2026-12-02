@@ -387,7 +387,7 @@ describe("booking repository (real Postgres)", () => {
       expect(row.startsAt).toEqual(at("11:00"));
     });
 
-    it("cancels an expired hold that overlaps, then inserts", async () => {
+    it("marks an overlapping timed-out hold expired without cancelling it, then inserts", async () => {
       const { accA, proA } = await seedTwoBarbers();
       const hold = await seedBooking(accA.id, proA.id, {
         startsAt: at("10:00"),
@@ -408,8 +408,8 @@ describe("booking repository (real Postgres)", () => {
         .select()
         .from(Booking)
         .where(eq(Booking.id, hold.id));
-      expect(after?.status).toBe("cancelled");
-      expect(after?.cancelledAt).toEqual(NOW);
+      expect(after?.status).toBe("expired");
+      expect(after?.cancelledAt).toBeNull();
     });
 
     it("still conflicts with a live hold and leaves it untouched", async () => {
@@ -433,7 +433,7 @@ describe("booking repository (real Postgres)", () => {
       expect(after?.status).toBe("pending_deposit");
     });
 
-    it("only cancels expired holds that overlap the new range, and only the caller's", async () => {
+    it("only marks overlapping timed-out holds expired, and only the caller's", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const expired = new Date(NOW.getTime() - 60_000);
       const elsewhere = await seedBooking(accA.id, proA.id, {
@@ -576,6 +576,12 @@ describe("booking repository (real Postgres)", () => {
         status: "pending_deposit",
         holdExpiresAt: new Date(NOW.getTime() + 60_000),
       });
+      await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "expired",
+        holdExpiresAt: NOW,
+      });
 
       const rows = await repo().listBookings(
         accA.id,
@@ -699,6 +705,24 @@ describe("booking repository (real Postgres)", () => {
   });
 
   describe("markCancelled: status guard", () => {
+    it("does not overwrite an elapsed deposit hold when a stale cancellation arrives", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const hold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+        status: "pending_deposit",
+        holdExpiresAt: NOW,
+      });
+      await expect(
+        repo().markCancelled(accA.id, proA.id, hold.id, NOW),
+      ).resolves.toBeNull();
+      const [row] = await testDb()
+        .select()
+        .from(Booking)
+        .where(eq(Booking.id, hold.id));
+      expect(row?.status).toBe("pending_deposit");
+    });
+
     it("does not cancel a completed or no_show booking, nor touch a cancelled one", async () => {
       const { accA, proA } = await seedTwoBarbers();
       const later = new Date(NOW.getTime() + 60_000);
@@ -761,6 +785,31 @@ describe("booking repository (real Postgres)", () => {
         after,
       );
       expect(fixed?.status).toBe("completed");
+    });
+
+    it("allows only no-show on a started receipt awaiting deposit review", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const submitted = await seedBooking(accA.id, proA.id, {
+        startsAt: new Date(after.getTime() - 60_000),
+        endsAt: new Date(after.getTime() + 29 * 60_000),
+        status: "pending_deposit",
+        depositProofUploadedAt: new Date(after.getTime() - 120_000),
+      });
+      await expect(
+        repo().markAttendance(
+          accA.id,
+          proA.id,
+          submitted.id,
+          "completed",
+          after,
+        ),
+      ).resolves.toBeNull();
+      await expect(
+        repo().markAttendance(accA.id, proA.id, submitted.id, "no_show", after),
+      ).resolves.toMatchObject({
+        status: "no_show",
+        attendanceMarkedAt: after,
+      });
     });
 
     it("never marks a future, cancelled, held or block booking, nor another barber's", async () => {

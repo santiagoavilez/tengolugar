@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CircleCheckIcon,
   CircleXIcon,
+  ClockIcon,
   MapPinIcon,
   MessageCircleIcon,
 } from "lucide-react";
@@ -10,15 +11,19 @@ import {
 import { Button } from "@acme/ui/button";
 import { Card, CardContent } from "@acme/ui/card";
 
+import { DepositExpiryMessage } from "~/app/_components/deposit-expiry-message";
 import {
   barberWhatsappUrl,
   bookingWhen,
   mapsUrl,
+  normalizedWhatsappUrl,
 } from "~/lib/public-booking-links";
 import { formatDuration, formatPrice } from "~/lib/service-format";
 
 export interface ReservationData {
   status: string;
+  depositExpired?: boolean;
+  depositRejected?: boolean;
   startsAt: Date;
   endsAt: Date;
   clientName: string | null;
@@ -39,6 +44,8 @@ export interface ReservationData {
 /** The client's own booking: what, when, where, and cancel or reschedule. */
 export function ReservationView(props: {
   data: ReservationData;
+  lateOutcome?: "reactivated" | "taken" | "follow_up";
+  lateUploadClosed?: boolean;
   confirmingCancel: boolean;
   isCancelling: boolean;
   error?: string;
@@ -47,25 +54,39 @@ export function ReservationView(props: {
   onConfirmCancel: () => void;
   /** The day-before reminder control, shown while the booking is upcoming. */
   reminder?: ReactNode;
+  deposit?: ReactNode;
   onAskReschedule: () => void;
   /** The day/time picker, shown instead of the actions while rescheduling. */
   rescheduler?: ReactNode;
 }) {
   const { data } = props;
   const cancelled = data.status === "cancelled";
+  const pendingDeposit = data.status === "pending_deposit";
   const place = [data.locationName, data.locationAddress]
     .filter(Boolean)
     .join(" · ");
   const map = mapsUrl(data.locationName, data.locationAddress);
-  const chat = barberWhatsappUrl(data.professional.whatsapp);
+  const contactBusiness =
+    props.lateOutcome === "taken" ||
+    props.lateOutcome === "follow_up" ||
+    data.depositRejected;
+  const chat = contactBusiness
+    ? normalizedWhatsappUrl(data.professional.whatsapp)
+    : barberWhatsappUrl(data.professional.whatsapp);
   const firstName = data.professional.name.split(" ")[0];
   const windowHours = data.cancellationWindowHours;
 
-  const headline = cancelled
-    ? "Turno cancelado"
-    : data.isUpcoming
-      ? "Tu turno está confirmado"
-      : "Este turno ya pasó";
+  const headline = data.depositRejected
+    ? "Comprobante rechazado"
+    : data.depositExpired
+      ? "La seña venció"
+      : cancelled
+        ? "Turno cancelado"
+        : pendingDeposit
+          ? "Seña pendiente"
+          : data.isUpcoming
+            ? "Tu turno está confirmado"
+            : "Este turno ya pasó";
 
   return (
     <div className="space-y-5">
@@ -75,6 +96,8 @@ export function ReservationView(props: {
             className="mx-auto size-10 text-muted-foreground"
             aria-hidden
           />
+        ) : pendingDeposit ? (
+          <ClockIcon className="mx-auto size-10 text-primary" aria-hidden />
         ) : (
           <CircleCheckIcon
             className="mx-auto size-10 text-green-600"
@@ -119,7 +142,23 @@ export function ReservationView(props: {
         </CardContent>
       </Card>
 
+      {data.depositExpired &&
+        !props.lateOutcome &&
+        (props.lateUploadClosed ? (
+          <p role="status">El turno ya empezó y no admite comprobantes.</p>
+        ) : (
+          <DepositExpiryMessage />
+        ))}
+      {data.depositRejected && (
+        <p>No pudimos validar tu seña. El turno ya no está reservado.</p>
+      )}
+      {props.deposit}
       {data.isUpcoming && props.reminder}
+      {data.isUpcoming && pendingDeposit && (
+        <p className="text-center text-sm text-muted-foreground">
+          Guardá este link para ver tu reserva
+        </p>
+      )}
 
       {data.isUpcoming && windowHours > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -190,9 +229,14 @@ export function ReservationView(props: {
           <Button asChild variant="ghost" className="w-full">
             <a href={chat} target="_blank" rel="noreferrer">
               <MessageCircleIcon />
-              Escribirle a {firstName}
+              {contactBusiness
+                ? "Escribir por WhatsApp"
+                : `Escribirle a ${firstName ?? ""}`}
             </a>
           </Button>
+        )}
+        {!chat && contactBusiness && data.professional.whatsapp && (
+          <p className="select-all text-sm">{data.professional.whatsapp}</p>
         )}
       </div>
     </div>

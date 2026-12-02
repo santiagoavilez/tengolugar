@@ -13,6 +13,7 @@ const mockService = vi.hoisted(() => ({
   signPhotoUpload: vi.fn(),
   updateProfile: vi.fn(),
   updateSettings: vi.fn(),
+  updateDeposit: vi.fn(),
   editProfile: vi.fn(),
   phoneCodeRequired: vi.fn(),
   requestPhoneCode: vi.fn(),
@@ -98,6 +99,13 @@ describe("account router", () => {
     });
   });
 
+  it("rejects a deposit hold of 45 minutes at the settings boundary", async () => {
+    await expect(
+      as("user_1").updateSettings({ holdMinutes: 45 }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateSettings).not.toHaveBeenCalled();
+  });
+
   it("editProfile and updatePhoto use the ids from context, never from input", async () => {
     await as("user_1").editProfile({
       name: "Juan",
@@ -141,6 +149,75 @@ describe("account router", () => {
       available: true,
     });
     expect(mockService.checkSlug).toHaveBeenCalledWith("ciro");
+  });
+
+  it("editProfile passes the normalized profile to the tenant", async () => {
+    const details = {
+      name: "Juan",
+      whatsapp: "2984 123456",
+      locationAddress: "Roca 123",
+      city: "General Roca",
+      province: "Río Negro",
+    };
+    mockService.editProfile.mockResolvedValue({ saved: true });
+
+    expect(await as("user_1").editProfile(details)).toEqual({ saved: true });
+
+    expect(mockService.editProfile).toHaveBeenCalledExactlyOnceWith(
+      "acc_1",
+      "pro_1",
+      { ...details, whatsapp: "5492984123456" },
+      "user_1",
+    );
+  });
+
+  it("updateDeposit saves the validated settings for the context's ids only", async () => {
+    await as("user_1").updateDeposit({
+      depositMode: "transfer",
+      depositAmount: 5000,
+      transferAlias: "  ana.unas  ",
+      holdMinutes: 30,
+      savedMode: "off",
+      accountId: "evil",
+      professionalId: "evil",
+    } as any);
+
+    expect(mockService.updateDeposit).toHaveBeenCalledExactlyOnceWith(
+      "acc_1",
+      "pro_1",
+      {
+        depositMode: "transfer",
+        depositAmount: 5000,
+        transferAlias: "ana.unas",
+        holdMinutes: 30,
+        savedMode: "off",
+      },
+    );
+  });
+
+  it("updateDeposit refuses a save that does not say which mode the form loaded", async () => {
+    await expect(
+      as("user_1").updateDeposit({
+        depositMode: "off",
+        depositAmount: null,
+        transferAlias: null,
+        holdMinutes: 30,
+      } as any),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateDeposit).not.toHaveBeenCalled();
+  });
+
+  it("updateDeposit refuses to turn deposits on without an amount and an alias", async () => {
+    await expect(
+      as("user_1").updateDeposit({
+        depositMode: "transfer",
+        depositAmount: null,
+        transferAlias: null,
+        holdMinutes: 30,
+        savedMode: "off",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mockService.updateDeposit).not.toHaveBeenCalled();
   });
 
   it("checkSlug lets a malformed slug reach the service (it answers invalid)", async () => {
@@ -200,6 +277,13 @@ describe("account router", () => {
         () => demo.updateProfile({ name: "Otro" }),
         () => demo.updateSettings({ slotStepMin: 15 }),
         () =>
+          demo.updateDeposit({
+            depositMode: "off",
+            depositAmount: null,
+            transferAlias: null,
+            holdMinutes: 30,
+          }),
+        () =>
           demo.editProfile({
             name: "Otro",
             whatsapp: "2984 123456",
@@ -219,6 +303,7 @@ describe("account router", () => {
         mockService.updatePhoto,
         mockService.updateProfile,
         mockService.updateSettings,
+        mockService.updateDeposit,
         mockService.editProfile,
       ])
         expect(fn).not.toHaveBeenCalled();

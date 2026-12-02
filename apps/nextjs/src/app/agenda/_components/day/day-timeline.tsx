@@ -140,6 +140,7 @@ function BookingCard(props: {
 }) {
   const { booking, box } = props;
   const isBlock = booking.kind === "block";
+  const pendingDeposit = booking.status === "pending_deposit";
   // Started and still unmarked: the barber owes a "Vino / No vino".
   const unmarked =
     !isBlock && booking.status === "confirmed" && booking.startsAt <= props.now;
@@ -165,11 +166,17 @@ function BookingCard(props: {
     >
       <span className="shrink-0 font-semibold">{time}</span>
       <span className="truncate font-medium">{title}</span>
-      {!isBlock && booking.service && !compact && (
-        <span className="truncate opacity-90">{booking.service.name}</span>
+      {!isBlock && booking.service && !pendingDeposit && (
+        <span className="truncate opacity-90">
+          {compact && "· "}
+          {booking.service.name}
+        </span>
       )}
-      {!isBlock && booking.service && compact && (
-        <span className="truncate opacity-90">· {booking.service.name}</span>
+      {pendingDeposit && (
+        <span className={compact ? "shrink-0" : "truncate"}>
+          Seña pendiente
+          {!compact && booking.service ? ` · ${booking.service.name}` : ""}
+        </span>
       )}
       {unmarked && (
         <span

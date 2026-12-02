@@ -47,9 +47,11 @@ export const waitlistHooks: WaitlistHooks = {
   onSlotFreed: (slot) =>
     withinBudget(waitlist.onSlotFreed(slot), SLOT_FREED_BUDGET_MS),
   // A confirmed booking never waits long on closing the entry either.
-  onBooked: (professionalId, phone) =>
+  onBooked: (professionalId, phone, accountId) =>
     withinBudget(
-      waitlist.onBooked(professionalId, phone),
+      accountId
+        ? waitlist.onBooked(professionalId, phone, accountId)
+        : waitlist.onBooked(professionalId, phone),
       SLOT_FREED_BUDGET_MS,
     ),
 };

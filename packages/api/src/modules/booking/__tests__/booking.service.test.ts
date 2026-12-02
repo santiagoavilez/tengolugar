@@ -781,6 +781,20 @@ describe("booking service: cancel", () => {
     expect(result).toEqual({ id: "b1", status: "cancelled" });
   });
 
+  it("explains why an elapsed deposit hold is no longer cancellable", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue({
+      status: "pending_deposit",
+      holdExpiresAt: NOW,
+      depositProofUploadedAt: null,
+    });
+    await expect(service.cancel("a", "p", "b1")).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "La reserva venció y ya no se puede cancelar.",
+    });
+    expect(repository.markCancelled).not.toHaveBeenCalled();
+  });
+
   it("refuses to cancel a completed or no-show booking", async () => {
     const { service, repository } = createTestService();
     for (const status of ["completed", "no_show"]) {
@@ -813,6 +827,28 @@ describe("booking service: markAttendance", () => {
     status: "confirmed",
     startsAt: new Date("2026-11-05T11:00:00Z"),
   };
+
+  it("marks a started booking as no-show while its receipt still awaits validation", async () => {
+    const { service, repository } = createTestService();
+    repository.findBooking.mockResolvedValue({
+      ...started,
+      status: "pending_deposit",
+      depositProofUploadedAt: NOW,
+      holdExpiresAt: null,
+    });
+    repository.markAttendance.mockResolvedValue({
+      id: "b1",
+      status: "no_show",
+      attendanceMarkedAt: NOW,
+    });
+    await expect(
+      service.markAttendance("a", "p", "b1", "no_show"),
+    ).resolves.toMatchObject({ status: "no_show" });
+    await expect(
+      service.markAttendance("a", "p", "b1", "completed"),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(repository.markAttendance).toHaveBeenCalledOnce();
+  });
 
   it("marks a started appointment and returns its new state", async () => {
     const { service, repository } = createTestService();
@@ -869,10 +905,11 @@ describe("booking service: markAttendance", () => {
     expect(repository.markAttendance).not.toHaveBeenCalled();
   });
 
-  it("refuses cancelled bookings, unpaid holds and blocks", async () => {
+  it("refuses cancelled bookings, expired bookings, pending deposits and blocks", async () => {
     const { service, repository } = createTestService();
     for (const over of [
       { status: "cancelled" },
+      { status: "expired" },
       { status: "pending_deposit" },
       { kind: "block" },
     ]) {

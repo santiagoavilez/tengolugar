@@ -5,6 +5,7 @@ import type {
   EditProfileSchema,
   OnboardSchema,
   UpdateAccountSettingsSchema,
+  UpdateDepositSchema,
   UpdateProfileSchema,
 } from "@acme/db";
 import { normalizeArgentineWhatsapp, signupSlugProblem } from "@acme/db";
@@ -233,6 +234,26 @@ export const createAccountService = ({
     return row.professional;
   };
 
+  const updateDeposit = async (
+    accountId: string,
+    professionalId: string,
+    input: z.infer<typeof UpdateDepositSchema>,
+  ) => {
+    const row = await repository.updateDeposit(
+      accountId,
+      professionalId,
+      input,
+    );
+    if (!row) throw notFound();
+    if (row === "mode_changed")
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "La seña cambió en otra pestaña o dispositivo. Revisá cómo quedó y volvé a guardar.",
+      });
+    return row;
+  };
+
   const updateSettings = async (
     accountId: string,
     data: z.infer<typeof UpdateAccountSettingsSchema>,
@@ -249,6 +270,7 @@ export const createAccountService = ({
     signPhotoUpload,
     updateProfile,
     updateSettings,
+    updateDeposit,
     editProfile,
     updatePhoto,
     phoneCodeRequired,

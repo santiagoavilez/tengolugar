@@ -2,9 +2,20 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
 import { isAdminUser } from "./lib/admin";
-import { sendDueReminders } from "./modules/booking-reminder/booking-reminder.router";
+import {
+  runDepositHoldJob,
+  sendDueReminders,
+} from "./modules/booking-reminder/booking-reminder.router";
 import { resetDemo } from "./modules/demo/demo.router";
+import { openDepositProof } from "./modules/deposit/deposit.router";
+import { pruneDepositProofs } from "./modules/deposit/prune-deposit-proofs";
 import { retryPhotoDeletions } from "./modules/photo-deletion/photo-deletion.router";
+import {
+  checkClientDepositProofRateLimit,
+  checkDepositProofRateLimit,
+  openClientDepositProof,
+  uploadDepositProof,
+} from "./modules/public-booking/public-booking.router";
 import { purgeRateLimits } from "./modules/rate-limit/rate-limit.procedure";
 import { expireWaitlist } from "./modules/waitlist/waitlist.router";
 import { appRouter } from "./root";
@@ -30,13 +41,20 @@ type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 export {
   appRouter,
+  checkClientDepositProofRateLimit,
+  checkDepositProofRateLimit,
   createCaller,
   createTRPCClerkContext,
   expireWaitlist,
   isAdminUser,
+  openClientDepositProof,
+  openDepositProof,
+  pruneDepositProofs,
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,
+  runDepositHoldJob,
   sendDueReminders,
+  uploadDepositProof,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };

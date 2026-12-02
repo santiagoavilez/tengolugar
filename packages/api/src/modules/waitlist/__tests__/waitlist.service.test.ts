@@ -42,6 +42,7 @@ const createTestService = (withSender = true) => {
     findOpenEntry: vi.fn(),
     markBooked: vi.fn(),
     expireDue: vi.fn(),
+    isSlotTaken: vi.fn().mockResolvedValue(false),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
@@ -216,6 +217,24 @@ describe("waitlist service: onSlotFreed", () => {
     await service.onSlotFreed(slot);
 
     expect(repository.listOpen).not.toHaveBeenCalled();
+    expect(repository.claimNotice).not.toHaveBeenCalled();
+    expect(sender.send).not.toHaveBeenCalled();
+  });
+
+  it("tells nobody when someone already took the slot again", async () => {
+    const { service, repository, sender } = createTestService();
+    repository.findProfessional.mockResolvedValue(PRO);
+    repository.listOpen.mockResolvedValue([entry("e1")]);
+    repository.isSlotTaken.mockResolvedValue(true);
+
+    await service.onSlotFreed(slot);
+
+    expect(repository.isSlotTaken).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      slot.startsAt,
+      NOW,
+    );
     expect(repository.claimNotice).not.toHaveBeenCalled();
     expect(sender.send).not.toHaveBeenCalled();
   });

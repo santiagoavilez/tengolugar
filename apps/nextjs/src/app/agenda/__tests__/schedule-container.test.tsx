@@ -28,7 +28,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
     account: {
-      me: { queryOptions: () => ({ queryKey: ["me"], queryFn: api.me }) },
+      me: {
+        queryOptions: () => ({ queryKey: ["account", "me"], queryFn: api.me }),
+        queryKey: () => ["account", "me"],
+      },
     },
     schedule: {
       getWeekly: {
@@ -86,6 +89,16 @@ describe("schedule container", () => {
     });
     api.getWeekly.mockResolvedValue([]);
     api.listExceptions.mockResolvedValue([]);
+  });
+
+  it("no longer shows the deposit hold: it moved to Ajustes → Seña", async () => {
+    wrap();
+    expect(
+      await screen.findByRole("button", { name: /usar horario sugerido/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText("Tiempo para mandar la seña"),
+    ).not.toBeInTheDocument();
   });
 
   it("sends a barber who has not onboarded to /agenda", async () => {

@@ -25,6 +25,7 @@ export interface WaitlistServiceDeps {
     | "findOpenEntry"
     | "markBooked"
     | "expireDue"
+    | "isSlotTaken"
   >;
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
@@ -51,7 +52,11 @@ export interface WaitlistHooks {
     professionalId: string;
     startsAt: Date;
   }) => Promise<void>;
-  onBooked: (professionalId: string, phone: string | null) => Promise<void>;
+  onBooked: (
+    professionalId: string,
+    phone: string | null,
+    accountId?: string,
+  ) => Promise<void>;
 }
 export const NO_WAITLIST: WaitlistHooks = {
   onSlotFreed: () => Promise.resolve(),
@@ -206,6 +211,16 @@ export const createWaitlistService = ({
       if (!pro) return;
       // An expired account takes no bookings: telling a client a slot opened would mislead.
       if (isAccessExpired(pro, current)) return;
+      // Someone may have taken it again (a new hold, say) before this runs.
+      if (
+        await repository.isSlotTaken(
+          slot.accountId,
+          slot.professionalId,
+          slot.startsAt,
+          current,
+        )
+      )
+        return;
       const band = bandOf(slot.startsAt, pro.timezone);
       const entries = await repository.listOpen(
         slot.accountId,
@@ -364,10 +379,16 @@ export const createWaitlistService = ({
   };
 
   /** The person booked with the barber. Never throws: the booking stands. */
-  const onBooked = async (professionalId: string, phone: string | null) => {
+  const onBooked = async (
+    professionalId: string,
+    phone: string | null,
+    accountId?: string,
+  ) => {
     if (!phone) return;
     try {
-      await repository.markBooked(professionalId, phone);
+      if (accountId)
+        await repository.markBooked(professionalId, phone, accountId);
+      else await repository.markBooked(professionalId, phone);
     } catch (error) {
       log("waitlist: could not close an entry after a booking", error);
     }

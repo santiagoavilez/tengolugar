@@ -22,6 +22,7 @@ export const ORG_CAPABILITIES = {
   view_all_agendas: "org:admin",
   manage_staff: "org:admin",
   manage_services: "org:admin",
+  resolve_deposits: "org:admin",
 
   // Owner and barber
   manage_own_agenda: "org:member",

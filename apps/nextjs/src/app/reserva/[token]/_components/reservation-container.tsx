@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   skipToken,
@@ -9,11 +9,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import type { RouterOutputs } from "@acme/api";
 import { Button } from "@acme/ui/button";
 
+import type { LateProofOutcome } from "~/app/_components/deposit-proof-container";
 import { BookingReminder } from "~/app/_components/booking-reminder";
 import { Confirmation } from "~/app/_components/confirmation";
 import { DemoStrip } from "~/app/_components/demo-strip";
+import { DepositProofContainer } from "~/app/_components/deposit-proof-container";
 import { PageLoader } from "~/app/_components/page-loader";
 import { saveBooking } from "~/lib/my-bookings";
 import { bookingDays, groupSlots } from "~/lib/public-booking-days";
@@ -27,6 +30,10 @@ import { ReservationView } from "./reservation-view";
 
 // Same horizon as the booking flow on the barber's page.
 const DAYS_SHOWN = 14;
+const RESERVATION_POLL_MS = 30_000;
+
+const isNotFound = (error: { data?: { code?: string } | null } | null) =>
+  error?.data?.code === "NOT_FOUND";
 
 // The server decides; this only warns before the client picks a time they
 // could not change again.
@@ -41,21 +48,37 @@ const insideWindow = (startsAt: Date, hours: number) =>
 export function ReservationContainer(props: {
   token: string;
   fresh?: boolean;
+  initialData?: RouterOutputs["publicBooking"]["get"];
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
+  const [lastLateProof, setLastLateProof] = useState<{
+    token: string;
+    outcome: LateProofOutcome;
+  }>();
   // Rescheduling: the picked day, then the picked start (null = closed).
   const [rescheduleDate, setRescheduleDate] = useState<string | null>(null);
   const [newStart, setNewStart] = useState<Date | null>(null);
 
   const query = useQuery({
     ...trpc.publicBooking.get.queryOptions({ token: props.token }),
+    initialData: props.initialData,
     // An unknown token will not become known by retrying.
     retry: false,
     staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data && !isNotFound(state.error) ? RESERVATION_POLL_MS : false,
+    refetchIntervalInBackground: false,
   });
+  const refreshDeposit = useCallback(
+    (outcome?: LateProofOutcome) => {
+      if (outcome) setLastLateProof({ token: props.token, outcome });
+      void queryClient.invalidateQueries(trpc.publicBooking.get.pathFilter());
+    },
+    [props.token, queryClient, trpc],
+  );
   const cancel = useMutation(
     trpc.publicBooking.cancel.mutationOptions({
       onSuccess: async () => {
@@ -77,7 +100,10 @@ export function ReservationContainer(props: {
     }),
   );
 
-  const timezone = query.data?.timezone;
+  // NOT_FOUND is authoritative even after a successful load; other errors keep
+  // the cached booking on screen.
+  const bookingData = isNotFound(query.error) ? undefined : query.data;
+  const timezone = bookingData?.timezone;
   const days = useMemo(
     () =>
       timezone ? bookingDays(todayIn(new Date(), timezone), DAYS_SHOWN) : [],
@@ -119,19 +145,19 @@ export function ReservationContainer(props: {
   );
 
   // Remember an upcoming booking for "Tus turnos" on the barber's page.
-  const slug = query.data?.isUpcoming ? query.data.professional.slug : null;
+  const slug = bookingData?.isUpcoming ? bookingData.professional.slug : null;
   useEffect(() => {
     if (slug) saveBooking({ token: props.token, slug });
   }, [slug, props.token]);
 
   if (query.isPending) return <PageLoader />;
 
-  if (query.isError)
+  if (!bookingData)
     return (
       <div className="space-y-4 text-center">
         <h1 className="text-2xl font-bold">No encontramos este turno</h1>
         <p className="text-muted-foreground">
-          {query.error.data?.code === "NOT_FOUND"
+          {isNotFound(query.error)
             ? "Revisá que el link esté completo."
             : "No pudimos cargarlo. Probá de nuevo en un rato."}
         </p>
@@ -141,14 +167,74 @@ export function ReservationContainer(props: {
       </div>
     );
 
-  const data = query.data;
+  const data = bookingData;
+  const pendingDeposit = data.status === "pending_deposit";
+  const lateOutcome =
+    data.lateDeposit === "taken" ||
+    data.lateDeposit === "follow_up" ||
+    data.lateDeposit === "reactivated"
+      ? data.lateDeposit
+      : (pendingDeposit || data.status === "expired") &&
+          lastLateProof?.token === props.token
+        ? lastLateProof.outcome
+        : undefined;
+  const notReactivated = lateOutcome === "taken" || lateOutcome === "follow_up";
+  const locationName = data.locationName?.trim();
+  const business = locationName?.length ? locationName : data.professional.name;
+  const depositState =
+    lateOutcome === "taken" ? (
+      <p role="status">
+        El lugar ya fue tomado. Le avisamos a {business} para que te devuelva la
+        seña o te ofrezca otro horario.
+      </p>
+    ) : lateOutcome === "follow_up" ? (
+      <p role="status">
+        Recibimos tu comprobante, pero el turno no se reactivó. Le avisamos a{" "}
+        {business} para que revise la seña.
+      </p>
+    ) : (!data.depositExpired || data.lateDeposit === "upload") &&
+      data.deposit ? (
+      <DepositProofContainer
+        key={props.token}
+        token={props.token}
+        deposit={data.deposit}
+        late={data.lateDeposit === "upload"}
+        reactivated={lateOutcome === "reactivated"}
+        canReplace={pendingDeposit && data.isUpcoming}
+        onChanged={refreshDeposit}
+      />
+    ) : lateOutcome === "reactivated" ? (
+      <p role="status">Recibimos tu comprobante, tu turno sigue en pie</p>
+    ) : null;
+  const deposit = (
+    <>
+      {depositState}
+      {data.hasDepositProof && (
+        <Button asChild variant="outline" className="w-full">
+          <a
+            href={`/api/deposit-proof/client?token=${encodeURIComponent(props.token)}`}
+            target="_blank"
+            rel="noreferrer"
+            referrerPolicy="no-referrer"
+          >
+            Ver comprobante
+          </a>
+        </Button>
+      )}
+    </>
+  );
   // The demo's bookings keep the demo banner (the way to the panel).
   const banner = data.isDemo && (
     <div className="-mx-4 -mt-10 mb-6">
       <DemoStrip where="reservation" />
     </div>
   );
-  if (props.fresh && data.isUpcoming && data.status !== "cancelled") {
+  if (
+    props.fresh &&
+    data.isUpcoming &&
+    data.status !== "cancelled" &&
+    !notReactivated
+  ) {
     const serviceName = data.service?.name ?? "Turno";
     return (
       <>
@@ -174,6 +260,8 @@ export function ReservationContainer(props: {
           })}
           token={props.token}
           bookAnotherHref={`/${data.professional.slug}`}
+          pendingDeposit={pendingDeposit}
+          deposit={deposit}
         />
       </>
     );
@@ -183,7 +271,17 @@ export function ReservationContainer(props: {
     <>
       {banner}
       <ReservationView
-        data={query.data}
+        data={
+          notReactivated
+            ? {
+                ...data,
+                isUpcoming: false,
+                canCancel: false,
+                canReschedule: false,
+                depositExpired: true,
+              }
+            : data
+        }
         confirmingCancel={confirming}
         isCancelling={cancel.isPending}
         error={error}
@@ -196,6 +294,7 @@ export function ReservationContainer(props: {
           setRescheduleDate(days[0]?.date ?? null);
         }}
         rescheduler={
+          !notReactivated &&
           rescheduleDate && (
             <ReschedulePanel
               days={days}
@@ -235,7 +334,12 @@ export function ReservationContainer(props: {
         }
         onKeep={() => setConfirming(false)}
         onConfirmCancel={() => cancel.mutate({ token: props.token })}
-        reminder={<BookingReminder token={props.token} />}
+        reminder={
+          <BookingReminder token={props.token} deposit={pendingDeposit} />
+        }
+        deposit={deposit}
+        lateOutcome={lateOutcome}
+        lateUploadClosed={data.lateDeposit === "closed"}
       />
     </>
   );

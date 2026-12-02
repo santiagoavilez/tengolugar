@@ -26,6 +26,10 @@ const isPublicRoute = createRouteMatcher([
   "/api/trpc(.*)",
   // Vercel calls crons without a session; each route checks CRON_SECRET itself.
   "/api/cron(.*)",
+  // Only the exact customer endpoints accept a booking token without a session.
+  // The receipt route scoped by booking ID stays behind the session.
+  "/api/deposit-proof",
+  "/api/deposit-proof/client",
 ]);
 
 export default clerkMiddleware(

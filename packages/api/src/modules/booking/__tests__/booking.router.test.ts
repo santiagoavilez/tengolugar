@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -194,6 +195,18 @@ describe("booking router", () => {
       code: "PRECONDITION_FAILED",
     });
     expect(mockService.cancel).not.toHaveBeenCalled();
+  });
+
+  it("returns the service's elapsed-hold cancellation message to the professional", async () => {
+    const message = "La reserva venció y ya no se puede cancelar.";
+    mockService.cancel.mockRejectedValueOnce(
+      new TRPCError({ code: "BAD_REQUEST", message }),
+    );
+    await expect(as("user_1").cancel({ id: uuid })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message,
+    });
+    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
   });
 
   it("keeps an expired account read-only but lets it cancel a booking", async () => {

@@ -9,6 +9,7 @@ const EXPECTED: Record<Capability, Record<OrgRole, boolean>> = {
   view_all_agendas: { "org:admin": true, "org:member": false },
   manage_staff: { "org:admin": true, "org:member": false },
   manage_services: { "org:admin": true, "org:member": false },
+  resolve_deposits: { "org:admin": true, "org:member": false },
   manage_own_agenda: { "org:admin": true, "org:member": true },
   approve_own_deposits: { "org:admin": true, "org:member": true },
 };

@@ -19,7 +19,18 @@ import {
 } from "@acme/db";
 
 import type { BookingData, TxType } from "../booking/booking.repository";
-import { createBookingRepository } from "../booking/booking.repository";
+import { exclusionViolation } from "../../lib/pg-errors";
+import {
+  createBookingRepository,
+  expireOverlappingHolds,
+  hasScheduleException,
+  lockBookingSchedule,
+} from "../booking/booking.repository";
+import {
+  depositState,
+  lateDepositState,
+  transitionDeposit,
+} from "../deposit/deposit-transition";
 import { createGalleryRepository } from "../gallery/gallery.repository";
 
 /** The phone already holds the maximum of upcoming bookings with this barber. */
@@ -39,12 +50,21 @@ export class BookingChangedError extends Error {
 }
 
 type DbType = typeof DbClient;
+interface DepositProofScope {
+  accountId: string;
+  professionalId: string;
+  id: string;
+  token: string;
+}
 
 // Public reads start from a slug or a token (the only keys a visitor holds),
 // resolve the owner ids from the row, and then scope every query by them. The
 // slot inputs and the insert are the booking module's own repository queries
 // (same hold-expiry and overlap rules), reused instead of copied.
-export const createPublicBookingRepository = (db: DbType) => {
+export const createPublicBookingRepository = (
+  db: DbType,
+  proofTime?: () => Date,
+) => {
   const bookings = createBookingRepository(db);
   const gallery = createGalleryRepository(db);
 
@@ -76,10 +96,14 @@ export const createPublicBookingRepository = (db: DbType) => {
           bio: Professional.bio,
           minLeadMinutes: Professional.minLeadMinutes,
           clerkUserId: Professional.clerkUserId,
+          depositMode: Professional.depositMode,
+          depositAmount: Professional.depositAmount,
+          transferAlias: Professional.transferAlias,
         },
         account: {
           timezone: Account.timezone,
           slotStepMin: Account.slotStepMin,
+          holdMinutes: Account.holdMinutes,
           locationName: Account.locationName,
           locationAddress: Account.locationAddress,
           city: Account.city,
@@ -162,13 +186,18 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row?.total ?? 0;
   };
 
+  const lockPhone = (tx: TxType, professionalId: string, phone: string) =>
+    tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${phone}`}))`,
+    );
+
   // Count and insert in ONE transaction, serialized per (barber, phone) by an
   // advisory lock, so parallel requests cannot overshoot the limit.
   const insertWithPhoneLimit = (
     accountId: string,
     professionalId: string,
     // The phone is the lock key: required here, never defaulted to "".
-    data: BookingData & { clientPhone: string },
+    data: BookingData & { clientPhone: string; createdAt?: Date },
     now: Date,
     maxUpcoming: number,
   ) =>
@@ -178,9 +207,7 @@ export const createPublicBookingRepository = (db: DbType) => {
       data,
       now,
       async (tx: TxType) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
-        );
+        await lockPhone(tx, professionalId, data.clientPhone);
         const upcoming = await countUpcomingByPhone(
           tx,
           accountId,
@@ -245,6 +272,8 @@ export const createPublicBookingRepository = (db: DbType) => {
         },
         // Outside `professional`: it decides `isDemo` and never reaches the client.
         professionalClerkUserId: Professional.clerkUserId,
+        // Only for bookings stored without their own alias (written before 0030).
+        transferAlias: Professional.transferAlias,
         timezone: Account.timezone,
         cancellationWindowHours: Account.cancellationWindowHours,
       })
@@ -315,6 +344,154 @@ export const createPublicBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  const proofScope = (scope: DepositProofScope) =>
+    and(
+      eq(Booking.accountId, scope.accountId),
+      eq(Booking.professionalId, scope.professionalId),
+      eq(Booking.id, scope.id),
+      eq(Booking.accessToken, scope.token),
+      eq(Booking.kind, "appointment"),
+    );
+
+  const readProofTime = async (tx: TxType, scope: DepositProofScope) => {
+    if (proofTime) return proofTime();
+    // now() is pinned to the transaction start, including any lock wait.
+    const [row] = await tx
+      .select({
+        milliseconds: sql<number>`extract(epoch from clock_timestamp())::double precision * 1000`,
+      })
+      .from(Booking)
+      .where(proofScope(scope));
+    if (!row) throw new Error("Locked booking did not return a timestamp");
+    return new Date(row.milliseconds);
+  };
+
+  const lockProofBooking = async (tx: TxType, scope: DepositProofScope) => {
+    const [booking] = await tx
+      .select({
+        status: Booking.status,
+        startsAt: Booking.startsAt,
+        endsAt: Booking.endsAt,
+        clientPhone: Booking.clientPhone,
+        holdExpiresAt: Booking.holdExpiresAt,
+        depositProofUploadedAt: Booking.depositProofUploadedAt,
+        depositProofPublicId: Booking.depositProofPublicId,
+      })
+      .from(Booking)
+      .where(proofScope(scope))
+      .for("update");
+    return booking;
+  };
+
+  const recordDepositProof = (scope: DepositProofScope, publicId: string) =>
+    db.transaction(async (tx) => {
+      const booking = await lockProofBooking(tx, scope);
+      if (!booking) return null;
+      const at = await readProofTime(tx, scope);
+      if (
+        booking.startsAt <= at ||
+        lateDepositState(booking, at) === "expired" ||
+        transitionDeposit(depositState(booking), "upload") !== "proof_uploaded"
+      )
+        return null;
+
+      await tx
+        .update(Booking)
+        .set({
+          depositProofPublicId: publicId,
+          depositProofUploadedAt: at,
+          holdExpiresAt: null,
+          updatedAt: at,
+        })
+        .where(proofScope(scope));
+      return { previousPublicId: booking.depositProofPublicId };
+    });
+
+  const recordLateDepositProof = (
+    scope: DepositProofScope,
+    publicId: string,
+    maxUpcoming: number,
+  ) =>
+    db.transaction(async (tx) => {
+      const { accountId, professionalId } = scope;
+      await lockBookingSchedule(tx, accountId, professionalId);
+      const booking = await lockProofBooking(tx, scope);
+      if (!booking) return null;
+      if (booking.clientPhone)
+        await lockPhone(tx, professionalId, booking.clientPhone);
+      const at = await readProofTime(tx, scope);
+      const state = lateDepositState(booking, at);
+      if (state !== "expired") return null;
+
+      const proof = {
+        depositProofPublicId: publicId,
+        depositProofUploadedAt: at,
+        lateProof: true,
+        updatedAt: at,
+      };
+      const previousPublicId = booking.depositProofPublicId;
+      if (booking.startsAt <= at) {
+        // The service admits uploads only before the start, so this one crossed it
+        // while storing: the client paid, so keep the receipt for staff, never revive.
+        await tx
+          .update(Booking)
+          .set({ ...proof, status: "expired", holdExpiresAt: null })
+          .where(proofScope(scope));
+        return { previousPublicId, outcome: "started" as const };
+      }
+      if (booking.clientPhone) {
+        const upcoming = await countUpcomingByPhone(
+          tx,
+          accountId,
+          professionalId,
+          booking.clientPhone,
+          at,
+        );
+        if (upcoming >= maxUpcoming) {
+          // The receipt ends the hold, but stays on the expired booking for staff.
+          // Retaining the elapsed deadline is reserved for actual slot conflicts.
+          await tx
+            .update(Booking)
+            .set({ ...proof, status: "expired", holdExpiresAt: null })
+            .where(proofScope(scope));
+          return { previousPublicId, outcome: "follow_up" as const };
+        }
+      }
+      if (
+        transitionDeposit(state, "accept_late_proof") === "proof_uploaded" &&
+        !(await hasScheduleException(tx, accountId, professionalId, booking))
+      ) {
+        try {
+          // The exclusion constraint is the final judge. Roll back only the
+          // attempted revival so the late receipt can still be saved if taken.
+          await tx.transaction(async (savepoint) => {
+            await expireOverlappingHolds(
+              savepoint,
+              accountId,
+              professionalId,
+              booking,
+              at,
+            );
+            await savepoint
+              .update(Booking)
+              .set({ ...proof, status: "pending_deposit", holdExpiresAt: null })
+              .where(proofScope(scope));
+          });
+          return { previousPublicId, outcome: "reactivated" as const };
+        } catch (error) {
+          if (!exclusionViolation(error)) throw error;
+        }
+      }
+
+      const status = transitionDeposit(state, "record_unrevived_proof");
+      if (status !== "expired") return null;
+      await tx
+        .update(Booking)
+        .set({ ...proof, status })
+        .where(proofScope(scope));
+      return { previousPublicId, outcome: "taken" as const };
+    });
+
   // Reuse insertBooking's transaction and expired-hold cleanup. Releasing the
   // token and cancelling the old row roll back together if the insert fails.
   const replaceBooking = (
@@ -324,19 +501,18 @@ export const createPublicBookingRepository = (db: DbType) => {
     data: BookingData,
     now: Date,
     cutoff: Date,
-  ) =>
-    bookings.insertBooking(
+  ) => {
+    const replacement: BookingData & { createdAt?: Date } = { ...data };
+    return bookings.insertBooking(
       accountId,
       professionalId,
-      data,
+      replacement,
       now,
       async (tx) => {
         // Same lock as create: a replacement never temporarily frees a phone-cap
         // place for a concurrent create, even though it does not increase the count.
         if (data.clientPhone) {
-          await tx.execute(
-            sql`select pg_advisory_xact_lock(hashtext(${`${professionalId}:${data.clientPhone}`}))`,
-          );
+          await lockPhone(tx, professionalId, data.clientPhone);
         }
         const [old] = await tx
           .update(Booking)
@@ -346,15 +522,44 @@ export const createPublicBookingRepository = (db: DbType) => {
             cancelledAt: now,
             updatedAt: now,
             accessToken: null,
+            depositProofPublicId: null,
+            depositProofUploadedAt: null,
           })
           .where(
             and(
               changeable(accountId, professionalId, id, now, cutoff),
               eq(Booking.accessToken, data.accessToken ?? ""),
+              // Do not carry a stale deposit state across the move.
+              eq(Booking.status, data.status),
+              eq(Booking.payAtVenue, data.payAtVenue ?? false),
+              data.depositResolvedAt
+                ? eq(Booking.depositResolvedAt, data.depositResolvedAt)
+                : isNull(Booking.depositResolvedAt),
+              data.depositProofUploadedAt
+                ? eq(
+                    Booking.depositProofUploadedAt,
+                    data.depositProofUploadedAt,
+                  )
+                : isNull(Booking.depositProofUploadedAt),
+              data.depositProofPublicId
+                ? eq(Booking.depositProofPublicId, data.depositProofPublicId)
+                : isNull(Booking.depositProofPublicId),
             ),
           )
-          .returning({ id: Booking.id });
+          .returning({
+            createdAt: Booking.createdAt,
+            depositReminderSentAt: Booking.depositReminderSentAt,
+          });
         if (!old) throw new BookingChangedError();
+        if (
+          data.status === "pending_deposit" &&
+          data.holdExpiresAt &&
+          !data.depositProofUploadedAt
+        ) {
+          // Use the locked row's claim so a concurrent cron cannot send twice.
+          replacement.createdAt = old.createdAt;
+          replacement.depositReminderSentAt = old.depositReminderSentAt;
+        }
       },
       async (tx, row) => {
         // The client's day-before reminder follows the booking to its new time.
@@ -369,6 +574,7 @@ export const createPublicBookingRepository = (db: DbType) => {
           );
       },
     );
+  };
 
   return {
     listActiveSlugs,
@@ -378,6 +584,8 @@ export const createPublicBookingRepository = (db: DbType) => {
     findActiveSlotBooking,
     findByToken,
     markCancelledByClient,
+    recordDepositProof,
+    recordLateDepositProof,
     replaceBooking,
     findService: bookings.findService,
     listWeek,

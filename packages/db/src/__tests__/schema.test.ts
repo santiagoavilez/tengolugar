@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   Account,
   Booking,
+  bookingStatus,
   ClientNote,
   Professional,
   PushSubscription,
@@ -36,6 +37,20 @@ const professionalChildren = [
 const cols = (names: { name: string }[]) => names.map((c) => c.name).join(",");
 
 describe("table configs", () => {
+  it("stores expiry independently from cancellation and has deposit lifecycle fields", () => {
+    expect(bookingStatus.enumValues).toContain("expired");
+    for (const column of [
+      Booking.depositReminderSentAt,
+      Booking.lateResolvedAt,
+    ]) {
+      expect(column.getSQLType()).toBe("timestamp with time zone");
+      expect(column.notNull).toBe(false);
+    }
+    for (const column of [Booking.payAtVenue, Booking.lateProof]) {
+      expect(column.notNull).toBe(true);
+      expect(column.default).toBe(false);
+    }
+  });
   it("every table except Account has an accountId column", () => {
     for (const t of accountOwned) {
       expect(getTableConfig(t).columns.map((c) => c.name)).toContain(

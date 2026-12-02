@@ -11,6 +11,8 @@ import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
 import { whatsAppReminderSender } from "../../lib/whatsapp-reminder-sender";
 import { publicProcedure } from "../../trpc";
+import { createDepositHoldRepository } from "../deposit/deposit-holds.repository";
+import { createDepositHoldJob } from "../deposit/deposit-holds.service";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createBookingReminderRepository } from "./booking-reminder.repository";
@@ -22,10 +24,11 @@ const keys = vapidKeysFromEnv({
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
 });
+const sender = keys ? createWebPushSender(keys) : null;
 
 const reminders = createBookingReminderService({
   repository: createBookingReminderRepository(db),
-  sender: keys ? createWebPushSender(keys) : null,
+  sender,
   publicKey: keys?.publicKey ?? null,
   // Same switch as the booking code: both need the dedicated WhatsApp number.
   whatsapp:
@@ -37,6 +40,12 @@ const reminders = createBookingReminderService({
 
 /** For the daily cron route: remind every booking that starts tomorrow. */
 export const sendDueReminders = () => reminders.sendDue();
+
+/** For the deposit cron: this job has no WhatsApp sender. */
+export const runDepositHoldJob = createDepositHoldJob({
+  repository: createDepositHoldRepository(db),
+  sender,
+});
 
 // No session: the booking token is the only input that selects data.
 export const createBookingReminderRouter = () =>
