@@ -16,6 +16,7 @@ const ROW: AdminAccount = {
   accessUntil: new Date("2026-03-15T02:00:00Z"), // 14 March in Buenos Aires
   bookings7d: 9,
   linkBookings7d: 4,
+  whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
   state: "expiring",
   daysLeft: 3,
   email: "manuel@example.com",
@@ -34,6 +35,17 @@ const renderTable = (row: AdminAccount = ROW) => {
 };
 
 describe("AccountsTable", () => {
+  it("shows the month's WhatsApp count and estimated USD", () => {
+    renderTable();
+
+    expect(
+      screen.getByRole("columnheader", { name: "WhatsApp (mes)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "12 · US$ 0,36" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the account, its contact, access and activity", () => {
     renderTable();
     const row = screen.getByRole("row", { name: /Manuel/ });

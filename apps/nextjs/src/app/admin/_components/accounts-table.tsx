@@ -14,6 +14,10 @@ const shortDate = new Intl.DateTimeFormat("es-AR", {
 });
 // `en-CA` formats as YYYY-MM-DD, the value of an <input type="date">.
 const inputDate = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
+const usdAmount = new Intl.NumberFormat("es-AR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 const STATUS = { trial: "Prueba", active: "Activo", suspended: "Suspendido" };
 const STATE = {
@@ -53,6 +57,7 @@ export function AccountsTable(props: {
             <th className="p-2">Días</th>
             <th className="p-2">Turnos 7 d</th>
             <th className="p-2">Por link</th>
+            <th className="p-2">WhatsApp (mes)</th>
             <th className="p-2">Última actividad</th>
             <th className="p-2">Acciones</th>
           </tr>
@@ -92,6 +97,10 @@ export function AccountsTable(props: {
               <td className="p-2">{row.daysLeft}</td>
               <td className="p-2">{row.bookings7d}</td>
               <td className="p-2">{row.linkBookings7d}</td>
+              <td className="whitespace-nowrap p-2">
+                {row.whatsappThisMonth.messages} · US${" "}
+                {usdAmount.format(row.whatsappThisMonth.estimatedUsd)}
+              </td>
               <td className="p-2">
                 {row.lastActiveAt
                   ? shortDate.format(row.lastActiveAt)

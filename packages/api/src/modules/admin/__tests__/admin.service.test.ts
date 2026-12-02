@@ -28,14 +28,16 @@ const createTestService = () => {
     updateAccess: vi.fn(),
   };
   const users = vi.fn();
+  const listMonthlyCosts = vi.fn().mockResolvedValue([]);
   const log = vi.fn();
   const service = createAdminService({
     repository,
     users,
+    listMonthlyCosts,
     now: () => NOW,
     log,
   });
-  return { service, repository, users, log };
+  return { service, repository, users, listMonthlyCosts, log };
 };
 
 describe("admin service: list", () => {
@@ -44,8 +46,12 @@ describe("admin service: list", () => {
   });
 
   it("lists every account with its access state, Clerk email and last activity", async () => {
-    const { service, repository, users } = createTestService();
+    const { service, repository, users, listMonthlyCosts } =
+      createTestService();
     repository.listAccounts.mockResolvedValue([ROW]);
+    listMonthlyCosts.mockResolvedValue([
+      { accountId: ROW.id, messages: 12, estimatedUsd: 0.3588 },
+    ]);
     const lastActiveAt = new Date("2026-03-09T20:00:00Z");
     users.mockResolvedValue(
       new Map([["user_manuel", { email: "manuel@example.com", lastActiveAt }]]),
@@ -55,6 +61,11 @@ describe("admin service: list", () => {
 
     // Bookings created in the last 7 days.
     expect(repository.listAccounts).toHaveBeenCalledWith(until(-7));
+    expect(listMonthlyCosts).toHaveBeenCalledWith(
+      [ROW.id],
+      new Date("2026-03-01T00:00:00Z"),
+      new Date("2026-04-01T00:00:00Z"),
+    );
     expect(users).toHaveBeenCalledWith(["user_manuel"]);
     expect(row).toEqual({
       ...ROW,
@@ -62,6 +73,7 @@ describe("admin service: list", () => {
       daysLeft: 3,
       email: "manuel@example.com",
       lastActiveAt,
+      whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
     });
   });
 
@@ -72,7 +84,11 @@ describe("admin service: list", () => {
 
     const [row] = await service.list();
 
-    expect(row).toMatchObject({ email: null, lastActiveAt: null });
+    expect(row).toMatchObject({
+      email: null,
+      lastActiveAt: null,
+      whatsappThisMonth: { messages: 0, estimatedUsd: 0 },
+    });
     expect(log).toHaveBeenCalled();
   });
 });

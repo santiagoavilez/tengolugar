@@ -16,3 +16,4 @@ export * from "./client-note";
 export * from "./phone-verification";
 export * from "./relations";
 export * from "./signup-phone";
+export * from "./whatsapp-message";

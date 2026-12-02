@@ -6,6 +6,7 @@ import { db } from "@acme/db/client";
 
 import type { ClerkUsersPort } from "./admin.service";
 import { adminProcedure } from "../../trpc";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createAdminRepository } from "./admin.repository";
 import { createAdminService } from "./admin.service";
 
@@ -29,6 +30,7 @@ const clerkUsers: ClerkUsersPort = async (ids) => {
 
 const admin = createAdminService({
   repository: createAdminRepository(db),
+  listMonthlyCosts: createWhatsAppMessageRepository(db).listMonthlyCosts,
   users: clerkUsers,
 });
 

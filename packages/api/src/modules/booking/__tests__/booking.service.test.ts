@@ -911,13 +911,17 @@ describe("booking service: cancellation notice", () => {
       repository.claimCancellationNotice,
     );
     expect(repository.claimCancellationNotice).toHaveBeenCalledBefore(send);
-    expect(send).toHaveBeenCalledExactlyOnceWith("5491112345678", {
-      name: "Estudio Centro",
-      date: "05/11/2026",
-      time: "22:15",
-      reason: "Cambio de horario",
-      slug: "estudio-centro",
-    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      "5491112345678",
+      {
+        name: "Estudio Centro",
+        date: "05/11/2026",
+        time: "22:15",
+        reason: "Cambio de horario",
+        slug: "estudio-centro",
+      },
+      { accountId: "a", bookingId: "b1" },
+    );
   });
 
   it.each([

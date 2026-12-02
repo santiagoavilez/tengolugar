@@ -95,6 +95,7 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
 
     expect(rows).toEqual([
       {
+        accountId: acc.id,
         bookingId: ok.id,
         startsAt: ok.startsAt,
         accessToken: "tok-ok",

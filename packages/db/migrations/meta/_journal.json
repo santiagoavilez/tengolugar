@@ -232,6 +232,13 @@
       "when": 1796210506738,
       "tag": "0032_booking_cancellation_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796212524521,
+      "tag": "0033_whatsapp_message",
+      "breakpoints": true
     }
   ]
 }

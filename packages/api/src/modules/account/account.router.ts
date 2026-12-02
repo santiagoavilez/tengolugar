@@ -26,6 +26,7 @@ import { photoDeletions } from "../photo-deletion/photo-deletion.router";
 import { userRateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
 import { createSignupPhoneRepository } from "../signup-phone/signup-phone.repository";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
@@ -37,7 +38,8 @@ const service = createAccountService({
   requirePhoneCode: process.env.WHATSAPP_BOOKING_CODE === "true",
   phoneVerification: createPhoneVerificationService({
     repository: createSignupPhoneRepository(db),
-    sender: whatsAppCodeSender(),
+    sender: whatsAppCodeSender(createWhatsAppMessageRepository(db).record),
+    scope: "signup",
   }),
 });
 

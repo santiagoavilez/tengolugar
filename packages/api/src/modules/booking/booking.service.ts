@@ -8,6 +8,7 @@ import {
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
@@ -34,6 +35,7 @@ export interface WhatsAppCancellationPort {
       reason: string;
       slug: string;
     },
+    context?: WhatsAppBookingContext,
   ): Promise<boolean>;
 }
 

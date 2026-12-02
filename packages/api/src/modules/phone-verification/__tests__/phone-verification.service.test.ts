@@ -33,7 +33,7 @@ const setup = () => {
 it("sends six digits and stores only a salted hash with ten-minute expiry", async () => {
   const { service, sender, repository } = setup();
   await service.requestCode(ACCOUNT, PHONE);
-  expect(sender.sendCode).toHaveBeenCalledWith(PHONE, "123456");
+  expect(sender.sendCode).toHaveBeenCalledWith(PHONE, "123456", ACCOUNT);
   expect(repository.codes).toHaveLength(1);
   expect(repository.codes[0]?.codeHash).toMatch(/^[a-f0-9]{32}:[a-f0-9]{64}$/);
   expect(repository.codes[0]?.codeHash).not.toBe("123456");
@@ -53,6 +53,26 @@ it("generates exactly six random decimal digits by default", async () => {
   expect(sender.sendCode).toHaveBeenCalledWith(
     PHONE,
     expect.stringMatching(/^\d{6}$/),
+    ACCOUNT,
+  );
+});
+
+it("does not pass the Clerk signup scope as a WhatsApp account ID", async () => {
+  const sender = { sendCode: vi.fn().mockResolvedValue(undefined) };
+  const service = createPhoneVerificationService({
+    repository: createPhoneVerificationFake(),
+    sender,
+    scope: "signup",
+    generateCode: () => "123456",
+    now: () => START,
+  });
+
+  await service.requestCode("user_signup", PHONE);
+
+  expect(sender.sendCode).toHaveBeenCalledExactlyOnceWith(
+    PHONE,
+    "123456",
+    null,
   );
 });
 

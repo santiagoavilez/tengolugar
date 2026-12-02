@@ -18,11 +18,11 @@ Objective: tell clients when the professional cancels a future appointment, chea
 
 ## Tasks
 
-| ID  | Specs                                                                                         | Route                              | Status  | Commit  |
-| --- | --------------------------------------------------------------------------------------------- | ---------------------------------- | ------- | ------- |
-| T1  | S2, S3, S4, S5, S6, S7, S8, S11 (DB -> API -> UI cancellation notice + button + template doc) | delegated (Codex), user request L2 | done    | 3f07b79 |
-| T2  | S9, S11 (send log for the 4 senders + cost per account per month)                             | delegated (Codex), user request L2 | pending |         |
-| T3  | gate, migration check, verification per S#, commits                                           | parent                             | pending |         |
+| ID  | Specs                                                                                         | Route                              | Status | Commit     |
+| --- | --------------------------------------------------------------------------------------------- | ---------------------------------- | ------ | ---------- |
+| T1  | S2, S3, S4, S5, S6, S7, S8, S11 (DB -> API -> UI cancellation notice + button + template doc) | delegated (Codex), user request L2 | done   | a2b79c2    |
+| T2  | S9, S11 (send log for the 4 senders + cost per account per month)                             | delegated (Codex), user request L2 | done   | 2c9008c    |
+| T3  | gate, migration check, verification per S#, commits                                           | parent                             | done   | per commit |
 
 Route evidence: the user asked Codex to write the code and the parent to run the gate and verify (L2). Risk: item 1 (migrations: new columns and a new table, no change to existing data) -> parent verifies migrations and runs integration tests.
 
@@ -32,3 +32,4 @@ Route evidence: the user asked Codex to write the code and the parent to run the
 - **L2** (2026-12-02) "Apruebo estás reglas, arranca, delegando a codex la implementación, vos ejecuta el gate, que codex escriba el código vos verificas".
 - **L3** Phase 0 evidence: prod last 30 days, 17 professional cancellations of app bookings, 0 manual bookings with a client phone, ~26 paid messages total. Meta prices and the unverified-portfolio limit not verified against Meta docs yet.
 - **L4** (2026-12-02) T1 verified by the parent: diff review against S2-S8 (claim scoped by account + professional, rules in `cancellation-notice.ts`), migration 0032 adds two nullable columns only. Gate green: format, lint, typecheck, unit (db 12, api 61, web 130 files), build, integration (db 3, api 21 files). Mutation check: dropping `isNull(cancellationNoticeSentAt)` from the claim fails "claims a professional cancellation once". Parent fixed 3 lint errors (2 in the sender test, 1 optional chain). Cancelled bookings leave the day agenda after refresh; the sheet keeps the result (and the `wa.me` button) until dismissed. Note: `feat/deposit-mercado-pago` also has a migration 0032; whichever merges second renumbers.
+- **L5** (2026-12-02) T2 verified by the parent: migration 0033 (new `whatsapp_message` table, no change to existing data) matches the schema (`drizzle-kit generate`: no changes). The log wraps `fetch` in each sender through an optional `record` port wired in the routers; wamid read only on 2xx (senders read the body only on non-2xx); a 500 ms best-effort insert never changes the send result. Parent updated 4 test expectations for the new reminder port context (`accountId`, `bookingId`) and the `listWhatsAppDue` row shape. Gate green: format, lint, typecheck, unit (db 12, api 62, web 130 files), build, integration (db 3, api 22 files). Mutation check: dropping the `sent`/`unconfirmed` filter fails the monthly cost test. Native review not run (parent verified per the user's L2 instruction).

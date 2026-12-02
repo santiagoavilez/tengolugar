@@ -1,14 +1,19 @@
 import type { WhatsAppCodeSender } from "../modules/phone-verification/phone-verification.service";
+import type { RecordWhatsAppMessage } from "./whatsapp-message-log";
 import { DeliveryUnconfirmedError } from "../modules/phone-verification/phone-verification.service";
+import { logWhatsAppFetch } from "./whatsapp-message-log";
 import { metaErrorCode } from "./whatsapp-reminder-sender";
+
+const template = "booking_code";
 
 export const createWhatsAppCodeSender = (deps: {
   phoneNumberId?: string;
   accessToken?: string;
   production: boolean;
   fetch?: typeof fetch;
+  record?: RecordWhatsAppMessage;
 }): WhatsAppCodeSender => ({
-  sendCode: async (phone, code) => {
+  sendCode: async (phone, code, accountId) => {
     let failure = "network error";
     try {
       if (!deps.phoneNumberId || !deps.accessToken) {
@@ -19,7 +24,17 @@ export const createWhatsAppCodeSender = (deps: {
         console.info("WhatsApp booking code (development only)", phone, code);
         return;
       }
-      const response = await (deps.fetch ?? fetch)(
+      const send = logWhatsAppFetch(
+        {
+          record: deps.record,
+          phone,
+          accountId,
+          template,
+          category: "authentication",
+        },
+        deps.fetch ?? fetch,
+      );
+      const response = await send(
         `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
         {
           method: "POST",
@@ -33,7 +48,7 @@ export const createWhatsAppCodeSender = (deps: {
             to: phone,
             type: "template",
             template: {
-              name: "booking_code",
+              name: template,
               language: { code: "es_AR" },
               components: [
                 { type: "body", parameters: [{ type: "text", text: code }] },
@@ -80,9 +95,10 @@ export const createWhatsAppCodeSender = (deps: {
   },
 });
 
-export const whatsAppCodeSender = () =>
+export const whatsAppCodeSender = (record?: RecordWhatsAppMessage) =>
   createWhatsAppCodeSender({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
     production: process.env.NODE_ENV === "production",
+    record,
   });

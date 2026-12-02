@@ -13,6 +13,7 @@ import { createPhoneVerificationRepository } from "../phone-verification/phone-v
 import { createPhoneVerificationService } from "../phone-verification/phone-verification.service";
 import { rateLimitedProcedure } from "../rate-limit/rate-limit.procedure";
 import { RATE_LIMITS } from "../rate-limit/rate-limit.service";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createWaitlistRepository } from "./waitlist.repository";
 import { createWaitlistService, withinBudget } from "./waitlist.service";
 
@@ -25,7 +26,7 @@ const keys = vapidKeysFromEnv({
 
 const phoneVerification = createPhoneVerificationService({
   repository: createPhoneVerificationRepository(db),
-  sender: whatsAppCodeSender(),
+  sender: whatsAppCodeSender(createWhatsAppMessageRepository(db).record),
 });
 // Same rule as public booking: the code flag, and never for the demo barber.
 const requirePhoneCode = process.env.WHATSAPP_BOOKING_CODE === "true";

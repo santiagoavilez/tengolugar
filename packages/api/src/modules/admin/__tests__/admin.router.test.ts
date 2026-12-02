@@ -33,8 +33,15 @@ describe("admin router", () => {
   it("delegates every action for an admin", async () => {
     const caller = as("user_admin");
     const accessUntil = new Date("2026-04-01T03:00:00Z");
+    const rows = [
+      {
+        id: accountId,
+        whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
+      },
+    ];
+    mockService.list.mockResolvedValue(rows);
 
-    await caller.accounts();
+    await expect(caller.accounts()).resolves.toEqual(rows);
     await caller.extend({ accountId });
     await caller.suspend({ accountId });
     await caller.reactivate({ accountId });

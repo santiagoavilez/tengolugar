@@ -19,6 +19,7 @@ import {
   professionalProcedure,
 } from "../../trpc";
 import { waitlistHooks } from "../waitlist/waitlist.router";
+import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
 
@@ -29,6 +30,7 @@ const booking = createBookingService({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
     production: process.env.NODE_ENV === "production",
+    record: createWhatsAppMessageRepository(db).record,
   }),
   isDemoUser,
 });

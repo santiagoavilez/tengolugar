@@ -17,6 +17,12 @@ When a professional cancels an appointment, they can enter an optional 200-chara
 - **Setup:** apply migration `0032_booking_cancellation_notice`. Auto-send uses the existing server-only `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, independent of the booking-code flag. Submit [the template](../whatsapp-templates.md) for approval. Without credentials, development logs a dry run and production logs a failed send; both leave the manual option available.
 - **Local smoke test:** start the app with `pnpm dev:local` against a local migrated database without Meta credentials. Cancel a future appointment with a valid client number and an optional reason. Check that the slot reopens and **Avisar por WhatsApp** contains the booking date, time, reason (if given) and public link. Do not use real contact details.
 
+## WhatsApp sends and estimated cost
+
+The `whatsapp_message` log records each Meta Cloud API attempt: booking, waitlist and signup codes, reminders, and professional cancellation notices. It stores the template, only the phone's last three digits, the Meta message ID when returned, and the HTTP outcome. Signup codes have no account; attempts without credentials (including development dry runs) and manual `wa.me` messages are not logged. Deleting a booking keeps the send but clears its booking link.
+
+In **Admin → WhatsApp (mes)**, each account's current UTC calendar month includes Meta-accepted sends and unconfirmed attempts (e.g. timeouts). Non-2xx responses are logged as failed and excluded. These are estimates, not billed charges or delivery confirmations; delivery status webhooks are not tracked. To change the estimate for future sends, update `ESTIMATED_COST_USD` in `packages/api/src/lib/whatsapp-message-log.ts`. Card taxes are not included.
+
 ## Flow
 
 ### What the person sees

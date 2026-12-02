@@ -70,13 +70,17 @@ export const createCancellationNotice =
       if (!(await repository.claimCancellationNotice(...args))) return false;
       try {
         if (
-          await sender.send(booking.clientPhone, {
-            name,
-            date,
-            time,
-            reason: reason ?? "No informado",
-            slug: profile.slug,
-          })
+          await sender.send(
+            booking.clientPhone,
+            {
+              name,
+              date,
+              time,
+              reason: reason ?? "No informado",
+              slug: profile.slug,
+            },
+            { accountId, bookingId: booking.id },
+          )
         )
           return true;
       } catch (error) {

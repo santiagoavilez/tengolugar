@@ -170,6 +170,10 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - `/admin` (back office, private and reserved): `admin/layout.tsx` calls `notFound()` unless `isAdminUser` (`@acme/api`, env `ADMIN_USER_IDS`); the API's `adminProcedure` refuses too. `AdminContainer` (`admin.*`, invalidates `trpc.admin.pathFilter()`) feeds `AccountsTable` (plain table, dates in Buenos Aires, "+30 días", "Suspender"/"Reactivar", a date field saved as the end of that day in Buenos Aires).
 - `/{slug}`: when `publicBooking.profile.available` is false the page shows "Agenda no disponible por el momento, contactá al negocio." instead of `BookingFlow` (and its waitlist); `MyBookings` stays, so existing bookings can still be opened and cancelled.
 
+## Admin WhatsApp costs
+
+- The **WhatsApp (mes)** column of `AccountsTable` formats each account's `admin.accounts.whatsappThisMonth` as a message count and estimated USD. The API uses the current UTC calendar month. This is not a delivery or billing report.
+
 ## Barber signup and profile WhatsApp
 
 - The contact step and edit-profile form read `account.phoneCodeRequired` from the server, never client env. They block progression/saving until the current changed number is proven. Editing the normalized number drops the in-memory proof; no signup bearer proof is persisted in browser storage.

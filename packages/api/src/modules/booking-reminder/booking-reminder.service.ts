@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { isAccessExpired } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
+import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
 import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
@@ -27,6 +28,7 @@ export interface WhatsAppReminderPort {
       /** The booking's private token: the button opens `/reserva/{token}`. */
       token: string;
     },
+    context?: WhatsAppBookingContext,
   ): Promise<void>;
 }
 
@@ -278,20 +280,24 @@ export const createBookingReminderService = ({
         return;
       }
       try {
-        await port.send(r.clientPhone, {
-          // Meta refuses an empty parameter and one with line breaks or tabs.
-          clientName: cleanName(r.clientName) || "cliente",
-          serviceName: cleanName(r.serviceName) || "atención",
-          date: localReminderDate(r.startsAt, r.timezone),
-          time: localTime(r.startsAt, r.timezone),
-          professionalName: r.professionalName,
-          place:
-            cleanName(r.locationAddress) ||
-            cleanName(r.locationName) ||
-            "el local",
-          helpPhone: `+${helpPhone}`,
-          token: r.accessToken,
-        });
+        await port.send(
+          r.clientPhone,
+          {
+            // Meta refuses an empty parameter and one with line breaks or tabs.
+            clientName: cleanName(r.clientName) || "cliente",
+            serviceName: cleanName(r.serviceName) || "atención",
+            date: localReminderDate(r.startsAt, r.timezone),
+            time: localTime(r.startsAt, r.timezone),
+            professionalName: r.professionalName,
+            place:
+              cleanName(r.locationAddress) ||
+              cleanName(r.locationName) ||
+              "el local",
+            helpPhone: `+${helpPhone}`,
+            token: r.accessToken,
+          },
+          { accountId: r.accountId, bookingId: r.bookingId },
+        );
         result.whatsappSent++;
       } catch (error) {
         if (error instanceof UnconfirmedSendError) {
