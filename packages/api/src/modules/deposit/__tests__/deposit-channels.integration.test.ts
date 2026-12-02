@@ -63,6 +63,16 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
   const now = new Date();
   now.setUTCDate(now.getUTCDate() + 1);
   now.setUTCHours(12, 0, 0, 0);
+  // Load the code before faking Date: a TZDate class built on the fake Date
+  // converts zones wrong when the process runs in UTC (as CI does).
+  const { createCallerFactory, createTRPCRouter } =
+    await import("../../../trpc");
+  const { createPublicBookingRouter, uploadDepositProof } =
+    await import("../../public-booking/public-booking.router");
+  const { createDepositRouter } = await import("../deposit.router");
+  const { createBookingRouter } = await import("../../booking/booking.router");
+  const { runDepositHoldJob, sendDueReminders } =
+    await import("../../booking-reminder/booking-reminder.router");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
   const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
@@ -105,14 +115,6 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     tokenHash: createHash("sha256").update(proofToken).digest("hex"),
   });
 
-  const { createCallerFactory, createTRPCRouter } =
-    await import("../../../trpc");
-  const { createPublicBookingRouter, uploadDepositProof } =
-    await import("../../public-booking/public-booking.router");
-  const { createDepositRouter } = await import("../deposit.router");
-  const { createBookingRouter } = await import("../../booking/booking.router");
-  const { runDepositHoldJob, sendDueReminders } =
-    await import("../../booking-reminder/booking-reminder.router");
   const caller = createCallerFactory(
     createTRPCRouter({
       publicBooking: createPublicBookingRouter(),
