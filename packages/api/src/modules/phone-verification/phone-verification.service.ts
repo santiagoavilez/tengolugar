@@ -78,6 +78,7 @@ export const createPhoneVerificationService = (deps: {
   repository: PhoneVerificationRepository;
   sender: WhatsAppCodeSender;
   scope?: "signup";
+  findAccountId?: (clerkUserId: string) => Promise<string | null>;
   now?: () => Date;
   generateCode?: () => string;
   generateToken?: () => string;
@@ -90,6 +91,11 @@ export const createPhoneVerificationService = (deps: {
     deps.generateToken ?? (() => randomBytes(32).toString("base64url"));
 
   const requestCode = async (accountId: string, phone: string) => {
+    // Signup/profile codes stay scoped to the Clerk user, even when a billable account exists.
+    const sendAccountId =
+      deps.scope === "signup"
+        ? ((await deps.findAccountId?.(accountId)) ?? null)
+        : accountId;
     const code = generateCode();
     const reservation = await deps.repository.withPhoneLock(
       accountId,
@@ -114,12 +120,7 @@ export const createPhoneVerificationService = (deps: {
       },
     );
     try {
-      // Signup uses the Clerk user as the verification scope, not an account ID.
-      await deps.sender.sendCode(
-        phone,
-        code,
-        deps.scope === "signup" ? null : accountId,
-      );
+      await deps.sender.sendCode(phone, code, sendAccountId);
     } catch (error) {
       // Keep the code and its budget slot; older codes stay valid too, since
       // either message may be the one that arrived.

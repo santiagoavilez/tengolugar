@@ -57,24 +57,40 @@ it("generates exactly six random decimal digits by default", async () => {
   );
 });
 
-it("does not pass the Clerk signup scope as a WhatsApp account ID", async () => {
-  const sender = { sendCode: vi.fn().mockResolvedValue(undefined) };
-  const service = createPhoneVerificationService({
-    repository: createPhoneVerificationFake(),
-    sender,
-    scope: "signup",
-    generateCode: () => "123456",
-    now: () => START,
-  });
+it.each([ACCOUNT, null])(
+  "logs the account resolved for the Clerk caller (%s) without changing code scope",
+  async (accountId) => {
+    const repository = createPhoneVerificationFake();
+    const record = vi.fn().mockResolvedValue(undefined);
+    const sender = createWhatsAppCodeSender({
+      production: true,
+      phoneNumberId: "123",
+      accessToken: "secret",
+      fetch: vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response()),
+      record,
+    });
+    const findAccountId = vi.fn().mockResolvedValue(accountId);
+    const deps = {
+      repository,
+      sender,
+      scope: "signup" as const,
+      findAccountId,
+      generateCode: () => "123456",
+      now: () => START,
+    };
+    const service = createPhoneVerificationService(deps);
 
-  await service.requestCode("user_signup", PHONE);
+    await service.requestCode("user_signup", PHONE);
 
-  expect(sender.sendCode).toHaveBeenCalledExactlyOnceWith(
-    PHONE,
-    "123456",
-    null,
-  );
-});
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ accountId, outcome: "sent" }),
+    );
+    expect(findAccountId).toHaveBeenCalledExactlyOnceWith("user_signup");
+    await expect(
+      service.verifyCode("user_signup", PHONE, "123456"),
+    ).resolves.toHaveProperty("proofToken");
+  },
+);
 
 it("allows only three sent codes per phone across accounts in a rolling hour", async () => {
   const { service, sender, advance } = setup();

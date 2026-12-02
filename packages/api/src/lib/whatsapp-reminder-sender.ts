@@ -40,10 +40,17 @@ export const createWhatsAppReminderSender = (deps: {
       return;
     }
     const send = logWhatsAppFetch(
-      { record: deps.record, phone, ...context, template, category: "utility" },
+      {
+        record: deps.record,
+        phone,
+        ...context,
+        template,
+        category: "utility",
+        httpFailure: "definite",
+      },
       deps.fetch ?? fetch,
     );
-    const response = await send(
+    const { response, outcome } = await send(
       `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
       {
         method: "POST",
@@ -93,7 +100,7 @@ export const createWhatsAppReminderSender = (deps: {
         named ? error.name : "connection error",
       );
     });
-    if (response.ok) return;
+    if (outcome === "sent") return;
     const code = await metaErrorCode(response);
     throw new Error(
       `WhatsApp reminder failed: HTTP ${response.status}` +

@@ -109,16 +109,18 @@ describe.each([
     );
   });
 
-  it.each([400, 502])(
-    "records HTTP %i as failed without changing send behavior",
+  it.each([400, 408, 502])(
+    "records HTTP %i without changing send behavior",
     async (status) => {
       const deps = setup();
       deps.fetch.mockResolvedValue(new Response(null, { status }));
 
       await expect(send(deps)).rejects.toThrow(`HTTP ${status}`);
 
+      const outcome =
+        name === "cancellation" && status !== 400 ? "unconfirmed" : "failed";
       expect(deps.record).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ outcome: "failed", wamid: null }),
+        expect.objectContaining({ outcome, wamid: null }),
       );
     },
   );

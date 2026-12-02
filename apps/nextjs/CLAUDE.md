@@ -137,7 +137,7 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 
 ## Professional cancellation
 
-- The day and week booking sheet sends the optional cancellation reason to `booking.cancel`. The agenda refetch hides the cancelled booking while the sheet keeps its result until dismissed; it confirms Meta acceptance or offers **Avisar por WhatsApp** for a valid client phone. This link opens a draft rather than sending a message. See [cancellation notice setup and local smoke test](../../docs/features/reminders-notifications.md#professional-cancellation-notice).
+- The day and week booking sheet sends the optional cancellation reason to `booking.cancel`. The agenda refetch hides the cancelled booking while the sheet keeps its result until dismissed. A replay with a stored notice claim does not offer **Avisar por WhatsApp** again. When the action is available for a valid client phone, it opens a draft using the server's saved reason, not the submitted text. See [cancellation notice setup and local smoke test](../../docs/features/reminders-notifications.md#professional-cancellation-notice).
 
 ## Booking deposits
 

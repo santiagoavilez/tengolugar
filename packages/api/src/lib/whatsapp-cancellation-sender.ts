@@ -27,10 +27,17 @@ export const createWhatsAppCancellationSender = (deps: {
       return false;
     }
     const send = logWhatsAppFetch(
-      { record: deps.record, phone, ...context, template, category: "utility" },
+      {
+        record: deps.record,
+        phone,
+        ...context,
+        template,
+        category: "utility",
+        httpFailure: "possibly-accepted",
+      },
       deps.fetch ?? fetch,
     );
-    const response = await send(
+    const { response, outcome } = await send(
       `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
       {
         method: "POST",
@@ -74,9 +81,8 @@ export const createWhatsAppCancellationSender = (deps: {
         named ? error.name : "connection error",
       );
     });
-    if (response.ok) return true;
-    // A gateway failure is not evidence that the message was never accepted.
-    if (response.status >= 500 || response.status === 408)
+    if (outcome === "sent") return true;
+    if (outcome === "unconfirmed")
       throw new WhatsAppCancellationUnconfirmedError(`HTTP ${response.status}`);
     const code = await metaErrorCode(response);
     throw new Error(

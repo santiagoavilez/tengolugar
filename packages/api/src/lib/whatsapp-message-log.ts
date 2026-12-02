@@ -17,6 +17,18 @@ const ESTIMATED_COST_USD = {
 } satisfies Record<Message["category"], string>;
 const RECORD_TIMEOUT_MS = 500;
 
+function classifyMetaResponse(
+  response: Response,
+  httpFailure: "definite" | "possibly-accepted",
+): Message["outcome"] {
+  if (response.ok) return "sent";
+  const { status } = response;
+  return httpFailure === "possibly-accepted" &&
+    (status === 408 || (status >= 500 && status < 600))
+    ? "unconfirmed"
+    : "failed";
+}
+
 async function readWamid(response: Response) {
   try {
     const body = (await response.json()) as {
@@ -37,6 +49,7 @@ export function logWhatsAppFetch(
     bookingId = null,
     category,
     template,
+    httpFailure,
   }: {
     record?: RecordWhatsAppMessage;
     phone: string;
@@ -44,12 +57,14 @@ export function logWhatsAppFetch(
     bookingId?: string | null;
     category: Message["category"];
     template: string;
+    httpFailure: "definite" | "possibly-accepted";
   },
   send: typeof fetch,
-): typeof fetch {
-  if (!record) return send;
-
-  const log = async (outcome: Message["outcome"], wamid: string | null) => {
+) {
+  const log = async (outcome: Message["outcome"], response?: Response) => {
+    if (!record) return;
+    const wamid =
+      outcome === "sent" && response ? await readWamid(response) : null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       // Await healthy writes before the serverless request ends, but never
@@ -80,18 +95,16 @@ export function logWhatsAppFetch(
     }
   };
 
-  return async (url, options) => {
+  return async (...args: Parameters<typeof fetch>) => {
     let response: Response;
     try {
-      response = await send(url, options);
+      response = await send(...args);
     } catch (error) {
-      await log("unconfirmed", null);
+      await log("unconfirmed");
       throw error;
     }
-    await log(
-      response.ok ? "sent" : "failed",
-      response.ok ? await readWamid(response) : null,
-    );
-    return response;
+    const outcome = classifyMetaResponse(response, httpFailure);
+    await log(outcome, response);
+    return { response, outcome };
   };
 }

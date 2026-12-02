@@ -95,6 +95,18 @@ type BookingRow = Omit<
   "overlapWarning"
 >;
 
+const storedCancellation = (
+  booking: Pick<
+    BookingRow,
+    "id" | "cancellationReason" | "cancellationNoticeSentAt"
+  >,
+) => ({
+  id: booking.id,
+  status: "cancelled" as const,
+  noticeSent: Boolean(booking.cancellationNoticeSentAt),
+  reason: booking.cancellationReason,
+});
+
 const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
   b.startsAt.getTime() - b.createdAt.getTime() >=
   REMINDER_MIN_LEAD_HOURS * MS_PER_HOUR;
@@ -360,8 +372,7 @@ export const createBookingService = ({
   ) => {
     const booking = await repository.findBooking(accountId, professionalId, id);
     if (!booking) throw notFound("Turno no encontrado");
-    if (booking.status === "cancelled")
-      return { id: booking.id, status: booking.status, noticeSent: false };
+    if (booking.status === "cancelled") return storedCancellation(booking);
     const at = now();
     if (
       booking.status === "expired" ||
@@ -386,17 +397,16 @@ export const createBookingService = ({
           owner,
           cancelled,
           at,
-          cancellationReason,
+          cancelled.cancellationReason,
           clerkUserId ?? null,
         ),
       ]);
-      return { id: cancelled.id, status: cancelled.status, noticeSent };
+      return { ...storedCancellation(cancelled), noticeSent };
     }
     // The guarded UPDATE lost a race: decide from what the row is now.
     const current = await repository.findBooking(accountId, professionalId, id);
     if (!current) throw notFound("Turno no encontrado");
-    if (current.status === "cancelled")
-      return { id: current.id, status: current.status, noticeSent: false };
+    if (current.status === "cancelled") return storedCancellation(current);
     if (
       current.status === "expired" ||
       lateDepositState(current, now()) === "expired"

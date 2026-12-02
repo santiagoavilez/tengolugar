@@ -81,7 +81,7 @@ export function BookingSheet(props: {
         cancelTarget && cancel.data
           ? {
               noticeSent: cancel.data.noticeSent,
-              reason: cancel.variables.reason,
+              reason: cancel.data.reason ?? undefined,
             }
           : undefined
       }

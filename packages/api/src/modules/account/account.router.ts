@@ -30,8 +30,9 @@ import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-me
 import { createAccountRepository } from "./account.repository";
 import { createAccountService } from "./account.service";
 
+const repository = createAccountRepository(db);
 const service = createAccountService({
-  repository: createAccountRepository(db),
+  repository,
   photos: cloudinaryPhotos,
   deletions: photoDeletions,
   isDemoUser,
@@ -40,6 +41,9 @@ const service = createAccountService({
     repository: createSignupPhoneRepository(db),
     sender: whatsAppCodeSender(createWhatsAppMessageRepository(db).record),
     scope: "signup",
+    findAccountId: async (clerkUserId) =>
+      (await repository.findContextByClerkUserId(clerkUserId))?.account.id ??
+      null,
   }),
 });
 

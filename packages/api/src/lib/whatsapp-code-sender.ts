@@ -31,10 +31,11 @@ export const createWhatsAppCodeSender = (deps: {
           accountId,
           template,
           category: "authentication",
+          httpFailure: "definite",
         },
         deps.fetch ?? fetch,
       );
-      const response = await send(
+      const { response, outcome } = await send(
         `https://graph.facebook.com/v25.0/${deps.phoneNumberId}/messages`,
         {
           method: "POST",
@@ -63,7 +64,7 @@ export const createWhatsAppCodeSender = (deps: {
           }),
         },
       );
-      if (!response.ok) {
+      if (outcome !== "sent") {
         // Only the numeric code: Meta's message text is never logged.
         const metaCode = await metaErrorCode(response);
         failure =

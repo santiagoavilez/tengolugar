@@ -429,7 +429,7 @@ describe("day agenda container", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("keeps the WhatsApp draft visible after a cancelled booking leaves the agenda", async () => {
+  it("keeps the WhatsApp draft with the saved reason after a cancelled booking leaves the agenda", async () => {
     const day = {
       timezone: BA,
       date: "2026-11-09",
@@ -449,6 +449,7 @@ describe("day agenda container", () => {
       id: "b1",
       status: "cancelled",
       noticeSent: false,
+      reason: "El local no abre",
     });
     wrap();
 
@@ -470,12 +471,18 @@ describe("day agenda container", () => {
         expect.anything(),
       ),
     );
-    expect(
-      await within(dialog).findByRole("link", { name: "Avisar por WhatsApp" }),
-    ).toHaveAttribute(
+    const draft = await within(dialog).findByRole("link", {
+      name: "Avisar por WhatsApp",
+    });
+    expect(draft).toHaveAttribute(
       "href",
       expect.stringContaining("https://wa.me/5491112345678"),
     );
+    const text = new URL(draft.getAttribute("href") ?? "").searchParams.get(
+      "text",
+    );
+    expect(text).toContain("El local no abre");
+    expect(text).not.toContain("Cambio de horario");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Volver a la agenda" }),
     );
