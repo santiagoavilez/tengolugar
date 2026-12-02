@@ -12,6 +12,8 @@ import {
 import { db } from "@acme/db/client";
 
 import type { ClientRecordsPort } from "../clients/clients.service";
+import { isDemoUser } from "../../lib/demo";
+import { createWhatsAppCancellationSender } from "../../lib/whatsapp-cancellation-sender";
 import {
   anyAccessProfessionalProcedure,
   professionalProcedure,
@@ -23,6 +25,12 @@ import { createBookingService } from "./booking.service";
 const booking = createBookingService({
   repository: createBookingRepository(db),
   waitlist: waitlistHooks,
+  whatsappCancellation: createWhatsAppCancellationSender({
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+    production: process.env.NODE_ENV === "production",
+  }),
+  isDemoUser,
 });
 
 export const clientRecords: ClientRecordsPort = {
@@ -65,7 +73,13 @@ export const createBookingRouter = () =>
     cancel: anyAccessProfessionalProcedure
       .input(CancelBookingSchema)
       .mutation(({ ctx, input }) =>
-        booking.cancel(ctx.accountId, ctx.professionalId, input.id),
+        booking.cancel(
+          ctx.accountId,
+          ctx.professionalId,
+          input.id,
+          input.reason,
+          ctx.auth.userId,
+        ),
       ),
     markAttendance: professionalProcedure
       .input(MarkAttendanceSchema)

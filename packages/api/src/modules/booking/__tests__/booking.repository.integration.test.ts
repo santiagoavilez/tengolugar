@@ -690,17 +690,63 @@ describe("booking repository (real Postgres)", () => {
         endsAt: at("14:00"),
       });
 
-      const row = await repo().markCancelled(accA.id, proA.id, mine.id, NOW);
+      const row = await repo().markCancelled(
+        accA.id,
+        proA.id,
+        mine.id,
+        NOW,
+        "Cambio de horario",
+      );
 
       expect(row).toMatchObject({
         status: "cancelled",
         cancelledBy: "professional",
         cancelledAt: NOW,
+        cancellationReason: "Cambio de horario",
       });
       // The EXCLUDE constraint ignores cancelled rows: the slot can be reused.
       await expect(
         repo().insertBooking(accA.id, proA.id, block("13:00", "14:00"), NOW),
       ).resolves.toBeDefined();
+    });
+  });
+
+  it("claims a professional cancellation once, scoped to its account and professional", async () => {
+    const { accA, accB, proA, proB } = await seedTwoBarbers();
+    const r = repo();
+    const booking = await seedBooking(accA.id, proA.id, {
+      startsAt: at("13:00"),
+      endsAt: at("14:00"),
+    });
+    expect(
+      await r.claimCancellationNotice(accA.id, proA.id, booking.id, NOW),
+    ).toBe(false);
+    await r.markCancelled(accA.id, proA.id, booking.id, NOW);
+    expect(
+      await r.claimCancellationNotice(accB.id, proA.id, booking.id, NOW),
+    ).toBe(false);
+    expect(
+      await r.claimCancellationNotice(accA.id, proB.id, booking.id, NOW),
+    ).toBe(false);
+
+    const claims = await Promise.all([
+      r.claimCancellationNotice(accA.id, proA.id, booking.id, NOW),
+      r.claimCancellationNotice(accA.id, proA.id, booking.id, NOW),
+    ]);
+    expect(claims.sort()).toEqual([false, true]);
+    await r.releaseCancellationNotice(
+      accA.id,
+      proA.id,
+      booking.id,
+      at("12:00"),
+    );
+    await r.releaseCancellationNotice(accB.id, proA.id, booking.id, NOW);
+    expect(await r.findBooking(accA.id, proA.id, booking.id)).toMatchObject({
+      cancellationNoticeSentAt: NOW,
+    });
+    await r.releaseCancellationNotice(accA.id, proA.id, booking.id, NOW);
+    expect(await r.findBooking(accA.id, proA.id, booking.id)).toMatchObject({
+      cancellationNoticeSentAt: null,
     });
   });
 

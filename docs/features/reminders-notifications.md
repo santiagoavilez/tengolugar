@@ -8,6 +8,15 @@ A barber can receive device alerts about public bookings and find the same event
 
 Barbers receive public-booking event notices and can read them later in the bell/history screen. Clients may subscribe one device to a next-day reminder from their private booking link. Eligible clients without push can receive a WhatsApp template or appear in the barber's manual reminder list.
 
+## Professional cancellation notice
+
+When a professional cancels an appointment, they can enter an optional 200-character reason. After cancellation, the agenda removes the booking and keeps the result sheet open. It confirms an automatic WhatsApp notice if Meta accepted the send; otherwise it offers a draft when the client has a valid Argentine WhatsApp number. The draft opens the professional's WhatsApp and does not send by itself.
+
+- **Automatic:** only a future appointment from the public booking flow (`createdBy IS NULL` and an access token), cancelled by the professional, with a client phone, account access that has not expired, and a non-demo professional. Customer cancellations and manual appointments never trigger the paid notice.
+- **At most once:** the API cancels first and claims `cancellation_notice_sent_at` with a scoped update before sending. A refusal or local dry run clears the claim. A timeout, dropped connection, or ambiguous gateway failure keeps it. These outcomes do not roll back cancellation or schedule another automatic send. A manual draft remains available when the send could not be confirmed, so sending it can duplicate an unconfirmed notice.
+- **Setup:** apply migration `0032_booking_cancellation_notice`. Auto-send uses the existing server-only `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, independent of the booking-code flag. Submit [the template](../whatsapp-templates.md) for approval. Without credentials, development logs a dry run and production logs a failed send; both leave the manual option available.
+- **Local smoke test:** start the app with `pnpm dev:local` against a local migrated database without Meta credentials. Cancel a future appointment with a valid client number and an optional reason. Check that the slot reopens and **Avisar por WhatsApp** contains the booking date, time, reason (if given) and public link. Do not use real contact details.
+
 ## Flow
 
 ### What the person sees

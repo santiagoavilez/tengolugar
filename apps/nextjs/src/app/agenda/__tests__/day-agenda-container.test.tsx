@@ -429,16 +429,27 @@ describe("day agenda container", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("cancels a booking after confirming", async () => {
-    api.day.mockResolvedValue({
+  it("keeps the WhatsApp draft visible after a cancelled booking leaves the agenda", async () => {
+    const day = {
       timezone: BA,
       date: "2026-11-09",
       openRanges: [{ startsAt: z("12:00"), endsAt: z("16:00") }],
       exceptions: [],
       summary: NO_SUMMARY,
-      bookings: [appointment],
+      bookings: [],
+    };
+    api.day.mockResolvedValue(day).mockResolvedValueOnce({
+      ...day,
+      bookings: [{ ...appointment, clientPhone: "011 15-1234-5678" }],
     });
-    api.cancel.mockResolvedValue({ id: "b1", status: "cancelled" });
+    api.me.mockResolvedValue({
+      professional: { name: "Santi", slug: "santi" },
+    });
+    api.cancel.mockResolvedValue({
+      id: "b1",
+      status: "cancelled",
+      noticeSent: false,
+    });
     wrap();
 
     fireEvent.click(await screen.findByRole("button", { name: /Juan/ }));
@@ -446,13 +457,31 @@ describe("day agenda container", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Cancelar turno" }),
     );
+    fireEvent.change(within(dialog).getByLabelText("Motivo (opcional)"), {
+      target: { value: "Cambio de horario" },
+    });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Sí, cancelar" }),
     );
 
     await waitFor(() =>
-      expect(api.cancel).toHaveBeenCalledWith({ id: "b1" }, expect.anything()),
+      expect(api.cancel).toHaveBeenCalledWith(
+        { id: "b1", reason: "Cambio de horario" },
+        expect.anything(),
+      ),
     );
+    expect(
+      await within(dialog).findByRole("link", { name: "Avisar por WhatsApp" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://wa.me/5491112345678"),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Volver a la agenda" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: /Juan/ }),
+    ).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );

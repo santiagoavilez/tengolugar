@@ -1,3 +1,4 @@
+import { normalizedWhatsappUrl } from "./public-booking-links";
 import {
   addDays,
   longDate,
@@ -231,6 +232,31 @@ export const reminderMessage = (args: {
   const time = timeOf(args.startsAt, args.timeZone);
   const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
   return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time}${args.professionalName ? ` con ${args.professionalName}` : ""}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
+};
+
+export const cancellationWhatsappUrl = (args: {
+  phone: string | null;
+  clientName: string | null;
+  professionalName: string;
+  startsAt: Date;
+  timeZone: string;
+  reason?: string;
+  bookingLink?: string;
+}): string | null => {
+  const date = longDate(todayIn(args.startsAt, args.timeZone));
+  const time = timeOf(args.startsAt, args.timeZone);
+  const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
+  const by = args.professionalName ? ` con ${args.professionalName}` : "";
+  const reason = args.reason ? ` Motivo: ${args.reason}` : "";
+  const rebook = args.bookingLink
+    ? `\nPara reservar otro turno: ${args.bookingLink}`
+    : "";
+  // Strip the domestic mobile prefix only when the area code is delimited.
+  const phone = args.phone?.replace(/^\s*\(?0([1-9]\d{1,3})\)?[\s.-]+15/, "$1");
+  return normalizedWhatsappUrl(
+    phone ?? null,
+    `${hello}, se canceló tu turno${by} del ${date} a las ${time}.${reason}${rebook}`,
+  );
 };
 
 /**

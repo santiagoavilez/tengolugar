@@ -115,6 +115,30 @@ export const createBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  const findCancellationNoticeProfile = async (
+    accountId: string,
+    professionalId: string,
+  ) => {
+    const [row] = await db
+      .select({
+        timezone: Account.timezone,
+        accessStatus: Account.accessStatus,
+        accessUntil: Account.accessUntil,
+        name: Professional.name,
+        slug: Professional.slug,
+      })
+      .from(Professional)
+      .innerJoin(Account, eq(Account.id, Professional.accountId))
+      .where(
+        and(
+          eq(Professional.accountId, accountId),
+          eq(Professional.id, professionalId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  };
+
   const listWeekly = (
     accountId: string,
     professionalId: string,
@@ -306,6 +330,7 @@ export const createBookingRepository = (db: DbType) => {
     professionalId: string,
     id: string,
     now: Date,
+    cancellationReason: string | null = null,
   ) => {
     const [row] = await db
       .update(Booking)
@@ -313,6 +338,7 @@ export const createBookingRepository = (db: DbType) => {
         status: "cancelled",
         cancelledBy: "professional",
         cancelledAt: now,
+        cancellationReason,
         updatedAt: now,
       })
       .where(
@@ -331,6 +357,46 @@ export const createBookingRepository = (db: DbType) => {
       )
       .returning();
     return row ?? null;
+  };
+
+  const claimCancellationNotice = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    at: Date,
+  ) => {
+    const rows = await db
+      .update(Booking)
+      .set({ cancellationNoticeSentAt: at })
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.id, id),
+          eq(Booking.status, "cancelled"),
+          eq(Booking.cancelledBy, "professional"),
+          isNull(Booking.cancellationNoticeSentAt),
+        ),
+      )
+      .returning({ id: Booking.id });
+    return rows.length > 0;
+  };
+
+  const releaseCancellationNotice = async (
+    accountId: string,
+    professionalId: string,
+    id: string,
+    at: Date,
+  ) => {
+    await db
+      .update(Booking)
+      .set({ cancellationNoticeSentAt: null })
+      .where(
+        and(
+          owned(accountId, professionalId),
+          eq(Booking.id, id),
+          eq(Booking.cancellationNoticeSentAt, at),
+        ),
+      );
   };
 
   // Attendance only for a started appointment that is not cancelled nor an
@@ -554,6 +620,7 @@ export const createBookingRepository = (db: DbType) => {
 
   return {
     findAccount,
+    findCancellationNoticeProfile,
     listWeekly,
     listExceptions,
     listBookings,
@@ -561,6 +628,8 @@ export const createBookingRepository = (db: DbType) => {
     insertBooking,
     findBooking,
     markCancelled,
+    claimCancellationNotice,
+    releaseCancellationNotice,
     markAttendance,
     listAttendance,
     listReminderCandidates,

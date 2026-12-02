@@ -66,7 +66,7 @@ describe("booking router", () => {
       clientName: "Juan",
       professionalId: "evil",
     });
-    await caller.cancel({ id: uuid });
+    await caller.cancel({ id: uuid, reason: " Cambio\n de horario " });
     await caller.markAttendance({
       id: uuid,
       status: "no_show",
@@ -96,7 +96,13 @@ describe("booking router", () => {
       "user_1",
       { serviceId: uuid, startsAt, clientName: "Juan" },
     );
-    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
+    expect(mockService.cancel).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      uuid,
+      "Cambio de horario",
+      "user_1",
+    );
     expect(mockService.markAttendance).toHaveBeenCalledWith(
       "acc_1",
       "pro_1",
@@ -206,7 +212,13 @@ describe("booking router", () => {
       code: "BAD_REQUEST",
       message,
     });
-    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
+    expect(mockService.cancel).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      uuid,
+      undefined,
+      "user_1",
+    );
   });
 
   it("keeps an expired account read-only but lets it cancel a booking", async () => {
@@ -228,7 +240,13 @@ describe("booking router", () => {
     expect(mockService.createBlock).not.toHaveBeenCalled();
 
     await caller.cancel({ id: uuid });
-    expect(mockService.cancel).toHaveBeenCalledWith("acc_1", "pro_1", uuid);
+    expect(mockService.cancel).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      uuid,
+      undefined,
+      "user_1",
+    );
 
     await caller.day({ date: "2026-11-09" });
     expect(mockService.day).toHaveBeenCalled();

@@ -37,6 +37,15 @@ const professionalChildren = [
 const cols = (names: { name: string }[]) => names.map((c) => c.name).join(",");
 
 describe("table configs", () => {
+  it("stores the optional cancellation reason and notice claim", () => {
+    expect(Booking.cancellationReason.getSQLType()).toBe("text");
+    expect(Booking.cancellationReason.notNull).toBe(false);
+    expect(Booking.cancellationNoticeSentAt.getSQLType()).toBe(
+      "timestamp with time zone",
+    );
+    expect(Booking.cancellationNoticeSentAt.notNull).toBe(false);
+  });
+
   it("stores expiry independently from cancellation and has deposit lifecycle fields", () => {
     expect(bookingStatus.enumValues).toContain("expired");
     for (const column of [

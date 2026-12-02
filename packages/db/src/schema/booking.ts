@@ -79,6 +79,9 @@ export const Booking = pgTable(
     lateResolvedAt: timestamptz(),
     cancelledBy: bookingCancelledBy(),
     cancelledAt: timestamptz(),
+    cancellationReason: text(),
+    /** Claim kept when Meta accepted the notice or the outcome is unknown. */
+    cancellationNoticeSentAt: timestamptz(),
     /** When the barber last marked `completed` / `no_show` (attendance). */
     attendanceMarkedAt: timestamptz(),
     /**
