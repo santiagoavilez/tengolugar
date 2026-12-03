@@ -21,6 +21,10 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import type { DepositProofStoragePort } from "../../public-booking/public-booking.service";
+import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
+import { createPublicBookingRepository } from "../../public-booking/public-booking.repository";
+import { createPublicBookingService } from "../../public-booking/public-booking.service";
 import { createDepositRepository } from "../deposit.repository";
 import { createDepositService } from "../deposit.service";
 import { createDepositProofPruneRepository } from "../prune-deposit-proofs.repository";
@@ -372,6 +376,105 @@ describe("deposit repositories (real Postgres)", () => {
       { status: "pending_deposit", depositResolvedAt: null },
     ]);
   });
+
+  it.each(["replacement", "approval"] as const)(
+    "keeps the approved receipt revision when %s writes first",
+    async (first) => {
+      const scope = await seedScope("own");
+      const token = "proof-revision-race";
+      const originalId = "proof-2";
+      const booking = await proofBooking(scope, 2, { accessToken: token });
+      const repository = repo();
+      const onBooked = vi.fn();
+      const deposit = createDepositService({
+        repository,
+        onBooked,
+        onCancelled: vi.fn(),
+        proofs: { read: vi.fn() },
+        now: () => now,
+      });
+      const approve = () =>
+        deposit.approveDeposit(
+          scope,
+          { kind: "individual" },
+          booking.id,
+          revision(originalId),
+        );
+      const upload = vi.fn<DepositProofStoragePort["upload"]>(async () => {
+        if (first === "approval") {
+          // The replacement has started uploading but has not changed the row.
+          await expect(approve()).resolves.toEqual({
+            id: booking.id,
+            status: "confirmed",
+          });
+        }
+      });
+      const destroy = vi.fn<DepositProofStoragePort["destroy"]>();
+      const client = createPublicBookingService({
+        repository: createPublicBookingRepository(
+          testDb() as unknown as Parameters<
+            typeof createPublicBookingRepository
+          >[0],
+          () => now,
+        ),
+        phoneVerification: verifiedPhonePort(),
+        depositProofs: { folder: "test", upload, destroy },
+        now: () => now,
+      });
+      const replace = () =>
+        client.uploadDepositProof(
+          token,
+          new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]),
+        );
+
+      if (first === "replacement") {
+        const resolve = repository.resolve.bind(repository);
+        vi.spyOn(repository, "resolve").mockImplementationOnce(
+          async (...args) => {
+            // The staff request has read the pending state but not written yet.
+            await expect(replace()).resolves.toEqual({ ok: true });
+            return resolve(...args);
+          },
+        );
+        await expect(approve()).rejects.toMatchObject({
+          code: "PRECONDITION_FAILED",
+        });
+      } else {
+        await expect(replace()).rejects.toMatchObject({
+          code: "PRECONDITION_FAILED",
+        });
+      }
+
+      expect(upload).toHaveBeenCalledOnce();
+      const replacementId = upload.mock.calls[0]?.[0];
+      const stored = await testDb().query.Booking.findFirst({
+        where: eq(Booking.id, booking.id),
+      });
+      if (first === "replacement") {
+        expect(stored).toMatchObject({
+          status: "pending_deposit",
+          depositResolvedAt: null,
+          depositProofUploadedAt: now,
+          depositProofPublicId: replacementId,
+        });
+        expect(destroy).toHaveBeenCalledExactlyOnceWith(originalId);
+        expect(onBooked).not.toHaveBeenCalled();
+      } else {
+        expect(stored).toMatchObject({
+          status: "confirmed",
+          depositResolvedAt: now,
+          depositProofUploadedAt: booking.depositProofUploadedAt,
+          depositProofPublicId: originalId,
+        });
+        expect(destroy).toHaveBeenCalledExactlyOnceWith(replacementId);
+        expect(onBooked).toHaveBeenCalledExactlyOnceWith(
+          scope.professionalId,
+          booking.clientPhone,
+          scope.accountId,
+        );
+      }
+    },
+  );
 
   it("prunes strictly older receipts across all accounts of resolved bookings, clearing only exact scoped IDs", async () => {
     const own = await seedScope("own");

@@ -11,7 +11,11 @@ import {
   truncateAll,
 } from "@acme/db/testing";
 
+import type { DepositProofStoragePort } from "../../public-booking/public-booking.service";
 import { UnconfirmedSendError } from "../../../lib/unconfirmed-send-error";
+import { verifiedPhonePort } from "../../../testing/phone-verification-port-fake";
+import { createPublicBookingRepository } from "../../public-booking/public-booking.repository";
+import { createPublicBookingService } from "../../public-booking/public-booking.service";
 import { createDepositHoldRepository } from "../deposit-holds.repository";
 import { createDepositHoldJob } from "../deposit-holds.service";
 
@@ -116,6 +120,82 @@ it("expires unpaid holds at the deadline regardless of subscription, and only it
     }),
   );
 });
+
+it.each(["receipt", "expiry"] as const)(
+  "keeps a receipt submitted at the deadline when %s writes first",
+  async (first) => {
+    const { book, subscribe, send, run, read, db, repository } = await setup();
+    const due = await book(60, -30, 0, { depositAmount: 2000 });
+    await subscribe(due.id);
+
+    const upload = vi.fn<DepositProofStoragePort["upload"]>(async () => {
+      if (first === "expiry") {
+        // Expiry commits after the client starts uploading, before its write.
+        expect(await run()).toMatchObject({
+          expired: 1,
+          expirySent: 1,
+          failed: 0,
+        });
+        expect(await read(due.id)).toMatchObject({ status: "expired" });
+      }
+    });
+    const destroy = vi.fn<DepositProofStoragePort["destroy"]>();
+    const client = createPublicBookingService({
+      repository: createPublicBookingRepository(
+        db as unknown as Parameters<typeof createPublicBookingRepository>[0],
+        () => NOW,
+      ),
+      phoneVerification: verifiedPhonePort(),
+      depositProofs: { folder: "test", upload, destroy },
+      now: () => NOW,
+    });
+    const submit = () =>
+      client.uploadDepositProof(
+        "token-60",
+        new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]),
+      );
+    const accepted = { ok: true, outcome: "reactivated" };
+
+    if (first === "receipt") {
+      const expire = repository.expire.bind(repository);
+      vi.spyOn(repository, "expire").mockImplementationOnce(async (...args) => {
+        // The job already selected the unpaid hold: its write must recheck it.
+        await expect(submit()).resolves.toEqual(accepted);
+        return expire(...args);
+      });
+      expect(await run()).toMatchObject({
+        expired: 0,
+        expirySent: 0,
+        failed: 0,
+      });
+    } else {
+      await expect(submit()).resolves.toEqual(accepted);
+    }
+
+    expect(upload).toHaveBeenCalledOnce();
+    const publicId = upload.mock.calls[0]?.[0];
+    expect(await read(due.id)).toMatchObject({
+      status: "pending_deposit",
+      holdExpiresAt: null,
+      lateProof: true,
+      depositProofUploadedAt: NOW,
+      depositProofPublicId: publicId,
+    });
+    expect(destroy).not.toHaveBeenCalled();
+    expect(await run()).toMatchObject({ expired: 0, expirySent: 0, failed: 0 });
+    if (first === "expiry") {
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        DEVICE,
+        expect.objectContaining({
+          title: "La seña venció",
+          url: "/reserva/token-60",
+        }),
+      );
+    } else {
+      expect(send).not.toHaveBeenCalled();
+    }
+  },
+);
 
 it("deletes a gone subscription but keeps unconfirmed claims without retrying", async () => {
   const { book, subscribe, send, run, db, read } = await setup();
