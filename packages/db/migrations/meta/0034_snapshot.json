@@ -1,5 +1,5 @@
 {
-  "id": "ac1a8caa-cbf5-4e48-a618-ddaf122e3e5d",
+  "id": "1c6aa22c-d2c6-4af4-81e5-41c519db5c43",
   "prevId": "88f5755d-3f06-4629-9ea5-43db335ae610",
   "version": "7",
   "dialect": "postgresql",
@@ -134,10 +134,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"account\".\"kind\" = 'individual'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -145,8 +145,8 @@
       "uniqueConstraints": {
         "account_clerk_org_id_unique": {
           "name": "account_clerk_org_id_unique",
-          "columns": ["clerk_org_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["clerk_org_id"]
         }
       },
       "policies": {},
@@ -164,7 +164,472 @@
           "value": "\"account\".\"kind\" <> 'individual' or \"account\".\"owner_clerk_user_id\" is not null"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
+    },
+    "public.professional": {
+      "name": "professional",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clerk_user_id": {
+          "name": "clerk_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "whatsapp": {
+          "name": "whatsapp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_public_id": {
+          "name": "photo_public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bio": {
+          "name": "bio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_alias": {
+          "name": "transfer_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deposit_amount": {
+          "name": "deposit_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deposit_mode": {
+          "name": "deposit_mode",
+          "type": "deposit_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'off'"
+        },
+        "min_lead_minutes": {
+          "name": "min_lead_minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "cancellation_note": {
+          "name": "cancellation_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "professional_account_id_account_id_fk": {
+          "name": "professional_account_id_account_id_fk",
+          "tableFrom": "professional",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "professional_slug_unique": {
+          "name": "professional_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": ["slug"]
+        },
+        "professional_account_id_unique": {
+          "name": "professional_account_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["account_id", "id"]
+        },
+        "professional_account_clerk_user_unique": {
+          "name": "professional_account_clerk_user_unique",
+          "nullsNotDistinct": false,
+          "columns": ["account_id", "clerk_user_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "professional_slug_format": {
+          "name": "professional_slug_format",
+          "value": "\"professional\".\"slug\" ~ '^[a-z0-9-]+$'"
+        },
+        "professional_deposit_transfer_terms": {
+          "name": "professional_deposit_transfer_terms",
+          "value": "\"professional\".\"deposit_mode\" <> 'transfer' OR (coalesce(\"professional\".\"deposit_amount\", 0) > 0 AND length(btrim(coalesce(\"professional\".\"transfer_alias\", ''))) > 0)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.service": {
+      "name": "service",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration_min": {
+          "name": "duration_min",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "service_account_id_account_id_fk": {
+          "name": "service_account_id_account_id_fk",
+          "tableFrom": "service",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "service_professional_fk": {
+          "name": "service_professional_fk",
+          "tableFrom": "service",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "service_professional_id_unique": {
+          "name": "service_professional_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["professional_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "service_duration_positive": {
+          "name": "service_duration_positive",
+          "value": "\"service\".\"duration_min\" > 0"
+        },
+        "service_price_non_negative": {
+          "name": "service_price_non_negative",
+          "value": "\"service\".\"price\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.schedule_exception": {
+      "name": "schedule_exception",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "schedule_exception_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "schedule_exception_professional_starts_idx": {
+          "name": "schedule_exception_professional_starts_idx",
+          "columns": [
+            {
+              "expression": "professional_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "schedule_exception_account_id_account_id_fk": {
+          "name": "schedule_exception_account_id_account_id_fk",
+          "tableFrom": "schedule_exception",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "schedule_exception_professional_fk": {
+          "name": "schedule_exception_professional_fk",
+          "tableFrom": "schedule_exception",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "schedule_exception_range": {
+          "name": "schedule_exception_range",
+          "value": "\"schedule_exception\".\"ends_at\" > \"schedule_exception\".\"starts_at\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.weekly_schedule": {
+      "name": "weekly_schedule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day_of_week": {
+          "name": "day_of_week",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_minute": {
+          "name": "start_minute",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_minute": {
+          "name": "end_minute",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "weekly_schedule_account_id_account_id_fk": {
+          "name": "weekly_schedule_account_id_account_id_fk",
+          "tableFrom": "weekly_schedule",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "weekly_schedule_professional_fk": {
+          "name": "weekly_schedule_professional_fk",
+          "tableFrom": "weekly_schedule",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "weekly_schedule_day_range": {
+          "name": "weekly_schedule_day_range",
+          "value": "\"weekly_schedule\".\"day_of_week\" between 0 and 6"
+        },
+        "weekly_schedule_minute_range": {
+          "name": "weekly_schedule_minute_range",
+          "value": "\"weekly_schedule\".\"start_minute\" >= 0 and \"weekly_schedule\".\"start_minute\" < \"weekly_schedule\".\"end_minute\" and \"weekly_schedule\".\"end_minute\" <= 1440"
+        }
+      },
+      "isRLSEnabled": true
     },
     "public.booking": {
       "name": "booking",
@@ -414,9 +879,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "booking_starts_idx": {
           "name": "booking_starts_idx",
@@ -429,46 +894,46 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "booking_account_id_account_id_fk": {
           "name": "booking_account_id_account_id_fk",
           "tableFrom": "booking",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "booking_professional_fk": {
           "name": "booking_professional_fk",
           "tableFrom": "booking",
-          "columnsFrom": ["account_id", "professional_id"],
           "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
           "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "booking_service_fk": {
           "name": "booking_service_fk",
           "tableFrom": "booking",
-          "columnsFrom": ["professional_id", "service_id"],
           "tableTo": "service",
+          "columnsFrom": ["professional_id", "service_id"],
           "columnsTo": ["professional_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "booking_access_token_unique": {
           "name": "booking_access_token_unique",
-          "columns": ["access_token"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["access_token"]
         }
       },
       "policies": {},
@@ -482,7 +947,131 @@
           "value": "(\"booking\".\"reminder_sent_at\" IS NULL) = (\"booking\".\"reminder_channel\" IS NULL)"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
+    },
+    "public.push_subscription": {
+      "name": "push_subscription",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "push_subscription_professional_idx": {
+          "name": "push_subscription_professional_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "professional_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "push_subscription_account_id_account_id_fk": {
+          "name": "push_subscription_account_id_account_id_fk",
+          "tableFrom": "push_subscription",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "push_subscription_professional_fk": {
+          "name": "push_subscription_professional_fk",
+          "tableFrom": "push_subscription",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "push_subscription_endpoint_unique": {
+          "name": "push_subscription_endpoint_unique",
+          "nullsNotDistinct": false,
+          "columns": ["endpoint"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.booking_reminder": {
       "name": "booking_reminder",
@@ -551,121 +1140,33 @@
         "booking_reminder_account_id_account_id_fk": {
           "name": "booking_reminder_account_id_account_id_fk",
           "tableFrom": "booking_reminder",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "booking_reminder_booking_id_booking_id_fk": {
           "name": "booking_reminder_booking_id_booking_id_fk",
           "tableFrom": "booking_reminder",
-          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
+          "columnsFrom": ["booking_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "booking_reminder_booking_unique": {
           "name": "booking_reminder_booking_unique",
-          "columns": ["booking_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["booking_id"]
         }
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.client_note": {
-      "name": "client_note",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_key": {
-          "name": "client_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "client_note_account_id_account_id_fk": {
-          "name": "client_note_account_id_account_id_fk",
-          "tableFrom": "client_note",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "client_note_professional_fk": {
-          "name": "client_note_professional_fk",
-          "tableFrom": "client_note",
-          "columnsFrom": ["account_id", "professional_id"],
-          "tableTo": "professional",
-          "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "client_note_professional_client_key": {
-          "name": "client_note_professional_client_key",
-          "columns": ["professional_id", "client_key"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "client_note_length": {
-          "name": "client_note_length",
-          "value": "char_length(\"client_note\".\"note\") <= 1000"
-        }
-      },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.notification": {
       "name": "notification",
@@ -759,9 +1260,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "notification_unread_idx": {
           "name": "notification_unread_idx",
@@ -780,1104 +1281,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"notification\".\"read_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "notification_account_id_account_id_fk": {
           "name": "notification_account_id_account_id_fk",
           "tableFrom": "notification",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "notification_professional_fk": {
           "name": "notification_professional_fk",
           "tableFrom": "notification",
-          "columnsFrom": ["account_id", "professional_id"],
           "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
           "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.phone_verification_code": {
-      "name": "phone_verification_code",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "phone_verification_code_account_phone_created_idx": {
-          "name": "phone_verification_code_account_phone_created_idx",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "phone_verification_code_account_id_account_id_fk": {
-          "name": "phone_verification_code_account_id_account_id_fk",
-          "tableFrom": "phone_verification_code",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "phone_verification_code_attempts": {
-          "name": "phone_verification_code_attempts",
-          "value": "\"phone_verification_code\".\"attempts\" between 0 and 5"
-        },
-        "phone_verification_code_phone": {
-          "name": "phone_verification_code_phone",
-          "value": "\"phone_verification_code\".\"phone\" ~ '^549[0-9]{10}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.phone_verification_proof": {
-      "name": "phone_verification_proof",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "phone_verification_proof_account_id_account_id_fk": {
-          "name": "phone_verification_proof_account_id_account_id_fk",
-          "tableFrom": "phone_verification_proof",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "phone_verification_proof_account_phone_token_key": {
-          "name": "phone_verification_proof_account_phone_token_key",
-          "columns": ["account_id", "phone", "token_hash"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "phone_verification_proof_phone": {
-          "name": "phone_verification_proof_phone",
-          "value": "\"phone_verification_proof\".\"phone\" ~ '^549[0-9]{10}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.photo_deletion": {
-      "name": "photo_deletion",
-      "schema": "",
-      "columns": {
-        "public_id": {
-          "name": "public_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "photo_deletion_account_id_account_id_fk": {
-          "name": "photo_deletion_account_id_account_id_fk",
-          "tableFrom": "photo_deletion",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.professional": {
-      "name": "professional",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "clerk_user_id": {
-          "name": "clerk_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "whatsapp": {
-          "name": "whatsapp",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "photo_public_id": {
-          "name": "photo_public_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bio": {
-          "name": "bio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "transfer_alias": {
-          "name": "transfer_alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deposit_amount": {
-          "name": "deposit_amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deposit_mode": {
-          "name": "deposit_mode",
-          "type": "deposit_mode",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'off'"
-        },
-        "min_lead_minutes": {
-          "name": "min_lead_minutes",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 30
-        },
-        "cancellation_note": {
-          "name": "cancellation_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "professional_account_id_account_id_fk": {
-          "name": "professional_account_id_account_id_fk",
-          "tableFrom": "professional",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "professional_slug_unique": {
-          "name": "professional_slug_unique",
-          "columns": ["slug"],
-          "nullsNotDistinct": false
-        },
-        "professional_account_id_unique": {
-          "name": "professional_account_id_unique",
-          "columns": ["account_id", "id"],
-          "nullsNotDistinct": false
-        },
-        "professional_account_clerk_user_unique": {
-          "name": "professional_account_clerk_user_unique",
-          "columns": ["account_id", "clerk_user_id"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "professional_slug_format": {
-          "name": "professional_slug_format",
-          "value": "\"professional\".\"slug\" ~ '^[a-z0-9-]+$'"
-        },
-        "professional_deposit_transfer_terms": {
-          "name": "professional_deposit_transfer_terms",
-          "value": "\"professional\".\"deposit_mode\" <> 'transfer' OR (coalesce(\"professional\".\"deposit_amount\", 0) > 0 AND length(btrim(coalesce(\"professional\".\"transfer_alias\", ''))) > 0)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.professional_photo": {
-      "name": "professional_photo",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "public_id": {
-          "name": "public_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "professional_photo_public_id_key": {
-          "name": "professional_photo_public_id_key",
-          "columns": [
-            {
-              "expression": "public_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "professional_photo_owner_idx": {
-          "name": "professional_photo_owner_idx",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "professional_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "professional_photo_account_id_account_id_fk": {
-          "name": "professional_photo_account_id_account_id_fk",
-          "tableFrom": "professional_photo",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "professional_photo_professional_fk": {
-          "name": "professional_photo_professional_fk",
-          "tableFrom": "professional_photo",
-          "columnsFrom": ["account_id", "professional_id"],
-          "tableTo": "professional",
-          "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.push_subscription": {
-      "name": "push_subscription",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "endpoint": {
-          "name": "endpoint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "p256dh": {
-          "name": "p256dh",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_agent": {
-          "name": "user_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "push_subscription_professional_idx": {
-          "name": "push_subscription_professional_idx",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "professional_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "push_subscription_account_id_account_id_fk": {
-          "name": "push_subscription_account_id_account_id_fk",
-          "tableFrom": "push_subscription",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "push_subscription_professional_fk": {
-          "name": "push_subscription_professional_fk",
-          "tableFrom": "push_subscription",
-          "columnsFrom": ["account_id", "professional_id"],
-          "tableTo": "professional",
-          "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "push_subscription_endpoint_unique": {
-          "name": "push_subscription_endpoint_unique",
-          "columns": ["endpoint"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.rate_limit": {
-      "name": "rate_limit",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "window_start": {
-          "name": "window_start",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "rate_limit_pk": {
-          "name": "rate_limit_pk",
-          "columns": ["key", "window_start"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.schedule_exception": {
-      "name": "schedule_exception",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "schedule_exception_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "schedule_exception_professional_starts_idx": {
-          "name": "schedule_exception_professional_starts_idx",
-          "columns": [
-            {
-              "expression": "professional_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "schedule_exception_account_id_account_id_fk": {
-          "name": "schedule_exception_account_id_account_id_fk",
-          "tableFrom": "schedule_exception",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "schedule_exception_professional_fk": {
-          "name": "schedule_exception_professional_fk",
-          "tableFrom": "schedule_exception",
-          "columnsFrom": ["account_id", "professional_id"],
-          "tableTo": "professional",
-          "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "schedule_exception_range": {
-          "name": "schedule_exception_range",
-          "value": "\"schedule_exception\".\"ends_at\" > \"schedule_exception\".\"starts_at\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.service": {
-      "name": "service",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "professional_id": {
-          "name": "professional_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "duration_min": {
-          "name": "duration_min",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price": {
-          "name": "price",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "service_account_id_account_id_fk": {
-          "name": "service_account_id_account_id_fk",
-          "tableFrom": "service",
-          "columnsFrom": ["account_id"],
-          "tableTo": "account",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "service_professional_fk": {
-          "name": "service_professional_fk",
-          "tableFrom": "service",
-          "columnsFrom": ["account_id", "professional_id"],
-          "tableTo": "professional",
-          "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "service_professional_id_unique": {
-          "name": "service_professional_id_unique",
-          "columns": ["professional_id", "id"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "service_duration_positive": {
-          "name": "service_duration_positive",
-          "value": "\"service\".\"duration_min\" > 0"
-        },
-        "service_price_non_negative": {
-          "name": "service_price_non_negative",
-          "value": "\"service\".\"price\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.signup_phone_code": {
-      "name": "signup_phone_code",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "clerk_user_id": {
-          "name": "clerk_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "signup_phone_code_user_phone_created_idx": {
-          "name": "signup_phone_code_user_phone_created_idx",
-          "columns": [
-            {
-              "expression": "clerk_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "signup_phone_code_attempts": {
-          "name": "signup_phone_code_attempts",
-          "value": "\"signup_phone_code\".\"attempts\" between 0 and 5"
-        },
-        "signup_phone_code_phone": {
-          "name": "signup_phone_code_phone",
-          "value": "\"signup_phone_code\".\"phone\" ~ '^549[0-9]{10}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.signup_phone_proof": {
-      "name": "signup_phone_proof",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "clerk_user_id": {
-          "name": "clerk_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "signup_phone_proof_user_phone_token_key": {
-          "name": "signup_phone_proof_user_phone_token_key",
-          "columns": ["clerk_user_id", "phone", "token_hash"],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "signup_phone_proof_phone": {
-          "name": "signup_phone_proof_phone",
-          "value": "\"signup_phone_proof\".\"phone\" ~ '^549[0-9]{10}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.trial_phone": {
-      "name": "trial_phone",
-      "schema": "",
-      "columns": {
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "trial_phone_phone": {
-          "name": "trial_phone_phone",
-          "value": "\"trial_phone\".\"phone\" ~ '^549[0-9]{10}$'"
-        }
-      },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.waitlist_entry": {
       "name": "waitlist_entry",
@@ -1998,10 +1432,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"waitlist_entry\".\"status\" IN ('active', 'notified')",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "waitlist_entry_professional_idx": {
           "name": "waitlist_entry_professional_idx",
@@ -2026,37 +1460,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "waitlist_entry_account_id_account_id_fk": {
           "name": "waitlist_entry_account_id_account_id_fk",
           "tableFrom": "waitlist_entry",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "waitlist_entry_professional_fk": {
           "name": "waitlist_entry_professional_fk",
           "tableFrom": "waitlist_entry",
-          "columnsFrom": ["account_id", "professional_id"],
           "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
           "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "waitlist_entry_account_id_unique": {
           "name": "waitlist_entry_account_id_unique",
-          "columns": ["account_id", "id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["account_id", "id"]
         }
       },
       "policies": {},
@@ -2066,7 +1500,7 @@
           "value": "(\"waitlist_entry\".\"endpoint\" IS NULL) = (\"waitlist_entry\".\"p256dh\" IS NULL) AND (\"waitlist_entry\".\"endpoint\" IS NULL) = (\"waitlist_entry\".\"auth\" IS NULL)"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.waitlist_notice": {
       "name": "waitlist_notice",
@@ -2117,36 +1551,73 @@
         "waitlist_notice_account_id_account_id_fk": {
           "name": "waitlist_notice_account_id_account_id_fk",
           "tableFrom": "waitlist_notice",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "waitlist_notice_entry_fk": {
           "name": "waitlist_notice_entry_fk",
           "tableFrom": "waitlist_notice",
-          "columnsFrom": ["account_id", "entry_id"],
           "tableTo": "waitlist_entry",
+          "columnsFrom": ["account_id", "entry_id"],
           "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "waitlist_notice_entry_slot_unique": {
           "name": "waitlist_notice_entry_slot_unique",
-          "columns": ["entry_id", "starts_at"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["entry_id", "starts_at"]
         }
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
-    "public.weekly_schedule": {
-      "name": "weekly_schedule",
+    "public.rate_limit": {
+      "name": "rate_limit",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "rate_limit_pk": {
+          "name": "rate_limit_pk",
+          "columns": ["key", "window_start"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.professional_photo": {
+      "name": "professional_photo",
       "schema": "",
       "columns": {
         "id": {
@@ -2168,21 +1639,171 @@
           "primaryKey": false,
           "notNull": true
         },
-        "day_of_week": {
-          "name": "day_of_week",
-          "type": "smallint",
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "start_minute": {
-          "name": "start_minute",
-          "type": "smallint",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "professional_photo_public_id_key": {
+          "name": "professional_photo_public_id_key",
+          "columns": [
+            {
+              "expression": "public_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "professional_photo_owner_idx": {
+          "name": "professional_photo_owner_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "professional_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "professional_photo_account_id_account_id_fk": {
+          "name": "professional_photo_account_id_account_id_fk",
+          "tableFrom": "professional_photo",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "professional_photo_professional_fk": {
+          "name": "professional_photo_professional_fk",
+          "tableFrom": "professional_photo",
+          "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
+          "columnsTo": ["account_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.photo_deletion": {
+      "name": "photo_deletion",
+      "schema": "",
+      "columns": {
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "end_minute": {
-          "name": "end_minute",
-          "type": "smallint",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "photo_deletion_account_id_account_id_fk": {
+          "name": "photo_deletion_account_id_account_id_fk",
+          "tableFrom": "photo_deletion",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.client_note": {
+      "name": "client_note",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "professional_id": {
+          "name": "professional_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_key": {
+          "name": "client_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -2203,39 +1824,418 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "weekly_schedule_account_id_account_id_fk": {
-          "name": "weekly_schedule_account_id_account_id_fk",
-          "tableFrom": "weekly_schedule",
-          "columnsFrom": ["account_id"],
+        "client_note_account_id_account_id_fk": {
+          "name": "client_note_account_id_account_id_fk",
+          "tableFrom": "client_note",
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
-        "weekly_schedule_professional_fk": {
-          "name": "weekly_schedule_professional_fk",
-          "tableFrom": "weekly_schedule",
-          "columnsFrom": ["account_id", "professional_id"],
+        "client_note_professional_fk": {
+          "name": "client_note_professional_fk",
+          "tableFrom": "client_note",
           "tableTo": "professional",
+          "columnsFrom": ["account_id", "professional_id"],
           "columnsTo": ["account_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "client_note_professional_client_key": {
+          "name": "client_note_professional_client_key",
+          "nullsNotDistinct": false,
+          "columns": ["professional_id", "client_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "client_note_length": {
+          "name": "client_note_length",
+          "value": "char_length(\"client_note\".\"note\") <= 1000"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.phone_verification_code": {
+      "name": "phone_verification_code",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_hash": {
+          "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "phone_verification_code_account_phone_created_idx": {
+          "name": "phone_verification_code_account_phone_created_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "phone_verification_code_account_id_account_id_fk": {
+          "name": "phone_verification_code_account_id_account_id_fk",
+          "tableFrom": "phone_verification_code",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "weekly_schedule_day_range": {
-          "name": "weekly_schedule_day_range",
-          "value": "\"weekly_schedule\".\"day_of_week\" between 0 and 6"
+        "phone_verification_code_attempts": {
+          "name": "phone_verification_code_attempts",
+          "value": "\"phone_verification_code\".\"attempts\" between 0 and 5"
         },
-        "weekly_schedule_minute_range": {
-          "name": "weekly_schedule_minute_range",
-          "value": "\"weekly_schedule\".\"start_minute\" >= 0 and \"weekly_schedule\".\"start_minute\" < \"weekly_schedule\".\"end_minute\" and \"weekly_schedule\".\"end_minute\" <= 1440"
+        "phone_verification_code_phone": {
+          "name": "phone_verification_code_phone",
+          "value": "\"phone_verification_code\".\"phone\" ~ '^549[0-9]{10}$'"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
+    },
+    "public.phone_verification_proof": {
+      "name": "phone_verification_proof",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "phone_verification_proof_account_id_account_id_fk": {
+          "name": "phone_verification_proof_account_id_account_id_fk",
+          "tableFrom": "phone_verification_proof",
+          "tableTo": "account",
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "phone_verification_proof_account_phone_token_key": {
+          "name": "phone_verification_proof_account_phone_token_key",
+          "nullsNotDistinct": false,
+          "columns": ["account_id", "phone", "token_hash"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "phone_verification_proof_phone": {
+          "name": "phone_verification_proof_phone",
+          "value": "\"phone_verification_proof\".\"phone\" ~ '^549[0-9]{10}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.signup_phone_code": {
+      "name": "signup_phone_code",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "clerk_user_id": {
+          "name": "clerk_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_hash": {
+          "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "signup_phone_code_user_phone_created_idx": {
+          "name": "signup_phone_code_user_phone_created_idx",
+          "columns": [
+            {
+              "expression": "clerk_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "signup_phone_code_attempts": {
+          "name": "signup_phone_code_attempts",
+          "value": "\"signup_phone_code\".\"attempts\" between 0 and 5"
+        },
+        "signup_phone_code_phone": {
+          "name": "signup_phone_code_phone",
+          "value": "\"signup_phone_code\".\"phone\" ~ '^549[0-9]{10}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.signup_phone_proof": {
+      "name": "signup_phone_proof",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "clerk_user_id": {
+          "name": "clerk_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "signup_phone_proof_user_phone_token_key": {
+          "name": "signup_phone_proof_user_phone_token_key",
+          "nullsNotDistinct": false,
+          "columns": ["clerk_user_id", "phone", "token_hash"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "signup_phone_proof_phone": {
+          "name": "signup_phone_proof_phone",
+          "value": "\"signup_phone_proof\".\"phone\" ~ '^549[0-9]{10}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.trial_phone": {
+      "name": "trial_phone",
+      "schema": "",
+      "columns": {
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "trial_phone_phone": {
+          "name": "trial_phone_phone",
+          "value": "\"trial_phone\".\"phone\" ~ '^549[0-9]{10}$'"
+        }
+      },
+      "isRLSEnabled": true
     },
     "public.whatsapp_message": {
       "name": "whatsapp_message",
@@ -2324,29 +2324,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "whatsapp_message_account_id_account_id_fk": {
           "name": "whatsapp_message_account_id_account_id_fk",
           "tableFrom": "whatsapp_message",
-          "columnsFrom": ["account_id"],
           "tableTo": "account",
+          "columnsFrom": ["account_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "whatsapp_message_booking_id_booking_id_fk": {
           "name": "whatsapp_message_booking_id_booking_id_fk",
           "tableFrom": "whatsapp_message",
-          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
+          "columnsFrom": ["booking_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2358,7 +2358,7 @@
           "value": "\"whatsapp_message\".\"phone_last3\" ~ '^[0-9]{0,3}$'"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -2371,6 +2371,16 @@
       "name": "account_kind",
       "schema": "public",
       "values": ["individual", "shop"]
+    },
+    "public.deposit_mode": {
+      "name": "deposit_mode",
+      "schema": "public",
+      "values": ["off", "transfer"]
+    },
+    "public.schedule_exception_kind": {
+      "name": "schedule_exception_kind",
+      "schema": "public",
+      "values": ["break", "day_off", "vacation"]
     },
     "public.booking_cancelled_by": {
       "name": "booking_cancelled_by",
@@ -2394,10 +2404,10 @@
         "expired"
       ]
     },
-    "public.deposit_mode": {
-      "name": "deposit_mode",
+    "public.reminder_channel": {
+      "name": "reminder_channel",
       "schema": "public",
-      "values": ["off", "transfer"]
+      "values": ["push", "whatsapp_manual", "whatsapp_api"]
     },
     "public.notification_kind": {
       "name": "notification_kind",
@@ -2408,16 +2418,6 @@
         "booking_rescheduled",
         "deposit_proof_uploaded"
       ]
-    },
-    "public.reminder_channel": {
-      "name": "reminder_channel",
-      "schema": "public",
-      "values": ["push", "whatsapp_manual", "whatsapp_api"]
-    },
-    "public.schedule_exception_kind": {
-      "name": "schedule_exception_kind",
-      "schema": "public",
-      "values": ["break", "day_off", "vacation"]
     },
     "public.waitlist_band": {
       "name": "waitlist_band",
@@ -2441,10 +2441,10 @@
     }
   },
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},
