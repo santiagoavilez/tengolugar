@@ -24,4 +24,4 @@ export const BookingReminder = pgTable("booking_reminder", {
   sentAt: timestamptz(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}).enableRLS();

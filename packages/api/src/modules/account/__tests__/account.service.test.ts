@@ -100,6 +100,11 @@ describe("account service", () => {
       "dev/professionals/user_1", // no trailing id
       "dev/professionals/user_10/abc", // prefix of another user id
       "prod/professionals/user_1/abc",
+      "dev/professionals/user_1/../user_2/abc", // path traversal
+      "dev/professionals/user_1/./abc", // dot segment
+      "dev/professionals/user_1//abc", // empty segment
+      "dev/professionals/user_1/%2e%2e/user_2/abc", // encoded traversal
+      "dev/professionals/user_1/..\\user_2\\abc", // backslash
     ]) {
       await expect(
         service.onboard("user_1", { ...input, photoPublicId }),

@@ -25,4 +25,4 @@ export const ProfessionalPhoto = pgTable(
       t.createdAt,
     ),
   ],
-);
+).enableRLS();

@@ -69,4 +69,4 @@ export const Account = pgTable(
       .on(t.ownerClerkUserId)
       .where(sql`${t.kind} = 'individual'`),
   ],
-);
+).enableRLS();

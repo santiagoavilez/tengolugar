@@ -47,6 +47,27 @@ describe("account repository (real Postgres)", () => {
     expect(account).toMatchObject({ city: null, province: null });
   });
 
+  it("never resolves a shop account as an individual context, even when the caller owns it (TEN-004)", async () => {
+    const [shop] = await testDb()
+      .insert(Account)
+      .values({
+        kind: "shop",
+        clerkOrgId: "org_synthetic",
+        ownerClerkUserId: "user_1",
+        name: "Synthetic shop",
+      })
+      .returning();
+    if (!shop) throw new Error("shop seed failed");
+    await testDb().insert(Professional).values({
+      accountId: shop.id,
+      clerkUserId: "user_1",
+      slug: "synthetic-shop-pro",
+      name: "Synthetic",
+    });
+
+    expect(await repo().findContextByClerkUserId("user_1")).toBeNull();
+  });
+
   it("onboard creates the individual account and its professional, found by Clerk user", async () => {
     await repo().onboard("user_1", { ...input, locationName: "Centro" }, false);
 

@@ -24,4 +24,4 @@ export const ClientNote = pgTable(
     ),
     check("client_note_length", sql`char_length(${t.note}) <= 1000`),
   ],
-);
+).enableRLS();

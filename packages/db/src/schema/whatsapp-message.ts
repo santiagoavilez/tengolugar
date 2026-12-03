@@ -45,4 +45,4 @@ export const WhatsAppMessage = pgTable(
     ),
     index("whatsapp_message_account_created_idx").on(t.accountId, t.createdAt),
   ],
-);
+).enableRLS();

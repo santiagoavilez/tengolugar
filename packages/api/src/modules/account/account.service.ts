@@ -16,6 +16,7 @@ import type {
 } from "../../lib/photo-upload";
 import type { AccountRepository } from "./account.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
+import { isUnderPrefix } from "../../lib/photo-upload";
 
 export interface AccountServiceDeps {
   repository: AccountRepository;
@@ -100,7 +101,7 @@ export const createAccountService = ({
         message: "Ese link no está disponible",
       });
     // A photo must be one this user uploaded: never attach someone else's.
-    if (!input.photoPublicId.startsWith(photos.prefixFor(clerkUserId)))
+    if (!isUnderPrefix(input.photoPublicId, photos.prefixFor(clerkUserId)))
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "La foto no es válida, subila de nuevo",
@@ -204,7 +205,7 @@ export const createAccountService = ({
 
   /** A photo must be one this user uploaded: never attach or delete someone else's. */
   const assertOwnPhoto = (clerkUserId: string, photoPublicId: string) => {
-    if (!photoPublicId.startsWith(photos.prefixFor(clerkUserId)))
+    if (!isUnderPrefix(photoPublicId, photos.prefixFor(clerkUserId)))
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "La foto no es válida, subila de nuevo",

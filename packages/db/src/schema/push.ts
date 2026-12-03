@@ -31,4 +31,4 @@ export const PushSubscription = pgTable(
       t.professionalId,
     ),
   ],
-);
+).enableRLS();

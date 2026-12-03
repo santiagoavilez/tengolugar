@@ -77,3 +77,7 @@ For T1, migration generation is deliberately delegated to the parent: **parent: 
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
 - Import from `../fulbito`; a copied Fulbbo table still needs `accountId` and this repo's migration flow (ADR 0005).
+
+## Row level security
+
+Every table in `public` must have RLS enabled (no policies): it shields Supabase's Data API roles (`anon`, `authenticated`), while the app connects as `postgres`, which has `rolbypassrls = true` (verified in production 2026-12-03), so tenant isolation stays in the repositories. The migration is applied by the deploy with the same `POSTGRES_URL`; `ALTER TABLE` needs table ownership, which `postgres` has. A least-privilege app role would need its own policies first. RLS is declared in the Drizzle schema: every `pgTable(...)` ends with `.enableRLS()`, so `db:generate` emits the `ENABLE ROW LEVEL SECURITY` statement and the snapshot agrees (`0034_rls_all_tables`). A new table declares `.enableRLS()` too; `src/__tests__/integration/rls.integration.test.ts` fails otherwise (TEN-003, `docs/audit/TENANT_ISOLATION.md`).
