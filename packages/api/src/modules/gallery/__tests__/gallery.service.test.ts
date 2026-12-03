@@ -57,6 +57,7 @@ describe("gallery service", () => {
     for (const publicId of [
       "dev/professionals/user_2/gallery/abc",
       `${PREFIX}avatar/abc`,
+      `${PREFIX}gallery/../../user_2/gallery/abc`, // path traversal
     ])
       await expect(
         service.add("user_1", "acc_1", "pro_1", publicId),

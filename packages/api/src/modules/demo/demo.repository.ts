@@ -3,10 +3,12 @@ import { randomBytes } from "node:crypto";
 import type { db as DbClient } from "@acme/db";
 import {
   Account,
+  and,
   Booking,
   ClientNote,
   eq,
   inArray,
+  ne,
   Notification,
   PhoneVerificationCode,
   PhoneVerificationProof,
@@ -26,7 +28,7 @@ import type { DemoSeed } from "./demo-seed";
 type DbType = typeof DbClient;
 type DbTransaction = Parameters<Parameters<DbType["transaction"]>[0]>[0];
 
-/** Thrown when the demo slug belongs to a real barber: never overwrite them. */
+/** Thrown when the demo slug belongs to a real barber, or the demo user owns a real one: never overwrite them. */
 export class DemoSlugTakenError extends Error {}
 
 export const createDemoRepository = (db: DbType) => {
@@ -53,6 +55,21 @@ export const createDemoRepository = (db: DbType) => {
       .from(Account)
       .where(eq(Account.ownerClerkUserId, clerkUserId));
     const ids = old.map((a) => a.id);
+    // A mis-set DEMO_CLERK_USER_ID must never wipe a real barber's account.
+    if (ids.length > 0) {
+      const real = await tx
+        .select({ id: Professional.id })
+        .from(Professional)
+        .where(
+          and(
+            inArray(Professional.accountId, ids),
+            ne(Professional.slug, seed.professional.slug),
+          ),
+        )
+        .limit(1);
+      if (real.length > 0)
+        throw new DemoSlugTakenError("the demo user owns a non-demo barber");
+    }
     if (ids.length > 0)
       for (const table of [
         PhoneVerificationCode,

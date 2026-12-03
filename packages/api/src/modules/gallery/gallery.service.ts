@@ -6,6 +6,7 @@ import type {
 } from "../../lib/photo-upload";
 import type { GalleryRepository } from "./gallery.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
+import { isUnderPrefix } from "../../lib/photo-upload";
 
 /** Most photos a barber keeps on the public page. */
 export const MAX_GALLERY_PHOTOS = 12;
@@ -33,7 +34,7 @@ export const createGalleryService = (deps: {
     publicId: string,
   ) => {
     // A photo must be one this user uploaded to the gallery: never someone else's.
-    if (!publicId.startsWith(galleryPrefix(clerkUserId)))
+    if (!isUnderPrefix(publicId, galleryPrefix(clerkUserId)))
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "La foto no es válida, subila de nuevo",

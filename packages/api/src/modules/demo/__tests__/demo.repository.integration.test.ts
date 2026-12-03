@@ -134,6 +134,18 @@ describe("demo repository (real Postgres)", () => {
     expect(await total(Booking)).toBe(0);
   });
 
+  it("refuses to wipe a user who is not the demo barber, and changes nothing", async () => {
+    // DEMO_CLERK_USER_ID pointing at a real user: their account is not a demo.
+    const account = await seedAccount("demo");
+    await seedProfessional(account.id, "real-barber");
+
+    await expect(
+      repo().replaceDemoAccount("user_demo", buildDemoSeed(NOW)),
+    ).rejects.toBeInstanceOf(DemoSlugTakenError);
+    expect(await total(Account)).toBe(1);
+    expect(await testDb().select().from(Professional)).toHaveLength(1);
+  });
+
   it("seeds only once when two first visitors arrive together", async () => {
     const seed = buildDemoSeed(NOW);
     const results = await Promise.all([
