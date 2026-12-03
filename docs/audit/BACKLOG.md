@@ -180,7 +180,9 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 <a id="ten-003"></a>
 ### TEN-003 — Decide database defense in depth for tenant isolation
 
-- **State / priority / effort:** TODO / P2 / M
+- **State / priority / effort:** REVIEW / P2 / M
+- **Decision (owner, 2026-12-03):** RLS stays enabled on every public table with no policies (it shields the Supabase Data API roles `anon`/`authenticated`); the app connects with a role that bypasses RLS, so tenant isolation remains application-layer scoping plus the mutation-checked repository tests. Do not invent per-tenant policies. Verified read-only on `turno-barberia` (2026-12-03): 21/21 public tables have RLS enabled and 0 policies; `postgres` has `bypassrls`. The role inside the app's `POSTGRES_URL` is still not verified.
+- **Done:** migration `0034_rls_all_tables` (idempotent `ENABLE ROW LEVEL SECURITY` on all 21 tables, not applied to any remote database) and `packages/db/src/__tests__/integration/rls.integration.test.ts`, which fails when a public table lacks RLS (mutation-checked). Any future table must be added to a new migration.
 - **Relevant files:** `packages/db/src/client.ts`, `packages/db/migrations/`, `.github/workflows/deploy.yml`
 - **Dependencies:** TEN-001 inventory; owner access to the Supabase role settings
 - **Risk:** Isolation rests only on application filters; one missing `accountId` condition, or a leaked connection string with a privileged role, exposes every tenant. RLS with a pooled single role can also add cost without protection.
@@ -190,7 +192,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 <a id="ten-004"></a>
 ### TEN-004 — Pin that shop accounts never resolve as individual professionals
 
-- **State / priority / effort:** TODO / P2 / S
+- **State / priority / effort:** REVIEW / P2 / S
+- **Done (2026-12-03):** integration case added to `account.repository.integration.test.ts`; mutation-checked (removing the `kind` condition turns it red).
 - **Relevant files:** `packages/api/src/modules/account/account.repository.ts`, `packages/api/src/modules/account/__tests__/account.repository.integration.test.ts`
 - **Dependencies:** QA-001 integration prerequisites
 - **Risk:** `findContextByClerkUserId` (lines 50–64) filters `kind = individual`; no test fails if that filter is dropped, and a shop owner or member would then get a professional context without any role check.
@@ -200,7 +203,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 <a id="ten-005"></a>
 ### TEN-005 — Harden low-severity ownership edges (photo ids, demo reset, onboarding draft)
 
-- **State / priority / effort:** TODO / P3 / S
+- **State / priority / effort:** IN_PROGRESS / P3 / S
+- **Done (2026-12-03):** `isUnderPrefix` (`lib/photo-upload.ts`) rejects `..` segments in photo ids (account and gallery services, unit tests); `resetDemo` now refuses when the demo user owns a barber whose slug is not the demo slug (integration test, RED then GREEN). **Pending:** key the onboarding draft per Clerk user.
 - **Relevant files:** `packages/api/src/modules/account/account.service.ts`, `packages/api/src/modules/gallery/gallery.service.ts`, `packages/api/src/modules/demo/demo.repository.ts`, `apps/nextjs/src/lib/onboarding-draft.ts`
 - **Dependencies:** none; Cloudinary path behavior to confirm in a test environment
 - **Risk:** Photo ownership is a `startsWith` prefix check that accepts `..` segments (whether Cloudinary treats them literally is not verified). `resetDemo` deletes every account owned by `DEMO_CLERK_USER_ID`, so a mis-set variable pointing at a real user deletes that account. The onboarding draft key is not per Clerk user, so a shared browser can show one user's draft to another.

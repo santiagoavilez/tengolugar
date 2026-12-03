@@ -91,7 +91,7 @@ Every private tRPC procedure derives `accountId` and `professionalId` from the C
 
 | Boundary | Evidence | Verdict |
 | --- | --- | --- |
-| Row-level security / DB role | No RLS policies in migrations; every request uses the same `POSTGRES_URL` role; production role and its privileges **not verified** | NEEDS-DECISION → [TEN-003](BACKLOG.md#ten-003) |
+| Row-level security / DB role | RLS enabled on all 21 public tables with no policies (verified read-only in Supabase 2026-12-03; now versioned in migration `0034`); the app role bypasses RLS, so isolation is application-layer; the role inside `POSTGRES_URL` is **not verified** | DECIDED (owner, 2026-12-03) → [TEN-003](BACKLOG.md#ten-003) |
 | React Query cache | SSR hydration only (`trpc/query-client.ts`), no persisted cache | OK |
 | Customer `localStorage` (`turno:my-bookings`, `turno:phone-proofs`) | `apps/nextjs/src/lib/my-bookings.ts:12`, `phone-proofs.ts:8`: booking tokens and phone proofs on the visitor's device | NEEDS-DECISION → [BOOK-003](BACKLOG.md#book-003) (shared-device policy) |
 | Onboarding draft (`tl_onboarding_draft_v1`) | `apps/nextjs/src/lib/onboarding-draft.ts:10`: not keyed by Clerk user; cleared once the account exists | OK with note → [TEN-005](BACKLOG.md#ten-005) |
