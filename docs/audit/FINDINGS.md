@@ -25,6 +25,7 @@ Tengo Lugar is a managed booking product for appointment-based professionals. Th
 - **Impact / smallest next move:** Composite foreign keys defend relationships but cannot prove read authorization, role revocation, privileged DB access or file delivery scope.
 - **Effort / dependencies:** L; QA-001 integration prerequisites; shop activation is out of current scope.
 - **Acceptance:** Two-tenant negative matrix across RPC, file routes, admin, jobs and read projections, recording areas with no implemented shop behavior.
+- **Update 2026-12-03:** The static [tenant isolation inventory](TENANT_ISOLATION.md) found no cross-tenant path (47 boundaries: 41 OK, 2 GAP, 4 NEEDS-DECISION). New items: TEN-003, TEN-004, TEN-005 below.
 
 ### P0 · [SEC-002](BACKLOG.md#sec-002) — Application security release review is incomplete
 
@@ -97,6 +98,30 @@ Tengo Lugar is a managed booking product for appointment-based professionals. Th
 - **Impact / smallest next move:** The wrong environment may be destructive, and a static audit cannot certify code runs.
 - **Effort / dependencies:** M; Claude and isolated local/test prerequisites.
 - **Acceptance:** Complete or explicitly disposition baseline rows with actual redacted results on the audited ref.
+
+### P2 · [TEN-003](BACKLOG.md#ten-003) — Tenant isolation has no database-level backstop
+
+- **Confidence:** Confirmed in source; production role not verified.
+- **Evidence:** No `CREATE POLICY` or `ENABLE ROW LEVEL SECURITY` in `packages/db/migrations/`; every request uses the single `POSTGRES_URL` connection (`packages/db/src/client.ts:22`). See [inventory](TENANT_ISOLATION.md#data-store-caches-exports).
+- **Impact / smallest next move:** One missing filter or a leaked privileged connection string reaches every tenant. Record the runtime role first, then decide on a least-privilege role or RLS.
+- **Effort / dependencies:** M; owner access to Supabase role settings.
+- **Acceptance:** Documented role and privileges plus an explicit decision; no migration before it.
+
+### P2 · [TEN-004](BACKLOG.md#ten-004) — No test pins that shop accounts are excluded from the individual resolver
+
+- **Confidence:** Confirmed test gap; current code filters correctly.
+- **Evidence:** `account.repository.ts:55–60` requires `kind = individual`; `account.repository.integration.test.ts` has no shop-account case.
+- **Impact / smallest next move:** Dropping that filter would give a shop member a professional context with no role check. Add one integration case.
+- **Effort / dependencies:** S; QA-001 integration prerequisites.
+- **Acceptance:** A caller-owned shop account resolves `null`, and the test fails when the `kind` condition is removed.
+
+### P3 · [TEN-005](BACKLOG.md#ten-005) — Low-severity ownership edges in photos, demo reset and onboarding draft
+
+- **Confidence:** Confirmed in source; Cloudinary path handling not verified.
+- **Evidence:** `account.service.ts:103,207` and `gallery.service.ts:36` check ownership with `startsWith` and accept `..` segments; `demo.repository.ts:39–74` deletes accounts owned by `DEMO_CLERK_USER_ID`; `apps/nextjs/src/lib/onboarding-draft.ts:10` uses one key per browser.
+- **Impact / smallest next move:** Misconfiguration or a shared device, not a remote attack, is needed for each. Reject `..` segments, guard the demo reset by slug, key the draft per user.
+- **Effort / dependencies:** S; none.
+- **Acceptance:** Each edge closed with a unit test.
 
 ## Scoped observations, not new defects
 
