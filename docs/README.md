@@ -1,5 +1,7 @@
 # Documentation index
 
+**Phase 0 audit:** Start with [audit status](audit/STATUS.md) and the [canonical audit backlog](audit/BACKLOG.md). The [audit index](audit/README.md) links evidence, the session checklist, [current](architecture/CURRENT.md) and [target architecture](architecture/TARGET.md), [decisions](architecture/decisions/README.md) and [product direction](product/VISION.md). Existing guides and production records remain reference material.
+
 | Document                                                                                   | What it covers                                                                                                                       |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [start-here.md](start-here.md)                                                             | Ten-minute plain-language product tour, roles, journeys and glossary                                                                 |
