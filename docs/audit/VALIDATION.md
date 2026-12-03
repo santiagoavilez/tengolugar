@@ -24,4 +24,6 @@ Inspect [root scripts](../../package.json), workspace scripts ([API](../../packa
 
 ## Follow-up verification
 
+[SEC-001 redacted evidence and exact scan options](SECRET_SCAN.md): local inventory and 295 reachable commits inspected; no Git credential confirmed. This is not provider validation, binary content clearance or retained-artifact clearance. No baseline commands were rerun.
+
 Use focused existing tests where available (`pnpm --filter @acme/api exec vitest run <test-path>` or `pnpm --filter @acme/nextjs exec vitest run <test-path>`). Establish test targets in the [backlog](BACKLOG.md); neither a static search nor the historical [runbook](../production/OPERATIONS_RUNBOOK.md) is a baseline result. For credential checks record only scope, counts, classification and redacted references; do not store raw output.
