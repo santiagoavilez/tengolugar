@@ -31,7 +31,7 @@ export const SignupPhoneCode = pgTable(
     check("signup_phone_code_attempts", sql`${t.attempts} between 0 and 5`),
     check("signup_phone_code_phone", sql`${t.phone} ~ '^549[0-9]{10}$'`),
   ],
-);
+).enableRLS();
 
 export const SignupPhoneProof = pgTable(
   "signup_phone_proof",
@@ -51,7 +51,7 @@ export const SignupPhoneProof = pgTable(
     ),
     check("signup_phone_proof_phone", sql`${t.phone} ~ '^549[0-9]{10}$'`),
   ],
-);
+).enableRLS();
 
 export const TrialPhone = pgTable(
   "trial_phone",
@@ -60,4 +60,4 @@ export const TrialPhone = pgTable(
     createdAt: createdAt(),
   },
   (t) => [check("trial_phone_phone", sql`${t.phone} ~ '^549[0-9]{10}$'`)],
-);
+).enableRLS();

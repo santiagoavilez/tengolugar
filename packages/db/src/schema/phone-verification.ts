@@ -35,7 +35,7 @@ export const PhoneVerificationCode = pgTable(
     ),
     check("phone_verification_code_phone", sql`${t.phone} ~ '^549[0-9]{10}$'`),
   ],
-);
+).enableRLS();
 
 export const PhoneVerificationProof = pgTable(
   "phone_verification_proof",
@@ -55,4 +55,4 @@ export const PhoneVerificationProof = pgTable(
     ),
     check("phone_verification_proof_phone", sql`${t.phone} ~ '^549[0-9]{10}$'`),
   ],
-);
+).enableRLS();

@@ -37,7 +37,7 @@ export const WeeklySchedule = pgTable(
       sql`${t.startMinute} >= 0 and ${t.startMinute} < ${t.endMinute} and ${t.endMinute} <= 1440`,
     ),
   ],
-);
+).enableRLS();
 
 export const scheduleExceptionKind = pgEnum("schedule_exception_kind", [
   "break",
@@ -67,4 +67,4 @@ export const ScheduleException = pgTable(
     ),
     check("schedule_exception_range", sql`${t.endsAt} > ${t.startsAt}`),
   ],
-);
+).enableRLS();

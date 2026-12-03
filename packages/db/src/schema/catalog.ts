@@ -67,7 +67,7 @@ export const Professional = pgTable(
       sql`${t.depositMode} <> 'transfer' OR (coalesce(${t.depositAmount}, 0) > 0 AND length(btrim(coalesce(${t.transferAlias}, ''))) > 0)`,
     ),
   ],
-);
+).enableRLS();
 
 /**
  * Composite FK `(account_id, professional_id) -> professional(account_id, id)`:
@@ -105,4 +105,4 @@ export const Service = pgTable(
     check("service_duration_positive", sql`${t.durationMin} > 0`),
     check("service_price_non_negative", sql`${t.price} >= 0`),
   ],
-);
+).enableRLS();

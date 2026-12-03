@@ -111,4 +111,4 @@ export const Booking = pgTable(
     index("booking_professional_starts_idx").on(t.professionalId, t.startsAt),
     index("booking_starts_idx").on(t.startsAt),
   ],
-);
+).enableRLS();

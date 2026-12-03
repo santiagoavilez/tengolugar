@@ -14,4 +14,4 @@ export const PhotoDeletion = pgTable("photo_deletion", {
   publicId: text().primaryKey(),
   accountId: accountIdColumn(),
   createdAt: createdAt(),
-});
+}).enableRLS();

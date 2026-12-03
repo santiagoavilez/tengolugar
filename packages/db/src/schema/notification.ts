@@ -43,4 +43,4 @@ export const Notification = pgTable(
       .on(t.accountId, t.professionalId)
       .where(sql`${t.readAt} is null`),
   ],
-);
+).enableRLS();

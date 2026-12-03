@@ -75,7 +75,7 @@ export const WaitlistEntry = pgTable(
       t.status,
     ),
   ],
-);
+).enableRLS();
 
 /**
  * One entry told about one freed slot (by push, or by the barber on
@@ -100,4 +100,4 @@ export const WaitlistNotice = pgTable(
     }).onDelete("cascade"),
     unique("waitlist_notice_entry_slot_unique").on(t.entryId, t.startsAt),
   ],
-);
+).enableRLS();

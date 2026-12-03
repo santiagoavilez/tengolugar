@@ -18,4 +18,4 @@ export const RateLimit = pgTable(
   (t) => [
     primaryKey({ name: "rate_limit_pk", columns: [t.key, t.windowStart] }),
   ],
-);
+).enableRLS();

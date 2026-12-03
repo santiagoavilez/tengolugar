@@ -80,4 +80,4 @@ For T1, migration generation is deliberately delegated to the parent: **parent: 
 
 ## Row level security
 
-Every table in `public` must have RLS enabled (no policies): it shields Supabase's Data API roles, while the app's connection role bypasses it, so tenant isolation stays in the repositories. A new table needs its own `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` in its migration; `src/__tests__/integration/rls.integration.test.ts` fails otherwise (TEN-003, `docs/audit/TENANT_ISOLATION.md`).
+Every table in `public` must have RLS enabled (no policies): it shields Supabase's Data API roles, while the app's connection role bypasses it, so tenant isolation stays in the repositories. RLS is declared in the Drizzle schema: every `pgTable(...)` ends with `.enableRLS()`, so `db:generate` emits the `ENABLE ROW LEVEL SECURITY` statement and the snapshot agrees (`0034_rls_all_tables`). A new table declares `.enableRLS()` too; `src/__tests__/integration/rls.integration.test.ts` fails otherwise (TEN-003, `docs/audit/TENANT_ISOLATION.md`).
