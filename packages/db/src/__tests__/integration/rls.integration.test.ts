@@ -15,7 +15,7 @@ describe("row level security (real migrations)", () => {
       select c.relname as table_name
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
+      where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity
       order by 1`);
     // node-postgres answers { rows }, postgres.js an array.
     const rows = (Array.isArray(result) ? result : result.rows) as {

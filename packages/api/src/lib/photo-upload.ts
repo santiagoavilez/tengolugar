@@ -43,9 +43,14 @@ export interface SignedPhotoUpload {
 const ALLOWED_FORMATS = "jpg,jpeg,png,webp,heic";
 const MAX_STORED = "c_limit,h_2000,w_2000";
 
-/** A stored id belongs to `prefix` only without `..` segments, which could climb out of it. */
+/**
+ * A stored id belongs to `prefix` only with plain path segments: no `..`, `.`
+ * or empty segment, and no `%` or backslash that a storage layer could decode into one.
+ */
 export const isUnderPrefix = (publicId: string, prefix: string) =>
-  publicId.startsWith(prefix) && !publicId.split("/").includes("..");
+  publicId.startsWith(prefix) &&
+  !/[%\\]/.test(publicId) &&
+  !publicId.split("/").some((s) => s === "" || s === "." || s === "..");
 
 /** Cloudinary signed uploads: SHA-1 of "k=v&k=v" (sorted keys) + api secret. */
 export const signCloudinaryParams = (
