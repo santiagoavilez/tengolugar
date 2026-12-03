@@ -25,7 +25,7 @@ Tengo Lugar is a managed booking product for appointment-based professionals. Th
 - **Impact / smallest next move:** Composite foreign keys defend relationships but cannot prove read authorization, role revocation, privileged DB access or file delivery scope.
 - **Effort / dependencies:** L; QA-001 integration prerequisites; shop activation is out of current scope.
 - **Acceptance:** Two-tenant negative matrix across RPC, file routes, admin, jobs and read projections, recording areas with no implemented shop behavior.
-- **Update 2026-12-03:** The static [tenant isolation inventory](TENANT_ISOLATION.md) found no cross-tenant path (47 boundaries: 41 OK, 2 GAP, 4 NEEDS-DECISION). New items: TEN-003, TEN-004, TEN-005 below.
+- **Update 2026-12-03:** The static [tenant isolation inventory](TENANT_ISOLATION.md) found no cross-tenant path (47 boundaries: 42 OK, 2 GAP, 3 NEEDS-DECISION). New items: TEN-003, TEN-004, TEN-005 below.
 
 ### P0 · [SEC-002](BACKLOG.md#sec-002) — Application security release review is incomplete
 
@@ -101,8 +101,8 @@ Tengo Lugar is a managed booking product for appointment-based professionals. Th
 
 ### P2 · [TEN-003](BACKLOG.md#ten-003) — Tenant isolation has no database-level backstop
 
-- **Confidence:** Confirmed in source; production role not verified.
-- **Evidence:** No `CREATE POLICY` or `ENABLE ROW LEVEL SECURITY` in `packages/db/migrations/`; every request uses the single `POSTGRES_URL` connection (`packages/db/src/client.ts:22`). See [inventory](TENANT_ISOLATION.md#data-store-caches-exports).
+- **Confidence:** Confirmed in source; production role verified (`postgres`, `rolbypassrls = true`).
+- **Evidence (at audit time; since fixed):** No `CREATE POLICY` or `ENABLE ROW LEVEL SECURITY` in `packages/db/migrations/` (RLS has since been versioned in `0034`, with no policies); every request uses the single `POSTGRES_URL` connection (`packages/db/src/client.ts:22`). See [inventory](TENANT_ISOLATION.md#data-store-caches-exports).
 - **Impact / smallest next move:** One missing filter or a leaked privileged connection string reaches every tenant. Record the runtime role first, then decide on a least-privilege role or RLS.
 - **Effort / dependencies:** M; owner access to Supabase role settings.
 - **Acceptance:** Documented role and privileges plus an explicit decision; no migration before it.

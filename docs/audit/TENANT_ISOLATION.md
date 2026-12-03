@@ -6,7 +6,7 @@
 
 Every private tRPC procedure derives `accountId` and `professionalId` from the Clerk session (`professionalProcedure`, `packages/api/src/trpc.ts:192–233`); routers pass only `ctx` ids, and every professional-owned repository query filters by **both** ids. Public surfaces resolve the owner from a slug or a booking token. No cross-tenant read or write path was found. The remaining items are defense in depth (no RLS, single DB role), not-yet-implemented shop roles, and low-severity storage edges.
 
-**Counts:** 47 boundaries · **OK 41** · **GAP 2** · **NEEDS-DECISION 4**.
+**Counts:** 47 boundaries · **OK 42** · **GAP 2** · **NEEDS-DECISION 3**.
 
 ## How scoping works
 
@@ -18,7 +18,7 @@ Every private tRPC procedure derives `accountId` and `professionalId` from the C
 | Repository rule | `owned(accountId, professionalId)` helper per table | `booking.repository.ts:99–103`, `deposit.repository.ts:27–31`, `service.repository.ts:13–15`, `schedule.repository.ts:35–42`, `clients.repository.ts:6–9`, `gallery.repository.ts:15–17`, `notification.repository.ts:8–10`, `push.repository.ts:20–22` |
 | Relationships | Composite `(accountId, professionalId)` foreign keys | `packages/db/src/__tests__/integration/account-constraints.integration.test.ts` |
 | Roles (shops) | `orgProcedure(capability)` + `hasCapability`; **not wired to any procedure** | `trpc.ts:131–156`, `auth/capabilities.ts` |
-| Database | One connection string (`POSTGRES_URL`) used by every request; no `CREATE POLICY` / `ENABLE ROW LEVEL SECURITY` in `packages/db/migrations/` | `packages/db/src/client.ts:22`; production role **not verified** |
+| Database | One connection string (`POSTGRES_URL`) used by every request; RLS enabled on every table (migration `0034`, declared with `.enableRLS()`), no `CREATE POLICY` | `packages/db/src/client.ts:22`; production role is `postgres` (`rolbypassrls = true`, not superuser; verified read-only in Supabase 2026-12-03) |
 
 ## Boundary matrix
 
@@ -84,14 +84,14 @@ Every private tRPC procedure derives `accountId` and `professionalId` from the C
 | `runDepositHoldJob` | `cron/deposit-holds/route.ts`; `deposit-holds.repository.ts` | expiry and reminders of every hold | guarded updates by id; `deposit-holds.integration.test.ts:69` | OK |
 | `pruneDepositProofs` | `cron/prune-deposit-proofs/route.ts`; `prune-deposit-proofs.repository.ts` | retention across accounts | clears exact scoped ids; `deposit.repository.integration.test.ts:376` | OK |
 | `expireWaitlist`, `purgeRateLimits`, `retryPhotoDeletions` | `cron/booking-reminders/route.ts` | housekeeping | time-based / queued ids only | OK |
-| `resetDemo` | `cron/reset-demo/route.ts`; `demo.repository.ts:39–74` | deletes the account owned by `DEMO_CLERK_USER_ID` | refuses if a real user holds the `demo` slug; a mis-set env var pointing at a real user would delete that user's account | NEEDS-DECISION → [TEN-005](BACKLOG.md#ten-005) |
+| `resetDemo` | `cron/reset-demo/route.ts`; `demo.repository.ts:39–74` | deletes the account owned by `DEMO_CLERK_USER_ID` | refuses if a real user holds the `demo` slug and, since TEN-005, if `DEMO_CLERK_USER_ID` owns any barber whose slug is not the current demo slug; renaming the demo slug therefore makes the cron refuse until the old demo account is removed by hand | OK → [TEN-005](BACKLOG.md#ten-005) |
 | All cron routes | `lib/cron-auth.ts` | `CRON_SECRET` bearer, constant-time, fail closed | `cron/{booking-reminders/__tests__,deposit-holds,prune-deposit-proofs}/route.test.ts`; `reset-demo` has no route test | OK |
 
 ### Data store, caches, exports
 
 | Boundary | Evidence | Verdict |
 | --- | --- | --- |
-| Row-level security / DB role | RLS enabled on all 21 public tables with no policies (verified read-only in Supabase 2026-12-03; now versioned in migration `0034`); the app role bypasses RLS, so isolation is application-layer; the role inside `POSTGRES_URL` is **not verified** | DECIDED (owner, 2026-12-03) → [TEN-003](BACKLOG.md#ten-003) |
+| Row-level security / DB role | RLS enabled on all 21 public tables with no policies (verified read-only in Supabase 2026-12-03; now versioned in migration `0034`); the app role bypasses RLS, so isolation is application-layer; the role inside `POSTGRES_URL` is `postgres`, which has `rolbypassrls = true` and is not a superuser (verified read-only 2026-12-03) | DECIDED (owner, 2026-12-03) → [TEN-003](BACKLOG.md#ten-003) |
 | React Query cache | SSR hydration only (`trpc/query-client.ts`), no persisted cache | OK |
 | Customer `localStorage` (`turno:my-bookings`, `turno:phone-proofs`) | `apps/nextjs/src/lib/my-bookings.ts:12`, `phone-proofs.ts:8`: booking tokens and phone proofs on the visitor's device | NEEDS-DECISION → [BOOK-003](BACKLOG.md#book-003) (shared-device policy) |
 | Onboarding draft (`tl_onboarding_draft_v1`) | `apps/nextjs/src/lib/onboarding-draft.ts:10`: not keyed by Clerk user; cleared once the account exists | OK with note → [TEN-005](BACKLOG.md#ten-005) |
