@@ -9,6 +9,12 @@ describe("redactUrl", () => {
     );
   });
 
+  it("redacts relative booking paths while keeping their route shape", () => {
+    expect(redactUrl("/reserva/synthetic-booking-token?nuevo=1")).toBe(
+      "/reserva/[token]",
+    );
+  });
+
   it("drops the query and hash of any other page", () => {
     expect(redactUrl("https://tengolugar.com/agenda?fecha=2026-11-18#x")).toBe(
       "https://tengolugar.com/agenda",

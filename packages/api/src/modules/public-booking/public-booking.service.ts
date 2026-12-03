@@ -184,7 +184,10 @@ export const createPublicBookingService = ({
     try {
       await recordNotice(accountId, professionalId, { kind, title, body, url });
     } catch (error) {
-      console.error("Barber notice not kept in history", error);
+      console.error("Barber notice not kept in history", {
+        kind,
+        error: error instanceof Error ? error.name : "UnknownError",
+      });
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
