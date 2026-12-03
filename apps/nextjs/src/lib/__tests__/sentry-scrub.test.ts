@@ -67,4 +67,40 @@ describe("scrubSentryEvent", () => {
       url: "https://tengolugar.com/api/trpc/booking.create",
     });
   });
+
+  it("redacts booking credentials and phone data from request errors and retained breadcrumbs", () => {
+    const event = {
+      type: undefined,
+      message: "Request failed for /reserva/synthetic-booking-token",
+      exception: {
+        values: [{ type: "Error", value: "Failed for phone 5491155501234" }],
+      },
+      request: { url: "/reserva/synthetic-booking-token?phone=5491155501234" },
+      breadcrumbs: [
+        {
+          category: "http",
+          message: "GET https://tengolugar.com/reserva/synthetic-booking-token",
+          data: {
+            url: "/reserva/synthetic-booking-token?phone=5491155501234",
+            customerName: "Synthetic Customer",
+          },
+        },
+      ],
+    } satisfies ErrorEvent;
+
+    const scrubbed = scrubSentryEvent(event);
+
+    expect(scrubbed.message).toBe("Request failed for /reserva/[token]");
+    expect(scrubbed.exception?.values?.[0]?.value).toBe(
+      "Failed for phone [phone]",
+    );
+    expect(scrubbed.request?.url).toBe("/reserva/[token]");
+    expect(scrubbed.breadcrumbs).toEqual([
+      {
+        category: "http",
+        message: "GET https://tengolugar.com/reserva/[token]",
+        data: { url: "/reserva/[token]" },
+      },
+    ]);
+  });
 });

@@ -690,7 +690,9 @@ describe("public booking service: create", () => {
 
   it("books and still pushes when keeping the history fails", async () => {
     const { service, notifyBarber, recordNotice } = createTestService();
-    recordNotice.mockRejectedValue(new Error("db down"));
+    recordNotice.mockRejectedValue(
+      new Error("db failed for synthetic customer 5491155501234"),
+    );
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(service.create(input)).resolves.toMatchObject({
@@ -698,6 +700,10 @@ describe("public booking service: create", () => {
     });
     expect(notifyBarber).toHaveBeenCalled();
     expect(log).toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith("Barber notice not kept in history", {
+      kind: "booking_created",
+      error: "Error",
+    });
     log.mockRestore();
   });
 

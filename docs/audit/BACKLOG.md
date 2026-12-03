@@ -1,0 +1,260 @@
+# Canonical audit backlog
+
+This is the only current audit task state. Historical [production readiness backlog](../production/READINESS_BACKLOG.md) and [feature records](../../odd/tasks/) retain their original dates, outcomes and IDs. Updated 2026-12-03. Priorities: P0 = security/publication gate, P1 = high impact, P2 = improvement, P3 = optional. Effort: S = focused change, M = one slice or bounded review, L = multiple slices or evidence sources. States: TODO, IN_PROGRESS, BLOCKED, REVIEW, DONE, DEFERRED. Commands below are for subsequent authorized work, not results.
+
+Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FINDINGS.md) for observed evidence and [VALIDATION.md](VALIDATION.md) for execution constraints. No follow-up implementation is authorized by this file.
+
+<a id="aud-000"></a>
+### AUD-000 — Review the Phase 0 handoff
+
+- **State / priority / effort:** REVIEW / P1 / S
+- **Relevant files:** `docs/audit/`, `docs/architecture/`, `docs/adr/`, `docs/product/`
+- **Dependencies:** None
+- **Risk:** Static findings mistaken for live results.
+- **Acceptance:** Founder reviews audit boundaries, evidence and priorities; record sign-off or corrections. Implementation starts only after scope review.
+- **Validation:** git status --short; git diff --check (plus structural readback of untracked Markdown).
+
+<a id="sec-003"></a>
+### SEC-003 — Remove booking credentials and personal data from telemetry
+
+- **State / priority / effort:** REVIEW / P0 / M
+- **Relevant files:** `apps/nextjs/src/lib/sentry-scrub.ts`, `apps/nextjs/src/lib/analytics-url.ts`, `packages/api/src/modules/public-booking/public-booking.service.ts`
+- **Dependencies:** AUD-000; use synthetic inputs, no provider credentials needed to begin
+- **Risk:** Conditional submission of bearer credentials; over-scrubbing could remove diagnostic context. No live exposure established.
+- **Acceptance:** Booking tokens are absent from event URLs, retained breadcrumbs and request errors; structured notification failure log excludes raw exception details with customer data. Check replay/session tools separately before adoption.
+- **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test. Later inspect synthetic staging event only with approval.
+- **Evidence:** Synthetic regression tests cover booking-token paths, phone redaction in request errors, retained breadcrumbs and notification-failure logs. Source now replaces token segments with `[token]`, removes phone/email patterns and sensitive breadcrumb fields, and logs only notice kind plus exception class. Runtime validation was not run; Claude owns the named test suites.
+
+<a id="sec-001"></a>
+### SEC-001 — Scan intended publication scope without disclosing secrets
+
+- **State / priority / effort:** REVIEW / P0 / M
+- **Relevant files:** `Tracked/untracked publish candidates`, `intended refs and artifacts`, `.gitignore`, `.env.example`, `.github/workflows/`
+- **Dependencies:** AUD-000; scanner and exact publication scope for full closure
+- **Risk:** Filename-only checks miss embedded values, renamed files and binary assets; remediation and publication need separate authorization.
+- **Acceptance:** Record branch/tag/history/tree/artifact coverage, tool version, redacted counts and disposition. If a credential is confirmed, restrict access and obtain owner-approved revocation/rotation; do not assume history cleanup fixes exposure.
+- **Validation:** git ls-files -- '.env*' ':(glob)**/.env*'; approved scanner in redacted mode (record exact command/options before running).
+- **Evidence:** [Redacted scan](SECRET_SCAN.md) covered the working tree and 295 reachable local commits. No credential confirmed in Git; credential material in the ignored local dotenv did not match other scanned text. Owner review of historical candidates, possible personal data, images and release/CI artifacts remains a publication gate.
+
+<a id="ten-001"></a>
+### TEN-001 — Verify tenant authorization at every private boundary
+
+- **State / priority / effort:** TODO / P0 / L
+- **Relevant files:** `packages/api/src/trpc.ts`, `packages/api/src/auth/capabilities.ts`, `packages/api/src/modules/`, `packages/db/src/schema/`, `apps/nextjs/src/app/api/deposit-proof/`
+- **Dependencies:** AUD-000, QA-001 integration prerequisites
+- **Risk:** Missing scope can expose another tenant; adding shop features before authority is settled grows the blast radius.
+- **Acceptance:** Two synthetic tenants prove rejection for reads/writes/IDs, proof downloads, role and removal scenarios where implemented; inventory public projections, admin exceptions, cron/caches and export paths; document RLS/connection role as verified separately, not presumed.
+- **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; pnpm test:e2e (isolated).
+
+<a id="sec-002"></a>
+### SEC-002 — Close application security release gaps after focused review
+
+- **State / priority / effort:** TODO / P0 / L
+- **Relevant files:** `apps/nextjs/src/middleware.ts`, `apps/nextjs/src/app/api/`, `apps/nextjs/src/lib/security-headers.ts`, `packages/api/src/trpc.ts`, `pnpm-lock.yaml`
+- **Dependencies:** AUD-000; coordinate SEC-003, TEN-001, BOOK-003, PAY-001 and MSG-001 rather than re-fixing them
+- **Risk:** Report-only CSP does not enforce policy; unsafe tightening can break existing integrations. Advisory applicability and live controls unverified.
+- **Acceptance:** Inventory middleware exceptions and auth/origin/upload/redirect/cron boundaries, scope applicability of current dependency advisories and confirm residual risk with synthetic negative checks; require explicit disposition for release blockers.
+- **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm audit --prod (authorized network, review output before sharing).
+
+<a id="book-001"></a>
+### BOOK-001 — Revalidate booking and deposit transitions under concurrency
+
+- **State / priority / effort:** TODO / P0 / M
+- **Relevant files:** `packages/db/migrations/0001_booking_no_overlap.sql`, `packages/api/src/modules/{booking,availability,public-booking,schedule,deposit}/`
+- **Dependencies:** AUD-000, QA-001 integration prerequisites
+- **Risk:** Availability is advisory; DB exclusion does not independently define expiry, reschedule, hold or exception policy.
+- **Acceptance:** Real Postgres proves one winner, adjacent slots, transaction-guarded reschedule/exception/expiry transitions, repeat requests and tenant/timezone cases. Retain half-open instant ranges and existing constraint; no schema rewrite without a demonstrated failure.
+- **Validation:** pnpm test:integration; pnpm --filter @acme/api test.
+
+<a id="qa-001"></a>
+### QA-001 — Record a reproducible local and CI baseline
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `docs/audit/VALIDATION.md`, `package.json`, `.github/workflows/ci.yml`, `docker-compose.dev.yml`, `docker-compose.test.yml`, `apps/nextjs/playwright.config.ts`
+- **Dependencies:** Claude execution handoff; isolated DB/Clerk test environment; no production targets
+- **Risk:** Harness drops schemas and teardown removes volumes; low memory can produce an incomplete baseline; postinstall resolves Sherif.
+- **Acceptance:** Run manifest-backed commands in small sequential batches; document exit codes and classify pre-existing failures versus environment limitations; no inferred pass.
+- **Validation:** Execute approved rows in VALIDATION.md on the audited ref.
+
+<a id="db-003"></a>
+### DB-003 — Reconcile the manual privacy procedure with now-stored data
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `docs/policies/{privacy-requests-procedure,data-retention-policy-draft}.md`, `packages/db/src/schema/`, `packages/api/src/modules/{deposit,whatsapp-message}/`
+- **Dependencies:** AUD-000, SEC-003; founder and qualified policy review before deletion/retention changes
+- **Risk:** Missed copies and restores can leave data undisposed; indiscriminate deletion can destroy financial/operational records.
+- **Acceptance:** Dry-run scoped access/correction/deletion/export across DB, private receipts, messaging metadata, demo data, providers and backups. Define who approves identity and actions; keep self-service and new retention enforcement deferred.
+- **Validation:** git diff --check; walkthrough with synthetic case, and pnpm test:integration only if implementation later changes.
+
+<a id="pay-001"></a>
+### PAY-001 — Verify transfer receipt privacy, lifecycle and cleanup
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `packages/api/src/modules/{deposit,public-booking}/`, `apps/nextjs/src/app/api/{deposit-proof,cron}/`, `packages/db/migrations/0025_deposit_proof_notice.sql`
+- **Dependencies:** TEN-001 boundary coverage, BOOK-001 transitions, DB-003 policy for retention changes
+- **Risk:** Upload does not prove payment; loss of private proof or remote object on failure complicates disputes.
+- **Acceptance:** Verify owner/client authorization, limits, replace/retry and download isolation, deadline/late proof, approval/rejection, cleanup retry and remote deletion. Approve any retention change separately.
+- **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; pnpm test:e2e (deposit spec in isolated setup).
+
+<a id="msg-001"></a>
+### MSG-001 — Verify WhatsApp proof, delivery safeguards and spend
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `packages/api/src/modules/{phone-verification,booking-reminder,deposit,whatsapp-message}/`, `apps/nextjs/src/app/api/cron/`, `docs/whatsapp-templates.md`
+- **Dependencies:** SEC-003 hygiene, founder-provided provider dashboard evidence
+- **Risk:** A local flag or recorded send is not consent or proof of delivery; retries and concurrency can double spend.
+- **Acceptance:** Define whether disabling required verification also disables outbound codes; verify off/free behavior, consent, provider/template settings, proof expiry/replay/rate limits, claim and failure behavior, cancellation/deposit paths and aggregated spend alerts. No live send in baseline; no webhook assurance if no webhook exists.
+- **Validation:** pnpm --filter @acme/api test; pnpm test:integration; pnpm --filter @acme/nextjs test.
+
+<a id="met-001"></a>
+### MET-001 — Separate estimated service revenue from money collected
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `packages/api/src/modules/booking/{booking.service,booking.repository}.ts`, `apps/nextjs/src/app/agenda/_components/`, `docs/product/METRICS.md`
+- **Dependencies:** AUD-000; founder confirms wording, handling of legacy unknown prices and reporting period
+- **Risk:** Completed attendance is not proof of collection; combining proof/deposits and final receipts can double count.
+- **Acceptance:** Keep day/week/month figures on every plan; distinguish expected, completed at booked price and actual cash only if independently captured. Use one status policy or distinguish the metrics across all views. Synthetic tests cover active/expired holds, historical rows, time boundaries, cancelled/no-show, partial/refund semantics and tenant scope.
+- **Validation:** pnpm --filter @acme/api test; pnpm --filter @acme/nextjs test; pnpm test:integration.
+
+<a id="prc-001"></a>
+### PRC-001 — Align beta copy and access policy before measuring plan usage
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `apps/nextjs/src/lib/site.ts`, `apps/nextjs/src/app/`, `packages/db/src/access-rules.ts`, `packages/api/src/trpc.ts`, `docs/product/PRICING.md`
+- **Dependencies:** AUD-000; founder approves current promises, usage unit and policy before measuring; MET-002 for instrumentation
+- **Risk:** Unexpected blocking or a contradicted promise loses users and bookings; measurements can carry personal data.
+- **Acceptance:** Reconcile current offer vs hypotheses, measure intended consumption with no new tier gating/charging; define windows, statuses, grace, alerts, and handling of cancellation/rebooking/downgrade before proposing enforcement.
+- **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm --filter @acme/db test.
+
+<a id="ops-001"></a>
+### OPS-001 — Verify incident signals and bounded high-traffic queries
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `apps/nextjs/src/lib/sentry.ts`, `.github/workflows/`, `packages/api/src/modules/{clients,waitlist,booking-reminder}/`, `docs/production/OPERATIONS_RUNBOOK.md`
+- **Dependencies:** QA-001, SEC-003; owner evidence for live alerts
+- **Risk:** Adding tracing without scrubbing leaks data; unbounded lists/cron work can grow with users. No measured performance baseline.
+- **Acceptance:** Record safe synthetic alert checks, worker errors/timeouts and useful budgets from representative local data; verify historical indexes vs actual plans and scope pagination where justified.
+- **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; authorized read-only plan inspection of synthetic data only.
+
+<a id="ops-002"></a>
+### OPS-002 — Verify current recovery and exact-revision deploy evidence
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `docs/production/OPERATIONS_RUNBOOK.md`, `.github/workflows/{ci,deploy,db-backup}.yml`, `scripts/db-backup/`
+- **Dependencies:** AUD-000; founder provides protected settings and fresh restore evidence
+- **Risk:** Older restore receipt does not cover current migrations; a time-based deploy lookup need not identify the migrated revision.
+- **Acceptance:** Document current isolated restore including storage references, observed RPO/RTO and ownership, settings protecting main, and proof matching commit, migration and deployment; no production restore/deploy in audit.
+- **Validation:** git diff --check; review workflow linkage and isolated rehearsal; pnpm test:integration for local migration compatibility.
+
+<a id="oss-001"></a>
+### OSS-001 — Approve code and asset rights, license and release scope
+
+- **State / priority / effort:** BLOCKED / P0 / M
+- **Relevant files:** `package.json`, `docs/adr/`, `docs/audit/OPEN_SOURCE_READINESS.md`, `assets/fixtures and copied modules`
+- **Dependencies:** Founder/qualified rights review and SEC-001 for release gate
+- **Risk:** Third-party code or branding rights may differ from code provenance; no current authority to publish.
+- **Acceptance:** Clear inherited and third-party material, record license/scope approval, confirm all P0 gates and explicit visibility approval. Do not assume AGPL-3.0 selected.
+- **Validation:** git ls-files -- 'LICENSE*' 'COPYING*' 'NOTICE*' 'SECURITY.md'; redacted rights inventory review.
+
+<a id="oss-002"></a>
+### OSS-002 — Prepare release-safe contributor docs and private reporting
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `README.md`, `CONTRIBUTING.md`, `.env.example`, `.github/`, `proposed SECURITY.md`
+- **Dependencies:** QA-001 for reproducibility; OSS-001 for release; SEC-001 for artifact clearance
+- **Risk:** Example and demo artifacts may reveal PII or hidden setup assumptions; publishing is not implied.
+- **Acceptance:** Fresh test-only setup; English/Spanish reader entry points, provider requirements and beta limitations, synthetic demo, contribution templates and confirmed private disclosure channel.
+- **Validation:** git diff --check; fresh-checkout review using approved VALIDATION.md rows.
+
+<a id="ten-002"></a>
+### TEN-002 — Validate staff permissions and ownership before a center slice
+
+- **State / priority / effort:** BLOCKED / P1 / M
+- **Relevant files:** `docs/product/MULTI_TENANT.md`, `docs/research/aesthetic-center-interview.md`, `odd/tasks/shops-rbac.md`, `packages/api/src/auth/capabilities.ts`
+- **Dependencies:** Founder and field interviews; TEN-001 before expanding access
+- **Risk:** Two membership authorities can diverge; premature roles/features broaden access.
+- **Acceptance:** Approve role/tenant/booking ownership scenarios, revocation, former member links, visibility and any expand/contract plan. No memberships schema changes during audit.
+- **Validation:** git diff --check; plan the later pnpm test:integration and role-based pnpm test:e2e scenarios.
+
+<a id="book-002"></a>
+### BOOK-002 — Preserve historical visits when policy changes
+
+- **State / priority / effort:** TODO / P2 / S
+- **Relevant files:** `packages/api/src/modules/booking/`, `apps/nextjs/e2e/agenda-history.spec.ts`, `odd/tasks/attendance.md`
+- **Dependencies:** BOOK-001, MET-001, PRC-001 for changing definitions
+- **Risk:** Treating past visits like future holds can break history, revenue or message behavior.
+- **Acceptance:** Confirm existing completed-history, non-blocking overlap and manual duration behavior; no reminders for past visits, and no hidden quota change.
+- **Validation:** pnpm --filter @acme/api test; pnpm test:e2e (history spec in isolated setup).
+
+<a id="book-003"></a>
+### BOOK-003 — Review public booking and manage-link safety/UX
+
+- **State / priority / effort:** TODO / P1 / M
+- **Relevant files:** `apps/nextjs/src/app/[slug]/`, `apps/nextjs/src/app/reserva/`, `packages/api/src/modules/{public-booking,rate-limit,waitlist}/`
+- **Dependencies:** TEN-001 and SEC-002 coordination; SEC-003 owns telemetry redaction
+- **Risk:** Rate limits must not disclose customer existence or penalize normal shared networks; avoid increasing bearer-link visibility.
+- **Acceptance:** Synthetic mobile/keyboard flows cover booking, verification, waitlist, cancellation/rebooking, accessible errors and minimum public data; document rate-limit trust assumptions.
+- **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm test:e2e (isolated).
+
+<a id="met-002"></a>
+### MET-002 — Define low-data activation, retention and unit economics
+
+- **State / priority / effort:** TODO / P2 / M
+- **Relevant files:** `docs/product/{METRICS,LAUNCH}.md`, `packages/api/src/modules/whatsapp-message/`
+- **Dependencies:** SEC-003, DB-003, founder sign-off before instrumentation
+- **Risk:** Small cohorts can be reidentified; provider prices and limits vary.
+- **Acceptance:** Define denominators, period, actor and aggregation; use current anonymized counts and actual costs only when authorized; no raw exports.
+- **Validation:** git diff --check; synthetic metric definition walkthrough.
+
+<a id="arc-000"></a>
+<a id="arc-001"></a>
+<a id="arc-002"></a>
+### ARC-000 / ARC-001 / ARC-002 — Use existing slices, build provider seams only for proven needs
+
+- **State / priority / effort:** DEFERRED / P2 / M
+- **Relevant files:** `docs/architecture/TARGET.md`, `docs/adr/`, `packages/api/src/{modules,auth}/`
+- **Dependencies:** TEN-001, TEN-002 or specific testability/safety case
+- **Risk:** Wider interfaces, PK churn or duplicate identities add risk and coupling.
+- **Acceptance:** If needed, localize an actual change to a slice; prove boundary, regression coverage and no new cycles; preserve existing providers and Account identity.
+- **Validation:** git diff --check; pnpm --filter @acme/api test; pnpm test:integration for persistence changes.
+
+<a id="prc-002"></a>
+<a id="pay-002"></a>
+### PRC-002 / PAY-002 — Separate SaaS billing from any future payment integration
+
+- **State / priority / effort:** DEFERRED / P2 / L
+- **Relevant files:** `docs/product/PRICING.md`, `packages/api/src/modules/deposit/`, `future approved payment slice`
+- **Dependencies:** Validated demand, approved terms and founder decision, PRC-001 and PAY-001
+- **Risk:** Provider fees, account binding, idempotency and refunds are unresolved; no redirect-based confirmation.
+- **Acceptance:** Separate subscription from deposits; before any scoped implementation approve ownership and verify signed events, amount/currency/reference/recipient and duplicate/out-of-order reconciliation against provider sandbox.
+- **Validation:** git diff --check now; later test contract, pnpm test:integration and sandbox only after approval.
+
+<a id="arc-003"></a>
+<a id="msg-002"></a>
+<a id="oss-003"></a>
+### ARC-003 / MSG-002 / OSS-003 — Defer portability, automation and sponsorship bets
+
+- **State / priority / effort:** DEFERRED / P3 / M
+- **Relevant files:** `docs/architecture/TARGET.md`, `docs/product/LAUNCH.md`, `docs/audit/OPEN_SOURCE_READINESS.md`
+- **Dependencies:** Measured demand/cost; OSS-001 before public activity
+- **Risk:** Complexity and vendor changes can consume capacity; neither credits nor sponsorship are guaranteed.
+- **Acceptance:** Only scope when adoption or measured costs warrant it; preserve deterministic critical flows and honest provider requirements.
+- **Validation:** git diff --check; compare against approved scope and measurable need.
+
+### LATAM-001 — Prepare for Latin America only when a first non-Argentine user exists
+
+- **State / priority / effort:** DEFERRED / P3 / M
+- **Evidence:** `Account.timezone` already exists per account (`packages/db/src/schema/account.ts:39`, default `America/Argentina/Buenos_Aires`) and is validated as IANA (`packages/db/src/schemas.ts:96`), but onboarding never asks for it (`OnboardInput` in `packages/api/src/modules/account/account.repository.ts:13` has no timezone). Argentina-specific code: `ARGENTINA_PROVINCES` and `normalizeArgentineWhatsapp` in `packages/db/src/onboarding-rules.ts` / `schemas.ts`, `locality-fields.tsx`, `booking-flow.tsx`; es-AR copy; ARS pricing.
+- **Relevant files:** the files above plus `docs/product/PRICING.md`
+- **Dependencies:** a real prospect outside Argentina; MSG-001 (WhatsApp templates and costs by country), PAY-002 (Mercado Pago coverage per country), DB-003 (privacy law per country)
+- **Risk:** A country selector alone is cosmetic: provinces, phone normalization, currency, copy, WhatsApp pricing and payments would still assume Argentina.
+- **Acceptance:** Decide per target country: timezone source (country list or device), region list, phone format, currency and tax, templates, payments, legal. Keep the Argentine path unchanged.
+- **Validation:** none now; define when scoped. Do not add a country field to onboarding before then.
+
+## Historical crosswalk
+
+- Legacy **BACKUP-001**, **CI-001** → OPS-002: retain the dated successful rehearsal and workflow changes; obtain fresh exact-ref evidence. Legacy **OBS-001/002/003** → SEC-003 and OPS-001; **OBS-004** → MET-002, deferred until privacy approval.
+- Legacy **SEC-001/019**, **MSG-001/002/003** → MSG-001: do not confuse previously recorded code or provider decisions with this audit's secret scan or current operating state. Legacy **SEC-002/003/004/007/008/009/018** → SEC-002, BOOK-003 and PAY-001. Advisory versions in the earlier record are not this ref's lockfile.
+- Legacy **BOOK-001/003/004** → BOOK-001 (existing retry recovery, exception lock and live-hold filters are evidence, not missing features); legacy **BOOK-002** → BOOK-002 (preserve shipped behavior).
+- Legacy **PRIV-001** and **DB-003** → DB-003 (manual procedure needs reconciliation; retain deferral of automated erasure). Legacy **DB-001/002** → OPS-001; **DB-004** → OPS-002. Legacy **CI-002/003/004** → QA-001; preserve earlier E2E CI deferral unless reconsidered. Legacy **SEO-001/002** remain historical completions; no new task without evidence.
+- `odd/tasks/shops-rbac.md`, `odd/tasks/deposit*.md` and WhatsApp feature records remain specifications and delivery evidence under TEN-002, PAY-001 and MSG-001, not duplicate current audit status.

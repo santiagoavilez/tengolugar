@@ -2,6 +2,8 @@
 
 Guidance for AI agents and contributors working in this repository.
 
+For audit work, start with [STATUS](docs/audit/STATUS.md) and the [canonical backlog](docs/audit/BACKLOG.md). Use the [session checklist](docs/audit/README.md#resume-and-close) to hand off and close.
+
 ## Non-negotiable rule: every feature merged via PR must be documented AND tested — enforced by the pr-guard step of the CI
 
 If a PR changes production source (`apps/*/src/**` or `packages/*/src/**`, excluding test files) it MUST also change:
