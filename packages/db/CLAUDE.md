@@ -77,3 +77,7 @@ For T1, migration generation is deliberately delegated to the parent: **parent: 
 - Import `db` into services (it is injected into repositories).
 - Edit an applied SQL migration; add a new one.
 - Import from `../fulbito`; a copied Fulbbo table still needs `accountId` and this repo's migration flow (ADR 0005).
+
+## Row level security
+
+Every table in `public` must have RLS enabled (no policies): it shields Supabase's Data API roles, while the app's connection role bypasses it, so tenant isolation stays in the repositories. A new table needs its own `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` in its migration; `src/__tests__/integration/rls.integration.test.ts` fails otherwise (TEN-003, `docs/audit/TENANT_ISOLATION.md`).
