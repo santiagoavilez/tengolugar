@@ -58,4 +58,4 @@ export {
   uploadDepositProof,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };
-export { createOpenAISelector } from "./modules/booking/agenda-copilot-openai";
+export { isAgendaCopilotEnabled } from "./modules/booking/agenda-copilot-config";

@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createAgendaCopilotService } from "../agenda-copilot.service";
+
+const caller = {
+  accountId: "account-a",
+  professionalId: "professional-a",
+  userId: "user-a",
+};
+
+const build = (
+  overrides: Partial<Parameters<typeof createAgendaCopilotService>[0]> = {},
+) => {
+  const deps = {
+    selector: () =>
+      vi.fn().mockResolvedValue({
+        calls: [{ name: "get_schedule", arguments: '{"date":"2026-11-02"}' }],
+      }),
+    accounts: {
+      timezoneOf: vi.fn().mockResolvedValue("America/Argentina/Buenos_Aires"),
+    },
+    rateLimit: vi.fn().mockResolvedValue(undefined),
+    day: vi.fn().mockResolvedValue({ bookings: [] }),
+    ...overrides,
+  };
+  return { deps, ask: createAgendaCopilotService(deps) };
+};
+
+describe("agenda copilot service", () => {
+  it("is not found while no selector is configured, before any other work", async () => {
+    const { deps, ask } = build({ selector: () => undefined });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(deps.accounts.timezoneOf).not.toHaveBeenCalled();
+    expect(deps.rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("is not found when the account has no timezone, without spending a rate-limit slot", async () => {
+    const { deps, ask } = build({
+      accounts: { timezoneOf: vi.fn().mockResolvedValue(undefined) },
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(deps.rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("rate limits the user before the model is called", async () => {
+    const select = vi.fn();
+    const { ask } = build({
+      selector: () => select,
+      rateLimit: vi.fn().mockRejectedValue({ code: "TOO_MANY_REQUESTS" }),
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it("reads the caller's tenant for the selected day", async () => {
+    const { deps, ask } = build();
+
+    await expect(ask(caller, "agenda mañana")).resolves.toMatchObject({
+      kind: "schedule",
+      date: "2026-11-02",
+    });
+    expect(deps.rateLimit).toHaveBeenCalledExactlyOnceWith("user-a");
+    expect(deps.day).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      "professional-a",
+      "2026-11-02",
+    );
+  });
+
+  it.each([
+    ["the provider fails", () => Promise.reject(new Error("secret detail"))],
+    [
+      "the model returns invalid arguments",
+      () =>
+        Promise.resolve({
+          calls: [{ name: "get_schedule", arguments: "not json" }],
+        }),
+    ],
+  ])(
+    "maps a failure to a generic unavailable error when %s",
+    async (_, select) => {
+      const { ask } = build({ selector: () => select });
+
+      const error: unknown = await ask(caller, "agenda mañana").catch(
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        message: "No se pudo consultar el asistente.",
+      });
+      expect(String(error)).not.toContain("secret detail");
+    },
+  );
+});

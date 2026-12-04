@@ -2,12 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as RateLimitProcedure from "../../rate-limit/rate-limit.procedure";
-import { getLlmConfig, llmEnv } from "../../../ai/llm-env";
 import {
   callerAs,
   professionalContext,
 } from "../../../testing/professional-caller";
-import { createOpenAISelector } from "../agenda-copilot-openai";
 import { createBookingRouter } from "../booking.router";
 
 const mockService = vi.hoisted(() => ({
@@ -51,67 +49,71 @@ vi.mock("../booking.service", () => ({
 
 const as = callerAs("booking", createBookingRouter());
 
+const stubPreview = (flag: "true" | "false") => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("CI", "");
+  vi.stubEnv("AGENDA_COPILOT_ENABLED", flag);
+  vi.stubEnv("LLM_API_KEY", "synthetic-key");
+  vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
+};
+
+const providerReply = (args: string) =>
+  Response.json({
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          tool_calls: [
+            {
+              type: "function",
+              function: { name: "get_schedule", arguments: args },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
 describe("agenda copilot procedure", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
-  it("bounds a development request and reads the resolved tenant, not model data", async () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL", "");
-    vi.stubEnv("VERCEL_ENV", "");
-    vi.stubEnv("AGENDA_COPILOT_ENABLED", "true");
-    vi.stubEnv("LLM_API_KEY", "synthetic-key");
-    vi.stubEnv("LLM_BASE_URL", undefined);
-    vi.stubEnv("LLM_MODEL", undefined);
-    vi.stubEnv("LLM_REASONING_EFFORT", undefined);
-    vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
-    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
-      ...professionalContext,
-      account: { ...professionalContext.account, id: "account-two" },
-      professional: { id: "professional-two" },
-    });
-    mockService.day.mockResolvedValue({ bookings: [] });
-    const fetchProvider = vi.fn().mockResolvedValue(
-      Response.json({
-        choices: [
-          {
-            finish_reason: "tool_calls",
-            message: {
-              tool_calls: [
-                {
-                  type: "function",
-                  function: {
-                    name: "get_schedule",
-                    arguments: '{"date":"2026-11-02"}',
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      }),
+  it("is not found while the preview is off and never reaches the provider", async () => {
+    stubPreview("false");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
     );
+    const fetchProvider = vi.fn();
     vi.stubGlobal("fetch", fetchProvider);
 
     await expect(
       as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(fetchProvider).not.toHaveBeenCalled();
+  });
 
-    vi.stubEnv("AGENDA_COPILOT_ENABLED", "false");
-    vi.stubEnv("LLM_API_KEY", undefined);
-    const context = {
-      selectAgendaSchedule: createOpenAISelector(
-        getLlmConfig(llmEnv.parse({ LLM_API_KEY: "synthetic-key" })),
-      ),
-    };
+  it("bounds a development request and reads the resolved tenant, not model data", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: { ...professionalContext.account, id: "account-two" },
+      professional: { id: "professional-two" },
+    });
+    mockService.day.mockResolvedValue({ bookings: [] });
+    const fetchProvider = vi
+      .fn()
+      .mockResolvedValue(providerReply('{"date":"2026-11-02"}'));
+    vi.stubGlobal("fetch", fetchProvider);
+
     await expect(
-      as("demo", context).askSchedule({ prompt: "¿Mi agenda mañana?" }),
+      as("demo").askSchedule({ prompt: "¿Mi agenda mañana?" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
-      as("user_2", context).askSchedule({
+      as("user_2").askSchedule({
         prompt: "¿Mi agenda mañana?",
         accountId: "account-one",
       }),
@@ -119,7 +121,7 @@ describe("agenda copilot procedure", () => {
     expect(fetchProvider).not.toHaveBeenCalled();
 
     await expect(
-      as("user_2", context).askSchedule({ prompt: "¿Mi agenda mañana?" }),
+      as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
     ).resolves.toMatchObject({ kind: "schedule", bookings: [] });
     expect(mockService.day).toHaveBeenLastCalledWith(
       "account-two",
@@ -138,6 +140,26 @@ describe("agenda copilot procedure", () => {
       expect.objectContaining({ name: "agendaCopilot" }),
       "user_2",
     );
+  });
+
+  it("hides the provider failure behind a generic unavailable error", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("secret provider detail")),
+    );
+
+    const error: unknown = await as("user_2")
+      .askSchedule({ prompt: "¿Mi agenda mañana?" })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "No se pudo consultar el asistente.",
+    });
+    expect(String(error)).not.toContain("secret provider detail");
   });
 });
 

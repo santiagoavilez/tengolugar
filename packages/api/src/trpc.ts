@@ -14,7 +14,6 @@ import type { AccountAccess } from "@acme/db/access-rules";
 import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
-import type { SelectSchedule } from "./modules/booking/agenda-copilot";
 import { AccessExpiredError, assertAccess } from "./auth/access";
 import { hasCapability } from "./auth/capabilities";
 import { isAdminUser } from "./lib/admin";
@@ -39,19 +38,16 @@ export interface TRPCContext {
   db: typeof db;
   ip: string | null;
   errorTags?: Record<string, string>;
-  selectAgendaSchedule?: SelectSchedule;
 }
 
 export const createTRPCClerkContext = async (
   headers?: Headers,
-  selectAgendaSchedule?: SelectSchedule,
 ): Promise<TRPCContext> => {
   return {
     auth: await clerkAuth(),
     db,
     ip: clientIp(headers),
     errorTags: {},
-    selectAgendaSchedule,
   };
 };
 
