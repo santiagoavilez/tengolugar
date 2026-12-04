@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument -- test helper: procedures are called loosely, as the router tests always did */
 import type { TRPCRouterRecord } from "@trpc/server";
 
+import type { TRPCContext } from "../trpc";
 import { createCallerFactory, createTRPCRouter } from "../trpc";
 
 /** What the mocked account repository resolves for a signed-in professional. */
@@ -19,6 +20,8 @@ export const callerAs = (name: string, router: TRPCRouterRecord) => {
   const createCaller = createCallerFactory(
     createTRPCRouter({ [name]: router }),
   );
-  return (userId: string | null): any =>
-    createCaller({ auth: { userId }, db: {} } as any)[name];
+  return (
+    userId: string | null,
+    context?: Pick<TRPCContext, "selectAgendaSchedule">,
+  ): any => createCaller({ auth: { userId }, db: {}, ...context } as any)[name];
 };

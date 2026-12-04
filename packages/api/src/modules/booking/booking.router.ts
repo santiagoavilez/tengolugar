@@ -1,4 +1,6 @@
 import type { TRPCRouterRecord } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 
 import {
   AttendanceStatsSchema,
@@ -16,15 +18,19 @@ import { isDemoUser } from "../../lib/demo";
 import { createWhatsAppCancellationSender } from "../../lib/whatsapp-cancellation-sender";
 import {
   anyAccessProfessionalProcedure,
+  nonDemoProfessionalProcedure,
   professionalProcedure,
 } from "../../trpc";
+import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
+import { createAgendaCopilot } from "./agenda-copilot";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
 
+const repository = createBookingRepository(db);
 const booking = createBookingService({
-  repository: createBookingRepository(db),
+  repository,
   waitlist: waitlistHooks,
   whatsappCancellation: createWhatsAppCancellationSender({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
@@ -41,6 +47,40 @@ export const clientRecords: ClientRecordsPort = {
 
 export const createBookingRouter = () =>
   ({
+    askSchedule: nonDemoProfessionalProcedure
+      .input(z.object({ prompt: z.string().trim().min(1).max(160) }).strict())
+      .mutation(async ({ ctx, input }) => {
+        const select = ctx.selectAgendaSchedule;
+        if (!select) throw new TRPCError({ code: "NOT_FOUND" });
+
+        const account = await repository.findAccount(ctx.accountId);
+        if (!account) throw new TRPCError({ code: "NOT_FOUND" });
+        await checkUserRateLimit(
+          { name: "agendaCopilot", limit: 8 },
+          ctx.auth.userId,
+        );
+
+        try {
+          const ask = createAgendaCopilot({
+            select,
+            day: booking.day,
+          });
+          return await ask(
+            {
+              accountId: ctx.accountId,
+              professionalId: ctx.professionalId,
+              timezone: account.timezone,
+            },
+            input.prompt,
+          );
+        } catch {
+          // Provider errors may contain the request. Do not forward the cause.
+          throw new TRPCError({
+            code: "SERVICE_UNAVAILABLE",
+            message: "No se pudo consultar el asistente.",
+          });
+        }
+      }),
     day: professionalProcedure
       .input(BookingDaySchema)
       .query(({ ctx, input }) =>
