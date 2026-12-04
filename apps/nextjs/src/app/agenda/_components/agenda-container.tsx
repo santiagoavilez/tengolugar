@@ -8,7 +8,7 @@ import { PageLoader } from "~/app/_components/page-loader";
 import { usePhoneCodePort } from "~/components/use-phone-code-port";
 import { clearDraft, hydrateDraft, readDraft } from "~/lib/onboarding-draft";
 import { useTRPC } from "~/trpc/react";
-import { AgendaCopilot } from "./agenda-copilot";
+import { AgendaCopilotContainer } from "./agenda-copilot-container";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
 import { DraftNotice } from "./draft-notice";
@@ -115,7 +115,7 @@ export function AgendaContainer(props: { agendaCopilotEnabled?: boolean }) {
       <AgendaNav current="agenda" />
       {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding. */}
       <div className="pb-28">
-        {props.agendaCopilotEnabled && <AgendaCopilot />}
+        {props.agendaCopilotEnabled && <AgendaCopilotContainer />}
         <AgendaViews
           timeZone={me.data.account.timezone}
           slotStepMin={me.data.account.slotStepMin}
