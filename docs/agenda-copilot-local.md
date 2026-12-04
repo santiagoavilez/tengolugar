@@ -2,7 +2,7 @@
 
 The preview is off by default. In a local checkout, use the [development setup](../README.md#run-locally) with an isolated PostgreSQL database and a Clerk development account whose schedule contains only synthetic data. Start the web app locally, sign in and open `/agenda`.
 
-Set `LLM_API_KEY` in the root local dotenv or the dev process before starting Next.js. `AGENDA_COPILOT_ENABLED` accepts only `true` or `false` and defaults to `false`. To enable the preview, set it to `true` and restart. Use a key with an approved budget; never commit it or use a `NEXT_PUBLIC_` variable. `OPENAI_API_KEY` is not a fallback.
+The app starts without any copilot setting. To enable the preview, set `AGENDA_COPILOT_ENABLED=true` and `LLM_API_KEY` in the root local dotenv or the dev process, then restart Next.js. `AGENDA_COPILOT_ENABLED` accepts only `true` or `false`; the flag is off when unset. Any `LLM_*` value that is set is validated at startup, but only an enabled preview requires the key. Use a key with an approved budget; never commit it or use a `NEXT_PUBLIC_` variable. `OPENAI_API_KEY` is not a fallback.
 
 Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. Do not send personal data in questions. The server handles clarification and renders the scoped schedule. Each interaction has one request, a 100-output-token cap and an eight-second timeout, and the API limits requests per user.
 
@@ -10,23 +10,23 @@ The schedule labels appointments with the service name (for example, “Barba”
 
 ## Vercel configuration
 
-Set these server-only variables in **Production** and **Preview**:
+The preview never runs on Vercel, so none of these are needed there. If you set them anyway, they are server-only and validated at startup:
 
 | Variable               | Requirement                                                    |
 | ---------------------- | -------------------------------------------------------------- |
-| `LLM_API_KEY`          | Required; never commit the value.                              |
+| `LLM_API_KEY`          | Required only when the preview is enabled; never commit it.   |
 | `LLM_BASE_URL`         | Optional; defaults to `https://api.openai.com/v1`.             |
 | `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                            |
 | `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls. |
 
-Startup validates the key even when the preview is off. These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users. Only Next.js server code reads the validated settings. The browser receives an availability boolean, and tRPC gets a server-side selector only when the preview is available. The regular agenda never makes a model request.
+These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires a development process, no Vercel or CI markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
 
 ## Verify
 
 Run deterministic API and UI cases without a model or Clerk account:
 
 ```bash
-pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.test.ts src/modules/booking/__tests__/booking.router.test.ts
+pnpm --filter @acme/api exec vitest run src/modules/booking
 pnpm --filter @acme/nextjs exec vitest run src/app/agenda/__tests__/agenda-copilot.test.tsx
 ```
 

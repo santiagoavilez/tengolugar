@@ -16,23 +16,6 @@ const whatsAppCredential = whatsAppCodeOn
   ? inProduction(z.string().min(1))
   : z.string().min(1).optional();
 
-const isLint = process.env.npm_lifecycle_event === "lint";
-export const envValidationSkipped = !!process.env.CI || isLint;
-
-const agendaCopilotEnv = {
-  ...llmEnv.shape,
-  AGENDA_COPILOT_ENABLED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
-};
-
-// Vercel builds set CI=1. Validate the new LLM settings there without changing
-// the existing CI bypass for unrelated variables.
-if (onVercel && process.env.CI && !isLint) {
-  createEnv({ server: agendaCopilotEnv, experimental__runtimeEnv: {} });
-}
-
 export const env = createEnv({
   extends: [vercel()],
   shared: {
@@ -45,7 +28,9 @@ export const env = createEnv({
    * misconfigured deployment is caught before it serves traffic.
    */
   server: {
-    ...agendaCopilotEnv,
+    // Local-only agenda copilot: validated when set, never required (docs/agenda-copilot-local.md).
+    ...llmEnv.partial().shape,
+    AGENDA_COPILOT_ENABLED: z.enum(["true", "false"]).optional(),
     VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),
@@ -120,5 +105,6 @@ export const env = createEnv({
     NEXT_PUBLIC_ACCESS_WHATSAPP: process.env.NEXT_PUBLIC_ACCESS_WHATSAPP,
   },
   // CI builds run with placeholder values; `lint` must not need a real env.
-  skipValidation: envValidationSkipped,
+  skipValidation:
+    !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 });
