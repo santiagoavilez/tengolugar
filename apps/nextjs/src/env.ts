@@ -2,6 +2,8 @@ import { createEnv } from "@t3-oss/env-nextjs";
 import { vercel } from "@t3-oss/env-nextjs/presets-zod";
 import { z } from "zod";
 
+import { llmEnv } from "@acme/api/llm-env";
+
 // Vercel production only (not previews or local builds): a missing value there
 // fails the build instead of a feature breaking silently in front of clients.
 const isProductionDeploy = process.env.VERCEL_ENV === "production";
@@ -13,6 +15,23 @@ const whatsAppCodeOn = process.env.WHATSAPP_BOOKING_CODE === "true";
 const whatsAppCredential = whatsAppCodeOn
   ? inProduction(z.string().min(1))
   : z.string().min(1).optional();
+
+const isLint = process.env.npm_lifecycle_event === "lint";
+export const envValidationSkipped = !!process.env.CI || isLint;
+
+const agendaCopilotEnv = {
+  ...llmEnv.shape,
+  AGENDA_COPILOT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+};
+
+// Vercel builds set CI=1. Validate the new LLM settings there without changing
+// the existing CI bypass for unrelated variables.
+if (onVercel && process.env.CI && !isLint) {
+  createEnv({ server: agendaCopilotEnv, experimental__runtimeEnv: {} });
+}
 
 export const env = createEnv({
   extends: [vercel()],
@@ -26,6 +45,7 @@ export const env = createEnv({
    * misconfigured deployment is caught before it serves traffic.
    */
   server: {
+    ...agendaCopilotEnv,
     VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),
@@ -100,6 +120,5 @@ export const env = createEnv({
     NEXT_PUBLIC_ACCESS_WHATSAPP: process.env.NEXT_PUBLIC_ACCESS_WHATSAPP,
   },
   // CI builds run with placeholder values; `lint` must not need a real env.
-  skipValidation:
-    !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+  skipValidation: envValidationSkipped,
 });
