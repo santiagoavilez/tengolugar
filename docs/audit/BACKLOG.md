@@ -5,6 +5,7 @@ This is the only current audit task state. Historical [production readiness back
 Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FINDINGS.md) for observed evidence and [VALIDATION.md](VALIDATION.md) for execution constraints. No follow-up implementation is authorized by this file.
 
 <a id="aud-000"></a>
+
 ### AUD-000 — Review the Phase 0 handoff
 
 - **State / priority / effort:** REVIEW / P1 / S
@@ -15,6 +16,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git status --short; git diff --check (plus structural readback of untracked Markdown).
 
 <a id="sec-003"></a>
+
 ### SEC-003 — Remove booking credentials and personal data from telemetry
 
 - **State / priority / effort:** REVIEW / P0 / M
@@ -26,6 +28,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence:** Synthetic regression tests cover booking-token paths, phone redaction in request errors, retained breadcrumbs and notification-failure logs. Source now replaces token segments with `[token]`, removes phone/email patterns and sensitive breadcrumb fields, and logs only notice kind plus exception class. Runtime validation was not run; Claude owns the named test suites.
 
 <a id="sec-001"></a>
+
 ### SEC-001 — Scan intended publication scope without disclosing secrets
 
 - **State / priority / effort:** REVIEW / P0 / M
@@ -37,6 +40,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence:** [Redacted scan](SECRET_SCAN.md) covered the working tree and 295 reachable local commits. No credential confirmed in Git; credential material in the ignored local dotenv did not match other scanned text. Owner review of historical candidates, possible personal data, images and release/CI artifacts remains a publication gate.
 
 <a id="ten-001"></a>
+
 ### TEN-001 — Verify tenant authorization at every private boundary
 
 - **State / priority / effort:** REVIEW / P0 / L
@@ -48,36 +52,43 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence:** Static [tenant isolation inventory](TENANT_ISOLATION.md): 47 boundaries, 42 OK, 2 GAP, 3 NEEDS-DECISION; no cross-tenant read or write path found. Every private procedure takes `accountId`/`professionalId` from `professionalProcedure`, and every professional-owned repository query filters by both. Added `packages/api/src/__tests__/org-procedure.test.ts` (no org, insufficient and unknown role, signed out; 6 pass). Leftovers: [TEN-003](#ten-003), [TEN-004](#ten-004), [TEN-005](#ten-005); shop roles stay with [TEN-002](#ten-002). Integration and e2e suites were not run for this task.
 
 <a id="sec-002"></a>
+
 ### SEC-002 — Close application security release gaps after focused review
 
-- **State / priority / effort:** TODO / P0 / L
+- **State / priority / effort:** IN_PROGRESS / P0 / L
 - **Relevant files:** `apps/nextjs/src/middleware.ts`, `apps/nextjs/src/app/api/`, `apps/nextjs/src/lib/security-headers.ts`, `packages/api/src/trpc.ts`, `pnpm-lock.yaml`
 - **Dependencies:** AUD-000; coordinate SEC-003, TEN-001, BOOK-003, PAY-001 and MSG-001 rather than re-fixing them
 - **Risk:** Report-only CSP does not enforce policy; unsafe tightening can break existing integrations. Advisory applicability and live controls unverified.
 - **Acceptance:** Inventory middleware exceptions and auth/origin/upload/redirect/cron boundaries, scope applicability of current dependency advisories and confirm residual risk with synthetic negative checks; require explicit disposition for release blockers.
 - **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm audit --prod (authorized network, review output before sharing).
+- **Evidence (2026-12-03):** Middleware, CSP and public API controls inventoried in the [session log](sessions/2026-12-03-02.md#sec-002-public-api-review). No new access-control blocker found in the routes reviewed. The demo reset route's mocked authorization regression test [passed both cases](VALIDATION.md#follow-up-verification). The authorized npm audit found 11 advisories in five packages; see [first-pass triage](sessions/2026-12-03-02.md#production-advisory-triage). No dependency or live configuration changes were made.
 
 <a id="book-001"></a>
+
 ### BOOK-001 — Revalidate booking and deposit transitions under concurrency
 
-- **State / priority / effort:** TODO / P0 / M
+- **State / priority / effort:** REVIEW / P0 / M
 - **Relevant files:** `packages/db/migrations/0001_booking_no_overlap.sql`, `packages/api/src/modules/{booking,availability,public-booking,schedule,deposit}/`
 - **Dependencies:** AUD-000, QA-001 integration prerequisites
 - **Risk:** Availability is advisory; DB exclusion does not independently define expiry, reschedule, hold or exception policy.
 - **Acceptance:** Real Postgres proves one winner, adjacent slots, transaction-guarded reschedule/exception/expiry transitions, repeat requests and tenant/timezone cases. Retain half-open instant ranges and existing constraint; no schema rewrite without a demonstrated failure.
 - **Validation:** pnpm test:integration; pnpm --filter @acme/api test.
+- **Evidence (2026-12-03):** Six focused PostgreSQL suites initially passed (114 tests). Added four deterministic cases for receipt upload versus expiry and staff approval versus receipt replacement, covering both write orders. Both affected suites passed (20 tests total), API typecheck passed, and the scoped Gentle AI review approved without findings. The tests are in their own follow-up commit (`5e4b8ca`). See the [coverage audit](sessions/2026-12-03-03.md#mixed-operation-regressions). No application or migration changes.
 
 <a id="qa-001"></a>
+
 ### QA-001 — Record a reproducible local and CI baseline
 
-- **State / priority / effort:** TODO / P1 / M
+- **State / priority / effort:** IN_PROGRESS / P1 / M
 - **Relevant files:** `docs/audit/VALIDATION.md`, `package.json`, `.github/workflows/ci.yml`, `docker-compose.dev.yml`, `docker-compose.test.yml`, `apps/nextjs/playwright.config.ts`
 - **Dependencies:** Claude execution handoff; isolated DB/Clerk test environment; no production targets
 - **Risk:** Harness drops schemas and teardown removes volumes; low memory can produce an incomplete baseline; postinstall resolves Sherif.
 - **Acceptance:** Run manifest-backed commands in small sequential batches; document exit codes and classify pre-existing failures versus environment limitations; no inferred pass.
 - **Validation:** Execute approved rows in VALIDATION.md on the audited ref.
+- **Evidence (2026-12-03):** Verified a successful [PR #99 CI run](https://github.com/santiagoavilez/turno-barberia/actions/runs/47157169103) for head `af73fab`, whose tree matches merge commit `85e3d96`. The historical broad local baseline has no exact revision or platform recorded; browser E2E are not covered by this CI run. See the [QA-001 handoff](sessions/2026-12-03-04.md).
 
 <a id="db-003"></a>
+
 ### DB-003 — Reconcile the manual privacy procedure with now-stored data
 
 - **State / priority / effort:** TODO / P1 / M
@@ -88,6 +99,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git diff --check; walkthrough with synthetic case, and pnpm test:integration only if implementation later changes.
 
 <a id="pay-001"></a>
+
 ### PAY-001 — Verify transfer receipt privacy, lifecycle and cleanup
 
 - **State / priority / effort:** TODO / P1 / M
@@ -98,6 +110,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; pnpm test:e2e (deposit spec in isolated setup).
 
 <a id="msg-001"></a>
+
 ### MSG-001 — Verify WhatsApp proof, delivery safeguards and spend
 
 - **State / priority / effort:** TODO / P1 / M
@@ -108,6 +121,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm --filter @acme/api test; pnpm test:integration; pnpm --filter @acme/nextjs test.
 
 <a id="met-001"></a>
+
 ### MET-001 — Separate estimated service revenue from money collected
 
 - **State / priority / effort:** TODO / P1 / M
@@ -118,6 +132,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm --filter @acme/api test; pnpm --filter @acme/nextjs test; pnpm test:integration.
 
 <a id="prc-001"></a>
+
 ### PRC-001 — Align beta copy and access policy before measuring plan usage
 
 - **State / priority / effort:** TODO / P1 / M
@@ -128,6 +143,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm --filter @acme/db test.
 
 <a id="ops-001"></a>
+
 ### OPS-001 — Verify incident signals and bounded high-traffic queries
 
 - **State / priority / effort:** TODO / P1 / M
@@ -138,6 +154,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; authorized read-only plan inspection of synthetic data only.
 
 <a id="ops-002"></a>
+
 ### OPS-002 — Verify current recovery and exact-revision deploy evidence
 
 - **State / priority / effort:** TODO / P1 / M
@@ -148,6 +165,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git diff --check; review workflow linkage and isolated rehearsal; pnpm test:integration for local migration compatibility.
 
 <a id="oss-001"></a>
+
 ### OSS-001 — Approve code and asset rights, license and release scope
 
 - **State / priority / effort:** BLOCKED / P0 / M
@@ -158,6 +176,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git ls-files -- 'LICENSE*' 'COPYING*' 'NOTICE*' 'SECURITY.md'; redacted rights inventory review.
 
 <a id="oss-002"></a>
+
 ### OSS-002 — Prepare release-safe contributor docs and private reporting
 
 - **State / priority / effort:** TODO / P1 / M
@@ -168,6 +187,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git diff --check; fresh-checkout review using approved VALIDATION.md rows.
 
 <a id="ten-002"></a>
+
 ### TEN-002 — Validate staff permissions and ownership before a center slice
 
 - **State / priority / effort:** BLOCKED / P1 / M
@@ -178,6 +198,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git diff --check; plan the later pnpm test:integration and role-based pnpm test:e2e scenarios.
 
 <a id="ten-003"></a>
+
 ### TEN-003 — Decide database defense in depth for tenant isolation
 
 - **State / priority / effort:** REVIEW / P2 / M
@@ -191,6 +212,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git diff --check; later pnpm test:integration if a role or policy change is approved.
 
 <a id="ten-004"></a>
+
 ### TEN-004 — Pin that shop accounts never resolve as individual professionals
 
 - **State / priority / effort:** REVIEW / P2 / S
@@ -202,18 +224,21 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration.
 
 <a id="ten-005"></a>
+
 ### TEN-005 — Harden low-severity ownership edges (photo ids, demo reset, onboarding draft)
 
-- **State / priority / effort:** IN_PROGRESS / P3 / S
-- **Done (2026-12-03):** `isUnderPrefix` (`lib/photo-upload.ts`) rejects `..` segments in photo ids (account and gallery services, unit tests); `resetDemo` now refuses when the demo user owns a barber whose slug is not the demo slug (integration test, RED then GREEN). **Pending:** key the onboarding draft per Clerk user.
+- **State / priority / effort:** REVIEW / P3 / S
+- **Done (2026-12-03):** `isUnderPrefix` (`lib/photo-upload.ts`) rejects `..` segments in photo ids (account and gallery services, unit tests); `resetDemo` now refuses when the demo user owns a barber whose slug is not the demo slug (integration test, RED then GREEN).
+- **Deferred by owner (2026-12-03):** Keep the anonymous `/empezar` draft flow unchanged. A leftover draft can be reused on a shared browser profile; revisit if that scenario becomes common. The deferral applies only to the draft, not to the photo and demo changes under review.
 - **Accepted risk (owner, 2026-12-03, adversarial review):** the `resetDemo` guard proves the owner holds only the `demo` slug, not that the account is a seeded demo; a real account that claimed `demo` before it was reserved (`9ccaa82`) and was then set as `DEMO_CLERK_USER_ID` would be replaced. Production checked read-only: the only `demo` professional is the seeded individual account (created 2026-12-03 07:00 UTC), so it does not apply today. A demo marker column was rejected as speculative.
 - **Relevant files:** `packages/api/src/modules/account/account.service.ts`, `packages/api/src/modules/gallery/gallery.service.ts`, `packages/api/src/modules/demo/demo.repository.ts`, `apps/nextjs/src/lib/onboarding-draft.ts`
 - **Dependencies:** none; Cloudinary path behavior to confirm in a test environment
 - **Risk:** Photo ownership is a `startsWith` prefix check that accepts `..` segments (whether Cloudinary treats them literally is not verified). `resetDemo` deletes every account owned by `DEMO_CLERK_USER_ID`, so a mis-set variable pointing at a real user deletes that account. The onboarding draft key is not per Clerk user, so a shared browser can show one user's draft to another.
-- **Acceptance:** Reject public ids with `..` or empty segments (unit test); decide whether `resetDemo` must also require the `demo` slug before deleting; key or clear the draft per user. Each change ships with its test.
+- **Acceptance:** Reject public ids with `..` or empty segments (unit test); decide whether `resetDemo` must also require the `demo` slug before deleting. Each implemented change ships with its test; draft isolation is outside the current scope.
 - **Validation:** pnpm --filter @acme/api test; pnpm --filter @acme/nextjs test.
 
 <a id="book-002"></a>
+
 ### BOOK-002 — Preserve historical visits when policy changes
 
 - **State / priority / effort:** TODO / P2 / S
@@ -224,6 +249,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm --filter @acme/api test; pnpm test:e2e (history spec in isolated setup).
 
 <a id="book-003"></a>
+
 ### BOOK-003 — Review public booking and manage-link safety/UX
 
 - **State / priority / effort:** TODO / P1 / M
@@ -234,6 +260,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm --filter @acme/nextjs test; pnpm --filter @acme/api test; pnpm test:e2e (isolated).
 
 <a id="met-002"></a>
+
 ### MET-002 — Define low-data activation, retention and unit economics
 
 - **State / priority / effort:** TODO / P2 / M
@@ -246,6 +273,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 <a id="arc-000"></a>
 <a id="arc-001"></a>
 <a id="arc-002"></a>
+
 ### ARC-000 / ARC-001 / ARC-002 — Use existing slices, build provider seams only for proven needs
 
 - **State / priority / effort:** DEFERRED / P2 / M
@@ -257,6 +285,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 <a id="prc-002"></a>
 <a id="pay-002"></a>
+
 ### PRC-002 / PAY-002 — Separate SaaS billing from any future payment integration
 
 - **State / priority / effort:** DEFERRED / P2 / L
@@ -269,6 +298,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 <a id="arc-003"></a>
 <a id="msg-002"></a>
 <a id="oss-003"></a>
+
 ### ARC-003 / MSG-002 / OSS-003 — Defer portability, automation and sponsorship bets
 
 - **State / priority / effort:** DEFERRED / P3 / M
