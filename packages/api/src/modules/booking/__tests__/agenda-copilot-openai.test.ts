@@ -117,7 +117,7 @@ describe("agenda copilot provider", () => {
       model: "configured-model",
       reasoning_effort: "low",
       store: false,
-      max_completion_tokens: 100,
+      max_completion_tokens: 4_000,
       parallel_tool_calls: false,
       tools: COPILOT_TOOLS,
       messages: buildCopilotMessages({
@@ -178,4 +178,31 @@ describe("agenda copilot provider", () => {
     expect(log).toHaveBeenCalledOnce();
     expect(JSON.stringify(log.mock.calls)).not.toContain("private");
   });
+
+  it.each([
+    ["none", 100],
+    ["medium", 4_000],
+  ] as const)(
+    "caps the output at %s reasoning effort at %i tokens",
+    async (reasoningEffort, cap) => {
+      vi.spyOn(console, "info").mockImplementation(() => undefined);
+      const fetchProvider = vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ choices: [{ finish_reason: "stop", message: {} }] }),
+        );
+      vi.stubGlobal("fetch", fetchProvider);
+
+      await createOpenAISelector({ ...config, reasoningEffort })(
+        "Agenda",
+        "2026-12-04",
+      );
+
+      const request = fetchProvider.mock.calls[0]?.[1] as { body: string };
+      expect(JSON.parse(request.body)).toMatchObject({
+        reasoning_effort: reasoningEffort,
+        max_completion_tokens: cap,
+      });
+    },
+  );
 });

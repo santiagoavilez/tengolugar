@@ -4,7 +4,7 @@ The preview is off by default. In a local checkout, use the [development setup](
 
 The app starts without any copilot setting. To enable the preview, set `AGENDA_COPILOT_ENABLED=true` and `LLM_API_KEY` in the root local dotenv or the dev process, then restart Next.js. `AGENDA_COPILOT_ENABLED` accepts only `true` or `false`; the flag is off when unset. Any `LLM_*` value that is set is validated at startup, but only an enabled preview requires the key. Use a key with an approved budget; never commit it or use a `NEXT_PUBLIC_` variable. `OPENAI_API_KEY` is not a fallback.
 
-Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. Do not send personal data in questions. The server handles clarification and renders the scoped schedule. Each interaction has one request, a 100-output-token cap and an eight-second timeout, and the API limits requests per user.
+Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. Do not send personal data in questions. The server handles clarification and renders the scoped schedule. Each interaction has one request, an output cap of 100 tokens (4,000 when `LLM_REASONING_EFFORT` is not `none`, because reasoning tokens count against it) and an eight-second timeout, and the API limits requests per user.
 
 The schedule labels appointments with the service name (for example, “Barba”), or “Turno” when there is no service name. Blocks still show “Bloqueo”. Service names are shown to the signed-in professional only; they are not sent to the model.
 
@@ -17,7 +17,7 @@ The preview never runs on Vercel, so none of these are needed there. If you set 
 | `LLM_API_KEY`          | Required only when the preview is enabled; never commit it.   |
 | `LLM_BASE_URL`         | Optional; defaults to `https://api.openai.com/v1`.             |
 | `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                            |
-| `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls. |
+| `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls; other values raise the output cap. |
 
 These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires a development process, no Vercel or CI markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
 
