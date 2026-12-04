@@ -55,7 +55,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### SEC-002 — Close application security release gaps after focused review
 
-- **State / priority / effort:** IN_PROGRESS / P0 / L
+- **State / priority / effort:** DEFERRED / P0 / L
+- **Deferred by owner (2026-12-04):** Pause remediation. This does not waive the release gate. Resume with the verified Next.js 15.5.29 patch for the three known Next.js advisories; its PostCSS 8.4.31 pin is unchanged and needs separate disposition.
 - **Relevant files:** `apps/nextjs/src/middleware.ts`, `apps/nextjs/src/app/api/`, `apps/nextjs/src/lib/security-headers.ts`, `packages/api/src/trpc.ts`, `pnpm-lock.yaml`
 - **Dependencies:** AUD-000; coordinate SEC-003, TEN-001, BOOK-003, PAY-001 and MSG-001 rather than re-fixing them
 - **Risk:** Report-only CSP does not enforce policy; unsafe tightening can break existing integrations. Advisory applicability and live controls unverified.
@@ -81,11 +82,11 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 - **State / priority / effort:** IN_PROGRESS / P1 / M
 - **Relevant files:** `docs/audit/VALIDATION.md`, `package.json`, `.github/workflows/ci.yml`, `docker-compose.dev.yml`, `docker-compose.test.yml`, `apps/nextjs/playwright.config.ts`
-- **Dependencies:** Claude execution handoff; isolated DB/Clerk test environment; no production targets
+- **Dependencies:** Isolated DB/Clerk environment for browser E2E; no production targets
 - **Risk:** Harness drops schemas and teardown removes volumes; low memory can produce an incomplete baseline; postinstall resolves Sherif.
 - **Acceptance:** Run manifest-backed commands in small sequential batches; document exit codes and classify pre-existing failures versus environment limitations; no inferred pass.
 - **Validation:** Execute approved rows in VALIDATION.md on the audited ref.
-- **Evidence (2026-12-03):** Verified a successful [PR #99 CI run](https://github.com/santiagoavilez/turno-barberia/actions/runs/47157169103) for head `af73fab`, whose tree matches merge commit `85e3d96`. The historical broad local baseline has no exact revision or platform recorded; browser E2E are not covered by this CI run. See the [QA-001 handoff](sessions/2026-12-03-04.md).
+- **Evidence (2026-12-03):** The [PR #100 non-browser baseline](VALIDATION.md#qa-001-pr-100-and-current-main) covers the same Git tree as `main` at `7bf220e`. PR CI passed; local evidence records 1,767 unit tests across runs, 242 PostgreSQL integration tests, and a 3/3 build. No tests were rerun on the merge SHA. The owner deferred a fresh browser E2E run on 2026-12-04 due to local memory pressure. Existing local Playwright and owner manual preproduction checks are unchanged; see the [isolation checks](sessions/2026-12-03-05.md#next-step) before resuming.
 
 <a id="db-003"></a>
 
@@ -282,6 +283,15 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Risk:** Wider interfaces, PK churn or duplicate identities add risk and coupling.
 - **Acceptance:** If needed, localize an actual change to a slice; prove boundary, regression coverage and no new cycles; preserve existing providers and Account identity.
 - **Validation:** git diff --check; pnpm --filter @acme/api test; pnpm test:integration for persistence changes.
+
+<a id="arc-004"></a>
+
+### ARC-004 — Audit local Compose with Clerk development only
+
+- **State / priority / effort:** IN_PROGRESS / P1 / M (audit only)
+- **Acceptance:** From a fresh checkout, launch interactive development through Compose in under 10 minutes with only Clerk development as an external account. Use deterministic local PostgreSQL fixtures for two organizations and three professionals; prove tenant isolation with no Clerk keys, account or calls in CI/evals. Keep production behavior and providers unchanged. Stop and re-scope if the work would exceed about three workdays.
+- **Evidence (2026-12-04):** [Provider inventory and audit handoff](sessions/2026-12-04-01.md) separate existing support from required proof. Compose currently starts only PostgreSQL. The schema supports multiple professionals per shop, but the private shop resolver and UI are not wired. Confirm the required signed-in flow before implementing.
+- **Out of scope:** Production provider replacement, application auth bypasses, generic adapters, and shop product features not separately authorized.
 
 <a id="prc-002"></a>
 <a id="pay-002"></a>
