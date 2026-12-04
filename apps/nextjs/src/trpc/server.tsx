@@ -6,6 +6,7 @@ import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import type { AppRouter } from "@acme/api";
 import { appRouter, createTRPCClerkContext } from "@acme/api";
 
+import { selectAgendaSchedule } from "~/lib/agenda-copilot-config";
 import { createQueryClient } from "./query-client";
 
 /**
@@ -13,7 +14,7 @@ import { createQueryClient } from "./query-client";
  * Component.
  */
 const createContext = cache(async () => {
-  return createTRPCClerkContext();
+  return createTRPCClerkContext(undefined, selectAgendaSchedule);
 });
 
 const getQueryClient = cache(createQueryClient);

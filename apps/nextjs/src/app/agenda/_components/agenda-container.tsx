@@ -8,6 +8,7 @@ import { PageLoader } from "~/app/_components/page-loader";
 import { usePhoneCodePort } from "~/components/use-phone-code-port";
 import { clearDraft, hydrateDraft, readDraft } from "~/lib/onboarding-draft";
 import { useTRPC } from "~/trpc/react";
+import { AgendaCopilot } from "./agenda-copilot";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
 import { DraftNotice } from "./draft-notice";
@@ -16,7 +17,7 @@ import { cloudName, linkHost } from "./public-config";
 
 const getStorage = () => window.localStorage;
 
-export function AgendaContainer() {
+export function AgendaContainer(props: { agendaCopilotEnabled?: boolean }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const me = useQuery(trpc.account.me.queryOptions());
@@ -114,6 +115,7 @@ export function AgendaContainer() {
       <AgendaNav current="agenda" />
       {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding. */}
       <div className="pb-28">
+        {props.agendaCopilotEnabled && <AgendaCopilot />}
         <AgendaViews
           timeZone={me.data.account.timezone}
           slotStepMin={me.data.account.slotStepMin}

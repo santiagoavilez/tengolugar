@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createTRPCClerkContext } from "@acme/api";
+
+import { selectAgendaSchedule } from "~/lib/agenda-copilot-config";
 import { POST } from "../route";
 
 const { fetchRequestHandler } = vi.hoisted(() => ({
-  fetchRequestHandler: vi.fn(),
+  fetchRequestHandler:
+    vi.fn<
+      (opts: { createContext: () => Promise<unknown> }) => Promise<Response>
+    >(),
 }));
 
 vi.mock("@trpc/server/adapters/fetch", () => ({ fetchRequestHandler }));
@@ -11,6 +17,9 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 vi.mock("@acme/api", () => ({
   appRouter: {},
   createTRPCClerkContext: vi.fn(),
+}));
+vi.mock("~/lib/agenda-copilot-config", () => ({
+  selectAgendaSchedule: vi.fn(),
 }));
 vi.mock("~/env", () => ({
   env: {
@@ -45,6 +54,20 @@ describe("tRPC origin check", () => {
 
   it("serves requests without an Origin (server to server)", async () => {
     expect((await post()).status).toBe(200);
+  });
+
+  it("passes the configured server selector into the request context", async () => {
+    const request = new Request("https://tengolugar.example/api/trpc/x", {
+      method: "POST",
+    });
+    await POST(request);
+    const createContext = fetchRequestHandler.mock.calls[0]?.[0].createContext;
+    if (!createContext) throw new Error("Expected the tRPC context factory");
+    await createContext();
+    expect(createTRPCClerkContext).toHaveBeenCalledWith(
+      request.headers,
+      selectAgendaSchedule,
+    );
   });
 
   it.each([

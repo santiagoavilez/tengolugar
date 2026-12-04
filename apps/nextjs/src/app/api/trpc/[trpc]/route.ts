@@ -4,6 +4,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter, createTRPCClerkContext } from "@acme/api";
 
 import { env } from "~/env";
+import { selectAgendaSchedule } from "~/lib/agenda-copilot-config";
 import { trpcErrorLog, trpcErrorTags } from "~/lib/trpc-error-log";
 
 // Same-origin requests carry no CORS needs; this only rejects browser requests
@@ -33,7 +34,8 @@ const handler = async (req: Request) => {
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createTRPCClerkContext(req.headers),
+    createContext: () =>
+      createTRPCClerkContext(req.headers, selectAgendaSchedule),
     onError({ error, path, input, ctx }) {
       const log = trpcErrorLog(error, path);
       if (!log) return;
