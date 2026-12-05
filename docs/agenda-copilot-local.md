@@ -19,7 +19,7 @@ The preview never runs on Vercel, so none of these are needed there. If you set 
 | `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                            |
 | `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls; other values raise the output cap. |
 
-These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires a development process, no Vercel or CI markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
+These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires `NODE_ENV=development`, no Vercel markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
 
 ## Verify
 

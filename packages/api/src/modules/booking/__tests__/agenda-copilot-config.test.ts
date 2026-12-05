@@ -19,7 +19,6 @@ describe("agenda copilot availability", () => {
     { name: "in test", vars: { NODE_ENV: "test" } },
     { name: "on Vercel", vars: { VERCEL: "1" } },
     { name: "in a Vercel environment", vars: { VERCEL_ENV: "preview" } },
-    { name: "in CI", vars: { CI: "1" } },
   ])("is off when $name", ({ vars }) => {
     expect(isAgendaCopilotEnabled({ ...DEV, ...vars })).toBe(false);
   });
@@ -35,7 +34,6 @@ describe("configured selector", () => {
 
   it("fails loudly when the preview is on but the key is missing", () => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("CI", "");
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("VERCEL_ENV", "");
     vi.stubEnv("AGENDA_COPILOT_ENABLED", "true");

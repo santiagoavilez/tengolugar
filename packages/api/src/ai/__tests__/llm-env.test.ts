@@ -34,4 +34,19 @@ describe("LLM config", () => {
       ["LLM_REASONING_EFFORT"],
     ]);
   });
+
+  it("treats blank settings as not set", () => {
+    const env = llmEnv.parse({
+      LLM_API_KEY: "configured-key",
+      LLM_BASE_URL: "",
+      LLM_MODEL: "",
+      LLM_REASONING_EFFORT: "",
+    });
+    expect(getLlmConfig(env)).toMatchObject({
+      baseURL: "https://api.openai.com/v1",
+      model: "gpt-6-luna",
+      reasoningEffort: "none",
+    });
+    expect(() => llmEnv.parse({ LLM_API_KEY: "" })).toThrow("LLM_API_KEY");
+  });
 });

@@ -129,4 +129,18 @@ describe("env validation", () => {
     );
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).toContain(name);
   });
+
+  it("treats blank copilot settings as not set, even in production", async () => {
+    const { env } = await loadEnv({
+      ...PRODUCTION,
+      AGENDA_COPILOT_ENABLED: "",
+      LLM_API_KEY: "",
+      LLM_BASE_URL: "",
+      LLM_MODEL: "",
+      LLM_REASONING_EFFORT: "",
+    });
+    expect(env.AGENDA_COPILOT_ENABLED).toBeUndefined();
+    expect(env.LLM_API_KEY).toBeUndefined();
+    expect(env.LLM_BASE_URL).toBeUndefined();
+  });
 });

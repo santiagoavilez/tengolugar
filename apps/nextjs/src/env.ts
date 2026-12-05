@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-nextjs";
 import { vercel } from "@t3-oss/env-nextjs/presets-zod";
 import { z } from "zod";
 
-import { llmEnv } from "@acme/api/llm-env";
+import { blankAsUndefined, llmEnv } from "@acme/api/llm-env";
 
 // Vercel production only (not previews or local builds): a missing value there
 // fails the build instead of a feature breaking silently in front of clients.
@@ -11,6 +11,10 @@ const inProduction = <T extends z.ZodTypeAny>(schema: T) =>
   isProductionDeploy ? schema : schema.optional();
 // Any Vercel build (production or preview); Vercel sets VERCEL=1.
 const onVercel = process.env.VERCEL === "1";
+// Copilot settings are optional and a blank entry counts as unset, so they can
+// never stop a deploy that does not use the copilot.
+const optionalWhenBlank = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(blankAsUndefined, schema.optional());
 const whatsAppCodeOn = process.env.WHATSAPP_BOOKING_CODE === "true";
 const whatsAppCredential = whatsAppCodeOn
   ? inProduction(z.string().min(1))
@@ -29,8 +33,11 @@ export const env = createEnv({
    */
   server: {
     // Local-only agenda copilot: validated when set, never required (docs/agenda-copilot-local.md).
-    ...llmEnv.partial().shape,
-    AGENDA_COPILOT_ENABLED: z.enum(["true", "false"]).optional(),
+    LLM_API_KEY: optionalWhenBlank(llmEnv.shape.LLM_API_KEY),
+    LLM_BASE_URL: optionalWhenBlank(llmEnv.shape.LLM_BASE_URL),
+    LLM_MODEL: optionalWhenBlank(llmEnv.shape.LLM_MODEL),
+    LLM_REASONING_EFFORT: optionalWhenBlank(llmEnv.shape.LLM_REASONING_EFFORT),
+    AGENDA_COPILOT_ENABLED: optionalWhenBlank(z.enum(["true", "false"])),
     VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),

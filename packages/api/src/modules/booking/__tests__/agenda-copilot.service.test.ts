@@ -37,6 +37,23 @@ describe("agenda copilot service", () => {
     expect(deps.rateLimit).not.toHaveBeenCalled();
   });
 
+  it("maps a selector configuration failure to the generic unavailable error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { deps, ask } = build({
+      selector: () => {
+        throw new Error("LLM_API_KEY is required");
+      },
+    });
+
+    const error: unknown = await ask(caller, "agenda mañana").catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(String(error)).not.toContain("LLM_API_KEY");
+    expect(deps.accounts.timezoneOf).not.toHaveBeenCalled();
+    expect(deps.rateLimit).not.toHaveBeenCalled();
+  });
+
   it("is not found when the account has no timezone, without spending a rate-limit slot", async () => {
     const { deps, ask } = build({
       accounts: { timezoneOf: vi.fn().mockResolvedValue(undefined) },

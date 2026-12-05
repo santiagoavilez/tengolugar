@@ -53,7 +53,6 @@ const stubPreview = (flag: "true" | "false") => {
   vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("VERCEL", "");
   vi.stubEnv("VERCEL_ENV", "");
-  vi.stubEnv("CI", "");
   vi.stubEnv("AGENDA_COPILOT_ENABLED", flag);
   vi.stubEnv("LLM_API_KEY", "synthetic-key");
   vi.stubEnv("DEMO_CLERK_USER_ID", "demo");

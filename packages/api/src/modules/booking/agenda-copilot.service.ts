@@ -3,6 +3,12 @@ import { TRPCError } from "@trpc/server";
 import type { SelectSchedule } from "./agenda-copilot";
 import { createAgendaCopilot } from "./agenda-copilot";
 
+const unavailable = () =>
+  new TRPCError({
+    code: "SERVICE_UNAVAILABLE",
+    message: "No se pudo consultar el asistente.",
+  });
+
 type Copilot = Parameters<typeof createAgendaCopilot>[0];
 
 export const createAgendaCopilotService = (deps: {
@@ -17,7 +23,16 @@ export const createAgendaCopilotService = (deps: {
     caller: { accountId: string; professionalId: string; userId: string },
     prompt: string,
   ) {
-    const select = deps.selector();
+    let select: SelectSchedule | undefined;
+    try {
+      select = deps.selector();
+    } catch {
+      // Enabled but misconfigured (for example a missing key): log it without the cause.
+      console.error(
+        "Agenda copilot is misconfigured: check the LLM_* settings",
+      );
+      throw unavailable();
+    }
     if (!select) throw new TRPCError({ code: "NOT_FOUND" });
     const timezone = await deps.accounts.timezoneOf(caller.accountId);
     if (!timezone) throw new TRPCError({ code: "NOT_FOUND" });
@@ -38,9 +53,6 @@ export const createAgendaCopilotService = (deps: {
       );
     } catch {
       // Provider errors may contain the request. Do not forward the cause.
-      throw new TRPCError({
-        code: "SERVICE_UNAVAILABLE",
-        message: "No se pudo consultar el asistente.",
-      });
+      throw unavailable();
     }
   };
