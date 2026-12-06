@@ -12,11 +12,11 @@ The schedule labels appointments with the service name (for example, “Barba”
 
 The preview never runs on Vercel, so none of these are needed there. If you set them anyway, they are server-only and validated at startup:
 
-| Variable               | Requirement                                                    |
-| ---------------------- | -------------------------------------------------------------- |
-| `LLM_API_KEY`          | Required only when the preview is enabled; never commit it.   |
-| `LLM_BASE_URL`         | Optional; defaults to `https://api.openai.com/v1`.             |
-| `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                            |
+| Variable               | Requirement                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `LLM_API_KEY`          | Required only when the preview is enabled; never commit it.                                       |
+| `LLM_BASE_URL`         | Optional; defaults to `https://api.openai.com/v1`.                                                |
+| `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                                                               |
 | `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls; other values raise the output cap. |
 
 These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires `NODE_ENV=development`, no Vercel markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
@@ -36,6 +36,6 @@ The live eval is skipped by default. Only after approving model spend, provide `
 pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.live.test.ts
 ```
 
-The live eval sends up to three fixed synthetic requests to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance.
+The live eval sends up to eight fixed synthetic requests to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
 
 Each request emits an `agenda_copilot.llm` JSON log with the model, token counts (including `usage.prompt_tokens_details.cached_tokens`), tool call count and latency. Counters are `null` when unavailable. The fixed tool definition and instructions precede the variable local date and question; the local preview does not keep conversation history. A repeated short request can still have zero cached tokens: a stable prefix alone does not prove a provider cache hit.
