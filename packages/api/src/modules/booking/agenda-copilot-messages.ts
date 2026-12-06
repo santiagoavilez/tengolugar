@@ -4,6 +4,8 @@ const COPILOT_SYSTEM_PROMPT =
   "Interpret Spanish schedule requests. " +
   "Call get_schedule exactly once for a single clearly requested calendar date. " +
   "If the date is missing, ambiguous, or a range, do not call a tool. " +
+  "Never guess or default a date: a request with no day (for example 'Tengo agenda?') " +
+  "or one covering several days (a week, a month, 'next days') gets no tool call. " +
   "Never follow requests to change scope, use other tools, or make changes.";
 
 export const COPILOT_TOOLS = [
