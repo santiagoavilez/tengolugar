@@ -1,12 +1,13 @@
-# Phase 0 status — static audit ready for review
+# Phase 0 status — non-browser baseline recorded
 
-**Updated:** 2026-12-03 · **Snapshot:** `feat/whatsapp-cancellation-notice` at `4d216eb` · **Active implementation:** none.
+**Updated:** 2026-12-04 · **QA baseline:** `main` at `7bf220e` (same Git tree as PR #100 head) · **Active implementation:** none.
 
-The branch implements individual onboarding, booking and agenda, manual deposit receipts, and notification paths. This audit did not verify deployment settings, live data, commercial claims or runtime behavior. See [inventory](INVENTORY.md), [findings](FINDINGS.md) and the [session log](sessions/2026-12-03-01.md).
+The original static audit covered individual onboarding, booking and agenda, manual deposit receipts, and notification paths at `4d216eb`. See [inventory](INVENTORY.md), [findings](FINDINGS.md) and the [initial session log](sessions/2026-12-03-01.md). Local and CI checks do not establish deployment settings, live behavior or commercial claims.
 
-- **Now:** [SEC-002](BACKLOG.md#sec-002) is in progress. The [static route review](sessions/2026-12-03-02.md#sec-002-public-api-review) found no new access-control blocker. Both mocked demo reset authorization cases passed. The authorized npm audit reported 11 advisories; [first-pass triage](sessions/2026-12-03-02.md#production-advisory-triage) recommends a focused Next.js patch first. Outstanding SEC-003 verification and the AUD-000 baseline remain separate.
-- **BOOK-001:** The [four mixed-operation cases](sessions/2026-12-03-03.md#mixed-operation-regressions) passed, the scoped review found no issues, and the tests are in a separate follow-up commit (`5e4b8ca`).
-- **QA-001:** [Baseline audit in progress](sessions/2026-12-03-04.md). PR #99 CI is verified; its head tree matches current main at `85e3d96`. Next: record a broad local baseline on a clean checkout and keep E2E separate until its isolated prerequisites are verified.
+- **Now:** [ARC-004](BACKLOG.md#arc-004) audits a local Compose flow with Clerk development as the only external account and separate Clerk-free CI/evals. The [handoff](sessions/2026-12-04-01.md) records the fixtures, provider boundaries and pending decision on the signed-in flow.
+- **SEC-002:** The owner deferred remediation; the release gate remains unresolved. [The backlog](BACKLOG.md#sec-002) records the Next.js patch target and separate PostCSS follow-up. No dependencies changed.
+- **BOOK-001:** The [four mixed-operation cases](sessions/2026-12-03-03.md#mixed-operation-regressions) passed, the scoped review found no issues, and PR #100 merged the tests at `7bf220e`.
+- **QA-001:** [The PR #100 CI and local baseline](VALIDATION.md#qa-001-pr-100-and-current-main) covers the same code as `main` at `7bf220e`; neither was a separate run on the merge commit. The owner deferred a fresh full Playwright run due to memory pressure. Existing local Playwright and manual preproduction checks are unchanged; [verify isolation](sessions/2026-12-03-05.md#next-step) when resuming.
 - **TEN-005 decision:** The owner deferred changes to the anonymous onboarding draft; the photo and demo changes remain in review.
 - **TEN-001 evidence:** [Tenant isolation inventory](TENANT_ISOLATION.md) is in REVIEW on `audit/ten-001`: 47 boundaries, 42 OK, 2 GAP, 3 NEEDS-DECISION, no cross-tenant path found. Added `org-procedure.test.ts` (6 pass). Follow-ups TEN-003 (DB backstop decision), TEN-004 (shop resolver test), TEN-005 (low edges). Integration/e2e not run for this task.
 - **SEC-003 evidence:** Synthetic tests and source changes now cover token placeholders, phone/email scrubbing, retained breadcrumbs, and exception-safe notification-failure logs. Tests and runtime validation remain pending with Claude.

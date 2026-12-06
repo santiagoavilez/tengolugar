@@ -58,3 +58,4 @@ export {
   uploadDepositProof,
 };
 export type { AppRouter, RouterInputs, RouterOutputs };
+export { isAgendaCopilotEnabled } from "./modules/booking/agenda-copilot-config";

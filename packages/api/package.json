@@ -11,6 +11,10 @@
     "./capabilities": {
       "types": "./src/auth/capabilities.ts",
       "default": "./src/auth/capabilities.ts"
+    },
+    "./llm-env": {
+      "types": "./src/ai/llm-env.ts",
+      "default": "./src/ai/llm-env.ts"
     }
   },
   "license": "UNLICENSED",
@@ -30,6 +34,7 @@
     "@clerk/nextjs": "^6.19.4",
     "@date-fns/tz": "^1.5.0",
     "@trpc/server": "catalog:",
+    "openai": "7.65.0",
     "superjson": "2.2.2",
     "web-push": "^3.6.7",
     "zod": "catalog:"

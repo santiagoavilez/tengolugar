@@ -106,4 +106,41 @@ describe("env validation", () => {
       }),
     ).resolves.toBeDefined();
   });
+  it("starts without any copilot setting", async () => {
+    const { env } = await loadEnv(BASE);
+    expect(env.AGENDA_COPILOT_ENABLED).toBeUndefined();
+    expect(env.LLM_API_KEY).toBeUndefined();
+  });
+
+  it("accepts a production deploy that has the LLM settings but not the flag", async () => {
+    await expect(
+      loadEnv({ ...PRODUCTION, LLM_API_KEY: "synthetic-llm-key" }),
+    ).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["AGENDA_COPILOT_ENABLED", "yes"],
+    ["LLM_BASE_URL", "ftp://llm.example.test/v1"],
+    ["LLM_REASONING_EFFORT", "minimal"],
+    ["LLM_API_KEY", "   "],
+  ])("rejects an invalid %s when it is set", async (name, value) => {
+    await expect(loadEnv({ ...BASE, [name]: value })).rejects.toThrow(
+      "Invalid environment variables",
+    );
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).toContain(name);
+  });
+
+  it("treats blank copilot settings as not set, even in production", async () => {
+    const { env } = await loadEnv({
+      ...PRODUCTION,
+      AGENDA_COPILOT_ENABLED: "",
+      LLM_API_KEY: "",
+      LLM_BASE_URL: "",
+      LLM_MODEL: "",
+      LLM_REASONING_EFFORT: "",
+    });
+    expect(env.AGENDA_COPILOT_ENABLED).toBeUndefined();
+    expect(env.LLM_API_KEY).toBeUndefined();
+    expect(env.LLM_BASE_URL).toBeUndefined();
+  });
 });

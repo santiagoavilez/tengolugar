@@ -26,9 +26,12 @@ export const rateLimitedProcedure = (rule: RateLimitRule) =>
  */
 export const userRateLimitedProcedure = (rule: RateLimitRule) =>
   protectedProcedure.use(async ({ ctx, next }) => {
-    await rateLimit.check(rule, `user:${ctx.auth.userId}`);
+    await checkUserRateLimit(rule, ctx.auth.userId);
     return next();
   });
+
+export const checkUserRateLimit = (rule: RateLimitRule, userId: string) =>
+  rateLimit.check(rule, `user:${userId}`);
 
 /** For the daily cron route. */
 export const purgeRateLimits = () => rateLimit.purge();

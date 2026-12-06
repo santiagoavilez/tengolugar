@@ -1,4 +1,5 @@
 import type { TRPCRouterRecord } from "@trpc/server";
+import { z } from "zod";
 
 import {
   AttendanceStatsSchema,
@@ -16,15 +17,20 @@ import { isDemoUser } from "../../lib/demo";
 import { createWhatsAppCancellationSender } from "../../lib/whatsapp-cancellation-sender";
 import {
   anyAccessProfessionalProcedure,
+  nonDemoProfessionalProcedure,
   professionalProcedure,
 } from "../../trpc";
+import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
+import { configuredAgendaSelector } from "./agenda-copilot-config";
+import { createAgendaCopilotService } from "./agenda-copilot.service";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
 
+const repository = createBookingRepository(db);
 const booking = createBookingService({
-  repository: createBookingRepository(db),
+  repository,
   waitlist: waitlistHooks,
   whatsappCancellation: createWhatsAppCancellationSender({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
@@ -35,12 +41,35 @@ const booking = createBookingService({
   isDemoUser,
 });
 
+const agendaCopilot = createAgendaCopilotService({
+  selector: configuredAgendaSelector,
+  accounts: {
+    timezoneOf: async (accountId) =>
+      (await repository.findAccount(accountId))?.timezone,
+  },
+  rateLimit: (userId) =>
+    checkUserRateLimit({ name: "agendaCopilot", limit: 8 }, userId),
+  day: booking.day,
+});
+
 export const clientRecords: ClientRecordsPort = {
   findClient: (...args) => booking.findClientRecord(...args),
 };
 
 export const createBookingRouter = () =>
   ({
+    askSchedule: nonDemoProfessionalProcedure
+      .input(z.object({ prompt: z.string().trim().min(1).max(160) }).strict())
+      .mutation(({ ctx, input }) =>
+        agendaCopilot(
+          {
+            accountId: ctx.accountId,
+            professionalId: ctx.professionalId,
+            userId: ctx.auth.userId,
+          },
+          input.prompt,
+        ),
+      ),
     day: professionalProcedure
       .input(BookingDaySchema)
       .query(({ ctx, input }) =>

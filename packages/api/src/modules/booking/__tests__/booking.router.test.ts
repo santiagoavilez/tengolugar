@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as RateLimitProcedure from "../../rate-limit/rate-limit.procedure";
 import {
   callerAs,
   professionalContext,
@@ -22,6 +23,7 @@ const mockService = vi.hoisted(() => ({
 const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
 }));
+const checkUserRateLimit = vi.hoisted(() => vi.fn());
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -31,13 +33,134 @@ vi.mock("../../account/account.repository", () => ({
   createAccountRepository: vi.fn(() => mockAccountRepo),
 }));
 vi.mock("../booking.repository", () => ({
-  createBookingRepository: vi.fn(() => ({})),
+  createBookingRepository: vi.fn(() => ({
+    findAccount: vi.fn().mockResolvedValue({
+      timezone: "America/Argentina/Buenos_Aires",
+    }),
+  })),
+}));
+vi.mock("../../rate-limit/rate-limit.procedure", async (importOriginal) => ({
+  ...(await importOriginal<typeof RateLimitProcedure>()),
+  checkUserRateLimit,
 }));
 vi.mock("../booking.service", () => ({
   createBookingService: vi.fn(() => mockService),
 }));
 
 const as = callerAs("booking", createBookingRouter());
+
+const stubPreview = (flag: "true" | "false") => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("AGENDA_COPILOT_ENABLED", flag);
+  vi.stubEnv("LLM_API_KEY", "synthetic-key");
+  vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
+};
+
+const providerReply = (args: string) =>
+  Response.json({
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          tool_calls: [
+            {
+              type: "function",
+              function: { name: "get_schedule", arguments: args },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+describe("agenda copilot procedure", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("is not found while the preview is off and never reaches the provider", async () => {
+    stubPreview("false");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+    const fetchProvider = vi.fn();
+    vi.stubGlobal("fetch", fetchProvider);
+
+    await expect(
+      as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(fetchProvider).not.toHaveBeenCalled();
+  });
+
+  it("bounds a development request and reads the resolved tenant, not model data", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: { ...professionalContext.account, id: "account-two" },
+      professional: { id: "professional-two" },
+    });
+    mockService.day.mockResolvedValue({ bookings: [] });
+    const fetchProvider = vi
+      .fn()
+      .mockResolvedValue(providerReply('{"date":"2026-11-02"}'));
+    vi.stubGlobal("fetch", fetchProvider);
+
+    await expect(
+      as("demo").askSchedule({ prompt: "¿Mi agenda mañana?" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      as("user_2").askSchedule({
+        prompt: "¿Mi agenda mañana?",
+        accountId: "account-one",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(fetchProvider).not.toHaveBeenCalled();
+
+    await expect(
+      as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
+    ).resolves.toMatchObject({ kind: "schedule", bookings: [] });
+    expect(mockService.day).toHaveBeenLastCalledWith(
+      "account-two",
+      "professional-two",
+      "2026-11-02",
+    );
+    expect(fetchProvider).toHaveBeenCalledOnce();
+    expect(fetchProvider).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/chat/completions",
+      expect.objectContaining({
+        body: expect.stringContaining('"store":false'),
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(checkUserRateLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "agendaCopilot" }),
+      "user_2",
+    );
+  });
+
+  it("hides the provider failure behind a generic unavailable error", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("secret provider detail")),
+    );
+
+    const error: unknown = await as("user_2")
+      .askSchedule({ prompt: "¿Mi agenda mañana?" })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "No se pudo consultar el asistente.",
+    });
+    expect(String(error)).not.toContain("secret provider detail");
+  });
+});
 
 describe("booking router", () => {
   beforeEach(() => {
