@@ -17,6 +17,7 @@ Copy only skeleton and infrastructure, by whitelist, with the same dependency ve
 ## Consequences
 
 - Fast start on a known-good, tested base.
+- Update 2026-12-06: the founder is the sole owner of Fulbbo; no contract was signed and the former partners left, so Fulbbo carries no legal restriction on this repository (see ADR 0005).
 - The repository is `UNLICENSED` and owes nothing to Fulbbo's license; no Fulbbo code may be imported later (rule in root `CLAUDE.md`).
 - Some pinned plugin versions (`eslint-plugin-react-hooks`, `eslint-plugin-turbo`) match Fulbbo's resolved versions because newer ones break the lint/typecheck setup.
 - Fulbbo is read-only reference material; nothing flows back.
