@@ -34,8 +34,8 @@
     "@clerk/nextjs": "^6.19.4",
     "@date-fns/tz": "^1.5.0",
     "@trpc/server": "catalog:",
-    "openai": "7.65.0",
-    "superjson": "2.2.2",
+    "openai": "7.68.0",
+    "superjson": "2.2.7",
     "web-push": "^3.6.7",
     "zod": "catalog:"
   },
