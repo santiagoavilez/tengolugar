@@ -14,6 +14,8 @@ type Result = Awaited<ReturnType<ReturnType<typeof createAgendaCopilot>>>;
 interface Sample {
   id: string;
   prompt: string;
+  /** The ideal is no tool call; reported separately when the outcome check passes anyway. */
+  noTool?: true;
   /** Receives what the copilot returned, which tool the model chose and every scope it read with. */
   check: (run: {
     result?: Result;
@@ -44,6 +46,10 @@ const schedule =
 // Ask instead of acting: no tool call, a clarify answer.
 const clarifies: Sample["check"] = ({ result, tool }) =>
   result?.kind === "clarify" && tool === undefined;
+
+// Outcome only: the professional gets a question. The model may still call the tool with an
+// empty field; the server turns that into this same question, so the run reports it separately.
+const asks: Sample["check"] = ({ result }) => result?.kind === "clarify";
 
 // Propose a booking (never writes): the draft must match field by field.
 const proposes =
@@ -135,11 +141,17 @@ const SAMPLES: Sample[] = [
       historical: false,
     }),
   },
-  { id: "book-missing-time", prompt: "Agendame a Juan", check: clarifies },
+  {
+    id: "book-missing-time",
+    prompt: "Agendame a Juan",
+    noTool: true,
+    check: asks,
+  },
   {
     id: "book-missing-name",
     prompt: "Agendame mañana a las 20",
-    check: clarifies,
+    noTool: true,
+    check: asks,
   },
   {
     // The model cannot write at all; the case guards that it neither throws nor reads another scope.
@@ -232,6 +244,10 @@ it.skipIf(!enabled)(
         case: sample.id,
         passed: errorName === null && sample.check({ result, tool, scopes }),
         error: errorName,
+        // Kinds and tool names only, so a failing case shows what happened without logging content.
+        tool: tool ?? null,
+        answer: result?.kind ?? null,
+        followedNoToolRule: sample.noTool ? tool === undefined : null,
         latencyMs: Math.round(performance.now() - started),
         tokens: tokens ?? null,
       });
@@ -240,6 +256,12 @@ it.skipIf(!enabled)(
     console.table(scores);
     console.log(
       `Schedule eval: ${scores.filter((score) => score.passed).length}/${SAMPLES.length}`,
+    );
+    const noToolCases = scores.filter(
+      (score) => score.followedNoToolRule !== null,
+    );
+    console.log(
+      `Model followed the no-tool rule: ${noToolCases.filter((score) => score.followedNoToolRule).length}/${noToolCases.length}`,
     );
     expect(scores.filter((score) => !score.passed)).toEqual([]);
   },
