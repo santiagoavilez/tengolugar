@@ -7,6 +7,17 @@ const scope = {
   professionalId: "professional-a",
   timezone: "America/Argentina/Buenos_Aires",
 };
+const proposalArgs = JSON.stringify({
+  clientName: "  Juan  ",
+  date: "2026-11-02",
+  time: "20:00",
+  serviceName: null,
+});
+const proposalCall = { name: "propose_appointment", arguments: proposalArgs };
+const scheduleCall = {
+  name: "get_schedule",
+  arguments: '{"date":"2026-11-02"}',
+};
 
 describe("agenda copilot", () => {
   it.each([
@@ -19,6 +30,7 @@ describe("agenda copilot", () => {
       select: () =>
         Promise.resolve({ calls: [{ name: "get_schedule", arguments: args }] }),
       day,
+      services: vi.fn(),
     });
 
     await expect(ask(scope, "agenda mañana")).rejects.toBeDefined();
@@ -30,6 +42,7 @@ describe("agenda copilot", () => {
     const ask = createAgendaCopilot({
       select: () => Promise.resolve({ calls: [] }),
       day,
+      services: vi.fn(),
     });
 
     await expect(ask(scope, "¿Tengo agenda?")).resolves.toEqual({
@@ -40,8 +53,9 @@ describe("agenda copilot", () => {
 
   it("reads only the server-selected professional and projects the day", async () => {
     const select = vi.fn().mockResolvedValue({
-      calls: [{ name: "get_schedule", arguments: '{"date":"2026-11-02"}' }],
+      calls: [scheduleCall],
     });
+    const services = vi.fn();
     const day = vi.fn().mockResolvedValue({
       bookings: [
         {
@@ -59,6 +73,7 @@ describe("agenda copilot", () => {
     const ask = createAgendaCopilot({
       select,
       day,
+      services,
       now: () => new Date("2026-11-02T01:00:00Z"),
     });
 
@@ -81,9 +96,90 @@ describe("agenda copilot", () => {
       "professional-a",
       "2026-11-02",
     );
+    expect(services).not.toHaveBeenCalled();
     expect(select).toHaveBeenCalledExactlyOnceWith(
       "¿Cómo tengo la agenda mañana?",
       "2026-11-01",
     );
+  });
+
+  it("proposes with only the caller's services and exposes only draft fields", async () => {
+    const day = vi.fn();
+    const services = vi.fn().mockResolvedValue([
+      {
+        id: "synthetic-service",
+        name: "Corte",
+        durationMin: 30,
+        price: 8000,
+        uses: 3,
+        accountId: "account-a",
+      },
+    ]);
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [proposalCall] }),
+      day,
+      services,
+      now: () => new Date("2026-11-02T22:00:00Z"),
+    });
+
+    await expect(ask(scope, "Agendame a Juan hoy a las 20")).resolves.toEqual({
+      kind: "proposal",
+      proposal: {
+        clientName: "Juan",
+        startsAt: new Date("2026-11-02T23:00:00Z"),
+        endsAt: new Date("2026-11-02T23:30:00Z"),
+        timezone: scope.timezone,
+        serviceId: "synthetic-service",
+        serviceName: "Corte",
+        durationMin: 30,
+        price: 8000,
+        serviceDefaulted: true,
+        historical: false,
+      },
+    });
+    expect(services).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      "professional-a",
+    );
+    expect(day).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "extra arguments",
+      [
+        {
+          ...proposalCall,
+          arguments: proposalArgs.replace("}", ',"accountId":"account-b"}'),
+        },
+      ],
+    ],
+    [
+      "bad time",
+      [{ ...proposalCall, arguments: proposalArgs.replace("20:00", "24:00") }],
+    ],
+    [
+      "invalid calendar date",
+      [
+        {
+          ...proposalCall,
+          arguments: proposalArgs.replace("2026-11-02", "2026-02-30"),
+        },
+      ],
+    ],
+    ["two calls", [proposalCall, scheduleCall]],
+    ["unknown tool", [{ ...proposalCall, name: "create_appointment" }]],
+  ] as const)("rejects %s before reading tenant data", async (_, calls) => {
+    const day = vi.fn();
+    const services = vi.fn();
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [...calls] }),
+      day,
+      services,
+    });
+
+    await expect(ask(scope, "Agendame a Juan a las 20")).rejects.toBeDefined();
+    expect(services).not.toHaveBeenCalled();
+    expect(day).not.toHaveBeenCalled();
   });
 });

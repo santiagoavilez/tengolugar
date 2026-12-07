@@ -80,6 +80,7 @@ it.skipIf(!enabled)(
                 : [],
           });
         },
+        services: () => Promise.resolve([]),
         now: () => new Date("2026-11-02T01:00:00Z"),
       });
       let result: Awaited<ReturnType<typeof ask>> | undefined;

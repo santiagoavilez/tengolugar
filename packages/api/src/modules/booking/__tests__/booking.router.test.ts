@@ -23,7 +23,11 @@ const mockService = vi.hoisted(() => ({
 const mockAccountRepo = vi.hoisted(() => ({
   findContextByClerkUserId: vi.fn(),
 }));
+const listActiveServicesWithUses = vi.hoisted(() => vi.fn());
 const checkUserRateLimit = vi.hoisted(() => vi.fn());
+// The preview builds its provider client once, and the SDK keeps the first fetch it sees:
+// every test shares this one function and sets a fresh reply per call (a Response body reads once).
+const providerFetch = vi.hoisted(() => vi.fn());
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -37,6 +41,7 @@ vi.mock("../booking.repository", () => ({
     findAccount: vi.fn().mockResolvedValue({
       timezone: "America/Argentina/Buenos_Aires",
     }),
+    listActiveServicesWithUses,
   })),
 }));
 vi.mock("../../rate-limit/rate-limit.procedure", async (importOriginal) => ({
@@ -58,7 +63,7 @@ const stubPreview = (flag: "true" | "false") => {
   vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
 };
 
-const providerReply = (args: string) =>
+const providerReply = (args: string, name = "get_schedule") =>
   Response.json({
     choices: [
       {
@@ -67,7 +72,7 @@ const providerReply = (args: string) =>
           tool_calls: [
             {
               type: "function",
-              function: { name: "get_schedule", arguments: args },
+              function: { name, arguments: args },
             },
           ],
         },
@@ -76,6 +81,8 @@ const providerReply = (args: string) =>
   });
 
 describe("agenda copilot procedure", () => {
+  beforeEach(() => vi.clearAllMocks());
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -103,9 +110,9 @@ describe("agenda copilot procedure", () => {
       professional: { id: "professional-two" },
     });
     mockService.day.mockResolvedValue({ bookings: [] });
-    const fetchProvider = vi
-      .fn()
-      .mockResolvedValue(providerReply('{"date":"2026-11-02"}'));
+    const fetchProvider = providerFetch.mockImplementation(() =>
+      Promise.resolve(providerReply('{"date":"2026-11-02"}')),
+    );
     vi.stubGlobal("fetch", fetchProvider);
 
     await expect(
@@ -127,6 +134,7 @@ describe("agenda copilot procedure", () => {
       "professional-two",
       "2026-11-02",
     );
+    expect(listActiveServicesWithUses).not.toHaveBeenCalled();
     expect(fetchProvider).toHaveBeenCalledOnce();
     expect(fetchProvider).toHaveBeenCalledWith(
       "https://api.openai.com/v1/chat/completions",
@@ -141,15 +149,47 @@ describe("agenda copilot procedure", () => {
     );
   });
 
+  it("wires proposals to the service query for the resolved tenant without writing", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: { ...professionalContext.account, id: "account-two" },
+      professional: { id: "professional-two" },
+    });
+    listActiveServicesWithUses.mockResolvedValue([
+      { id: uuid, name: "Corte", durationMin: 30, price: 8000, uses: 1 },
+    ]);
+    providerFetch.mockImplementation(() =>
+      Promise.resolve(
+        providerReply(
+          '{"clientName":"Juan","date":"2026-11-02","time":"20:00","serviceName":null}',
+          "propose_appointment",
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", providerFetch);
+
+    await expect(
+      as("user_2").askSchedule({ prompt: "Agendame a Juan a las 20" }),
+    ).resolves.toMatchObject({
+      kind: "proposal",
+      proposal: { clientName: "Juan", serviceId: uuid },
+    });
+    expect(listActiveServicesWithUses).toHaveBeenCalledExactlyOnceWith(
+      "account-two",
+      "professional-two",
+    );
+    expect(mockService.day).not.toHaveBeenCalled();
+    expect(mockService.createAppointment).not.toHaveBeenCalled();
+  });
+
   it("hides the provider failure behind a generic unavailable error", async () => {
     stubPreview("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
       professionalContext,
     );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockRejectedValue(new Error("secret provider detail")),
-    );
+    providerFetch.mockRejectedValue(new Error("secret provider detail"));
+    vi.stubGlobal("fetch", providerFetch);
 
     const error: unknown = await as("user_2")
       .askSchedule({ prompt: "¿Mi agenda mañana?" })

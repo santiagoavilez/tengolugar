@@ -1,7 +1,11 @@
+import { z } from "zod";
+
 import { BookingDaySchema } from "@acme/db";
 
+import type { ServiceWithUses } from "./agenda-copilot-proposal";
 import type { createBookingService } from "./booking.service";
 import { localDate } from "../../lib/calendar-day";
+import { buildProposal } from "./agenda-copilot-proposal";
 
 export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
@@ -18,6 +22,22 @@ type ScheduleEntry = Pick<
   Day["bookings"][number],
   "startsAt" | "endsAt" | "kind" | "status" | "service"
 >;
+export type AgendaCopilotResult =
+  | ReturnType<typeof buildProposal>
+  | {
+      kind: "schedule";
+      date: string;
+      timezone: string;
+      bookings: (Omit<ScheduleEntry, "service"> & {
+        serviceName: string | null;
+      })[];
+    };
+
+const ProposalArgsSchema = BookingDaySchema.extend({
+  clientName: z.string().trim().min(1).max(255),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  serviceName: z.string().trim().max(100).nullish(),
+}).strict();
 
 export const createAgendaCopilot =
   (deps: {
@@ -27,24 +47,45 @@ export const createAgendaCopilot =
       professionalId: string,
       date: string,
     ) => Promise<{ bookings: ScheduleEntry[] }>;
+    services: (
+      accountId: string,
+      professionalId: string,
+    ) => Promise<ServiceWithUses[]>;
     now?: () => Date;
   }) =>
   async (
     scope: { accountId: string; professionalId: string; timezone: string },
     prompt: string,
-  ) => {
-    const today = localDate((deps.now ?? (() => new Date()))(), scope.timezone);
+  ): Promise<AgendaCopilotResult> => {
+    const now = deps.now?.() ?? new Date();
+    const today = localDate(now, scope.timezone);
     const { calls } = await deps.select(prompt, today);
+    if (calls.length > 1) throw new Error("Invalid schedule tool selection");
     const [call] = calls;
-    if (!call) return { kind: "clarify" as const };
-    if (calls.length !== 1 || call.name !== "get_schedule")
-      throw new Error("Invalid schedule tool selection");
+    if (!call) return { kind: "clarify" };
     const args: unknown = JSON.parse(call.arguments);
+
+    if (call.name === "propose_appointment") {
+      const proposalArgs = ProposalArgsSchema.parse(args);
+      const services = await deps.services(
+        scope.accountId,
+        scope.professionalId,
+      );
+      return buildProposal({
+        args: proposalArgs,
+        services,
+        timezone: scope.timezone,
+        now,
+      });
+    }
+
+    if (call.name !== "get_schedule")
+      throw new Error("Invalid schedule tool selection");
     const { date } = BookingDaySchema.strict().parse(args);
     const day = await deps.day(scope.accountId, scope.professionalId, date);
 
     return {
-      kind: "schedule" as const,
+      kind: "schedule",
       date,
       timezone: scope.timezone,
       bookings: day.bookings.map(

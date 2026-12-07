@@ -223,6 +223,38 @@ export const createBookingRepository = (db: DbType) => {
     return row ?? null;
   };
 
+  const listActiveServicesWithUses = (
+    accountId: string,
+    professionalId: string,
+  ) =>
+    db
+      .select({
+        id: Service.id,
+        name: Service.name,
+        durationMin: Service.durationMin,
+        price: Service.price,
+        uses: sql<number>`count(${Booking.id})::int`,
+      })
+      .from(Service)
+      .leftJoin(
+        Booking,
+        and(
+          eq(Booking.serviceId, Service.id),
+          owned(accountId, professionalId),
+          eq(Booking.kind, "appointment"),
+          inArray(Booking.status, ["confirmed", "completed", "no_show"]),
+        ),
+      )
+      .where(
+        and(
+          eq(Service.accountId, accountId),
+          eq(Service.professionalId, professionalId),
+          eq(Service.isActive, true),
+        ),
+      )
+      .groupBy(Service.id)
+      .orderBy(asc(Service.name), asc(Service.id));
+
   // ADR 0004: a timed-out hold still blocks in Postgres until marked expired,
   // so expire the holds overlapping the new range right before the
   // insert, in the same transaction. A 23P01 on insert rolls both back.
@@ -625,6 +657,7 @@ export const createBookingRepository = (db: DbType) => {
     listExceptions,
     listBookings,
     findService,
+    listActiveServicesWithUses,
     insertBooking,
     findBooking,
     markCancelled,
@@ -638,4 +671,8 @@ export const createBookingRepository = (db: DbType) => {
     listClientVisits,
   };
 };
-export type BookingRepository = ReturnType<typeof createBookingRepository>;
+// The existing booking service does not depend on the copilot's read.
+export type BookingRepository = Omit<
+  ReturnType<typeof createBookingRepository>,
+  "listActiveServicesWithUses"
+>;
