@@ -18,7 +18,17 @@ const renderCopilot = (
 ) => {
   const onAsk = vi.fn();
   render(
-    <AgendaCopilot pending={false} failed={false} onAsk={onAsk} {...props} />,
+    <AgendaCopilot
+      pending={false}
+      failed={false}
+      proposalActions={{
+        pending: false,
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+      }}
+      onAsk={onAsk}
+      {...props}
+    />,
   );
   return onAsk;
 };
@@ -59,6 +69,20 @@ it("reports an error separately from an empty day", () => {
 it("asks for a single date when the request was ambiguous", () => {
   renderCopilot({ result: { kind: "clarify" } });
   expect(screen.getByText(/Indica una sola fecha/)).toBeTruthy();
+});
+
+it("shows a specific clarification from the server", () => {
+  renderCopilot({
+    result: {
+      kind: "clarify",
+      question: "¿Cuál servicio? Tenés: Corte, Barba",
+    },
+  });
+
+  expect(
+    screen.getByText("¿Cuál servicio? Tenés: Corte, Barba"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Indica una sola fecha/)).not.toBeInTheDocument();
 });
 
 it("reports an empty day", () => {

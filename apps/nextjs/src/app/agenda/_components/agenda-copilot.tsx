@@ -4,17 +4,18 @@ import { useState } from "react";
 
 import { Button } from "@acme/ui/button";
 
-import type { CopilotResult } from "./agenda-copilot-answer";
+import type { CopilotAnswerProps } from "./agenda-copilot-answer";
 import { CopilotAnswer } from "./agenda-copilot-answer";
 
-export function AgendaCopilot(props: {
-  pending: boolean;
-  failed: boolean;
-  result?: CopilotResult;
+export function AgendaCopilot({
+  onAsk,
+  ...answer
+}: CopilotAnswerProps & {
   onAsk: (prompt: string) => void;
 }) {
   const [prompt, setPrompt] = useState("");
-  const ready = !props.pending && prompt.trim() !== "";
+  const ready =
+    !answer.pending && !answer.proposalActions.pending && prompt.trim() !== "";
 
   return (
     <section
@@ -25,7 +26,7 @@ export function AgendaCopilot(props: {
         className="space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready) props.onAsk(prompt.trim());
+          if (ready) onAsk(prompt.trim());
         }}
       >
         <label
@@ -54,11 +55,7 @@ export function AgendaCopilot(props: {
         </div>
       </form>
       <div aria-live="polite" className="space-y-1 text-sm">
-        <CopilotAnswer
-          pending={props.pending}
-          failed={props.failed}
-          result={props.result}
-        />
+        <CopilotAnswer {...answer} />
       </div>
     </section>
   );

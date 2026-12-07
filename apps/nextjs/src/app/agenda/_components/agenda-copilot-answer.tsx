@@ -1,6 +1,18 @@
+import type { ComponentProps } from "react";
+
 import type { RouterOutputs } from "@acme/api";
 
+import { CopilotProposal } from "./copilot-proposal";
+
 export type CopilotResult = RouterOutputs["booking"]["askSchedule"];
+
+export interface CopilotAnswerProps {
+  pending: boolean;
+  failed: boolean;
+  savedClientName?: string;
+  result?: CopilotResult;
+  proposalActions: Omit<ComponentProps<typeof CopilotProposal>, "proposal">;
+}
 
 const bookingLabel = (kind: string, serviceName: string | null) => {
   if (kind === "block") return "Bloqueo";
@@ -9,20 +21,29 @@ const bookingLabel = (kind: string, serviceName: string | null) => {
   return "Turno";
 };
 
-export function CopilotAnswer(props: {
-  pending: boolean;
-  failed: boolean;
-  result?: CopilotResult;
-}) {
-  const { result } = props;
-  if (props.pending) return <p>Consultando la agenda…</p>;
-  if (props.failed)
+export function CopilotAnswer({
+  pending,
+  failed,
+  savedClientName,
+  result,
+  proposalActions,
+}: CopilotAnswerProps) {
+  if (pending) return <p>Consultando la agenda…</p>;
+  if (failed)
     return (
       <p>No se pudo consultar el asistente. La agenda sigue disponible.</p>
     );
+  if (savedClientName)
+    return <p>Listo, agendé el turno de {savedClientName}.</p>;
   if (!result) return null;
   if (result.kind === "clarify")
-    return <p>Indica una sola fecha. Por ejemplo: «mañana».</p>;
+    return (
+      <p>
+        {result.question ?? "Indica una sola fecha. Por ejemplo: «mañana»."}
+      </p>
+    );
+  if (result.kind === "proposal")
+    return <CopilotProposal proposal={result.proposal} {...proposalActions} />;
 
   const time = new Intl.DateTimeFormat("es-AR", {
     timeZone: result.timezone,
