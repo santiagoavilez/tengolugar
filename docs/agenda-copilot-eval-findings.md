@@ -26,7 +26,7 @@ After the fix, one case still "failed": the model called the tool, the professio
 
 ### 5. The model changes between runs
 
-Same prompt, same cases: **11/14**, then **12/14**, then **13/14** across three runs as fixes landed, and one case passed in one run and failed in the next. With a small model and no reasoning, expect variance; repeat runs before claiming a pass rate.
+Same prompt, same cases: **11/14**, then **12/14**, then **13/14** across three runs as fixes landed, and one case passed in one run and failed in the next. With a small model and no reasoning, expect variance; repeat runs before claiming a pass rate. A fourth run gave **14/14** with the outcome-based scoring; the strict check would have given 13/14 again.
 
 ## Design choices worth stating
 

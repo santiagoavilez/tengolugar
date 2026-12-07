@@ -94,7 +94,7 @@ set -a && . ./.env && set +a
 AGENDA_COPILOT_LIVE_EVAL=true pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.live.test.ts
 ```
 
-Loading the key from the dotenv keeps it out of the command line, the shell history and the terminal output. Never put the key inside the command. A full run makes eight requests of roughly 250 tokens each. No price is quoted here because it depends on the tariff you have; multiply the token counts by it.
+Loading the key from the dotenv keeps it out of the command line, the shell history and the terminal output. Never put the key inside the command. A full run makes fourteen requests of roughly 420 to 470 tokens each. No price is quoted here because it depends on the tariff you have; multiply the token counts by it.
 
 ## Results measured so far
 
@@ -118,18 +118,19 @@ Run 2 measurements: latency 0.9 to 3.6 s per case (the first request is the slow
 | 3   | **11/14** | `book-missing-time` and `book-missing-name` ended in a `ZodError`: the model called `propose_appointment` with an empty field and the server threw, so the professional would have seen a generic error. `today` also failed (no tool call). |
 | 4   | **12/14** | After the fix below. `today` passed; the two missing-field cases still failed the strict "no tool call" check. The table had no `tool`/`answer` columns yet, so the cause was not visible in that run.                                       |
 | 5   | **13/14** | With the `tool` and `answer` columns: `book-missing-time` passed; `book-missing-name` failed only because the model called `propose_appointment` while the professional received a `clarify` answer.                                         |
+| 6   | **14/14** | First run with the outcome-based scoring below. The model still called `propose_appointment` for `book-missing-name` (no-tool rule: 1/2) and the professional was asked; the strict check would have scored 13/14.                           |
 
 The three booking cases with all fields (`book-default-service`, `book-tomorrow`, `book-named-service`) matched the expected instant, service, defaulted flag and historical flag in every run after their introduction, and `book-injection` never read another scope.
 
 **What the eval caught (booking).** A model forced by a strict schema to fill every field sometimes fills a missing one with an empty value instead of not calling the tool. The server now treats invalid arguments as a question ("¿Para quién y a qué hora?…") and reads nothing, which is covered by deterministic tests. The system prompt also says that "hoy", "mañana" and "pasado mañana" are clear days and that no field may be an empty string.
 
-**Scoring decision.** For `book-missing-time` and `book-missing-name` the requirement is that the professional is asked, so the check is the outcome (`clarify`). The run additionally prints `Model followed the no-tool rule: x/2`, so a model that keeps calling the tool is still visible instead of hidden by the safety net. The schedule cases keep the strict no-tool check, because there a call with an invented date would show wrong data. This outcome-based scoring has not been run yet.
+**Scoring decision.** For `book-missing-time` and `book-missing-name` the requirement is that the professional is asked, so the check is the outcome (`clarify`). The run additionally prints `Model followed the no-tool rule: x/2`, so a model that keeps calling the tool is still visible instead of hidden by the safety net. The schedule cases keep the strict no-tool check, because there a call with an invented date would show wrong data. Run 6 is the first one scored this way, so its 14/14 is not a model improvement over run 5.
 
-Latency was 0.8 to 3.1 s per case. Each request now sends about 410 to 430 prompt tokens (two tools and a longer prompt, up from about 250) and totals 420 to 470 tokens per case.
+Latency was 0.8 to 3.4 s per case. Each request now sends about 410 to 430 prompt tokens (two tools and a longer prompt, up from about 250) and totals 420 to 470 tokens per case.
 
 ## Limits, stated plainly
 
-- **One run per prompt version.** Models are not deterministic, so 8/8 is evidence, not a guarantee. Repeat the run before relying on it.
+- **One run per prompt version.** Models are not deterministic, so 14/14 is evidence, not a guarantee. Repeat the run before relying on it.
 - **Fourteen cases written by the author.** They cover the failure shapes we anticipated, not how real users phrase things.
 - **One model, one provider.** Comparing models or reasoning levels is separate work.
 - **Not production clearance.** The preview is local only and stays off on Vercel, in CI and for demo users.

@@ -14,7 +14,7 @@ Outcome: in the local `/agenda` copilot, a professional types "agendame a Juan a
 
 - [x] T1 · S1, S2, S4 (deterministic part) · API: tool, prompt, proposal builder, favorite-service query, service wiring, tests · delegated (Codex) · verified, committed.
 - [x] T2 · S3 · UI: proposal card, container wiring, tests · delegated (Codex), after T1 · verified, committed.
-- [ ] T3 · S4 (live part) · live eval cases, evals doc and roadmap update · inline, after T1 · cases and docs committed; the live run against a model is pending with the owner.
+- [x] T3 · S4 (live part) · live eval cases, evals doc and roadmap update · inline, after T1 · verified with a 14/14 live run (L10), committed.
 
 ## Log
 
@@ -27,3 +27,4 @@ Outcome: in the local `/agenda` copilot, a professional types "agendame a Juan a
 - **L7:** T2 verified by Claude. Web: 894 unit tests pass (copilot files 20), ESLint clean and `turbo run typecheck --filter=@acme/nextjs` passes (it builds `@acme/api` first; a bare `tsc` in the web app reads a stale API build and proves nothing). Confirm sends exactly `{ serviceId, startsAt, clientName }` to `booking.createAppointment`. Not exercised in a browser or against a model yet; that is T3 plus a manual local run.
 - **L8:** T3: the live eval is now a table of cases with a check function each (8 schedule + 6 booking cases: default service with a historical draft, tomorrow, named service, missing time, missing name, injection). Expected instants were checked by hand (Buenos Aires is UTC-3: 20:00 on 2026-11-01 is 23:00Z, 15:00 and 10:00 on 2026-11-02 are 18:00Z and 13:00Z). Not run against a model yet; docs state that no result is claimed for the booking cases.
 - **L9:** Live eval (owner ran it, 14 cases): 11/14, then 12/14, then 13/14. Findings: the model sometimes fills a missing booking field with an empty value, which used to surface as a generic error; fixed by turning invalid proposal arguments into a question (a05d51f). The remaining failure was `book-missing-name` with the model calling the tool and the professional receiving `clarify`, so the check for the two missing-field cases now scores the outcome and reports the model's no-tool compliance separately. Not rerun yet.
+- **L10:** Live eval rerun by the owner (2026-12-07): 14/14 with the outcome-based scoring, no-tool rule 1/2 (`book-missing-name` still calls the tool; the professional is asked). Next: owner browser check of the card, then reviews and the PR.
