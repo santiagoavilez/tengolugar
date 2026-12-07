@@ -21,6 +21,7 @@ const build = (
     },
     rateLimit: vi.fn().mockResolvedValue(undefined),
     day: vi.fn().mockResolvedValue({ bookings: [] }),
+    services: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
   return { deps, ask: createAgendaCopilotService(deps) };
@@ -35,6 +36,33 @@ describe("agenda copilot service", () => {
     });
     expect(deps.accounts.timezoneOf).not.toHaveBeenCalled();
     expect(deps.rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("passes caller scope to the service lookup for a proposal", async () => {
+    const { deps, ask } = build({
+      selector: () => () =>
+        Promise.resolve({
+          calls: [
+            {
+              name: "propose_appointment",
+              arguments:
+                '{"clientName":"Juan","date":"2026-11-02","time":"20:00"}',
+            },
+          ],
+        }),
+    });
+
+    await expect(
+      ask(caller, "Agendame a Juan el 2/11 a las 20"),
+    ).resolves.toEqual({
+      kind: "clarify",
+      question: "Primero creá un servicio para poder agendar.",
+    });
+    expect(deps.services).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      "professional-a",
+    );
+    expect(deps.day).not.toHaveBeenCalled();
   });
 
   it("maps a selector configuration failure to the generic unavailable error", async () => {

@@ -126,6 +126,29 @@ describe("agenda copilot provider", () => {
         userMessage: "private prompt",
       }),
     });
+    expect(JSON.parse(request.body)).toMatchObject({
+      tools: [
+        { type: "function", function: { name: "get_schedule", strict: true } },
+        {
+          type: "function",
+          function: {
+            name: "propose_appointment",
+            strict: true,
+            parameters: {
+              type: "object",
+              properties: {
+                clientName: { type: "string" },
+                date: { type: "string" },
+                time: { type: "string" },
+                serviceName: { type: ["string", "null"] },
+              },
+              required: ["clientName", "date", "time", "serviceName"],
+              additionalProperties: false,
+            },
+          },
+        },
+      ],
+    });
     expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String));
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({
       event: "agenda_copilot.llm",
@@ -180,7 +203,7 @@ describe("agenda copilot provider", () => {
   });
 
   it.each([
-    ["none", 100],
+    ["none", 200],
     ["medium", 4_000],
   ] as const)(
     "caps the output at %s reasoning effort at %i tokens",
@@ -203,6 +226,41 @@ describe("agenda copilot provider", () => {
         reasoning_effort: reasoningEffort,
         max_completion_tokens: cap,
       });
+    },
+  );
+
+  it.each([400, 401])(
+    "enforces the tool argument cap for %i characters",
+    async (length) => {
+      vi.spyOn(console, "info").mockImplementation(() => undefined);
+      const call = {
+        name: "propose_appointment",
+        arguments: JSON.stringify({
+          clientName: "Juan",
+          date: "2026-11-02",
+          time: "20:00",
+        }).padEnd(length),
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          Response.json({
+            choices: [
+              {
+                finish_reason: "tool_calls",
+                message: { tool_calls: [{ type: "function", function: call }] },
+              },
+            ],
+          }),
+        ),
+      );
+
+      const result = createOpenAISelector(config)("Agenda", "2026-12-04");
+      if (length === 400) {
+        await expect(result).resolves.toMatchObject({ calls: [call] });
+      } else {
+        await expect(result).rejects.toThrow("Schedule model unavailable");
+      }
     },
   );
 });

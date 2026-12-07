@@ -50,6 +50,7 @@ const agendaCopilot = createAgendaCopilotService({
   rateLimit: (userId) =>
     checkUserRateLimit({ name: "agendaCopilot", limit: 8 }, userId),
   day: booking.day,
+  services: repository.listActiveServicesWithUses,
 });
 
 export const clientRecords: ClientRecordsPort = {

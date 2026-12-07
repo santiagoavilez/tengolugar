@@ -75,6 +75,68 @@ describe("booking repository (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("counts qualifying appointments for active services in name order, including unused services", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const used = await seedService(accA.id, proA.id);
+    const unused = await seedService(accA.id, proA.id, { name: "Barba" });
+    const inactive = await seedService(accA.id, proA.id, { isActive: false });
+
+    for (const [hour, status] of [
+      ["10", "confirmed"],
+      ["11", "completed"],
+      ["12", "no_show"],
+      ["13", "cancelled"],
+      ["14", "pending_deposit"],
+      ["15", "expired"],
+    ] as const) {
+      await seedBooking(accA.id, proA.id, {
+        serviceId: used.id,
+        status,
+        startsAt: at(`${hour}:00`),
+        endsAt: at(`${hour}:30`),
+      });
+    }
+    // Even a block linked to a service is not an appointment.
+    await seedBooking(accA.id, proA.id, {
+      ...block("16:00", "16:30"),
+      serviceId: used.id,
+    });
+    await seedBooking(accA.id, proA.id, {
+      serviceId: inactive.id,
+      startsAt: at("17:00"),
+      endsAt: at("17:30"),
+    });
+
+    expect(await repo().listActiveServicesWithUses(accA.id, proA.id)).toEqual([
+      { id: unused.id, name: "Barba", durationMin: 30, price: 8000, uses: 0 },
+      { id: used.id, name: "Corte", durationMin: 30, price: 8000, uses: 3 },
+    ]);
+  });
+
+  it("does not return services or count bookings from another professional or account", async () => {
+    const { accA, accB, proA, proB } = await seedTwoBarbers();
+    const peer = await seedProfessional(accA.id, "pro-peer");
+    const owned = await seedService(accA.id, proA.id);
+    for (const [accountId, professionalId] of [
+      [accA.id, peer.id],
+      [accB.id, proB.id],
+    ] as const) {
+      const foreign = await seedService(accountId, professionalId);
+      await seedBooking(accountId, professionalId, {
+        serviceId: foreign.id,
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+      });
+    }
+
+    expect(await repo().listActiveServicesWithUses(accA.id, proA.id)).toEqual([
+      { id: owned.id, name: "Corte", durationMin: 30, price: 8000, uses: 0 },
+    ]);
+    expect(await repo().listActiveServicesWithUses(accA.id, proB.id)).toEqual(
+      [],
+    );
+  });
+
   it("stores overlapping history as completed with a warning, real creation time and service-date statistics", async () => {
     const { accA, accB, proA, proB } = await seedTwoBarbers();
     const svc = await seedService(accA.id, proA.id);

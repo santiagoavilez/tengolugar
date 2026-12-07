@@ -1,0 +1,270 @@
+import { TZDate } from "@date-fns/tz";
+
+export interface ServiceWithUses {
+  id: string;
+  name: string;
+  durationMin: number;
+  price: number;
+  uses: number;
+}
+
+interface ProposalArgs {
+  clientName: string;
+  date: string;
+  time: string;
+  serviceName?: string | null;
+}
+
+type ProposalResult =
+  | { kind: "clarify"; question?: string }
+  | {
+      kind: "proposal";
+      proposal: {
+        clientName: string;
+        startsAt: Date;
+        endsAt: Date;
+        timezone: string;
+        serviceId: string;
+        serviceName: string;
+        durationMin: number;
+        price: number;
+        serviceDefaulted: boolean;
+        historical: boolean;
+      };
+    };
+
+const normalizeName = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+
+// Words of a booking request the model can mistake for a missing client name.
+const NOT_A_NAME = new Set(
+  (
+    "agenda agendar agendame agendale anota anotar anotame reserva reservar reservame " +
+    "pone poner poneme turno cita cliente clienta " +
+    "hoy manana pasado lunes martes miercoles jueves viernes sabado " +
+    "tarde noche mediodia medianoche hora horas hs " +
+    "a al el la las los de del en para por un una y"
+  ).split(" "),
+);
+
+const wordsOf = (text: string): string[] =>
+  normalizeName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when the professional wrote this client name, not a model invention or another request word. */
+export function isNameInPrompt(
+  clientName: string,
+  prompt: string,
+  serviceNames: readonly string[],
+) {
+  const name = wordsOf(clientName);
+  const written = wordsOf(prompt);
+  if (!name.every((word) => written.includes(word))) return false;
+
+  const candidates = name.filter(
+    (word) => !NOT_A_NAME.has(word) && !/^\d/.test(word),
+  );
+  if (candidates.length === 0) return false;
+
+  // "Domingo" or "Rosa" can be a person, a day or part of a service: "a Rosa" settles it.
+  const ambiguous = new Set(["domingo", ...serviceNames.flatMap(wordsOf)]);
+  if (!candidates.every((word) => ambiguous.has(word))) return true;
+  const request = ` ${written.join(" ")} `;
+  return ["a", "a la"].some((to) =>
+    request.includes(` ${to} ${name.join(" ")} `),
+  );
+}
+
+// Index = hour. Accents are already stripped by normalizeName.
+const HOUR_WORDS = (
+  "cero una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince " +
+  "dieciseis diecisiete dieciocho diecinueve veinte veintiuna veintidos veintitres"
+).split(" ");
+
+// "Treinta y cinco" goes before "treinta" so the pattern below takes the longest match.
+const MINUTE_WORDS: Record<string, number> = {
+  cuarto: 15,
+  media: 30,
+  cinco: 5,
+  diez: 10,
+  quince: 15,
+  veinticinco: 25,
+  veinte: 20,
+  "treinta y cinco": 35,
+  treinta: 30,
+  "cuarenta y cinco": 45,
+  cuarenta: 40,
+  "cincuenta y cinco": 55,
+  cincuenta: 50,
+};
+const MINUTES = `\\d{1,2}(?!\\d)|(?:${Object.keys(MINUTE_WORDS).join("|")})\\b`;
+
+// An hour with its own minutes, so the 15 of "10:15" is never read as another hour.
+const WRITTEN_TIME = new RegExp(
+  [
+    "(?:\\b(?<before>a?las?|tipo|de|por|durante) )?",
+    `\\b(?<hour>\\d{1,4}(?!\\d)|(?:${HOUR_WORDS.join("|")})\\b)`,
+    `(?:(?<separator>[:.]| ?hs? ?| y )(?<past>${MINUTES})`,
+    "| (?<spaced>(?:\\d{2}(?!\\d)|treinta\\b)(?! de| min))",
+    `| menos (?<to>${MINUTES}))?`,
+    " ?(?<unit>(?:hs?|horas|[ap]\\.?m)\\b)?",
+  ].join(""),
+  "g",
+);
+
+const minutesOf = (text = "0") => MINUTE_WORDS[text] ?? Number(text);
+
+/**
+ * True when the professional wrote this time, in 12- or 24-hour form, in digits or words.
+ * A number is a time only as "a las 8", "tipo 8", "8:30" or "8 hs": "una limpieza",
+ * "martes 8" and "de 2 horas" are not.
+ */
+export function isTimeInPrompt(time: string, prompt: string) {
+  const text = normalizeName(prompt)
+    .replace(/\b\d{1,2}\/\d{1,2}\b/g, " ")
+    .replace(/\s+/g, " ");
+  if (time === "12:00" && /\bmedio ?dia\b/.test(text)) return true;
+  if (time === "00:00" && /\bmedia ?noche\b/.test(text)) return true;
+
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return [...text.matchAll(WRITTEN_TIME)].some(({ groups = {} }) => {
+    const { before, separator, past, spaced, to, unit } = groups;
+    const isTime =
+      separator === ":" ||
+      (before ? /^(?:a?las?|tipo)$/.test(before) : Boolean(unit ?? past));
+    if (!isTime) return false;
+
+    const word = HOUR_WORDS.indexOf(groups.hour ?? "");
+    const digits = word >= 0 ? word : Number(groups.hour);
+    // "2030" is 20:30.
+    const compact = digits >= 100;
+    const writtenHour = compact ? Math.floor(digits / 100) : digits;
+    const offset =
+      (compact ? digits % 100 : minutesOf(past ?? spaced)) - minutesOf(to);
+    // Undo the minutes ("9 menos cuarto" is 20:45) and compare what is left with the hour.
+    const base = (hour * 60 + minute - offset + 1440) % 1440;
+    const baseHour = base / 60;
+    return writtenHour === baseHour || writtenHour === (baseHour % 12 || 12);
+  });
+}
+
+const MONTHS =
+  "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre";
+// shortcut: a fixed list, so "Navidad" or a misspelled day is asked again.
+const WRITTEN_DAY = new RegExp(
+  [
+    "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo)\\b",
+    "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b",
+    "\\b\\d{1,2}[/-]\\d{1,2}\\b",
+    `\\b(?:el|dia) (?:\\d|(?:uno|primero|treinta|veinti\\w+|${HOUR_WORDS.join("|")})\\b)`,
+    `\\b(?:de|\\d{1,2}) (?:${MONTHS})\\b`,
+    "\\b(?:en|hace|dentro de) \\w+ dias?\\b",
+  ].join("|"),
+);
+
+/** True when the request names a day. "A Domingo" is the client and "de la mañana" is a time. */
+export function isDayInPrompt(prompt: string, clientName: string) {
+  // Plain text, never a pattern built from the name: a long name could block the server.
+  const client = wordsOf(clientName).join(" ");
+  const text = normalizeName(prompt).replace(/[^\p{L}\p{N}/-]+/gu, " ");
+  return WRITTEN_DAY.test(
+    ` ${text} `
+      .replace(` a ${client} `, " ")
+      .replace(` a la ${client} `, " ")
+      .replace(/\b(?:la|esta) manana\b/g, " "),
+  );
+}
+
+// "Agenda" is also the schedule itself, so alone it counts only with a client or a time after it.
+const BOOKING_REQUEST = new RegExp(
+  [
+    "\\b(?:(?:agend|anot|reserv)a|pone)(?:r|r?(?:me|le|les|lo|la|nos))\\b",
+    "\\b(?:me|nos|les?) (?:(?:agend|anot|reserv)a|pone)s?\\b",
+    "^\\W*(?:anota|reserva|pone)\\b",
+    "^\\W*agenda (?:a (?!la )|.*\\ba las )",
+  ].join("|"),
+);
+
+/** True when the professional asks to book, not to look at the schedule. */
+export const isBookingRequest = (prompt: string) =>
+  BOOKING_REQUEST.test(normalizeName(prompt));
+
+function matchService(services: readonly ServiceWithUses[], query: string) {
+  const wanted = normalizeName(query);
+  if (!wanted) return undefined;
+  const names = services.map((service) => ({
+    service,
+    name: normalizeName(service.name),
+  }));
+  const exact = names.filter(({ name }) => name === wanted);
+  if (exact.length > 0) {
+    return exact.length === 1 ? exact[0]?.service : undefined;
+  }
+
+  const partial = names.filter(
+    ({ name }) => name && (name.includes(wanted) || wanted.includes(name)),
+  );
+  return partial.length === 1 ? partial[0]?.service : undefined;
+}
+
+function mostUsedService(services: readonly ServiceWithUses[]) {
+  const [favorite, runnerUp] = [...services].sort((a, b) => b.uses - a.uses);
+  if (favorite && (!runnerUp || favorite.uses > runnerUp.uses)) return favorite;
+  return undefined;
+}
+
+export function buildProposal({
+  args,
+  services,
+  timezone,
+  now,
+}: {
+  args: ProposalArgs;
+  services: readonly ServiceWithUses[];
+  timezone: string;
+  now: Date;
+}): ProposalResult {
+  if (services.length === 0) {
+    return {
+      kind: "clarify",
+      question: "Primero creá un servicio para poder agendar.",
+    };
+  }
+
+  const service =
+    args.serviceName == null
+      ? mostUsedService(services)
+      : matchService(services, args.serviceName);
+  if (!service) {
+    return {
+      kind: "clarify",
+      question: `¿Cuál servicio? Tenés: ${services.map(({ name }) => name).join(", ")}`,
+    };
+  }
+
+  const [year = 0, month = 1, day = 1] = args.date.split("-").map(Number);
+  const [hour = 0, minute = 0] = args.time.split(":").map(Number);
+  const startsAt = new Date(
+    new TZDate(year, month - 1, day, hour, minute, 0, timezone).getTime(),
+  );
+  const endsAt = new Date(startsAt.getTime() + service.durationMin * 60_000);
+
+  return {
+    kind: "proposal",
+    proposal: {
+      clientName: args.clientName,
+      startsAt,
+      endsAt,
+      timezone,
+      serviceId: service.id,
+      serviceName: service.name,
+      durationMin: service.durationMin,
+      price: service.price,
+      serviceDefaulted: args.serviceName == null,
+      historical: endsAt <= now,
+    },
+  };
+}

@@ -1,0 +1,33 @@
+# Agenda copilot roadmap
+
+**Direction (2026-12-06).** The read-only copilot ("¿Cómo tengo la agenda mañana?") is merged but stays a local preview: it shows what one click on the agenda already shows. It ships to professionals only once it can **do things that save time**. Most professionals use the app as a manual agenda and a large share of their bookings are walk-ins (the owner estimates about 60%), so the first useful actions are creating those bookings by talking.
+
+The model only proposes. A separate confirmation step, validated on the server, performs the write. Evals grow with each action. See [agenda copilot evals](agenda-copilot-evals.md).
+
+## Phases
+
+| Phase | What the professional can do                                                                                                                                                                                                                                           | Notes                                                                                                                      |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 0     | Ask for the schedule of one day. **Done, local preview.**                                                                                                                                                                                                              | Merged. Stays off in production.                                                                                           |
+| 1     | "Agendame a Juan a las 20": the copilot shows a draft (client, service, start time) and the professional confirms or cancels (editing the draft comes later). **Implemented locally; live eval 14/14 on 2026-12-07; browser check done before the last review fixes.** | Reuses `booking.createAppointment` (overlap guard, scope from the session). Asks for what is missing, such as the service. |
+| 2     | End of day: "Hoy hice 5 turnos: Juan a las 10, Pedro a las 11…". The copilot shows an editable table of draft bookings; one confirmation records them as completed walk-ins.                                                                                           | Past appointments are already supported as completed history, with a duplicate-retry guard.                                |
+| 3     | A collapsible chat panel (like the Supabase assistant or Mercado Pago's "Mago"), with suggested actions and the conversation of the session.                                                                                                                           | The container/presentational split already isolates the UI from the API.                                                   |
+| 4     | Pilot with one professional, then wider rollout, behind a per-account flag with a model budget and rate limits.                                                                                                                                                        | Needs its own readiness check; the local-only flag is not production clearance.                                            |
+
+## Rules that stay fixed
+
+- Account and professional come from the session, never from the prompt or a tool argument.
+- The model never writes. It returns a draft; only a confirmation request from the signed-in professional creates data.
+- The confirmation is re-validated on the server (scope, service ownership, overlap), so a stale or tampered draft cannot write.
+- Every new action ships with eval cases: the right tool and fields, a missing field that must be asked for, an injection attempt that must not write, and a request that must not write without confirmation.
+
+## Open before any production use
+
+- **Client names reach the model provider.** A booking request contains the client's name, and the whole request is sent to the provider. The local preview uses made-up names only. Before phase 4 the owner decides how real names are handled (provider data terms, privacy notice, or keeping names out of the request).
+
+## Open questions for phase 1 and 2
+
+- Which service applies when the professional names none? Production data (2026-12-06, three active professionals, 80 non-cancelled appointments): one service accounts for 88% to 94% of each professional's appointments, and about 75% of those appointments were created manually (60 of 80). Proposal: default to the professional's most frequent service, shown in the draft so it can be changed, and ask only when there is no clear favorite.
+- Price of a walk-in: the service price, or editable in the draft?
+- Is the client phone optional for walk-ins, as it is for manual appointments today?
+- How are two clients with the same name told apart in the end-of-day list?

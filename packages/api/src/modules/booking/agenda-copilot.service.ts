@@ -17,6 +17,7 @@ export const createAgendaCopilotService = (deps: {
   accounts: { timezoneOf: (accountId: string) => Promise<string | undefined> };
   rateLimit: (userId: string) => Promise<void>;
   day: Copilot["day"];
+  services: Copilot["services"];
   now?: Copilot["now"];
 }) =>
   async function ask(
@@ -42,6 +43,7 @@ export const createAgendaCopilotService = (deps: {
       return await createAgendaCopilot({
         select,
         day: deps.day,
+        services: deps.services,
         now: deps.now,
       })(
         {
