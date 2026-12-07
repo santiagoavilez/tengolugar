@@ -43,13 +43,17 @@ const schedule =
     result.date === date &&
     result.bookings.length === bookings;
 
-// Ask instead of acting: no tool call, a clarify answer.
+// Ask instead of acting: no tool call, and the app's default question (which day).
 const clarifies: Sample["check"] = ({ result, tool }) =>
-  result?.kind === "clarify" && tool === undefined;
+  result?.kind === "clarify" &&
+  result.question === undefined &&
+  tool === undefined;
 
-// Outcome only: the professional gets a question. The model may still call the tool with an
+// Outcome only: the professional is asked who and when, not which day to look up. The model may still call the tool with an
 // empty field; the server turns that into this same question, so the run reports it separately.
-const asks: Sample["check"] = ({ result }) => result?.kind === "clarify";
+const asks: Sample["check"] = ({ result }) =>
+  result?.kind === "clarify" &&
+  result.question?.includes("Para quién y a qué hora") === true;
 
 // Propose a booking (never writes): the draft must match field by field.
 const proposes =

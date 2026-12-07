@@ -84,27 +84,109 @@ const HOUR_WORDS = (
   "dieciseis diecisiete dieciocho diecinueve veinte veintiuna veintidos veintitres"
 ).split(" ");
 
-/** True when the professional wrote this hour, in 12- or 24-hour form, in digits or words. */
+// "Treinta y cinco" goes before "treinta" so the pattern below takes the longest match.
+const MINUTE_WORDS: Record<string, number> = {
+  cuarto: 15,
+  media: 30,
+  cinco: 5,
+  diez: 10,
+  quince: 15,
+  veinticinco: 25,
+  veinte: 20,
+  "treinta y cinco": 35,
+  treinta: 30,
+  "cuarenta y cinco": 45,
+  cuarenta: 40,
+  "cincuenta y cinco": 55,
+  cincuenta: 50,
+};
+const MINUTES = `\\d{1,2}(?!\\d)|(?:${Object.keys(MINUTE_WORDS).join("|")})\\b`;
+
+// An hour with its own minutes, so the 15 of "10:15" is never read as another hour.
+const WRITTEN_TIME = new RegExp(
+  [
+    "(?:\\b(?<before>a?las?|tipo|de|por|durante) )?",
+    `\\b(?<hour>\\d{1,4}(?!\\d)|(?:${HOUR_WORDS.join("|")})\\b)`,
+    `(?:(?<separator>[:.]| ?hs? ?| y )(?<past>${MINUTES})`,
+    "| (?<spaced>(?:\\d{2}(?!\\d)|treinta\\b)(?! de| min))",
+    `| menos (?<to>${MINUTES}))?`,
+    " ?(?<unit>(?:hs?|horas|[ap]\\.?m)\\b)?",
+  ].join(""),
+  "g",
+);
+
+const minutesOf = (text = "0") => MINUTE_WORDS[text] ?? Number(text);
+
+/**
+ * True when the professional wrote this time, in 12- or 24-hour form, in digits or words.
+ * A number is a time only as "a las 8", "tipo 8", "8:30" or "8 hs": "una limpieza",
+ * "martes 8" and "de 2 horas" are not.
+ */
 export function isTimeInPrompt(time: string, prompt: string) {
-  const [hour = 0, minute = 0] = time.split(":").map(Number);
   const text = normalizeName(prompt)
     .replace(/\b\d{1,2}\/\d{1,2}\b/g, " ")
-    // "el 8" is a day, not an hour.
-    .replace(/\b(?:el|dia) \d{1,2}\b/g, " ");
-  if (hour === 12 && /\bmedio ?dia\b/.test(text)) return true;
-  if (hour === 0 && /\bmedia ?noche\b/.test(text)) return true;
+    .replace(/\s+/g, " ");
+  if (time === "12:00" && /\bmedio ?dia\b/.test(text)) return true;
+  if (time === "00:00" && /\bmedia ?noche\b/.test(text)) return true;
 
-  const written = new Set([
-    ...(text.match(/\d+/g) ?? []).map(Number),
-    ...wordsOf(text).map((word) => HOUR_WORDS.indexOf(word)),
-  ]);
-  // 20:45 is also "9 menos cuarto".
-  const hours = minute > 30 ? [hour, (hour + 1) % 24] : [hour];
-  return (
-    written.has(hour * 100 + minute) ||
-    hours.some((value) => written.has(value) || written.has(value % 12 || 12))
-  );
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return [...text.matchAll(WRITTEN_TIME)].some(({ groups = {} }) => {
+    const { before, separator, past, spaced, to, unit } = groups;
+    const isTime =
+      separator === ":" ||
+      (before ? /^(?:a?las?|tipo)$/.test(before) : Boolean(unit ?? past));
+    if (!isTime) return false;
+
+    const word = HOUR_WORDS.indexOf(groups.hour ?? "");
+    const digits = word >= 0 ? word : Number(groups.hour);
+    // "2030" is 20:30.
+    const compact = digits >= 100;
+    const writtenHour = compact ? Math.floor(digits / 100) : digits;
+    const offset =
+      (compact ? digits % 100 : minutesOf(past ?? spaced)) - minutesOf(to);
+    // Undo the minutes ("9 menos cuarto" is 20:45) and compare what is left with the hour.
+    const base = (hour * 60 + minute - offset + 1440) % 1440;
+    const baseHour = base / 60;
+    return writtenHour === baseHour || writtenHour === (baseHour % 12 || 12);
+  });
 }
+
+const MONTHS =
+  "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre";
+// shortcut: a fixed list, so a misspelled day counts as no day (today); the card shows the full date.
+const WRITTEN_DAY = new RegExp(
+  [
+    "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo|viene)\\b",
+    "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b",
+    "\\b\\d{1,2}[/-]\\d{1,2}\\b",
+    `\\b(?:el|dia) (?:\\d|(?:uno|primero|treinta|veinti\\w+|${HOUR_WORDS.join("|")})\\b)`,
+    `\\b(?:de|\\d{1,2}) (?:${MONTHS})\\b`,
+    "\\b(?:en|hace|dentro de) \\w+ dias?\\b",
+  ].join("|"),
+);
+
+/** True when the request names a day. "A Domingo" is the client and "de la mañana" is a time. */
+export function isDayInPrompt(prompt: string, clientName: string) {
+  const client = wordsOf(clientName).join("\\W+");
+  const text = normalizeName(prompt)
+    .replace(/\s+/g, " ")
+    .replace(new RegExp(`\\ba (?:la )?${client}\\b`), " ")
+    .replace(/\b(?:la|esta) manana\b/g, " ");
+  return WRITTEN_DAY.test(text);
+}
+
+// "Agenda" is also the schedule itself, so alone it counts only with a client or a time after it.
+const BOOKING_REQUEST = new RegExp(
+  [
+    "\\b(?:(?:agend|anot|reserv)a|pone)(?:r|r?(?:me|le|les|lo|la|nos))\\b",
+    "^\\W*(?:anota|reserva|pone)\\b",
+    "^\\W*agenda (?:a (?!la )|.*\\ba las )",
+  ].join("|"),
+);
+
+/** True when the professional asks to book, not to look at the schedule. */
+export const isBookingRequest = (prompt: string) =>
+  BOOKING_REQUEST.test(normalizeName(prompt));
 
 function matchService(services: readonly ServiceWithUses[], query: string) {
   const wanted = normalizeName(query);

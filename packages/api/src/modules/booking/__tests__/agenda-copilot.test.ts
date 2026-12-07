@@ -51,6 +51,41 @@ describe("agenda copilot", () => {
     expect(day).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Agendame mañana a las 20", true],
+    ["Agéndame a Juan", true],
+    ["¿Podés agendarle un turno a Juan?", true],
+    ["Anotá a Juan", true],
+    ["Reservá mañana a las 20", true],
+    ["Agendá a Juan", true],
+    ["Agendá mañana a las 20", true],
+    ["Agenda mañana", false],
+    ["¿Tengo agenda?", false],
+    ["Agenda de la semana", false],
+    ["¿Qué reservas tengo la semana que viene?", false],
+    ["Contame un chiste", false],
+  ])(
+    "without a tool call, asks who and when only for a booking: %s",
+    async (prompt, booking) => {
+      const ask = createAgendaCopilot({
+        select: () => Promise.resolve({ calls: [] }),
+        day: vi.fn(),
+        services: vi.fn(),
+      });
+
+      await expect(ask(scope, prompt)).resolves.toEqual(
+        booking
+          ? {
+              kind: "clarify",
+              question: expect.stringContaining(
+                "Para quién y a qué hora",
+              ) as unknown,
+            }
+          : { kind: "clarify" },
+      );
+    },
+  );
+
   it("reads only the server-selected professional and projects the day", async () => {
     const select = vi.fn().mockResolvedValue({
       calls: [scheduleCall],
@@ -190,7 +225,7 @@ describe("agenda copilot", () => {
   describe("a draft uses only what the professional wrote", () => {
     const propose = (
       prompt: string,
-      { clientName = "Juan", time = "20:00" } = {},
+      { clientName = "Juan", time = "20:00", date = "2026-11-02" } = {},
     ) =>
       createAgendaCopilot({
         select: () =>
@@ -200,7 +235,7 @@ describe("agenda copilot", () => {
                 name: "propose_appointment",
                 arguments: JSON.stringify({
                   clientName,
-                  date: "2026-11-02",
+                  date,
                   time,
                   serviceName: null,
                 }),
@@ -219,6 +254,8 @@ describe("agenda copilot", () => {
             },
             { id: "b", name: "Uñas Rosa", durationMin: 30, price: 1, uses: 1 },
           ]),
+        // 22:00 on 2026-11-01 in Buenos Aires.
+        now: () => new Date("2026-11-02T01:00:00Z"),
       })(scope, prompt);
     const asks = {
       kind: "clarify",
@@ -261,6 +298,13 @@ describe("agenda copilot", () => {
       ["Agendame a Juan el 8 de noviembre", "20:00"],
       ["Agendame a Juan el 8/11", "20:00"],
       ["Agendame a Juan a las 15", "20:00"],
+      ["Agendame a Juan a las 10:15", "15:00"],
+      ["Agendame a Juan a las 10:15", "10:45"],
+      ["Agendame a Juan a las 10 y cuarto", "10:00"],
+      ["Agendame a Juan para una limpieza", "13:00"],
+      ["Agendame a Juan el martes 8", "20:00"],
+      ["Agendame a Juan un turno de 2 horas", "14:00"],
+      ["Agendame 2 turnos a Juan", "14:00"],
     ])("asks for the time: %s -> %s", async (prompt, time) => {
       await expect(propose(prompt, { time })).resolves.toEqual(asks);
     });
@@ -273,11 +317,48 @@ describe("agenda copilot", () => {
       ["Agendame a Juan a las ocho y media", "20:30"],
       ["Agendame a Juan a las 9 menos cuarto", "20:45"],
       ["Agendame a Juan a la una", "13:00"],
+      ["Agendame a Juan a la una menos cuarto", "12:45"],
+      ["Agendame a Juan a las 10:15", "10:15"],
+      ["Agendame a Juan a las 10.15 hs", "10:15"],
+      ["Agendame a Juan a las 8 y 20", "20:20"],
+      ["Agendame a Juan a las ocho y veinticinco", "20:25"],
+      ["Agendame a Juan a las 15 30", "15:30"],
+      ["Agendame a Juan 15h30", "15:30"],
+      ["Agendame a Juan 10:15", "10:15"],
+      ["Agendame a Juan 8pm", "20:00"],
+      ["Agendame a Juan tipo 8", "20:00"],
+      ["Agendame a Juan a las 12 de la noche", "00:00"],
+      ["Agendame a Juan a las 10 15/11", "10:00"],
+      ["Agendame a Juan a las 10 y a Ana", "10:00"],
       ["Agendame a Juan al mediodía", "12:00"],
       ["Agendame a Juan el 8 de noviembre a las 15", "15:00"],
     ])("keeps the written time: %s -> %s", async (prompt, time) => {
       await expect(propose(prompt, { time })).resolves.toMatchObject({
         kind: "proposal",
+      });
+    });
+
+    // The model sends 2026-11-03; today is 2026-11-01.
+    it.each([
+      ["Agendame a Juan a las 20", "Juan", "2026-11-01"],
+      ["Agendame a Juan a las 8 de la noche", "Juan", "2026-11-01"],
+      ["Juan a las 20, atendido esta mañana", "Juan", "2026-11-01"],
+      ["Agendame a Domingo a las 20", "Domingo", "2026-11-01"],
+      ["Agendame a Julio a las 20", "Julio", "2026-11-01"],
+      ["Agendame a Juan pasado mañana a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan el martes a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan el 3 a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan el tres a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan 3/11 a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan 3 de noviembre a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Juan en dos días a las 20", "Juan", "2026-11-03"],
+      ["Agendame a Domingo el domingo a las 20", "Domingo", "2026-11-03"],
+    ])("a missing day means today: %s", async (prompt, clientName, day) => {
+      const result = await propose(prompt, { clientName, date: "2026-11-03" });
+
+      expect(result).toMatchObject({
+        kind: "proposal",
+        proposal: { startsAt: new Date(`${day}T20:00:00-03:00`) },
       });
     });
   });

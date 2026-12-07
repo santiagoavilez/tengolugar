@@ -7,6 +7,8 @@ import type { createBookingService } from "./booking.service";
 import { localDate } from "../../lib/calendar-day";
 import {
   buildProposal,
+  isBookingRequest,
+  isDayInPrompt,
   isNameInPrompt,
   isTimeInPrompt,
 } from "./agenda-copilot-proposal";
@@ -72,7 +74,8 @@ export const createAgendaCopilot =
     const { calls } = await deps.select(prompt, today);
     if (calls.length > 1) throw new Error("Invalid schedule tool selection");
     const [call] = calls;
-    if (!call) return { kind: "clarify" };
+    if (!call)
+      return isBookingRequest(prompt) ? ASK_WHO_AND_WHEN : { kind: "clarify" };
     const args: unknown = JSON.parse(call.arguments);
 
     if (call.name === "propose_appointment") {
@@ -90,7 +93,10 @@ export const createAgendaCopilot =
       if (!isNameInPrompt(proposalArgs.clientName, prompt, serviceNames))
         return ASK_WHO_AND_WHEN;
       return buildProposal({
-        args: proposalArgs,
+        // A missing day means today, whatever day the model chose.
+        args: isDayInPrompt(prompt, proposalArgs.clientName)
+          ? proposalArgs
+          : { ...proposalArgs, date: today },
         services,
         timezone: scope.timezone,
         now,
