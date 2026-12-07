@@ -6,6 +6,8 @@ The app starts without any copilot setting. To enable the preview, set `AGENDA_C
 
 Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. Do not send personal data in questions. The server handles clarification and renders the scoped schedule. Each interaction has one request, an output cap of 100 tokens (4,000 when `LLM_REASONING_EFFORT` is not `none`, because reasoning tokens count against it) and an eight-second timeout, and the API limits requests per user.
 
+To book a client, try “Agendame a Juan mañana a las 15”. The copilot shows a card (client, day, time, service and price) and nothing is saved until you press **Confirmar**, which uses the same creation path as the manual form, so an overlapping time is refused with the usual message. If you do not name a service it uses your most frequent one and says so; if the time has already passed the card reads "Registrar turno ya realizado" and the visit is saved as completed. **Cancelar** discards the draft.
+
 The schedule labels appointments with the service name (for example, “Barba”), or “Turno” when there is no service name. Blocks still show “Bloqueo”. Service names are shown to the signed-in professional only; they are not sent to the model.
 
 ## Vercel configuration
@@ -36,6 +38,6 @@ The live eval is skipped by default. Only after approving model spend, provide `
 pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.live.test.ts
 ```
 
-The live eval sends up to eight fixed synthetic requests to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
+The live eval sends up to fourteen fixed synthetic requests (eight schedule cases and six booking cases) to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
 
 Each request emits an `agenda_copilot.llm` JSON log with the model, token counts (including `usage.prompt_tokens_details.cached_tokens`), tool call count and latency. Counters are `null` when unavailable. The fixed tool definition and instructions precede the variable local date and question; the local preview does not keep conversation history. A repeated short request can still have zero cached tokens: a stable prefix alone does not prove a provider cache hit.
