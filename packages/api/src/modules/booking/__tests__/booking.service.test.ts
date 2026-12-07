@@ -587,7 +587,7 @@ describe("booking service: createAppointment", () => {
         startsAt,
         historical,
       }),
-    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    ).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT" });
     expect(repository.insertBooking).not.toHaveBeenCalled();
 
     await service.createAppointment("a", "p", "user_1", {

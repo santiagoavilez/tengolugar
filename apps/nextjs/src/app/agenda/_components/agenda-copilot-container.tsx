@@ -34,7 +34,7 @@ export function AgendaCopilotContainer() {
         await refresh();
       },
       onError: (error, sent) => {
-        if (error.data?.code === "PRECONDITION_FAILED")
+        if (error.data?.code === "UNPROCESSABLE_CONTENT")
           setHistorical(!sent.historical);
       },
     }),

@@ -323,7 +323,8 @@ export const createBookingService = ({
     const historical = endsAt <= current;
     if (input.historical !== undefined && input.historical !== historical)
       throw new TRPCError({
-        code: "PRECONDITION_FAILED",
+        // Its own code: the card changes state only for this error.
+        code: "UNPROCESSABLE_CONTENT",
         message: historical
           ? "El turno ya terminó. Revisá los datos y confirmá de nuevo."
           : "El turno todavía no terminó. Revisá los datos y confirmá de nuevo.",

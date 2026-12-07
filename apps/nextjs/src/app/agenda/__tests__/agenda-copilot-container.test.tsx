@@ -183,7 +183,7 @@ it("keeps a failed proposal with the server error until it is cancelled", async 
 it("asks to confirm again as a finished visit when it ended while the card was open", async () => {
   createAppointment.mockRejectedValueOnce(
     Object.assign(new Error("Revisá los datos y confirmá de nuevo."), {
-      data: { code: "PRECONDITION_FAILED" },
+      data: { code: "UNPROCESSABLE_CONTENT" },
     }),
   );
   fireEvent.click(await renderDraft());
@@ -210,6 +210,22 @@ it("asks to confirm again as a finished visit when it ended while the card was o
   ask("agendame a Juan a las 22");
   expect(
     await screen.findByRole("heading", { name: "Agendar a Juan" }),
+  ).toBeInTheDocument();
+});
+
+it("keeps a future card when saving fails because the account is unavailable", async () => {
+  createAppointment.mockRejectedValueOnce(
+    Object.assign(new Error("Todavía no creaste tu cuenta"), {
+      data: { code: "PRECONDITION_FAILED" },
+    }),
+  );
+  fireEvent.click(await renderDraft());
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Todavía no creaste tu cuenta",
+  );
+  expect(
+    screen.getByRole("heading", { name: "Agendar a Juan" }),
   ).toBeInTheDocument();
 });
 
