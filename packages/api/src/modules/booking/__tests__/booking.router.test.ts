@@ -170,7 +170,7 @@ describe("agenda copilot procedure", () => {
     vi.stubGlobal("fetch", providerFetch);
 
     await expect(
-      as("user_2").askSchedule({ prompt: "Agendame a Juan a las 20" }),
+      as("user_2").askSchedule({ prompt: "Agendame a Juan el 2/11 a las 20" }),
     ).resolves.toMatchObject({
       kind: "proposal",
       proposal: { clientName: "Juan", serviceId: uuid },

@@ -153,10 +153,10 @@ export function isTimeInPrompt(time: string, prompt: string) {
 
 const MONTHS =
   "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre";
-// shortcut: a fixed list, so a misspelled day counts as no day (today); the card shows the full date.
+// shortcut: a fixed list, so "Navidad" or a misspelled day is asked again.
 const WRITTEN_DAY = new RegExp(
   [
-    "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo|viene)\\b",
+    "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo)\\b",
     "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b",
     "\\b\\d{1,2}[/-]\\d{1,2}\\b",
     `\\b(?:el|dia) (?:\\d|(?:uno|primero|treinta|veinti\\w+|${HOUR_WORDS.join("|")})\\b)`,
@@ -167,18 +167,22 @@ const WRITTEN_DAY = new RegExp(
 
 /** True when the request names a day. "A Domingo" is the client and "de la mañana" is a time. */
 export function isDayInPrompt(prompt: string, clientName: string) {
-  const client = wordsOf(clientName).join("\\W+");
-  const text = normalizeName(prompt)
-    .replace(/\s+/g, " ")
-    .replace(new RegExp(`\\ba (?:la )?${client}\\b`), " ")
-    .replace(/\b(?:la|esta) manana\b/g, " ");
-  return WRITTEN_DAY.test(text);
+  // Plain text, never a pattern built from the name: a long name could block the server.
+  const client = wordsOf(clientName).join(" ");
+  const text = normalizeName(prompt).replace(/[^\p{L}\p{N}/-]+/gu, " ");
+  return WRITTEN_DAY.test(
+    ` ${text} `
+      .replace(` a ${client} `, " ")
+      .replace(` a la ${client} `, " ")
+      .replace(/\b(?:la|esta) manana\b/g, " "),
+  );
 }
 
 // "Agenda" is also the schedule itself, so alone it counts only with a client or a time after it.
 const BOOKING_REQUEST = new RegExp(
   [
     "\\b(?:(?:agend|anot|reserv)a|pone)(?:r|r?(?:me|le|les|lo|la|nos))\\b",
+    "\\b(?:me|nos|les?) (?:(?:agend|anot|reserv)a|pone)s?\\b",
     "^\\W*(?:anota|reserva|pone)\\b",
     "^\\W*agenda (?:a (?!la )|.*\\ba las )",
   ].join("|"),

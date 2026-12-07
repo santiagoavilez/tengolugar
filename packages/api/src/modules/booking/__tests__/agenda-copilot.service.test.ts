@@ -52,7 +52,9 @@ describe("agenda copilot service", () => {
         }),
     });
 
-    await expect(ask(caller, "Agendame a Juan a las 20")).resolves.toEqual({
+    await expect(
+      ask(caller, "Agendame a Juan el 2/11 a las 20"),
+    ).resolves.toEqual({
       kind: "clarify",
       question: "Primero creá un servicio para poder agendar.",
     });

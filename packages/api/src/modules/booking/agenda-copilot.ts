@@ -51,6 +51,12 @@ const ASK_WHO_AND_WHEN: AgendaCopilotResult = {
     "¿Para quién y a qué hora? Por ejemplo: «Agendame a Juan mañana a las 15».",
 };
 
+const ASK_WHICH_DAY: AgendaCopilotResult = {
+  kind: "clarify",
+  question:
+    "¿Para qué día? Escribí el pedido completo. Por ejemplo: «Agendame a Juan el 15/3 a las 16».",
+};
+
 export const createAgendaCopilot =
   (deps: {
     select: SelectSchedule;
@@ -92,11 +98,15 @@ export const createAgendaCopilot =
       const serviceNames = services.map(({ name }) => name);
       if (!isNameInPrompt(proposalArgs.clientName, prompt, serviceNames))
         return ASK_WHO_AND_WHEN;
+      // A missing day means today. Another date is either a model guess or a day we do not
+      // recognize ("Navidad"), so neither date is safe to show.
+      if (
+        proposalArgs.date !== today &&
+        !isDayInPrompt(prompt, proposalArgs.clientName)
+      )
+        return ASK_WHICH_DAY;
       return buildProposal({
-        // A missing day means today, whatever day the model chose.
-        args: isDayInPrompt(prompt, proposalArgs.clientName)
-          ? proposalArgs
-          : { ...proposalArgs, date: today },
+        args: proposalArgs,
         services,
         timezone: scope.timezone,
         now,

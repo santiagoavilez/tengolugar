@@ -129,7 +129,7 @@ The three booking cases with all fields (`book-default-service`, `book-tomorrow`
 
 - **Name** (`isNameInPrompt`): every word must be written in the request, and at least one must not be a booking verb, a day, a time or a filler such as "turno". "Domingo" and words from the professional's service names count only after "a" ("a Rosa"), because they can also be a day or a service.
 - **Time** (`isTimeInPrompt`): the hour and minutes must be written as a time ("a las 8", "tipo 8", "8:30", "8 hs"), in digits or words and in 12- or 24-hour form. "A la tarde", "una limpieza", "martes 8" and "de 2 horas" are not times.
-- **Day** (`isDayInPrompt`): when the request names no day, the draft is for today, whatever date the model sent.
+- **Day** (`isDayInPrompt`): when the request names no day the app recognizes, only a draft for today is shown. If the model sent another date, the app asks for the day: it may be a guess, or a day such as "Navidad" that the list does not have.
 - **Question** (`isBookingRequest`): when the model calls no tool for a booking, the app asks who and when, not which day to look up.
 
 Accepted limits. The card shows the client, full date and time before anything is saved:
@@ -139,7 +139,12 @@ Accepted limits. The card shows the client, full date and time before anything i
 - "Para Luna" is asked again when a service name contains "luna"; "a Luna" works.
 - Morning or evening is not checked.
 - A bare hour ("Juan mañana 20") is asked again.
-- A misspelled day counts as no day, so the draft is for today.
+- A holiday or a misspelled day is asked again, unless the model read it as today.
+- Minutes in words that are not multiples of five are not recognized: "diez y veintidós" accepts 10:00 and asks again for 10:22. Digits work.
+- A duration can pass for a start time when no time is written ("dura dos horas" accepts 14:00).
+- The service is matched against the professional's list, not against the request, so the model can pick Corte when the request says barba. The card shows the service and price.
+- An hour in words can pass for the client name ("a las ocho", client "Ocho").
+- If the connection drops while saving and the professional retries after the visit ended, the app reports success, but the visit saved the first time stays unmarked. It is not duplicated; mark attendance from the agenda.
 - In a timezone with clock changes, a time skipped by the change moves to a valid one. Argentina has no clock changes today.
 - A price or duration edited while the card is open is saved with its new value. Only a change in whether the visit already ended stops the save.
 
