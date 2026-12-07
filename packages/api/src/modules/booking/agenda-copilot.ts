@@ -5,7 +5,7 @@ import { BookingDaySchema } from "@acme/db";
 import type { ServiceWithUses } from "./agenda-copilot-proposal";
 import type { createBookingService } from "./booking.service";
 import { localDate } from "../../lib/calendar-day";
-import { buildProposal } from "./agenda-copilot-proposal";
+import { buildProposal, isNameInPrompt } from "./agenda-copilot-proposal";
 
 export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
@@ -67,9 +67,9 @@ export const createAgendaCopilot =
 
     if (call.name === "propose_appointment") {
       const parsed = ProposalArgsSchema.safeParse(args);
-      // The model's arguments are untrusted: a missing or malformed field becomes a
+      // The model's arguments are untrusted: a missing, malformed or made-up field becomes a
       // question for the professional, never an error and never a tenant read.
-      if (!parsed.success)
+      if (!parsed.success || !isNameInPrompt(parsed.data.clientName, prompt))
         return {
           kind: "clarify",
           question:

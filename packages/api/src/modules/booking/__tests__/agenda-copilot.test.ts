@@ -186,4 +186,65 @@ describe("agenda copilot", () => {
     expect(services).not.toHaveBeenCalled();
     expect(day).not.toHaveBeenCalled();
   });
+
+  // The model fills a missing name with another word of the request, or invents one.
+  it.each([
+    ["Agendame mañana a las 20", "mañana"],
+    ["Agendame mañana a las 20", "Mañana a las 20"],
+    ["Agendame pasado mañana a las 20", "pasado mañana"],
+    ["Agendame el martes a las 20", "martes"],
+    ["Agendame un turno mañana a las 20", "turno"],
+    ["Agendame un cliente mañana a las 20", "Cliente"],
+    ["Agendame mañana a las 20", "Ana"],
+    ["Agendame mañana a las 20", "Juan"],
+  ])("asks who it is for: %s -> %s", async (prompt, clientName) => {
+    const services = vi.fn();
+    const ask = createAgendaCopilot({
+      select: () =>
+        Promise.resolve({
+          calls: [
+            {
+              ...proposalCall,
+              arguments: proposalArgs.replace("  Juan  ", clientName),
+            },
+          ],
+        }),
+      day: vi.fn(),
+      services,
+    });
+
+    await expect(ask(scope, prompt)).resolves.toEqual({
+      kind: "clarify",
+      question: expect.stringContaining("Para quién") as unknown,
+    });
+    expect(services).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["agendame a juan perez mañana a las 20", "Juan Pérez"],
+    ["Agendame a Domingo mañana a las 20", "Domingo"],
+    ["Agendame a Juan de la tarde mañana a las 20", "Juan de la tarde"],
+  ])("keeps a name the professional wrote: %s", async (prompt, clientName) => {
+    const ask = createAgendaCopilot({
+      select: () =>
+        Promise.resolve({
+          calls: [
+            {
+              ...proposalCall,
+              arguments: proposalArgs.replace("  Juan  ", clientName),
+            },
+          ],
+        }),
+      day: vi.fn(),
+      services: () =>
+        Promise.resolve([
+          { id: "svc", name: "Corte", durationMin: 30, price: 1, uses: 1 },
+        ]),
+    });
+
+    await expect(ask(scope, prompt)).resolves.toMatchObject({
+      kind: "proposal",
+      proposal: { clientName },
+    });
+  });
 });

@@ -40,6 +40,30 @@ const normalizeName = (name: string) =>
     .toLowerCase()
     .trim();
 
+// Request words the model has used, or could use, to fill a missing client name.
+// shortcut: "domingo" is left out because it is also a first name, so "el domingo" can
+// still reach the card as a client; revisit if it shows up in real use.
+const NOT_A_NAME = new Set(
+  (
+    "hoy manana pasado lunes martes miercoles jueves viernes sabado " +
+    "tarde noche mediodia hora horas hs turno cliente clienta " +
+    "a al el la las los de del en para por un una"
+  ).split(" "),
+);
+
+const wordsOf = (text: string) =>
+  normalizeName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when the professional wrote this client name, not a day, a time or a model invention. */
+export function isNameInPrompt(clientName: string, prompt: string) {
+  const name = wordsOf(clientName);
+  const written = new Set(wordsOf(prompt));
+  return (
+    name.every((word) => written.has(word)) &&
+    name.some((word) => !NOT_A_NAME.has(word) && !/^\d/.test(word))
+  );
+}
+
 function matchService(services: readonly ServiceWithUses[], query: string) {
   const wanted = normalizeName(query);
   if (!wanted) return undefined;
