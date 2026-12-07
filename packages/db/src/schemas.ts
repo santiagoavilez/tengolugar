@@ -429,6 +429,8 @@ export const CreateAppointmentSchema = z.object({
     .min(1, "Ingresá el nombre del cliente")
     .max(255, "Máximo 255 caracteres"),
   clientPhone: optionalText(50),
+  /** What a confirmation card showed: saving is refused if the visit ended since then. */
+  historical: z.boolean().optional(),
 });
 
 export const CANCELLATION_REASON_MAX_LENGTH = 200;

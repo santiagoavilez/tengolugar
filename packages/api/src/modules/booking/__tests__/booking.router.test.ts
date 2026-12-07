@@ -227,6 +227,7 @@ describe("booking router", () => {
       serviceId: uuid,
       startsAt,
       clientName: "Juan",
+      historical: false,
       professionalId: "evil",
     });
     await caller.cancel({ id: uuid, reason: " Cambio\n de horario " });
@@ -257,7 +258,7 @@ describe("booking router", () => {
       "acc_1",
       "pro_1",
       "user_1",
-      { serviceId: uuid, startsAt, clientName: "Juan" },
+      { serviceId: uuid, startsAt, clientName: "Juan", historical: false },
     );
     expect(mockService.cancel).toHaveBeenCalledWith(
       "acc_1",

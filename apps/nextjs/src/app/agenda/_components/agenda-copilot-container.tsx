@@ -14,7 +14,13 @@ export function AgendaCopilotContainer() {
   const trpc = useTRPC();
   const refresh = useRefreshAgenda();
   const [savedClientName, setSavedClientName] = useState<string>();
+  // Set when the server says the visit ended (or not) since the card was built.
+  const [historical, setHistorical] = useState<boolean>();
   const ask = useMutation(trpc.booking.askSchedule.mutationOptions());
+  const result =
+    ask.data?.kind === "proposal" && historical !== undefined
+      ? { ...ask.data, proposal: { ...ask.data.proposal, historical } }
+      : ask.data;
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
       onSuccess: async (booking, { clientName }) => {
@@ -27,6 +33,10 @@ export function AgendaCopilotContainer() {
         setSavedClientName(clientName);
         await refresh();
       },
+      onError: (error, sent) => {
+        if (error.data?.code === "PRECONDITION_FAILED")
+          setHistorical(!sent.historical);
+      },
     }),
   );
 
@@ -35,9 +45,10 @@ export function AgendaCopilotContainer() {
       pending={ask.isPending}
       failed={ask.isError}
       savedClientName={savedClientName}
-      result={ask.data}
+      result={result}
       onAsk={(prompt) => {
         setSavedClientName(undefined);
+        setHistorical(undefined);
         create.reset();
         ask.mutate({ prompt });
       }}
@@ -45,9 +56,10 @@ export function AgendaCopilotContainer() {
         pending: create.isPending,
         error: create.error ? errorMessage(create.error) : undefined,
         onConfirm: () => {
-          if (ask.data?.kind !== "proposal" || create.isPending) return;
-          const { serviceId, startsAt, clientName } = ask.data.proposal;
-          create.mutate({ serviceId, startsAt, clientName });
+          if (result?.kind !== "proposal" || create.isPending) return;
+          const { serviceId, startsAt, clientName, historical } =
+            result.proposal;
+          create.mutate({ serviceId, startsAt, clientName, historical });
         },
         onCancel: () => {
           ask.reset();

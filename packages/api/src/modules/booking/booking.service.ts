@@ -296,6 +296,7 @@ export const createBookingService = ({
       startsAt: Date;
       clientName: string;
       clientPhone?: string;
+      historical?: boolean;
     },
   ) => {
     const service = await repository.findService(
@@ -320,6 +321,13 @@ export const createBookingService = ({
     // Only a visit that already ended is history; one still in progress keeps
     // the overlap guard and stays cancellable.
     const historical = endsAt <= current;
+    if (input.historical !== undefined && input.historical !== historical)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: historical
+          ? "El turno ya terminó. Revisá los datos y confirmá de nuevo."
+          : "El turno todavía no terminó. Revisá los datos y confirmá de nuevo.",
+      });
     const created = await insert(accountId, professionalId, {
       kind: "appointment",
       status: historical ? "completed" : "confirmed",

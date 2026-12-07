@@ -110,6 +110,7 @@ it("writes only on confirmation, uses the proposal values, and refreshes the age
     clientName: draft.proposal.clientName,
     serviceId: draft.proposal.serviceId,
     startsAt: draft.proposal.startsAt,
+    historical: false,
   });
   expect(success).toHaveBeenCalledExactlyOnceWith("Turno cargado");
   expect(refreshAgenda).toHaveBeenCalledOnce();
@@ -177,6 +178,39 @@ it("keeps a failed proposal with the server error until it is cancelled", async 
     await screen.findByRole("button", { name: "Confirmar" }),
   ).toBeEnabled();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("asks to confirm again as a finished visit when it ended while the card was open", async () => {
+  createAppointment.mockRejectedValueOnce(
+    Object.assign(new Error("Revisá los datos y confirmá de nuevo."), {
+      data: { code: "PRECONDITION_FAILED" },
+    }),
+  );
+  fireEvent.click(await renderDraft());
+
+  expect(
+    await screen.findByRole("heading", {
+      name: "Registrar turno ya realizado de Juan",
+    }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("confirmá de nuevo");
+  expect(createAppointment).toHaveBeenCalledOnce();
+  expect(success).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  expect(await screen.findByText(savedMessage)).toBeInTheDocument();
+  expect(createAppointment).toHaveBeenLastCalledWith(
+    expect.objectContaining({ historical: true }),
+  );
+
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Consultar" })).toBeEnabled(),
+  );
+  ask("agendame a Juan a las 22");
+  expect(
+    await screen.findByRole("heading", { name: "Agendar a Juan" }),
+  ).toBeInTheDocument();
 });
 
 it("removes the previous confirmation when a new question is asked", async () => {

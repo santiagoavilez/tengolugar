@@ -574,6 +574,30 @@ describe("booking service: createAppointment", () => {
     expect(data).not.toHaveProperty("attendanceMarkedAt");
   });
 
+  it.each([
+    ["ended while a future draft was open", 45, false],
+    ["is still in progress but was shown as finished", 10, true],
+  ])("refuses to save when the visit %s", async (_, minutesAgo, historical) => {
+    const { service, repository } = setup();
+    const startsAt = new Date(NOW.getTime() - minutesAgo * 60_000);
+
+    await expect(
+      service.createAppointment("a", "p", "user_1", {
+        ...input,
+        startsAt,
+        historical,
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(repository.insertBooking).not.toHaveBeenCalled();
+
+    await service.createAppointment("a", "p", "user_1", {
+      ...input,
+      startsAt,
+      historical: !historical,
+    });
+    expect(repository.insertBooking).toHaveBeenCalledOnce();
+  });
+
   it("treats a visit that ended exactly now as historical", async () => {
     const { service, repository } = setup();
     const startsAt = new Date(NOW.getTime() - 45 * 60_000);
