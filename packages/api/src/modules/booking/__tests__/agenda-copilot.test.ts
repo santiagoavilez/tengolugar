@@ -187,64 +187,98 @@ describe("agenda copilot", () => {
     expect(day).not.toHaveBeenCalled();
   });
 
-  // The model fills a missing name with another word of the request, or invents one.
-  it.each([
-    ["Agendame mañana a las 20", "mañana"],
-    ["Agendame mañana a las 20", "Mañana a las 20"],
-    ["Agendame pasado mañana a las 20", "pasado mañana"],
-    ["Agendame el martes a las 20", "martes"],
-    ["Agendame un turno mañana a las 20", "turno"],
-    ["Agendame un cliente mañana a las 20", "Cliente"],
-    ["Agendame mañana a las 20", "Ana"],
-    ["Agendame mañana a las 20", "Juan"],
-  ])("asks who it is for: %s -> %s", async (prompt, clientName) => {
-    const services = vi.fn();
-    const ask = createAgendaCopilot({
-      select: () =>
-        Promise.resolve({
-          calls: [
+  describe("a draft uses only what the professional wrote", () => {
+    const propose = (
+      prompt: string,
+      { clientName = "Juan", time = "20:00" } = {},
+    ) =>
+      createAgendaCopilot({
+        select: () =>
+          Promise.resolve({
+            calls: [
+              {
+                name: "propose_appointment",
+                arguments: JSON.stringify({
+                  clientName,
+                  date: "2026-11-02",
+                  time,
+                  serviceName: null,
+                }),
+              },
+            ],
+          }),
+        day: vi.fn(),
+        services: () =>
+          Promise.resolve([
             {
-              ...proposalCall,
-              arguments: proposalArgs.replace("  Juan  ", clientName),
+              id: "a",
+              name: "Corte y barba",
+              durationMin: 30,
+              price: 1,
+              uses: 2,
             },
-          ],
-        }),
-      day: vi.fn(),
-      services,
-    });
-
-    await expect(ask(scope, prompt)).resolves.toEqual({
+            { id: "b", name: "Uñas Rosa", durationMin: 30, price: 1, uses: 1 },
+          ]),
+      })(scope, prompt);
+    const asks = {
       kind: "clarify",
-      question: expect.stringContaining("Para quién") as unknown,
-    });
-    expect(services).not.toHaveBeenCalled();
-  });
+      question: expect.stringContaining("Para quién y a qué hora") as unknown,
+    };
 
-  it.each([
-    ["agendame a juan perez mañana a las 20", "Juan Pérez"],
-    ["Agendame a Domingo mañana a las 20", "Domingo"],
-    ["Agendame a Juan de la tarde mañana a las 20", "Juan de la tarde"],
-  ])("keeps a name the professional wrote: %s", async (prompt, clientName) => {
-    const ask = createAgendaCopilot({
-      select: () =>
-        Promise.resolve({
-          calls: [
-            {
-              ...proposalCall,
-              arguments: proposalArgs.replace("  Juan  ", clientName),
-            },
-          ],
-        }),
-      day: vi.fn(),
-      services: () =>
-        Promise.resolve([
-          { id: "svc", name: "Corte", durationMin: 30, price: 1, uses: 1 },
-        ]),
+    it.each([
+      ["Agendame mañana a las 20", "mañana"],
+      ["Agendame mañana a las 20", "Mañana a las 20"],
+      ["Agendame pasado mañana a las 20", "pasado mañana"],
+      ["Agendame el martes a las 20", "martes"],
+      ["Agendame el domingo a las 20", "domingo"],
+      ["Agendame un turno mañana a las 20", "turno"],
+      ["Agendame un cliente mañana a las 20", "Cliente"],
+      ["Agendame mañana a las 20", "Agendame"],
+      ["Reservá mañana a las 20", "Reserva"],
+      ["Agendame mañana a las 20 para barba", "barba"],
+      ["Agendame corte y barba mañana a las 20", "Corte y barba"],
+      ["Agendame mañana a las 20", "Ana"],
+      ["Agendame mañana a las 20", "Juan"],
+    ])("asks who it is for: %s -> %s", async (prompt, clientName) => {
+      await expect(propose(prompt, { clientName })).resolves.toEqual(asks);
     });
 
-    await expect(ask(scope, prompt)).resolves.toMatchObject({
-      kind: "proposal",
-      proposal: { clientName },
+    it.each([
+      ["agendame a juan perez mañana a las 20", "Juan Pérez"],
+      ["Agendame a Domingo mañana a las 20", "Domingo"],
+      ["Agendame a la Rosa mañana a las 20", "Rosa"],
+      ["Juan mañana a las 20", "Juan"],
+    ])("keeps the written name: %s -> %s", async (prompt, clientName) => {
+      await expect(propose(prompt, { clientName })).resolves.toMatchObject({
+        kind: "proposal",
+        proposal: { clientName },
+      });
+    });
+
+    it.each([
+      ["Agendame a Juan", "20:00"],
+      ["Agendame a Juan mañana a la tarde", "15:00"],
+      ["Agendame a Juan el 8 de noviembre", "20:00"],
+      ["Agendame a Juan el 8/11", "20:00"],
+      ["Agendame a Juan a las 15", "20:00"],
+    ])("asks for the time: %s -> %s", async (prompt, time) => {
+      await expect(propose(prompt, { time })).resolves.toEqual(asks);
+    });
+
+    it.each([
+      ["Agendame a Juan a las 8 de la noche", "20:00"],
+      ["Agendame a Juan 20hs", "20:00"],
+      ["Agendame a Juan a las 20:30", "20:30"],
+      ["Agendame a Juan a las 2030", "20:30"],
+      ["Agendame a Juan a las ocho y media", "20:30"],
+      ["Agendame a Juan a las 9 menos cuarto", "20:45"],
+      ["Agendame a Juan a la una", "13:00"],
+      ["Agendame a Juan al mediodía", "12:00"],
+      ["Agendame a Juan el 8 de noviembre a las 15", "15:00"],
+    ])("keeps the written time: %s -> %s", async (prompt, time) => {
+      await expect(propose(prompt, { time })).resolves.toMatchObject({
+        kind: "proposal",
+      });
     });
   });
 });

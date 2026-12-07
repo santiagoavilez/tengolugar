@@ -5,7 +5,11 @@ import { BookingDaySchema } from "@acme/db";
 import type { ServiceWithUses } from "./agenda-copilot-proposal";
 import type { createBookingService } from "./booking.service";
 import { localDate } from "../../lib/calendar-day";
-import { buildProposal, isNameInPrompt } from "./agenda-copilot-proposal";
+import {
+  buildProposal,
+  isNameInPrompt,
+  isTimeInPrompt,
+} from "./agenda-copilot-proposal";
 
 export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
@@ -39,6 +43,12 @@ const ProposalArgsSchema = BookingDaySchema.extend({
   serviceName: z.string().trim().max(100).nullish(),
 }).strict();
 
+const ASK_WHO_AND_WHEN: AgendaCopilotResult = {
+  kind: "clarify",
+  question:
+    "¿Para quién y a qué hora? Por ejemplo: «Agendame a Juan mañana a las 15».",
+};
+
 export const createAgendaCopilot =
   (deps: {
     select: SelectSchedule;
@@ -68,18 +78,17 @@ export const createAgendaCopilot =
     if (call.name === "propose_appointment") {
       const parsed = ProposalArgsSchema.safeParse(args);
       // The model's arguments are untrusted: a missing, malformed or made-up field becomes a
-      // question for the professional, never an error and never a tenant read.
-      if (!parsed.success || !isNameInPrompt(parsed.data.clientName, prompt))
-        return {
-          kind: "clarify",
-          question:
-            "¿Para quién y a qué hora? Por ejemplo: «Agendame a Juan mañana a las 15».",
-        };
+      // question for the professional, never an error.
+      if (!parsed.success || !isTimeInPrompt(parsed.data.time, prompt))
+        return ASK_WHO_AND_WHEN;
       const proposalArgs = parsed.data;
       const services = await deps.services(
         scope.accountId,
         scope.professionalId,
       );
+      const serviceNames = services.map(({ name }) => name);
+      if (!isNameInPrompt(proposalArgs.clientName, prompt, serviceNames))
+        return ASK_WHO_AND_WHEN;
       return buildProposal({
         args: proposalArgs,
         services,

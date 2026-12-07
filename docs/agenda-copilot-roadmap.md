@@ -21,6 +21,10 @@ The model only proposes. A separate confirmation step, validated on the server, 
 - The confirmation is re-validated on the server (scope, service ownership, overlap), so a stale or tampered draft cannot write.
 - Every new action ships with eval cases: the right tool and fields, a missing field that must be asked for, an injection attempt that must not write, and a request that must not write without confirmation.
 
+## Open before any production use
+
+- **Client names reach the model provider.** A booking request contains the client's name, and the whole request is sent to the provider. The local preview uses made-up names only. Before phase 4 the owner decides how real names are handled (provider data terms, privacy notice, or keeping names out of the request).
+
 ## Open questions for phase 1 and 2
 
 - Which service applies when the professional names none? Production data (2026-12-06, three active professionals, 80 non-cancelled appointments): one service accounts for 88% to 94% of each professional's appointments, and about 75% of those appointments were created manually (60 of 80). Proposal: default to the professional's most frequent service, shown in the draft so it can be changed, and ask only when there is no clear favorite.

@@ -40,27 +40,69 @@ const normalizeName = (name: string) =>
     .toLowerCase()
     .trim();
 
-// Request words the model has used, or could use, to fill a missing client name.
-// shortcut: "domingo" is left out because it is also a first name, so "el domingo" can
-// still reach the card as a client; revisit if it shows up in real use.
+// Words of a booking request the model can mistake for a missing client name.
 const NOT_A_NAME = new Set(
   (
+    "agenda agendar agendame agendale anota anotar anotame reserva reservar reservame " +
+    "pone poner poneme turno cita cliente clienta " +
     "hoy manana pasado lunes martes miercoles jueves viernes sabado " +
-    "tarde noche mediodia hora horas hs turno cliente clienta " +
-    "a al el la las los de del en para por un una"
+    "tarde noche mediodia medianoche hora horas hs " +
+    "a al el la las los de del en para por un una y"
   ).split(" "),
 );
 
-const wordsOf = (text: string) =>
+const wordsOf = (text: string): string[] =>
   normalizeName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** True when the professional wrote this client name, not a day, a time or a model invention. */
-export function isNameInPrompt(clientName: string, prompt: string) {
+/** True when the professional wrote this client name, not a model invention or another request word. */
+export function isNameInPrompt(
+  clientName: string,
+  prompt: string,
+  serviceNames: readonly string[],
+) {
   const name = wordsOf(clientName);
-  const written = new Set(wordsOf(prompt));
+  const written = wordsOf(prompt);
+  if (!name.every((word) => written.includes(word))) return false;
+
+  const candidates = name.filter(
+    (word) => !NOT_A_NAME.has(word) && !/^\d/.test(word),
+  );
+  if (candidates.length === 0) return false;
+
+  // "Domingo" or "Rosa" can be a person, a day or part of a service: "a Rosa" settles it.
+  const ambiguous = new Set(["domingo", ...serviceNames.flatMap(wordsOf)]);
+  if (!candidates.every((word) => ambiguous.has(word))) return true;
+  const request = ` ${written.join(" ")} `;
+  return ["a", "a la"].some((to) =>
+    request.includes(` ${to} ${name.join(" ")} `),
+  );
+}
+
+// Index = hour. Accents are already stripped by normalizeName.
+const HOUR_WORDS = (
+  "cero una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince " +
+  "dieciseis diecisiete dieciocho diecinueve veinte veintiuna veintidos veintitres"
+).split(" ");
+
+/** True when the professional wrote this hour, in 12- or 24-hour form, in digits or words. */
+export function isTimeInPrompt(time: string, prompt: string) {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  const text = normalizeName(prompt)
+    .replace(/\b\d{1,2}\/\d{1,2}\b/g, " ")
+    // "el 8" is a day, not an hour.
+    .replace(/\b(?:el|dia) \d{1,2}\b/g, " ");
+  if (hour === 12 && /\bmedio ?dia\b/.test(text)) return true;
+  if (hour === 0 && /\bmedia ?noche\b/.test(text)) return true;
+
+  const written = new Set([
+    ...(text.match(/\d+/g) ?? []).map(Number),
+    ...wordsOf(text).map((word) => HOUR_WORDS.indexOf(word)),
+  ]);
+  // 20:45 is also "9 menos cuarto".
+  const hours = minute > 30 ? [hour, (hour + 1) % 24] : [hour];
   return (
-    name.every((word) => written.has(word)) &&
-    name.some((word) => !NOT_A_NAME.has(word) && !/^\d/.test(word))
+    written.has(hour * 100 + minute) ||
+    hours.some((value) => written.has(value) || written.has(value % 12 || 12))
   );
 }
 
