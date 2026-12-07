@@ -66,7 +66,16 @@ export const createAgendaCopilot =
     const args: unknown = JSON.parse(call.arguments);
 
     if (call.name === "propose_appointment") {
-      const proposalArgs = ProposalArgsSchema.parse(args);
+      const parsed = ProposalArgsSchema.safeParse(args);
+      // The model's arguments are untrusted: a missing or malformed field becomes a
+      // question for the professional, never an error and never a tenant read.
+      if (!parsed.success)
+        return {
+          kind: "clarify",
+          question:
+            "¿Para quién y a qué hora? Por ejemplo: «Agendame a Juan mañana a las 15».",
+        };
+      const proposalArgs = parsed.data;
       const services = await deps.services(
         scope.accountId,
         scope.professionalId,

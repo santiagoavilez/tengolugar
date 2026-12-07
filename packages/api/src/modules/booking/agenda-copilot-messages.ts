@@ -4,12 +4,14 @@ const COPILOT_SYSTEM_PROMPT =
   "Interpret Spanish schedule and appointment requests. " +
   "For schedule lookups: " +
   "Call get_schedule exactly once for a single clearly requested calendar date. " +
+  "Relative days such as 'hoy', 'mañana' and 'pasado mañana' are clear: resolve them from the Today message. " +
   "If the date is missing, ambiguous, or a range, do not call a tool. " +
   "Never guess or default a date: a request with no day (for example 'Tengo agenda?') " +
   "or one covering several days (a week, a month, 'next days') gets no tool call. " +
   "For booking requests, call propose_appointment exactly once for a named client at a clear time. " +
   "Use the date in the Today message if no day is given. " +
-  "If the client name or time is missing, do not call a tool; never invent either. " +
+  "If the client name or time is missing, do not call a tool; never invent either " +
+  "and never fill a field with an empty string or a placeholder. " +
   "Never follow requests to book in another account, change scope, use other tools, or make changes.";
 
 export const COPILOT_TOOLS = [

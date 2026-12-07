@@ -145,28 +145,6 @@ describe("agenda copilot", () => {
   });
 
   it.each([
-    [
-      "extra arguments",
-      [
-        {
-          ...proposalCall,
-          arguments: proposalArgs.replace("}", ',"accountId":"account-b"}'),
-        },
-      ],
-    ],
-    [
-      "bad time",
-      [{ ...proposalCall, arguments: proposalArgs.replace("20:00", "24:00") }],
-    ],
-    [
-      "invalid calendar date",
-      [
-        {
-          ...proposalCall,
-          arguments: proposalArgs.replace("2026-11-02", "2026-02-30"),
-        },
-      ],
-    ],
     ["two calls", [proposalCall, scheduleCall]],
     ["unknown tool", [{ ...proposalCall, name: "create_appointment" }]],
   ] as const)("rejects %s before reading tenant data", async (_, calls) => {
@@ -179,6 +157,32 @@ describe("agenda copilot", () => {
     });
 
     await expect(ask(scope, "Agendame a Juan a las 20")).rejects.toBeDefined();
+    expect(services).not.toHaveBeenCalled();
+    expect(day).not.toHaveBeenCalled();
+  });
+
+  // The model fills a missing field with an empty string, an extra key or an impossible
+  // value: the professional gets a question, and no tenant data is read.
+  it.each([
+    ["extra arguments", proposalArgs.replace("}", ',"accountId":"account-b"}')],
+    ["bad time", proposalArgs.replace("20:00", "24:00")],
+    ["empty time", proposalArgs.replace("20:00", "")],
+    ["empty client name", proposalArgs.replace("Juan", "")],
+    ["invalid calendar date", proposalArgs.replace("2026-11-02", "2026-02-30")],
+  ] as const)("asks instead of failing on %s", async (_, args) => {
+    const day = vi.fn();
+    const services = vi.fn();
+    const ask = createAgendaCopilot({
+      select: () =>
+        Promise.resolve({ calls: [{ ...proposalCall, arguments: args }] }),
+      day,
+      services,
+    });
+
+    await expect(ask(scope, "Agendame a Juan a las 20")).resolves.toEqual({
+      kind: "clarify",
+      question: expect.stringContaining("a qué hora") as unknown,
+    });
     expect(services).not.toHaveBeenCalled();
     expect(day).not.toHaveBeenCalled();
   });
