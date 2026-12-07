@@ -133,3 +133,5 @@ Latency was 0.8 to 3.1 s per case. Each request now sends about 410 to 430 promp
 - **Fourteen cases written by the author.** They cover the failure shapes we anticipated, not how real users phrase things.
 - **One model, one provider.** Comparing models or reasoning levels is separate work.
 - **Not production clearance.** The preview is local only and stays off on Vercel, in CI and for demo users.
+
+For a narrative of what these runs taught and a draft post, see [eval findings](agenda-copilot-eval-findings.md).
