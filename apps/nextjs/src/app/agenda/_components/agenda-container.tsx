@@ -8,9 +8,9 @@ import { PageLoader } from "~/app/_components/page-loader";
 import { usePhoneCodePort } from "~/components/use-phone-code-port";
 import { clearDraft, hydrateDraft, readDraft } from "~/lib/onboarding-draft";
 import { useTRPC } from "~/trpc/react";
-import { AgendaCopilotContainer } from "./agenda-copilot-container";
 import { AgendaNav } from "./agenda-nav";
 import { AgendaViews } from "./agenda-views";
+import { AgendaCopilotContainer } from "./copilot/agenda-copilot-container";
 import { DraftNotice } from "./draft-notice";
 import { OnboardingForm } from "./onboarding-form";
 import { cloudName, linkHost } from "./public-config";
@@ -113,8 +113,9 @@ export function AgendaContainer(props: { agendaCopilotEnabled?: boolean }) {
         <DraftNotice onDismiss={() => setShowDraftNotice(false)} />
       )}
       <AgendaNav current="agenda" />
-      {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding. */}
-      <div className="pb-28">
+      {/* Room for the fixed AgendaNav; the onboarding has no nav, so no padding.
+          The copilot star floats higher, so it needs more. */}
+      <div className={props.agendaCopilotEnabled ? "pb-52" : "pb-28"}>
         {props.agendaCopilotEnabled && <AgendaCopilotContainer />}
         <AgendaViews
           timeZone={me.data.account.timezone}
