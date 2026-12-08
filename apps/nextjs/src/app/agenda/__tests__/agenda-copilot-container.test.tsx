@@ -5,15 +5,22 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { CopilotResult } from "../_components/copilot/agenda-copilot-answer";
 import { AgendaCopilotContainer } from "../_components/copilot/agenda-copilot-container";
 
-const { askSchedule, createAppointment, refreshAgenda, success, warning } =
-  vi.hoisted(() => ({
-    askSchedule: vi.fn<(input: unknown) => Promise<CopilotResult>>(),
-    createAppointment:
-      vi.fn<(input: unknown) => Promise<{ overlapWarning: boolean }>>(),
-    refreshAgenda: vi.fn<() => Promise<void>>(),
-    success: vi.fn(),
-    warning: vi.fn(),
-  }));
+const {
+  askSchedule,
+  createAppointment,
+  refreshAgenda,
+  success,
+  warning,
+  failure,
+} = vi.hoisted(() => ({
+  askSchedule: vi.fn<(input: unknown) => Promise<CopilotResult>>(),
+  createAppointment:
+    vi.fn<(input: unknown) => Promise<{ overlapWarning: boolean }>>(),
+  refreshAgenda: vi.fn<() => Promise<void>>(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  failure: vi.fn(),
+}));
 
 vi.mock("~/trpc/react", () => ({
   useTRPC: () => ({
@@ -35,7 +42,9 @@ vi.mock("~/trpc/react", () => ({
 vi.mock("../_components/use-refresh-agenda", () => ({
   useRefreshAgenda: () => refreshAgenda,
 }));
-vi.mock("@acme/ui/toast", () => ({ toast: { success, warning } }));
+vi.mock("@acme/ui/toast", () => ({
+  toast: { success, warning, error: failure },
+}));
 
 const draft = {
   kind: "proposal",
@@ -145,6 +154,31 @@ it("announces the saved turn with a toast when the panel was closed meanwhile", 
   );
 });
 
+it("announces a failed save with a toast when the panel was closed meanwhile", async () => {
+  let fail: (error: Error) => void = () => undefined;
+  createAppointment.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  fireEvent.click(await renderDraft());
+  await screen.findByRole("button", { name: "Guardando…" });
+
+  closePanel();
+  fail(new Error("Ese horario ya está ocupado"));
+
+  await waitFor(() =>
+    expect(failure).toHaveBeenCalledExactlyOnceWith("No se guardó el turno", {
+      description: "Ese horario ya está ocupado",
+    }),
+  );
+  openPanel();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Ese horario ya está ocupado",
+  );
+  expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
+});
+
 it("preserves the existing warning for a saved appointment that overlaps", async () => {
   createAppointment.mockResolvedValueOnce({ overlapWarning: true });
   fireEvent.click(await renderDraft());
@@ -196,6 +230,7 @@ it("keeps a failed proposal with the server error until it is cancelled", async 
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
   expect(success).not.toHaveBeenCalled();
+  expect(failure).not.toHaveBeenCalled();
   expect(refreshAgenda).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -231,7 +266,11 @@ it("asks to confirm again as a finished visit when it ended while the card was o
     expect.objectContaining({ historical: true }),
   );
 
-  await waitFor(() => expect(refreshAgenda).toHaveBeenCalledOnce());
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Volver al inicio" }),
+    ).toBeEnabled(),
+  );
   ask("agendame a Juan a las 22");
   expect(
     await screen.findByRole("heading", { name: "Agendar a Juan" }),
@@ -257,7 +296,11 @@ it("keeps a future card when saving fails because the account is unavailable", a
 it("removes the previous confirmation when a new question is asked", async () => {
   fireEvent.click(await renderDraft());
   expect(await screen.findByText(savedMessage)).toBeInTheDocument();
-  await waitFor(() => expect(refreshAgenda).toHaveBeenCalledOnce());
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Volver al inicio" }),
+    ).toBeEnabled(),
+  );
   askSchedule.mockResolvedValueOnce({
     kind: "clarify",
     question: "¿A qué hora?",
@@ -416,4 +459,14 @@ it("does not go back while the turn is being saved", async () => {
   await screen.findByRole("button", { name: "Guardando…" });
 
   expect(back()).toBeDisabled();
+});
+
+it("keeps a typed draft when the booking suggestion is tapped", () => {
+  renderCopilot();
+  fireEvent.change(field(), { target: { value: "Agendame a Ana mañana" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Agendar un cliente" }));
+
+  expect(field()).toHaveValue("Agendame a Ana mañana");
+  expect(field()).toHaveFocus();
 });

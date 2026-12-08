@@ -39,7 +39,7 @@ export function AgendaCopilot({
   const field = useRef<HTMLInputElement>(null);
   const busy = answer.pending || answer.proposalActions.pending;
   const startBooking = () => {
-    onPromptChange("Agendame a ");
+    if (prompt.trim() === "") onPromptChange("Agendame a ");
     field.current?.focus();
   };
 
@@ -60,7 +60,8 @@ export function AgendaCopilot({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           className="h-[92dvh]"
-          // Focus the panel, not its first button: on reopen that is Confirmar.
+          // Focus the panel, not its first button: with a card open, that one
+          // goes back to the start and discards the card.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus();

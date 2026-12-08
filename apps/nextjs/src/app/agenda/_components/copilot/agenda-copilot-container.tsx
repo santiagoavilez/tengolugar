@@ -41,6 +41,11 @@ export function AgendaCopilotContainer() {
         await refresh();
       },
       onError: (error, sent) => {
+        // The card shows the error, but a closed panel does not show the card.
+        if (!open)
+          toast.error("No se guardó el turno", {
+            description: errorMessage(error),
+          });
         if (error.data?.code === "UNPROCESSABLE_CONTENT")
           setHistorical(!sent.historical);
       },
