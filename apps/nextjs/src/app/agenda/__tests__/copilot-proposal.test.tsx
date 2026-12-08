@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { CopilotProposal } from "../_components/copilot-proposal";
+import { CopilotProposal } from "../_components/copilot/copilot-proposal";
 
 const proposal = {
   clientName: "Juan",
@@ -39,11 +39,10 @@ it("shows the client, full local date, time, service, duration and whole-peso pr
   expect(
     screen.getByRole("heading", { name: "Agendar a Juan" }),
   ).toBeInTheDocument();
-  expect(
-    screen.getByText(
-      /^lunes, 2 de noviembre de 2026 a las 22:00 · Corte · \$\s*12\.500 · 60 min$/,
-    ),
-  ).toBeInTheDocument();
+  const [when, service, price] = screen.getAllByRole("definition");
+  expect(when).toHaveTextContent("lunes, 2 de noviembre de 2026 a las 22:00");
+  expect(service).toHaveTextContent("Corte · 1 h");
+  expect(price).toHaveTextContent(/^\$\s*12\.500$/);
   expect(
     screen.queryByText("Servicio elegido por defecto"),
   ).not.toBeInTheDocument();

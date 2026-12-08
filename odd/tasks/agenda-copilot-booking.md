@@ -1,6 +1,6 @@
 # Agenda copilot: book a client with confirmation
 
-Status: in progress · Branch: `feat/copilot-book-appointment` · Delivery: single PR (owner decision, 2026-12-06) · Runner: Vitest (`@acme/api`, `@acme/nextjs`); Codex writes, Claude runs every test, lint and typecheck.
+Status: done, merged in #104 (`89a77b0`, 2026-12-07) · Branch: `feat/copilot-book-appointment` · Delivery: single PR (owner decision, 2026-12-06) · Runner: Vitest (`@acme/api`, `@acme/nextjs`); Codex writes, Claude runs every test, lint and typecheck.
 Outcome: in the local `/agenda` copilot, a professional types "agendame a Juan a las 20", sees a draft (client, day, time, service) and confirms it; only the confirmation creates the booking. Local preview only (`AGENDA_COPILOT_ENABLED`); no production rollout, no editing of the draft, no end-of-day batch (phase 2), no chat drawer (phase 3). Roadmap: `docs/agenda-copilot-roadmap.md`.
 
 ## Specs

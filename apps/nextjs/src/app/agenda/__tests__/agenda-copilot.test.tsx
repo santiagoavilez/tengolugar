@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import type { CopilotResult } from "../_components/agenda-copilot-answer";
-import { AgendaCopilot } from "../_components/agenda-copilot";
+import type { CopilotResult } from "../_components/copilot/agenda-copilot-answer";
+import { AgendaCopilot } from "../_components/copilot/agenda-copilot";
 
 const timezone = "America/Argentina/Buenos_Aires";
 const time = {
@@ -13,12 +14,20 @@ const time = {
 const schedule = (bookings: Record<string, unknown>[]): CopilotResult =>
   ({ kind: "schedule", date: "2026-11-02", timezone, bookings }) as never;
 
-const renderCopilot = (
-  props: Partial<Parameters<typeof AgendaCopilot>[0]> = {},
-) => {
+type Props = Parameters<typeof AgendaCopilot>[0];
+
+// The draft lives in the container; this holds it for the presentational tests.
+function Harness(props: Omit<Props, "open" | "prompt" | "onPromptChange">) {
+  const [prompt, setPrompt] = useState("");
+  return (
+    <AgendaCopilot {...props} open prompt={prompt} onPromptChange={setPrompt} />
+  );
+}
+
+const renderCopilot = (props: Partial<Props> = {}) => {
   const onAsk = vi.fn();
   render(
-    <AgendaCopilot
+    <Harness
       pending={false}
       failed={false}
       proposalActions={{
@@ -26,7 +35,9 @@ const renderCopilot = (
         onConfirm: vi.fn(),
         onCancel: vi.fn(),
       }}
+      onOpenChange={vi.fn()}
       onAsk={onAsk}
+      onBackToStart={vi.fn()}
       {...props}
     />,
   );
@@ -85,8 +96,9 @@ it("shows a specific clarification from the server", () => {
   expect(screen.queryByText(/Indica una sola fecha/)).not.toBeInTheDocument();
 });
 
-it("reports an empty day", () => {
+it("names the day and reports it as empty", () => {
   renderCopilot({ result: schedule([]) });
+  expect(screen.getByText("Lunes 2 de noviembre")).toBeInTheDocument();
   expect(
     screen.getByText("No hay turnos ni bloqueos para esa fecha."),
   ).toBeTruthy();
@@ -95,7 +107,12 @@ it("reports an empty day", () => {
 it("labels named services, unnamed appointments and blocks", () => {
   renderCopilot({
     result: schedule([
-      { ...time, kind: "appointment", serviceName: "Barba" },
+      {
+        startsAt: new Date("2026-11-02T20:00:00Z"),
+        endsAt: new Date("2026-11-02T20:45:00Z"),
+        kind: "appointment",
+        serviceName: "Barba",
+      },
       { ...time, kind: "appointment", serviceName: null },
       { ...time, kind: "appointment", serviceName: "  " },
       { ...time, kind: "block", serviceName: "Not a service label" },
@@ -103,9 +120,21 @@ it("labels named services, unnamed appointments and blocks", () => {
   });
 
   const [named, unnamed, blank, block] = screen.getAllByRole("listitem");
-  expect(named?.textContent).toContain("Barba");
+  expect(named).toHaveTextContent("17:00–17:45 Barba");
   expect(unnamed?.textContent).toContain("Turno");
   expect(blank?.textContent).toContain("Turno");
   expect(block?.textContent).toContain("Bloqueo");
   expect(block?.textContent).not.toContain("Not a service label");
+});
+
+it("warns about local testing, personal data and possible mistakes", () => {
+  renderCopilot();
+  expect(
+    screen.getByRole("dialog", { name: "Asistente de agenda" }),
+  ).toHaveAccessibleDescription(
+    "Solo para pruebas locales. No ingreses datos personales.",
+  );
+  expect(
+    screen.getByText(/El asistente puede equivocarse/),
+  ).toBeInTheDocument();
 });
