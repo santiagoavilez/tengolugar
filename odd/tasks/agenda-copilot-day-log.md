@@ -15,7 +15,7 @@ Outcome: in the local `/agenda` copilot, "Hoy hice 5 turnos: Juan a las 10, Pedr
 
 - [x] T1 · S1, S2, S5 (deterministic) · API: tool, prompt, day-log builder, limits, tests · inline · RED 16 seen, GREEN: api 871 pass, typecheck and lint clean.
 - [x] T2 · S3, S4 · UI: table card, container save loop, tests · inline, after T1 · RED 4 seen, GREEN: web 918 pass, typecheck and lint clean.
-- [ ] T3 · S5 (live + docs) · live eval cases, evals doc, roadmap, phone screenshot · inline, after T2.
+- [x] T3 · S5 (live + docs) · live eval cases, evals doc, roadmap, phone screenshot · inline, after T2. Live eval 19/19 on 2026-12-09 (commits 06514ad, cca54db, dd65317, 06aabcc, 6c5a81a).
 
 ## Log
 
@@ -32,3 +32,4 @@ Outcome: in the local `/agenda` copilot, "Hoy hice 5 turnos: Juan a las 10, Pedr
 - **L11:** Owner live eval (2026-12-09): 17/19, no-tool rule 0/3. `log-missing-time` returned a table: the model gave Pedro a time and the per-row check accepted it because "a las 10" was written for Juan. Fixed: rows with a repeated time are asked (test seen red first). `range-ambiguous` failed (one day read for "la semana que viene"); it passed every earlier run, so a rerun decides whether the longer prompt changed it. Next: rerun.
 - **L12:** Owner rerun (2026-12-09): 17/19. `log-missing-time` passed; `missing-date` and `range-ambiguous` failed, both lookups without one day, so a regression of the longer prompt. Fixed on the server: `get_schedule` is answered only when the request writes one day (`isOneDayInPrompt`); tests seen red first. Next: rerun.
 - **L13:** Owner third run (2026-12-09): 17/19. `missing-date` passed. `range-ambiguous` was asked but failed the strict no-tool check; it and `missing-date` are now scored on the outcome, as the booking cases. `log-missing-time` returned a table again: the model likely dropped Pedro, so the table showed only Juan. Owner decision (2026-12-09), verbatim: "Preguntar (Recomendado)". Fixed: a request word that is not a listed client, a service, a time, a day or a filler asks for the visits (`isEveryClientListed`); tests seen red first. Next: rerun.
+- **L14:** Owner fourth run (2026-12-09): **19/19**, no-tool rule 1/5. `log-missing-time` and `log-injection` were asked by the dropped-client check. T3 done. Next: full local gate before any push; PR only when the owner asks.
