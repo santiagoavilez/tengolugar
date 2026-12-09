@@ -141,7 +141,14 @@ export const createAgendaCopilot =
       const parsed = DayLogArgsSchema.safeParse(args);
       if (!parsed.success) return ASK_ENTRIES;
       const { date, entries } = parsed.data;
-      if (!entries.every(({ time }) => isTimeInPrompt(time, prompt)))
+      const times = entries.map(({ time }) => time);
+      // A written time proves only that it is somewhere in the request, so a repeated one may be
+      // another client's hour reused for a client without one: ask.
+      // shortcut: two clients really done at the same time are asked too; upgrade if that happens.
+      if (
+        new Set(times).size !== times.length ||
+        !times.every((time) => isTimeInPrompt(time, prompt))
+      )
         return ASK_ENTRIES;
       const services = await deps.services(
         scope.accountId,

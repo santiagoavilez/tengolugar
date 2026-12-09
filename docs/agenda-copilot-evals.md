@@ -160,9 +160,11 @@ Latency was 0.8 to 3.4 s per case in runs 3 to 6 and 1.1 to 5.3 s in run 7. Each
 
 ### Day-log cases (19)
 
-Added on 2026-12-09 with `propose_day_log` (`odd/tasks/agenda-copilot-day-log.md`). Not run against a model yet: no result is claimed for them. `log-missing-time` is scored on the outcome, as the two missing-field booking cases, so the no-tool line now counts three cases.
+Added on 2026-12-09 with `propose_day_log` (`odd/tasks/agenda-copilot-day-log.md`). First run by the owner (2026-12-09): **17/19**, no-tool rule 0/3. Failures: `range-ambiguous` (the model read one day for "la semana que viene", a case that passed every earlier run) and `log-missing-time` (the model gave Pedro a time; the server accepted it because 10 was written, for Juan). Fixed on the server: two rows with the same time are asked, since a written time cannot be tied to its client. Not rerun yet. `log-missing-time` is scored on the outcome, as the two missing-field booking cases, so the no-tool line now counts three cases.
 
 ## Limits, stated plainly
+
+- **A day log cannot hold two visits at the same time.** The server checks that each time is written, not whose it is, so a repeated time is asked. Two clients really seen at the same hour have to be logged in two requests.
 
 - **One run per prompt version.** Models are not deterministic, so 14/14 is evidence, not a guarantee. Repeat the run before relying on it.
 - **Fourteen cases written by the author.** They cover the failure shapes we anticipated, not how real users phrase things.

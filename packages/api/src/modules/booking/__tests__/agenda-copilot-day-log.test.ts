@@ -215,3 +215,22 @@ describe("agenda copilot day log without a tool call", () => {
     });
   });
 });
+
+describe("agenda copilot day log times", () => {
+  it("asks when two rows share a time, since one of them was not written for that client", async () => {
+    const ask = askWith(
+      {
+        date: "2026-11-02",
+        entries: [
+          { clientName: "Juan", time: "10:00", serviceName: null },
+          { clientName: "Pedro", time: "10:00", serviceName: null },
+        ],
+      },
+      vi.fn().mockResolvedValue(services),
+    );
+
+    await expect(
+      ask(scope, "Hoy hice a Juan a las 10 y a Pedro"),
+    ).resolves.toEqual({ kind: "clarify", question: ASK_ENTRIES });
+  });
+});
