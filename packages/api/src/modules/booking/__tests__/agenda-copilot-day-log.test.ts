@@ -279,3 +279,71 @@ describe("agenda copilot day log times", () => {
     },
   );
 });
+
+describe("agenda copilot day log adversarial cases", () => {
+  const ASK_DAY = expect.stringContaining("¿Para qué día?") as string;
+  const row = (clientName: string, time: string, serviceName = null) => ({
+    clientName,
+    time,
+    serviceName,
+  });
+  const log = (prompt: string, date: string, entries: object[]) =>
+    askWith({ date, entries }, vi.fn().mockResolvedValue(services))(
+      scope,
+      prompt,
+    );
+
+  it("asks when the model swaps two clients' times", async () => {
+    await expect(
+      log("Hoy hice a Juan a las 10 y a Pedro a las 11", "2026-11-02", [
+        row("Juan", "11:00"),
+        row("Pedro", "10:00"),
+      ]),
+    ).resolves.toEqual({ kind: "clarify", question: ASK_ENTRIES });
+  });
+
+  it("keeps two clients really seen at the same time", async () => {
+    await expect(
+      log("Hoy hice a Juan a las 10 y a Pedro a las 10", "2026-11-02", [
+        row("Juan", "10:00"),
+        row("Pedro", "10:00"),
+      ]),
+    ).resolves.toMatchObject({ kind: "day_log" });
+  });
+
+  it.each([
+    ["Ayer hice a Juan a las 10", "2026-10-31"],
+    ["Ayer hice a Juan a las 10", "2026-11-02"],
+    ["Anteayer hice a Juan a las 10", "2026-11-01"],
+    ["Ayer y hoy hice a Juan a las 10", "2026-11-01"],
+  ])(
+    "asks for the day when the date is not the one written: %s on %s",
+    async (prompt, date) => {
+      await expect(log(prompt, date, [row("Juan", "10:00")])).resolves.toEqual({
+        kind: "clarify",
+        question: ASK_DAY,
+      });
+    },
+  );
+
+  it.each([
+    ["Ayer hice a Juan a las 10", "2026-11-01"],
+    ["Anteayer hice a Juan a las 10", "2026-10-31"],
+    ["Hoy hice a Juan a las 10 de la mañana", "2026-11-02"],
+  ])("keeps the written day: %s on %s", async (prompt, date) => {
+    await expect(
+      log(prompt, date, [row("Juan", "10:00")]),
+    ).resolves.toMatchObject({ kind: "day_log", date });
+  });
+
+  it("leaves an unknown service to the picker instead of asking", async () => {
+    await expect(
+      log("Ayer hice masaje a Juan a las 10", "2026-11-01", [
+        { clientName: "Juan", time: "10:00", serviceName: "masaje" },
+      ]),
+    ).resolves.toMatchObject({
+      kind: "day_log",
+      rows: [{ clientName: "Juan", time: "10:00", serviceId: null }],
+    });
+  });
+});

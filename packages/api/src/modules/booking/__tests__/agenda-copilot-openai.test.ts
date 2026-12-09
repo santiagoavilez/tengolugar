@@ -224,7 +224,7 @@ describe("agenda copilot provider", () => {
   });
 
   it.each([
-    ["none", 800],
+    ["none", 2000],
     ["medium", 4_000],
   ] as const)(
     "caps the output at %s reasoning effort at %i tokens",
@@ -250,7 +250,7 @@ describe("agenda copilot provider", () => {
     },
   );
 
-  it.each([2000, 2001])(
+  it.each([6000, 6001])(
     "enforces the tool argument cap for %i characters",
     async (length) => {
       vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -277,7 +277,7 @@ describe("agenda copilot provider", () => {
       );
 
       const result = createOpenAISelector(config)("Agenda", "2026-12-04");
-      if (length === 2000) {
+      if (length === 6000) {
         await expect(result).resolves.toMatchObject({ calls: [call] });
       } else {
         await expect(result).rejects.toThrow("Schedule model unavailable");

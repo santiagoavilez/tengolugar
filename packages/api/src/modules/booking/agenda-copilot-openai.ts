@@ -8,7 +8,7 @@ import { buildCopilotMessages, COPILOT_TOOLS } from "./agenda-copilot-messages";
 // Reasoning tokens count against the cap: a thinking model needs room left to
 // emit the tool call, or the reply ends with finish_reason "length".
 const maxOutputTokens = (effort: LlmConfig["reasoningEffort"]) =>
-  effort === "none" ? 800 : 4_000;
+  effort === "none" ? 2_000 : 4_000;
 
 const tokenCount = z.number().int().nonnegative().optional();
 const reply = z.object({
@@ -22,7 +22,8 @@ const reply = z.object({
               type: z.literal("function"),
               function: z.object({
                 name: z.string(),
-                arguments: z.string().max(2000),
+                // Room for 20 day-log rows that each repeat a long service name.
+                arguments: z.string().max(6000),
               }),
             }),
           )

@@ -207,12 +207,87 @@ export function isEveryClientListed(
   );
 }
 
-const RANGE = /\b(?:semana|mes|finde|proximos dias)\b/;
-const DAY_IN_RANGE = new RegExp(`${WEEKDAY}|${NUMERIC_DATE}`);
-
-/** True when a lookup names one day: "la semana que viene" is several, "el martes de la semana que viene" is one. */
-export function isOneDayInPrompt(prompt: string) {
+/** True when each client's time is written after that client and before the next one, so two times cannot be swapped. */
+export function isEachTimeWithItsClient(
+  prompt: string,
+  entries: readonly { clientName: string; time: string }[],
+) {
   const text = normalizeName(prompt);
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const spans: { start: number; end: number }[] = [];
+  let next = 0;
+  // Clients are found in the order listed, so a repeated name takes its next mention.
+  for (const { clientName } of entries) {
+    const name = wordsOf(clientName);
+    if (name.length === 0) return false;
+    let at = next;
+    while (
+      at + name.length <= words.length &&
+      !name.every((word, i) => words[at + i]?.[0] === word)
+    )
+      at++;
+    const first = words[at];
+    const last = words[at + name.length - 1];
+    if (!first || !last) return false;
+    spans.push({ start: first.index, end: last.index + last[0].length });
+    next = at + name.length;
+  }
+  return entries.every(({ time }, i) =>
+    isTimeInPrompt(
+      time,
+      text.slice(spans[i]?.end, spans[i + 1]?.start ?? text.length),
+    ),
+  );
+}
+
+const TIME_OF_DAY = /\b(?:la|esta) manana\b/g;
+// "Pasado mañana" goes before "mañana" so the longest match wins.
+const RELATIVE_DAY = "\\b(?:hoy|anteayer|ayer|anoche|pasado manana|manana)\\b";
+const DAYS_FROM_TODAY: Record<string, number> = {
+  hoy: 0,
+  ayer: -1,
+  anoche: -1,
+  anteayer: -2,
+  manana: 1,
+  "pasado manana": 2,
+};
+
+const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/**
+ * True when the date is the one written: "hoy", "ayer" or "mañana" must match exactly,
+ * no day means today, and another written day ("el lunes") is shown on the card to check.
+ */
+export function isDateAsWritten(
+  prompt: string,
+  date: string,
+  today: string,
+  clientNames: readonly string[],
+) {
+  const text = normalizeName(prompt).replace(TIME_OF_DAY, " ");
+  const written = new Set(
+    [...text.matchAll(new RegExp(RELATIVE_DAY, "g"))].map(([word]) =>
+      addDays(today, DAYS_FROM_TODAY[word] ?? 0),
+    ),
+  );
+  if (written.size > 0) return written.size === 1 && written.has(date);
+  if (date === today) return true;
+  return clientNames.every((name) => isDayInPrompt(prompt, name));
+}
+
+const RANGE = /\b(?:semana|mes|finde|proximos dias)\b/;
+const DAY_IN_RANGE = new RegExp(
+  `${WEEKDAY}|${NUMERIC_DATE}|\\b(?:el|dia) \\d{1,2}\\b`,
+);
+const NAMED_DAY = new RegExp(`${WEEKDAY}|${RELATIVE_DAY}`, "g");
+
+/** True when a lookup names one day: "la semana que viene" or "el martes y el jueves" are several. */
+export function isOneDayInPrompt(prompt: string) {
+  const text = normalizeName(prompt).replace(TIME_OF_DAY, " ");
+  if (new Set(text.match(NAMED_DAY)).size > 1) return false;
   if (RANGE.test(text) && !DAY_IN_RANGE.test(text)) return false;
   return isDayInPrompt(prompt, "");
 }

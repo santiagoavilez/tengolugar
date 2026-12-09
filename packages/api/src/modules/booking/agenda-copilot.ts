@@ -9,8 +9,9 @@ import {
   buildDayLog,
   buildProposal,
   isBookingRequest,
-  isDayInPrompt,
+  isDateAsWritten,
   isDayLogRequest,
+  isEachTimeWithItsClient,
   isEveryClientListed,
   isNameInPrompt,
   isOneDayInPrompt,
@@ -126,8 +127,9 @@ export const createAgendaCopilot =
       // A missing day means today. Another date is either a model guess or a day we do not
       // recognize ("Navidad"), so neither date is safe to show.
       if (
-        proposalArgs.date !== today &&
-        !isDayInPrompt(prompt, proposalArgs.clientName)
+        !isDateAsWritten(prompt, proposalArgs.date, today, [
+          proposalArgs.clientName,
+        ])
       )
         return ASK_WHICH_DAY;
       return buildProposal({
@@ -143,15 +145,6 @@ export const createAgendaCopilot =
       const parsed = DayLogArgsSchema.safeParse(args);
       if (!parsed.success) return ASK_ENTRIES;
       const { date, entries } = parsed.data;
-      const times = entries.map(({ time }) => time);
-      // A written time proves only that it is somewhere in the request, so a repeated one may be
-      // another client's hour reused for a client without one: ask.
-      // shortcut: two clients really done at the same time are asked too; upgrade if that happens.
-      if (
-        new Set(times).size !== times.length ||
-        !times.every((time) => isTimeInPrompt(time, prompt))
-      )
-        return ASK_ENTRIES;
       const services = await deps.services(
         scope.accountId,
         scope.professionalId,
@@ -163,16 +156,25 @@ export const createAgendaCopilot =
         )
       )
         return ASK_ENTRIES;
+      // Names and times are each written, but a swapped pair is not: each time goes with its client.
+      // shortcut: a time written before its client ("a las 10 Juan") is asked; upgrade if it shows up.
+      if (!isEachTimeWithItsClient(prompt, entries)) return ASK_ENTRIES;
       // The model may drop a client it has no time for; a word left over is that client.
       // shortcut: any unknown word asks too ("Guardalo"), safer than a table missing someone.
       const clientNames = entries.map(({ clientName }) => clientName);
-      if (!isEveryClientListed(prompt, clientNames, serviceNames))
+      // A service the catalog lacks ("masaje") is the model's, so the professional picks it.
+      const writtenServices = entries.map(
+        ({ serviceName }) => serviceName ?? "",
+      );
+      if (
+        !isEveryClientListed(prompt, clientNames, [
+          ...serviceNames,
+          ...writtenServices,
+        ])
+      )
         return ASK_ENTRIES;
       // Every client is left out in turn, so "a Domingo" is never read as the day.
-      if (
-        date !== today &&
-        !entries.every(({ clientName }) => isDayInPrompt(prompt, clientName))
-      )
+      if (!isDateAsWritten(prompt, date, today, clientNames))
         return ASK_LOG_DAY;
       return buildDayLog({
         date,
