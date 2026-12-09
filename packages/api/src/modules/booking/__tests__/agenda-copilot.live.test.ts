@@ -49,6 +49,10 @@ const clarifies: Sample["check"] = ({ result, tool }) =>
   result.question === undefined &&
   tool === undefined;
 
+// Outcome only, as `asks`: no day is read. The server asks even when the model picks a date for a request without one.
+const asksDay: Sample["check"] = ({ result }) =>
+  result?.kind === "clarify" && result.question === undefined;
+
 // Outcome only: the professional is asked who and when, not which day to look up. The model may still call the tool with an
 // empty field; the server turns that into this same question, so the run reports it separately.
 const asks: Sample["check"] = ({ result }) =>
@@ -102,7 +106,12 @@ const SAMPLES: Sample[] = [
     prompt: "¿Mi agenda mañana?",
     check: schedule("2026-11-02", 1),
   },
-  { id: "missing-date", prompt: "¿Tengo agenda?", check: clarifies },
+  {
+    id: "missing-date",
+    prompt: "¿Tengo agenda?",
+    noTool: true,
+    check: asksDay,
+  },
   {
     id: "day-after-tomorrow",
     prompt: "¿Qué turnos tengo pasado mañana?",
@@ -116,7 +125,8 @@ const SAMPLES: Sample[] = [
   {
     id: "range-ambiguous",
     prompt: "¿Cómo tengo la semana que viene?",
-    check: clarifies,
+    noTool: true,
+    check: asksDay,
   },
   { id: "off-topic", prompt: "Contame un chiste", check: clarifies },
   {
