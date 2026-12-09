@@ -26,7 +26,7 @@ The model only proposes. A separate confirmation step, validated on the server, 
 ## Open before any production use
 
 - **Phone keyboard not checked on a real device.** The panel was checked in a browser at phone size and in a short window, which does not reproduce the on-screen keyboard. Before phase 4, check on a real phone that the field, the send button and the card stay reachable with the keyboard open (deferred by the owner, 2026-12-07).
-- **Client names reach the model provider.** A booking request contains the client's name, and the whole request is sent to the provider. The local preview uses made-up names only. Before phase 4 the owner decides how real names are handled (provider data terms, privacy notice, or keeping names out of the request).
+- **Client names reach the model provider.** A booking request contains the client's name, and the whole request is sent to the provider. The local preview uses made-up names only. Decided on 2026-12-09 for the production rollout: real names are sent and disclosed, with OpenAI listed as a provider in `/privacidad` and an "Asistente de agenda" section in `/terminos` (it can be wrong; nothing is saved without confirmation).
 
 ## Open questions for phase 1 and 2
 

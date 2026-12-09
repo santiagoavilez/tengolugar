@@ -92,6 +92,11 @@ export default function PrivacyPage() {
           ni teléfonos de clientes.
         </li>
         <li>
+          OpenAI: procesa lo que el profesional escribe en el asistente de
+          agenda, incluidos los nombres de sus clientes, para entender el pedido
+          y proponer turnos. No guardamos ese texto en nuestra base.
+        </li>
+        <li>
           Servicios de notificaciones de los navegadores (Google, Apple, Mozilla
           y Microsoft): entregan los avisos en el celular.
         </li>
