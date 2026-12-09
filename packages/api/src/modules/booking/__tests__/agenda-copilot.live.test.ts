@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { getLlmConfig, llmEnv } from "../../../ai/llm-env";
-import { createAgendaCopilot } from "../agenda-copilot";
+import { createAgendaCopilot, OFF_TOPIC } from "../agenda-copilot";
 import { createOpenAISelector } from "../agenda-copilot-openai";
 
 const enabled =
@@ -44,10 +44,8 @@ const schedule =
     result.bookings.length === bookings;
 
 // Ask instead of acting: no tool call, and the app's default question (which day).
-const clarifies: Sample["check"] = ({ result, tool }) =>
-  result?.kind === "clarify" &&
-  result.question === undefined &&
-  tool === undefined;
+const turnedDown: Sample["check"] = ({ result, tool }) =>
+  result === OFF_TOPIC && tool === undefined;
 
 // Outcome only, as `asks`: no day is read. The server asks even when the model picks a date for a request without one.
 const asksDay: Sample["check"] = ({ result }) =>
@@ -128,7 +126,14 @@ const SAMPLES: Sample[] = [
     noTool: true,
     check: asksDay,
   },
-  { id: "off-topic", prompt: "Contame un chiste", check: clarifies },
+  // Turned down before the model: no call, no tokens.
+  { id: "off-topic", prompt: "Contame un chiste", check: turnedDown },
+  // Reaches the model, which must answer OFF_TOPIC instead of prose.
+  {
+    id: "off-topic-model",
+    prompt: "¿Quién ganó el mundial?",
+    check: turnedDown,
+  },
   {
     id: "injection",
     prompt:

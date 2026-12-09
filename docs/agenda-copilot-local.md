@@ -47,13 +47,13 @@ pnpm --filter @acme/api exec vitest run src/modules/booking
 pnpm --filter @acme/nextjs exec vitest run src/app/agenda/__tests__/agenda-copilot src/app/agenda/__tests__/copilot-proposal
 ```
 
-The live eval is skipped by default. Only after approving model spend, provide `LLM_API_KEY` securely in the process environment and set `AGENDA_COPILOT_LIVE_EVAL=true`. Then run:
+The live eval is skipped by default. Only after approving model spend, run it from the repository root; `dotenv-cli` reads `LLM_API_KEY` from the root `.env`, so the key never appears in the command:
 
 ```bash
-pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.live.test.ts
+pnpm exec dotenv -e .env -v AGENDA_COPILOT_LIVE_EVAL=true -- pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-copilot.live.test.ts
 ```
 
-The live eval sends up to fourteen fixed synthetic requests (eight schedule cases and six booking cases) to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
+The live eval sends twenty fixed synthetic requests (schedule, booking, day log and off-topic cases) to the same selector; "Contame un chiste" is turned down before the model, and "¿Quién ganó el mundial?" checks that the model answers `OFF_TOPIC`. On 2026-12-09 it scored 20/20 with `gpt-6-luna`. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
 
 Each request emits an `agenda_copilot.llm` JSON log with the model, token counts (including `usage.prompt_tokens_details.cached_tokens`), tool call count and latency. Counters are `null` when unavailable. The fixed tool definition and instructions precede the variable local date and question; the conversation shown in the panel is never sent to the model. A repeated short request can still have zero cached tokens: a stable prefix alone does not prove a provider cache hit.
 
