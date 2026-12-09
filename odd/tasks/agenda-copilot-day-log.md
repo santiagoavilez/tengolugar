@@ -14,7 +14,7 @@ Outcome: in the local `/agenda` copilot, "Hoy hice 5 turnos: Juan a las 10, Pedr
 ## Tasks
 
 - [x] T1 · S1, S2, S5 (deterministic) · API: tool, prompt, day-log builder, limits, tests · inline · RED 16 seen, GREEN: api 871 pass, typecheck and lint clean.
-- [ ] T2 · S3, S4 · UI: table card, container save loop, tests · inline, after T1.
+- [x] T2 · S3, S4 · UI: table card, container save loop, tests · inline, after T1 · RED 4 seen, GREEN: web 918 pass, typecheck and lint clean.
 - [ ] T3 · S5 (live + docs) · live eval cases, evals doc, roadmap, phone screenshot · inline, after T2.
 
 ## Log
@@ -26,3 +26,4 @@ Outcome: in the local `/agenda` copilot, "Hoy hice 5 turnos: Juan a las 10, Pedr
 - **L5:** Failed row (2026-12-09): "guardar las que pasan".
 - **L6:** Route: all inline (no writer reason: one behavior, sequential tasks). Limits that change: the prompt cap (160 → 500 characters), the tool-argument cap (400 → 2000) and the output-token cap with no reasoning (200 → 800), so a list of 20 fits. Left out (YAGNI): adding a row in the table (ask again), an editable price.
 - **L7:** T1 done. The name check also refuses "turnos", "clientes", "hice", "hizo" and "atendi" as a client name. Services are read before the name check (it needs the service names to settle "Rosa"), as for one proposal. A day other than today must be named with every client left out in turn, so "a Domingo" is never the day.
+- **L8:** T2 done. Rows are saved one at a time with `booking.createAppointment({ ..., historical: true })`; a row without a name, time or service gets its message without a request. One overlap toast for the whole confirmation. Removing is hidden on the last row (Cancelar discards the table). The field accepts 500 characters.

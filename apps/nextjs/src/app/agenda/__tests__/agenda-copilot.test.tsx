@@ -40,6 +40,7 @@ const renderCopilot = (exchanges: CopilotExchange[] = []) => {
         pending: false,
         onConfirm: vi.fn(),
         onCancel: vi.fn(),
+        onEditLog: vi.fn(),
       }}
       onOpenChange={vi.fn()}
       onAsk={onAsk}

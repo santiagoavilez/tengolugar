@@ -34,6 +34,7 @@ function Harness() {
         pending: false,
         onConfirm: vi.fn(),
         onCancel: vi.fn(),
+        onEditLog: vi.fn(),
       }}
     />
   );
