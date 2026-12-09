@@ -99,6 +99,12 @@ describe("agenda copilot provider", () => {
       {
         calls: [{ name: "get_schedule", arguments: '{"date":"2026-12-05"}' }],
         tokens: 1318,
+        usage: {
+          model: "configured-model",
+          promptTokens: 1300,
+          cachedPromptTokens: 1024,
+          completionTokens: 18,
+        },
       },
     );
 
@@ -196,7 +202,15 @@ describe("agenda copilot provider", () => {
     );
     await expect(
       createOpenAISelector(config)("Agenda", "2026-12-04"),
-    ).resolves.toMatchObject({ calls: [] });
+    ).resolves.toMatchObject({
+      calls: [],
+      usage: {
+        model: "configured-model",
+        promptTokens: null,
+        cachedPromptTokens: null,
+        completionTokens: null,
+      },
+    });
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
       tool_calls: 0,
       usage: { prompt_tokens_details: { cached_tokens: null } },

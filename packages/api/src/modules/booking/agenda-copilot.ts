@@ -18,9 +18,17 @@ import {
   isTimeInPrompt,
 } from "./agenda-copilot-proposal";
 
+export interface ScheduleModelUsage {
+  model: string;
+  promptTokens: number | null;
+  cachedPromptTokens: number | null;
+  completionTokens: number | null;
+}
+
 export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
   tokens?: number;
+  usage?: ScheduleModelUsage;
 }
 
 export type SelectSchedule = (

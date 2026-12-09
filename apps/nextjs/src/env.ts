@@ -32,7 +32,7 @@ export const env = createEnv({
    * misconfigured deployment is caught before it serves traffic.
    */
   server: {
-    // Local-only agenda copilot: validated when set, never required (docs/agenda-copilot-local.md).
+    // Agenda copilot: opt-in; the API requires the key when the flag is on.
     LLM_API_KEY: optionalWhenBlank(llmEnv.shape.LLM_API_KEY),
     LLM_BASE_URL: optionalWhenBlank(llmEnv.shape.LLM_BASE_URL),
     LLM_MODEL: optionalWhenBlank(llmEnv.shape.LLM_MODEL),

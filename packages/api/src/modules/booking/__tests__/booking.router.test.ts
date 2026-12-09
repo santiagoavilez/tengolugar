@@ -25,7 +25,8 @@ const mockAccountRepo = vi.hoisted(() => ({
 }));
 const listActiveServicesWithUses = vi.hoisted(() => vi.fn());
 const checkUserRateLimit = vi.hoisted(() => vi.fn());
-// The preview builds its provider client once, and the SDK keeps the first fetch it sees:
+const recordCopilotUsage = vi.hoisted(() => vi.fn());
+// The copilot builds its provider client once, and the SDK keeps the first fetch it sees:
 // every test shares this one function and sets a fresh reply per call (a Response body reads once).
 const providerFetch = vi.hoisted(() => vi.fn());
 
@@ -51,20 +52,33 @@ vi.mock("../../rate-limit/rate-limit.procedure", async (importOriginal) => ({
 vi.mock("../booking.service", () => ({
   createBookingService: vi.fn(() => mockService),
 }));
+vi.mock("../agenda-copilot-usage.repository", () => ({
+  createAgendaCopilotUsageRepository: vi.fn(() => ({
+    record: recordCopilotUsage,
+  })),
+}));
 
 const as = callerAs("booking", createBookingRouter());
 
-const stubPreview = (flag: "true" | "false") => {
-  vi.stubEnv("NODE_ENV", "development");
-  vi.stubEnv("VERCEL", "");
-  vi.stubEnv("VERCEL_ENV", "");
+const stubCopilot = (flag: "true" | "false") => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("AGENDA_COPILOT_ENABLED", flag);
   vi.stubEnv("LLM_API_KEY", "synthetic-key");
+  vi.stubEnv("LLM_BASE_URL", "https://api.openai.com/v1");
+  vi.stubEnv("LLM_MODEL", "configured-model");
   vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
 };
 
 const providerReply = (args: string, name = "get_schedule") =>
   Response.json({
+    usage: {
+      prompt_tokens: 1300,
+      prompt_tokens_details: { cached_tokens: 1024 },
+      completion_tokens: 18,
+      total_tokens: 1318,
+    },
     choices: [
       {
         finish_reason: "tool_calls",
@@ -88,8 +102,8 @@ describe("agenda copilot procedure", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is not found while the preview is off and never reaches the provider", async () => {
-    stubPreview("false");
+  it("is not found while the copilot is off and never reaches the provider", async () => {
+    stubCopilot("false");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
       professionalContext,
     );
@@ -100,10 +114,31 @@ describe("agenda copilot procedure", () => {
       as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(fetchProvider).not.toHaveBeenCalled();
+    expect(recordCopilotUsage).not.toHaveBeenCalled();
   });
 
-  it("bounds a development request and reads the resolved tenant, not model data", async () => {
-    stubPreview("true");
+  it("blocks an expired account before the model, rate limit or usage record", async () => {
+    stubCopilot("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: {
+        ...professionalContext.account,
+        accessStatus: "trial",
+        accessUntil: new Date(Date.now() - 30 * 86_400_000),
+      },
+    });
+    vi.stubGlobal("fetch", providerFetch);
+
+    await expect(
+      as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(providerFetch).not.toHaveBeenCalled();
+    expect(checkUserRateLimit).not.toHaveBeenCalled();
+    expect(recordCopilotUsage).not.toHaveBeenCalled();
+  });
+
+  it("bounds a production request and reads and meters only the resolved tenant", async () => {
+    stubCopilot("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
       ...professionalContext,
       account: { ...professionalContext.account, id: "account-two" },
@@ -129,6 +164,7 @@ describe("agenda copilot procedure", () => {
       as("user_2").askSchedule({ prompt: "a".repeat(501) }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(fetchProvider).not.toHaveBeenCalled();
+    expect(recordCopilotUsage).not.toHaveBeenCalled();
 
     await expect(
       as("user_2").askSchedule({
@@ -153,10 +189,17 @@ describe("agenda copilot procedure", () => {
       expect.objectContaining({ name: "agendaCopilot" }),
       "user_2",
     );
+    expect(recordCopilotUsage).toHaveBeenCalledExactlyOnceWith({
+      accountId: "account-two",
+      model: "configured-model",
+      promptTokens: 1300,
+      cachedPromptTokens: 1024,
+      completionTokens: 18,
+    });
   });
 
   it("wires proposals to the service query for the resolved tenant without writing", async () => {
-    stubPreview("true");
+    stubCopilot("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
       ...professionalContext,
       account: { ...professionalContext.account, id: "account-two" },
@@ -190,7 +233,7 @@ describe("agenda copilot procedure", () => {
   });
 
   it("wires a day log to the resolved tenant's services without writing", async () => {
-    stubPreview("true");
+    stubCopilot("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
       ...professionalContext,
       account: { ...professionalContext.account, id: "account-two" },
@@ -228,7 +271,7 @@ describe("agenda copilot procedure", () => {
   });
 
   it("hides the provider failure behind a generic unavailable error", async () => {
-    stubPreview("true");
+    stubCopilot("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
       professionalContext,
     );
@@ -243,6 +286,7 @@ describe("agenda copilot procedure", () => {
       message: "No se pudo consultar el asistente.",
     });
     expect(String(error)).not.toContain("secret provider detail");
+    expect(recordCopilotUsage).not.toHaveBeenCalled();
   });
 });
 

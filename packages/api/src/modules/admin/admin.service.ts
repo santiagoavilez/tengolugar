@@ -31,6 +31,11 @@ export interface AdminServiceDeps {
   ) => Promise<
     { accountId: string | null; messages: number; estimatedUsd: number }[]
   >;
+  listMonthlyCopilotUsage: (
+    accountIds: string[],
+    from: Date,
+    to: Date,
+  ) => Promise<{ accountId: string; calls: number; tokens: number }[]>;
   users: ClerkUsersPort;
   now?: () => Date;
   log?: (message: string, error?: unknown) => void;
@@ -43,6 +48,7 @@ const notFound = () =>
 export const createAdminService = ({
   repository,
   listMonthlyCosts,
+  listMonthlyCopilotUsage,
   users,
   now = () => new Date(),
   log = console.error,
@@ -52,30 +58,38 @@ export const createAdminService = ({
     const rows = await repository.listAccounts(
       new Date(current.getTime() - ACTIVITY_DAYS * DAY_MS),
     );
-    const ids = rows.flatMap((r) =>
+    const clerkIds = rows.flatMap((r) =>
       r.ownerClerkUserId ? [r.ownerClerkUserId] : [],
     );
-    // WhatsApp cost is grouped by calendar month in UTC, not by tenant timezone.
+    // Both monthly metrics use UTC, not the tenant timezone.
+    const accountIds = rows.map((r) => r.id);
     const year = current.getUTCFullYear();
     const month = current.getUTCMonth();
-    const [found, costs] = await Promise.all([
+    const from = new Date(Date.UTC(year, month, 1));
+    const to = new Date(Date.UTC(year, month + 1, 1));
+    const [found, costs, copilotUsage] = await Promise.all([
       // Clerk only adds contact details: the table still loads without it.
-      users(ids).catch((error: unknown) => {
+      users(clerkIds).catch((error: unknown) => {
         log("admin: could not read Clerk users", error);
         return new Map<string, ClerkUserInfo>();
       }),
-      listMonthlyCosts(
-        rows.map((r) => r.id),
-        new Date(Date.UTC(year, month, 1)),
-        new Date(Date.UTC(year, month + 1, 1)),
-      ).catch(() => {
+      listMonthlyCosts(accountIds, from, to).catch(() => {
         log("admin: could not read WhatsApp costs");
+        return null;
+      }),
+      listMonthlyCopilotUsage(accountIds, from, to).catch(() => {
+        log("admin: could not read copilot usage");
         return null;
       }),
     ]);
     const byAccount =
       costs &&
       new Map(costs.map(({ accountId, ...cost }) => [accountId, cost]));
+    const copilotByAccount =
+      copilotUsage &&
+      new Map(
+        copilotUsage.map(({ accountId, ...usage }) => [accountId, usage]),
+      );
     return rows.map((r) => {
       const user = r.ownerClerkUserId ? found.get(r.ownerClerkUserId) : null;
       return {
@@ -89,6 +103,9 @@ export const createAdminService = ({
             messages: 0,
             estimatedUsd: 0,
           }),
+        copilotThisMonth:
+          copilotByAccount &&
+          (copilotByAccount.get(r.id) ?? { calls: 0, tokens: 0 }),
       };
     });
   };

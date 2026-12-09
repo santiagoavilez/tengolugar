@@ -170,9 +170,11 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 - `/admin` (back office, private and reserved): `admin/layout.tsx` calls `notFound()` unless `isAdminUser` (`@acme/api`, env `ADMIN_USER_IDS`); the API's `adminProcedure` refuses too. `AdminContainer` (`admin.*`, invalidates `trpc.admin.pathFilter()`) feeds `AccountsTable` (plain table, dates in Buenos Aires, "+30 días", "Suspender"/"Reactivar", a date field saved as the end of that day in Buenos Aires).
 - `/{slug}`: when `publicBooking.profile.available` is false the page shows "Agenda no disponible por el momento, contactá al negocio." instead of `BookingFlow` (and its waitlist); `MyBookings` stays, so existing bookings can still be opened and cancelled.
 
-## Admin WhatsApp costs
+## Agenda copilot and admin usage
 
+- `app/agenda/page.tsx` passes only the server-computed availability boolean to `AgendaContainer`. The production flag and other server-only settings are documented in [Agenda copilot setup and usage](../../docs/agenda-copilot-local.md).
 - The **WhatsApp (mes)** column of `AccountsTable` formats each account's `admin.accounts.whatsappThisMonth` as a message count and estimated USD. The API uses the current UTC calendar month. This is not a delivery or billing report.
+- The adjacent **Copiloto (mes)** column shows `admin.accounts.copilotThisMonth`: calls and total reported tokens for the current UTC month, with no USD estimate. A dash means usage could not be read, not that the account made zero calls.
 
 ## Barber signup and profile WhatsApp
 

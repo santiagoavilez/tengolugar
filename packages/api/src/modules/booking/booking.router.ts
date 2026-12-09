@@ -24,6 +24,7 @@ import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { configuredAgendaSelector } from "./agenda-copilot-config";
+import { createAgendaCopilotUsageRepository } from "./agenda-copilot-usage.repository";
 import { createAgendaCopilotService } from "./agenda-copilot.service";
 import { createBookingRepository } from "./booking.repository";
 import { createBookingService } from "./booking.service";
@@ -43,6 +44,7 @@ const booking = createBookingService({
 
 const agendaCopilot = createAgendaCopilotService({
   selector: configuredAgendaSelector,
+  usage: createAgendaCopilotUsageRepository(db),
   accounts: {
     timezoneOf: async (accountId) =>
       (await repository.findAccount(accountId))?.timezone,

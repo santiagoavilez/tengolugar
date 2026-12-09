@@ -246,6 +246,13 @@
       "when": 1796315353069,
       "tag": "0034_rls_all_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796832170123,
+      "tag": "0035_agenda_copilot_usage",
+      "breakpoints": true
     }
   ]
 }

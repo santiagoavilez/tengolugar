@@ -1,12 +1,14 @@
-# Local agenda copilot
+# Agenda copilot setup and usage
 
-The preview is off by default. In a local checkout, use the [development setup](../README.md#run-locally) with an isolated PostgreSQL database and a Clerk development account whose schedule contains only synthetic data. Start the web app locally, sign in and open `/agenda`.
+The copilot is off by default in every environment. To enable it on Vercel, set the [server-only variables below](#vercel-configuration) for the intended environment and redeploy.
 
-The app starts without any copilot setting. To enable the preview, set `AGENDA_COPILOT_ENABLED=true` and `LLM_API_KEY` in the root local dotenv or the dev process, then restart Next.js. `AGENDA_COPILOT_ENABLED` accepts only `true` or `false`; the flag is off when unset. Any `LLM_*` value that is set is validated at startup, but only an enabled preview requires the key. Use a key with an approved budget; never commit it or use a `NEXT_PUBLIC_` variable. `OPENAI_API_KEY` is not a fallback.
+## Try it locally
+
+Use the [development setup](../README.md#run-locally) with an isolated PostgreSQL database and a Clerk development account containing only synthetic data. Set `AGENDA_COPILOT_ENABLED=true` and `LLM_API_KEY` in the root local dotenv or the dev process, then restart Next.js, sign in and open `/agenda`.
 
 The copilot opens from the floating star on `/agenda`, in a bottom sheet (centered on a computer). The empty panel greets and offers three suggestions: “¿Cómo tengo la agenda mañana?” sends that question, while “Agendar un cliente” and “Registrar el día” only start the sentence (“Agendame a ” and “Hoy hice ”) for you to finish, unless you already typed something. The panel shows the whole conversation, oldest first, and moves to the last question. Only the last card can be confirmed: sending another question or pressing **Cancelar** leaves the earlier card in view as “Propuesta descartada.”, without buttons. Earlier answers are not refreshed, so an old schedule shows the day as it was when you asked. The button next to the title (“Nueva conversación”) clears everything and returns to the greeting. Closing the panel keeps the conversation, the typed draft and an unconfirmed card until you leave or reload the page; nothing of the conversation is stored in the database. If you close it while a turn is being saved, a notice tells you whether it was saved; after a failure the card is still there when you reopen it. The model has no memory between questions: when the copilot asks for something missing, or the request fails, your question returns to the field so you can complete it and send it whole.
 
-Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. The question text itself goes to the model provider, so do not write personal data in it. The server handles clarification and renders the scoped schedule. Each interaction has one request, an output cap of 200 tokens (4,000 when `LLM_REASONING_EFFORT` is not `none`, because reasoning tokens count against it) and an eight-second timeout, and the API limits requests per user.
+Try “¿Cómo tengo la agenda mañana?” with synthetic data. The selector receives the short question and the current local calendar date, but no booking data, account IDs or follow-up tool result. The question text itself goes to the model provider, so do not include sensitive data. The server handles clarification and renders the scoped schedule. Each interaction has one request, an output cap of 2,000 tokens (4,000 when `LLM_REASONING_EFFORT` is not `none`, because reasoning tokens count against it) and an eight-second timeout, and the API limits requests per user.
 
 To book a client, try “Agendame a Juan mañana a las 15”. The client name you type is sent to the model provider with the rest of the request, so use made-up names only. If the name or the time is not written in your request, the copilot asks for it; write the time as “a las 15”, “15 hs” or “15:30”. If you do not name a day, the draft is for today; if the copilot cannot tell which day you mean (“para Navidad”), it asks. The copilot shows a card (client, day, time, service and price) and nothing is saved until you press **Confirmar**, which uses the same creation path as the manual form, so an overlapping time is refused with the usual message. If you do not name a service it uses your most frequent one and says so; if the time has already passed the card reads "Registrar turno ya realizado" and the visit is saved as completed. If the visit ends while the card is open, confirming saves nothing: the card changes to "Registrar turno ya realizado" and asks you to confirm again. **Cancelar** discards the draft without saving it.
 
@@ -16,16 +18,25 @@ The schedule labels appointments with the service name (for example, “Barba”
 
 ## Vercel configuration
 
-The preview never runs on Vercel, so none of these are needed there. If you set them anyway, they are server-only and validated at startup:
+Set these variables in the Vercel project's **Production** environment for a production rollout. They are server-only: never commit the key or use a `NEXT_PUBLIC_` variable. `OPENAI_API_KEY` is not a fallback.
 
 | Variable               | Requirement                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `LLM_API_KEY`          | Required only when the preview is enabled; never commit it.                                       |
+| `AGENDA_COPILOT_ENABLED` | Set to `true` to enable. Leave unset or set to `false` to disable.                              |
+| `LLM_API_KEY`          | Required when the copilot is enabled.                                                            |
 | `LLM_BASE_URL`         | Optional; defaults to `https://api.openai.com/v1`.                                                |
 | `LLM_MODEL`            | Optional; defaults to `gpt-6-luna`.                                                               |
 | `LLM_REASONING_EFFORT` | Optional; defaults to `none`. Keep `none` for Luna tool calls; other values raise the output cap. |
 
-These variables do **not** enable the copilot on Vercel, in production, in CI or for demo users: availability is decided in one place (`isAgendaCopilotEnabled` in `packages/api`), which requires `NODE_ENV=development`, no Vercel markers and `AGENDA_COPILOT_ENABLED=true`. The API builds the model client on first use, and the page receives only an availability boolean. The regular agenda never makes a model request.
+Set a monthly hard budget in the model provider's dashboard before enabling production traffic. Verify that the provider enforces the limit: an alert alone does not stop spend.
+
+`isAgendaCopilotEnabled` in `packages/api` decides availability from the flag alone. The API builds the model client on first use, and the page receives only a boolean. Demo and expired accounts cannot call the copilot; the per-user rate limit still applies. Opening the regular agenda does not call the model.
+
+## Measure usage
+
+Apply the migration before enabling the copilot. `agenda_copilot_usage` stores one row per completed model call, including calls that return a clarification. It stores the account ID, configured model, prompt tokens, cached prompt tokens, completion tokens and timestamp. Counters are null if the provider omits them. No prompt, client name or phone is stored. Provider failures and timeouts write no row; a failed usage write is logged without changing the copilot response.
+
+The admin-only **Copiloto (mes)** column next to **WhatsApp (mes)** shows calls and reported tokens for each account in the current UTC calendar month. Total tokens are prompt plus completion; cached prompt tokens are already part of the prompt total. There is no USD estimate or monthly call quota.
 
 ## Verify
 

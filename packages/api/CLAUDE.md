@@ -41,6 +41,12 @@ pnpm --filter @acme/api build
 - Clerk ids vs DB ids: `ctx.auth.userId` / `orgId` are Clerk ids. Resolve to DB ids before comparing with FK columns.
 - Contexts are typed explicitly (`TRPCContext`) so declaration emit stays portable.
 
+## Agenda copilot
+
+- `booking.askSchedule` is opt-in via `AGENDA_COPILOT_ENABLED=true` in any environment. It remains an access-checked mutation that rejects demo users and rate limits per Clerk user.
+- The service receives a usage-recording port and meters successful model responses before processing tool arguments. The repository writes only the account, configured model, token counts and timestamp. Provider failures and timeouts are not recorded; logging a write failure does not change the answer.
+- `admin.accounts.copilotThisMonth` aggregates calls and reported prompt plus completion tokens per account for the current UTC calendar month. Cached prompt tokens are not counted twice.
+
 ## How to test
 
 - Strict TDD: write the failing test first.

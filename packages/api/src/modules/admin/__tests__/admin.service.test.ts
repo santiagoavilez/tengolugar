@@ -29,15 +29,24 @@ const createTestService = () => {
   };
   const users = vi.fn();
   const listMonthlyCosts = vi.fn().mockResolvedValue([]);
+  const listMonthlyCopilotUsage = vi.fn().mockResolvedValue([]);
   const log = vi.fn();
   const service = createAdminService({
     repository,
     users,
     listMonthlyCosts,
+    listMonthlyCopilotUsage,
     now: () => NOW,
     log,
   });
-  return { service, repository, users, listMonthlyCosts, log };
+  return {
+    service,
+    repository,
+    users,
+    listMonthlyCosts,
+    listMonthlyCopilotUsage,
+    log,
+  };
 };
 
 describe("admin service: list", () => {
@@ -74,6 +83,7 @@ describe("admin service: list", () => {
       email: "manuel@example.com",
       lastActiveAt,
       whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
+      copilotThisMonth: { calls: 0, tokens: 0 },
     });
   });
 
@@ -105,6 +115,43 @@ describe("admin service: list", () => {
       { id: ROW.id, whatsappThisMonth: null },
     ]);
     expect(log).toHaveBeenCalledWith("admin: could not read WhatsApp costs");
+  });
+
+  it("lists copilot calls and tokens per account for the current UTC month", async () => {
+    const { service, repository, users, listMonthlyCopilotUsage } =
+      createTestService();
+    repository.listAccounts.mockResolvedValue([ROW, { ...ROW, id: "acc_2" }]);
+    users.mockResolvedValue(new Map());
+    listMonthlyCopilotUsage.mockResolvedValue([
+      { accountId: ROW.id, calls: 2, tokens: 1650 },
+    ]);
+
+    await expect(service.list()).resolves.toMatchObject([
+      { id: ROW.id, copilotThisMonth: { calls: 2, tokens: 1650 } },
+      { id: "acc_2", copilotThisMonth: { calls: 0, tokens: 0 } },
+    ]);
+    expect(listMonthlyCopilotUsage).toHaveBeenCalledExactlyOnceWith(
+      [ROW.id, "acc_2"],
+      new Date("2026-03-01T00:00:00Z"),
+      new Date("2026-04-01T00:00:00Z"),
+    );
+  });
+
+  it("still lists the accounts when monthly copilot usage is unavailable", async () => {
+    const { service, repository, users, listMonthlyCopilotUsage, log } =
+      createTestService();
+    repository.listAccounts.mockResolvedValue([ROW]);
+    users.mockResolvedValue(new Map());
+    listMonthlyCopilotUsage.mockRejectedValue(new Error("usage unavailable"));
+
+    await expect(service.list()).resolves.toMatchObject([
+      {
+        id: ROW.id,
+        copilotThisMonth: null,
+        whatsappThisMonth: { messages: 0, estimatedUsd: 0 },
+      },
+    ]);
+    expect(log).toHaveBeenCalledWith("admin: could not read copilot usage");
   });
 });
 

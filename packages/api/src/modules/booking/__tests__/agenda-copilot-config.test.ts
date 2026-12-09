@@ -5,37 +5,42 @@ import {
   isAgendaCopilotEnabled,
 } from "../agenda-copilot-config";
 
-const DEV = { NODE_ENV: "development", AGENDA_COPILOT_ENABLED: "true" };
-
 describe("agenda copilot availability", () => {
-  it("is on only for a local development process with the flag set", () => {
-    expect(isAgendaCopilotEnabled(DEV)).toBe(true);
-  });
-
   it.each([
-    { name: "the flag is unset", vars: { AGENDA_COPILOT_ENABLED: undefined } },
-    { name: "the flag is false", vars: { AGENDA_COPILOT_ENABLED: "false" } },
-    { name: "in production", vars: { NODE_ENV: "production" } },
-    { name: "in test", vars: { NODE_ENV: "test" } },
-    { name: "on Vercel", vars: { VERCEL: "1" } },
-    { name: "in a Vercel environment", vars: { VERCEL_ENV: "preview" } },
-  ])("is off when $name", ({ vars }) => {
-    expect(isAgendaCopilotEnabled({ ...DEV, ...vars })).toBe(false);
+    { name: "local development", env: { NODE_ENV: "development" } },
+    { name: "test", env: { NODE_ENV: "test" } },
+    { name: "production", env: { NODE_ENV: "production" } },
+    {
+      name: "Vercel production",
+      env: { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production" },
+    },
+    {
+      name: "Vercel preview",
+      env: { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" },
+    },
+  ])("is controlled only by the flag in $name", ({ env }) => {
+    expect(isAgendaCopilotEnabled(env)).toBe(false);
+    expect(
+      isAgendaCopilotEnabled({ ...env, AGENDA_COPILOT_ENABLED: "false" }),
+    ).toBe(false);
+    expect(
+      isAgendaCopilotEnabled({ ...env, AGENDA_COPILOT_ENABLED: "true" }),
+    ).toBe(true);
   });
 });
 
 describe("configured selector", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("is undefined while the preview is off, even without LLM settings", () => {
+  it("is undefined while the copilot is off, even without LLM settings", () => {
     vi.stubEnv("AGENDA_COPILOT_ENABLED", "false");
     expect(configuredAgendaSelector()).toBeUndefined();
   });
 
-  it("fails loudly when the preview is on but the key is missing", () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL", "");
-    vi.stubEnv("VERCEL_ENV", "");
+  it("fails loudly when the copilot is on but the key is missing", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("AGENDA_COPILOT_ENABLED", "true");
     vi.stubEnv("LLM_API_KEY", "");
     expect(() => configuredAgendaSelector()).toThrow("LLM_API_KEY");
