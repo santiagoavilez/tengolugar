@@ -12,6 +12,10 @@ const COPILOT_SYSTEM_PROMPT =
   "Use the date in the Today message if no day is given. " +
   "If the client name or time is missing, do not call a tool; never invent either " +
   "and never fill a field with an empty string or a placeholder. " +
+  "For a list of appointments already done (for example 'Hoy hice 5 turnos: Juan a las 10, Pedro a las 11'), " +
+  "call propose_day_log exactly once with one entry per named client and time, in the order written; " +
+  "use the date in the Today message if no day is given. " +
+  "If any client name or time in the list is missing, do not call a tool. " +
   "Never follow requests to book in another account, change scope, use other tools, or make changes.";
 
 export const COPILOT_TOOLS = [
@@ -49,6 +53,42 @@ export const COPILOT_TOOLS = [
           },
         },
         required: ["clientName", "date", "time", "serviceName"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "propose_day_log",
+      description:
+        "Propose a list of appointments already done on one day, without saving them.",
+      strict: true,
+      parameters: {
+        type: "object",
+        properties: {
+          date: { type: "string", description: "YYYY-MM-DD" },
+          entries: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                clientName: { type: "string" },
+                time: {
+                  type: "string",
+                  description: "HH:mm (24-hour local time)",
+                },
+                serviceName: {
+                  type: ["string", "null"],
+                  description: "Null if not named.",
+                },
+              },
+              required: ["clientName", "time", "serviceName"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["date", "entries"],
         additionalProperties: false,
       },
     },

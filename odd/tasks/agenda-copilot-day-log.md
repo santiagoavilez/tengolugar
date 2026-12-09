@@ -1,0 +1,28 @@
+# Agenda copilot: log the day's done appointments
+
+Status: in progress · Branch: `feat/copilot-day-log` (from `main` 3fdb9b9) · Delivery: one PR of its own, no push or PR until the owner asks · Runner: Vitest (`@acme/api`, `@acme/nextjs`), strict TDD.
+Outcome: in the local `/agenda` copilot, "Hoy hice 5 turnos: Juan a las 10, Pedro a las 11…" shows an editable table, and one confirmation saves every row as a done (completed) appointment. Local preview only (`AGENDA_COPILOT_ENABLED`). Roadmap: `docs/agenda-copilot-roadmap.md`.
+
+## Specs
+
+- **S1 — The model only proposes.** A third tool `propose_day_log` with strictly parsed arguments `{ date, entries: [{ clientName, time, serviceName }] }` (1 to 20 entries; `serviceName` nullable). Account and professional come from the session. Every client name and every time must be written in the request (same rules as `propose_appointment`); otherwise the copilot asks. A missing day means today; another date the request does not name is asked. Nothing is saved without Confirmar.
+- **S2 — Table built on the server.** Result `{ kind: "day_log", date, timezone, services, rows: [{ clientName, time, serviceId }] }`. Each row's service is the one named, otherwise the most used one; when neither resolves, `serviceId` is null and the professional picks it. No services: "Primero creá un servicio para poder agendar."
+- **S3 — Editable table, one confirmation.** Each row edits client, time, service and an optional phone, and can be removed. Price: "El precio del servicio" (owner, L2): shown from the service, not editable. Phone: "opcional" (L3). Two clients with the same name: "Guardarlos tal cual" (L4), no warning. Confirmar saves each row through the existing `booking.createAppointment({ ..., historical: true })`; no new write procedure.
+- **S4 — Partial failure.** "guardar las que pasan" (L5): saved rows leave the table; failed rows stay with their error to fix and confirm again. A retry never duplicates a saved visit (the existing identical-historical-visit guard). When every row is saved the copilot says how many were logged.
+- **S5 — Evals and docs.** Deterministic tests prove dispatch, strict arguments, the name/time/day checks per entry and service resolution; the live eval gains day-log cases. `docs/agenda-copilot-evals.md` and the roadmap are updated. Phone screenshot (390×844) before the PR.
+
+## Tasks
+
+- [x] T1 · S1, S2, S5 (deterministic) · API: tool, prompt, day-log builder, limits, tests · inline · RED 16 seen, GREEN: api 871 pass, typecheck and lint clean.
+- [ ] T2 · S3, S4 · UI: table card, container save loop, tests · inline, after T1.
+- [ ] T3 · S5 (live + docs) · live eval cases, evals doc, roadmap, phone screenshot · inline, after T2.
+
+## Log
+
+- **L1:** "Quiero: "Hoy hice 5 turnos: Juan a las 10, Pedro a las 11…" muestra una tabla editable y una sola confirmación los guarda como turnos realizados. Un PR propio." Rules: "Nada se guarda sin Confirmar, y el copilot sigue siendo solo local." "Necesita evals nuevos y documento en odd/tasks/." "Rama nueva desde main, con TDD. Muéstrame cómo queda en tamaño celular antes del PR." "No hagas push ni PR sin que te lo pida."
+- **L2:** Price (2026-12-09): "El precio del servicio".
+- **L3:** Phone (2026-12-09): "opcional".
+- **L4:** Same name (2026-12-09): "Guardarlos tal cual". Without a phone both share one client record, as manual appointments already do.
+- **L5:** Failed row (2026-12-09): "guardar las que pasan".
+- **L6:** Route: all inline (no writer reason: one behavior, sequential tasks). Limits that change: the prompt cap (160 → 500 characters), the tool-argument cap (400 → 2000) and the output-token cap with no reasoning (200 → 800), so a list of 20 fits. Left out (YAGNI): adding a row in the table (ask again), an editable price.
+- **L7:** T1 done. The name check also refuses "turnos", "clientes", "hice", "hizo" and "atendi" as a client name. Services are read before the name check (it needs the service names to settle "Rosa"), as for one proposal. A day other than today must be named with every client left out in turn, so "a Domingo" is never the day.

@@ -44,7 +44,7 @@ const normalizeName = (name: string) =>
 const NOT_A_NAME = new Set(
   (
     "agenda agendar agendame agendale anota anotar anotame reserva reservar reservame " +
-    "pone poner poneme turno cita cliente clienta " +
+    "pone poner poneme turno turnos cita cliente clienta clientes hice hizo atendi " +
     "hoy manana pasado lunes martes miercoles jueves viernes sabado " +
     "tarde noche mediodia medianoche hora horas hs " +
     "a al el la las los de del en para por un una y"
@@ -216,6 +216,56 @@ function mostUsedService(services: readonly ServiceWithUses[]) {
   return undefined;
 }
 
+const NO_SERVICES = {
+  kind: "clarify",
+  question: "Primero creá un servicio para poder agendar.",
+} as const;
+
+type DayLogResult =
+  | typeof NO_SERVICES
+  | {
+      kind: "day_log";
+      date: string;
+      timezone: string;
+      services: Omit<ServiceWithUses, "uses">[];
+      /** `serviceId` is null when the professional has to pick it. */
+      rows: { clientName: string; time: string; serviceId: string | null }[];
+    };
+
+/** The editable table of a day's done visits: each row's service as for one proposal, or left to pick. */
+export function buildDayLog({
+  date,
+  entries,
+  services,
+  timezone,
+}: {
+  date: string;
+  entries: readonly Omit<ProposalArgs, "date">[];
+  services: readonly ServiceWithUses[];
+  timezone: string;
+}): DayLogResult {
+  if (services.length === 0) return NO_SERVICES;
+  const favorite = mostUsedService(services);
+  return {
+    kind: "day_log",
+    date,
+    timezone,
+    services: services.map(({ id, name, durationMin, price }) => ({
+      id,
+      name,
+      durationMin,
+      price,
+    })),
+    rows: entries.map(({ clientName, time, serviceName }) => ({
+      clientName,
+      time,
+      serviceId:
+        (serviceName == null ? favorite : matchService(services, serviceName))
+          ?.id ?? null,
+    })),
+  };
+}
+
 export function buildProposal({
   args,
   services,
@@ -227,12 +277,7 @@ export function buildProposal({
   timezone: string;
   now: Date;
 }): ProposalResult {
-  if (services.length === 0) {
-    return {
-      kind: "clarify",
-      question: "Primero creá un servicio para poder agendar.",
-    };
-  }
+  if (services.length === 0) return NO_SERVICES;
 
   const service =
     args.serviceName == null

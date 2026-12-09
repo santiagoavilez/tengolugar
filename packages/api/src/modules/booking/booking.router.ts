@@ -60,7 +60,7 @@ export const clientRecords: ClientRecordsPort = {
 export const createBookingRouter = () =>
   ({
     askSchedule: nonDemoProfessionalProcedure
-      .input(z.object({ prompt: z.string().trim().min(1).max(160) }).strict())
+      .input(z.object({ prompt: z.string().trim().min(1).max(500) }).strict())
       .mutation(({ ctx, input }) =>
         agendaCopilot(
           {
