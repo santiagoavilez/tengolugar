@@ -17,6 +17,7 @@ const ROW: AdminAccount = {
   bookings7d: 9,
   linkBookings7d: 4,
   whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
+  copilotThisMonth: { calls: 2, unresolved: 1, tokens: 1650 },
   state: "expiring",
   daysLeft: 3,
   email: "manuel@example.com",
@@ -48,6 +49,42 @@ describe("AccountsTable", () => {
 
   it("shows a dash when monthly WhatsApp costs are unavailable", () => {
     renderTable({ ...ROW, whatsappThisMonth: null });
+
+    expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+  });
+
+  it("shows monthly copilot calls and tokens next to WhatsApp, without a cost", () => {
+    renderTable();
+
+    const whatsapp = screen.getByRole("columnheader", {
+      name: "WhatsApp (mes)",
+    });
+    const copilot = screen.getByRole("columnheader", {
+      name: "Copiloto (mes)",
+    });
+    expect(whatsapp.nextElementSibling).toBe(copilot);
+    expect(
+      screen.getByRole("cell", {
+        name: "2 consultas · 1 sin resolver · 1650 tokens",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows zero copilot usage when the account made no calls", () => {
+    renderTable({
+      ...ROW,
+      copilotThisMonth: { calls: 0, unresolved: 0, tokens: 0 },
+    });
+
+    expect(
+      screen.getByRole("cell", {
+        name: "0 consultas · 0 sin resolver · 0 tokens",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a dash when monthly copilot usage is unavailable", () => {
+    renderTable({ ...ROW, copilotThisMonth: null });
 
     expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
   });

@@ -133,13 +133,12 @@ it("labels named services, unnamed appointments and blocks", () => {
   expect(block?.textContent).not.toContain("Not a service label");
 });
 
-it("warns about local testing, personal data and possible mistakes", () => {
+it("warns about possible mistakes without the local-testing notice", () => {
   renderCopilot();
   expect(
     screen.getByRole("dialog", { name: "Asistente de agenda" }),
-  ).toHaveAccessibleDescription(
-    "Solo para pruebas locales. No ingreses datos personales.",
-  );
+  ).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByText(/pruebas locales/)).not.toBeInTheDocument();
   expect(
     screen.getByText(/El asistente puede equivocarse/),
   ).toBeInTheDocument();

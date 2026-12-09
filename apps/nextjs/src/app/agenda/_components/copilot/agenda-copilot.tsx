@@ -4,12 +4,7 @@ import type { ComponentProps } from "react";
 import { useRef } from "react";
 import { SparklesIcon, SquarePenIcon } from "lucide-react";
 
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@acme/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@acme/ui/sheet";
 
 import { CopilotConversation } from "./copilot-conversation";
 import { CopilotForm } from "./copilot-form";
@@ -38,8 +33,8 @@ export function AgendaCopilot({
   const last = exchanges.at(-1);
   const answering = last !== undefined && !last.answer;
   const busy = answering || proposalActions.pending;
-  const startBooking = () => {
-    if (prompt.trim() === "") onPromptChange("Agendame a ");
+  const startWith = (opening: string) => {
+    if (prompt.trim() === "") onPromptChange(opening);
     field.current?.focus();
   };
 
@@ -60,6 +55,8 @@ export function AgendaCopilot({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           className="h-[92dvh]"
+          // No description: Radix needs it explicitly undefined to skip its warning.
+          aria-describedby={undefined}
           // Focus the panel, not its first button: with a card open, that one
           // starts a new conversation and discards the card.
           onOpenAutoFocus={(event) => {
@@ -85,9 +82,6 @@ export function AgendaCopilot({
             )}
             <div className="space-y-1">
               <SheetTitle>Asistente de agenda</SheetTitle>
-              <SheetDescription>
-                Solo para pruebas locales. No ingreses datos personales.
-              </SheetDescription>
             </div>
           </div>
 
@@ -101,7 +95,11 @@ export function AgendaCopilot({
                 proposalActions={proposalActions}
               />
             ) : (
-              <CopilotGreeting onAsk={onAsk} onStartBooking={startBooking} />
+              <CopilotGreeting
+                onAsk={onAsk}
+                onStartBooking={() => startWith("Agendame a ")}
+                onStartDayLog={() => startWith("Hoy hice ")}
+              />
             )}
           </div>
 

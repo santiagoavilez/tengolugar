@@ -1,0 +1,44 @@
+import {
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { createdAt, id } from "./_common";
+import { Account } from "./account";
+
+/** What the professional got back; "clarify", "off_topic" and "failed" were not resolved. */
+export const agendaCopilotOutcome = pgEnum("agenda_copilot_outcome", [
+  "schedule",
+  "proposal",
+  "day_log",
+  "clarify",
+  "off_topic",
+  "failed",
+]);
+
+export const AgendaCopilotUsage = pgTable(
+  "agenda_copilot_usage",
+  {
+    id: id(),
+    accountId: uuid()
+      .notNull()
+      .references(() => Account.id, { onDelete: "cascade" }),
+    model: text().notNull(),
+    promptTokens: integer(),
+    cachedPromptTokens: integer(),
+    completionTokens: integer(),
+    // Null on rows recorded before outcomes were tracked.
+    outcome: agendaCopilotOutcome(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("agenda_copilot_usage_account_created_idx").on(
+      t.accountId,
+      t.createdAt,
+    ),
+  ],
+).enableRLS();

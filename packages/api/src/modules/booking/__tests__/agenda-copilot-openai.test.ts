@@ -99,6 +99,12 @@ describe("agenda copilot provider", () => {
       {
         calls: [{ name: "get_schedule", arguments: '{"date":"2026-12-05"}' }],
         tokens: 1318,
+        usage: {
+          model: "configured-model",
+          promptTokens: 1300,
+          cachedPromptTokens: 1024,
+          completionTokens: 18,
+        },
       },
     );
 
@@ -196,11 +202,46 @@ describe("agenda copilot provider", () => {
     );
     await expect(
       createOpenAISelector(config)("Agenda", "2026-12-04"),
-    ).resolves.toMatchObject({ calls: [] });
+    ).resolves.toMatchObject({
+      calls: [],
+      usage: {
+        model: "configured-model",
+        promptTokens: null,
+        cachedPromptTokens: null,
+        completionTokens: null,
+      },
+    });
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
       tool_calls: 0,
       usage: { prompt_tokens_details: { cached_tokens: null } },
     });
+  });
+
+  it("asks the model to answer only OFF_TOPIC outside the agenda", () => {
+    const [system] = buildCopilotMessages({
+      history: [],
+      dynamicContext: "2026-12-04",
+      userMessage: "x",
+    });
+    expect(JSON.stringify(system?.content)).toMatch(/code.*OFF_TOPIC/s);
+  });
+
+  it.each([
+    ["OFF_TOPIC", true],
+    [" OFF_TOPIC\n", true],
+    ["Claro, acá va un chiste", false],
+  ])("reads the reply %j as off topic: %s", async (content, offTopic) => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          choices: [{ finish_reason: "stop", message: { content } }],
+        }),
+      ),
+    );
+    const selection = await createOpenAISelector(config)("x", "2026-12-04");
+    expect(selection.offTopic ?? false).toBe(offTopic);
   });
 
   it("does not retry provider failures or log the response error body", async () => {

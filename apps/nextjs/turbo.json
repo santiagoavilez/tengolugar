@@ -7,6 +7,7 @@
       "env": [
         "VERCEL_DEPLOYMENT_ID",
         "NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID",
+        "AGENDA_COPILOT_ENABLED",
         "LLM_BASE_URL",
         "LLM_MODEL",
         "LLM_REASONING_EFFORT"

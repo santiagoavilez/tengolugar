@@ -1,0 +1,101 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { AgendaCopilotUsage } from "@acme/db";
+import {
+  closeTestDb,
+  seedAccount,
+  setupTestDb,
+  testDb,
+  truncateAll,
+} from "@acme/db/testing";
+
+import { createAgendaCopilotUsageRepository } from "../agenda-copilot-usage.repository";
+
+const repo = () =>
+  createAgendaCopilotUsageRepository(
+    testDb() as unknown as Parameters<
+      typeof createAgendaCopilotUsageRepository
+    >[0],
+  );
+
+const start = new Date("2026-03-01T00:00:00Z");
+const end = new Date("2026-04-01T00:00:00Z");
+const usage = {
+  model: "test-model",
+  promptTokens: 100,
+  cachedPromptTokens: 75,
+  completionTokens: 10,
+  createdAt: start,
+};
+
+describe("agenda copilot usage repository", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  it("stores only model metrics with the owning account and a timestamp", async () => {
+    const { id } = await seedAccount();
+    const metrics = {
+      model: usage.model,
+      promptTokens: usage.promptTokens,
+      cachedPromptTokens: usage.cachedPromptTokens,
+      completionTokens: usage.completionTokens,
+      outcome: "schedule" as const,
+    };
+
+    await repo().record({ ...metrics, accountId: id });
+
+    const rows = await testDb().select().from(AgendaCopilotUsage);
+    expect(rows).toEqual([
+      {
+        id: expect.any(String),
+        accountId: id,
+        ...metrics,
+        createdAt: expect.any(Date),
+      },
+    ]);
+  });
+
+  it("counts calls in the requested accounts and UTC month without double-counting cache hits", async () => {
+    const a = await seedAccount("ana");
+    const b = await seedAccount("beto");
+    const c = await seedAccount("cami");
+    const { record, listMonthlyUsage } = repo();
+    await record({ ...usage, accountId: a.id, outcome: "schedule" });
+    await record({
+      ...usage,
+      accountId: a.id,
+      outcome: "off_topic",
+      createdAt: new Date(end.getTime() - 1),
+      promptTokens: null,
+      cachedPromptTokens: null,
+      completionTokens: 15,
+    });
+    await record({
+      ...usage,
+      accountId: b.id,
+      outcome: "clarify",
+      promptTokens: null,
+      cachedPromptTokens: null,
+      completionTokens: null,
+    });
+    await record({ ...usage, accountId: c.id });
+    await record({ ...usage, accountId: a.id, createdAt: end });
+    await record({
+      ...usage,
+      accountId: a.id,
+      createdAt: new Date(start.getTime() - 1),
+    });
+
+    const rows = await listMonthlyUsage([a.id, b.id], start, end);
+
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { accountId: a.id, calls: 2, unresolved: 1, tokens: 125 },
+        { accountId: b.id, calls: 1, unresolved: 1, tokens: 0 },
+      ]),
+    );
+    expect(await listMonthlyUsage([], start, end)).toEqual([]);
+  });
+});

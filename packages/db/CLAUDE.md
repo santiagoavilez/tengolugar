@@ -56,6 +56,10 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 ## Migrations workflow
 
+### Agenda copilot usage
+
+`schema/agenda-copilot-usage.ts` defines the RLS-enabled `agenda_copilot_usage` table, with a required account FK and an `(account_id, created_at)` index for monthly usage. It has no prompt or client fields. Missing provider token counts stay null.
+
 ### WhatsApp verification tables
 
 `schema/phone-verification.ts` adds `phone_verification_code` (salted code hash, five-attempt counter, expiry/consumption and delivery time) and `phone_verification_proof` (opaque proof hash and ninety-day expiry). Both have restrictive account FKs and normalized phone checks. The code account/phone/time index supports the rolling paid-send budget; the proof account/phone/hash key supports scoped verification. Request and attempt serialization is owned by the API service/repository, not a client input.

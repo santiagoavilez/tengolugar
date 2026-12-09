@@ -16,6 +16,7 @@ const reply = z.object({
     z.object({
       finish_reason: z.enum(["stop", "tool_calls"]),
       message: z.object({
+        content: z.string().nullish(),
         tool_calls: z
           .array(
             z.object({
@@ -68,9 +69,18 @@ export function createOpenAISelector(config: LlmConfig): SelectSchedule {
         ),
       );
       const [choice] = data.choices;
+      const usage = data.usage;
       return {
         calls: (choice.message.tool_calls ?? []).map((call) => call.function),
-        tokens: data.usage?.total_tokens,
+        offTopic: choice.message.content?.trim() === "OFF_TOPIC",
+        tokens: usage?.total_tokens,
+        usage: {
+          model: config.model,
+          promptTokens: usage?.prompt_tokens ?? null,
+          cachedPromptTokens:
+            usage?.prompt_tokens_details?.cached_tokens ?? null,
+          completionTokens: usage?.completion_tokens ?? null,
+        },
       };
     } catch {
       // The SDK error can contain the provider response and request contents.

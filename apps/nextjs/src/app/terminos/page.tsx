@@ -69,6 +69,14 @@ export default function TermsPage() {
         navegador.
       </p>
 
+      <h2>Asistente de agenda</h2>
+      <p>
+        El asistente de agenda usa inteligencia artificial (OpenAI) para
+        entender lo que escribís y proponer turnos o registrar los que ya
+        hiciste. Puede equivocarse: revisá cada propuesta antes de confirmarla.
+        Nada se guarda sin tu confirmación.
+      </p>
+
       <h2>Contenido que publica el profesional</h2>
       <p>
         El profesional garantiza que tiene derecho a usar las fotos, textos y

@@ -58,6 +58,7 @@ export function AccountsTable(props: {
             <th className="p-2">Turnos 7 d</th>
             <th className="p-2">Por link</th>
             <th className="p-2">WhatsApp (mes)</th>
+            <th className="p-2">Copiloto (mes)</th>
             <th className="p-2">Última actividad</th>
             <th className="p-2">Acciones</th>
           </tr>
@@ -106,6 +107,11 @@ export function AccountsTable(props: {
                 ) : (
                   "—"
                 )}
+              </td>
+              <td className="whitespace-nowrap p-2">
+                {row.copilotThisMonth
+                  ? `${row.copilotThisMonth.calls} ${row.copilotThisMonth.calls === 1 ? "consulta" : "consultas"} · ${row.copilotThisMonth.unresolved} sin resolver · ${row.copilotThisMonth.tokens} tokens`
+                  : "—"}
               </td>
               <td className="p-2">
                 {row.lastActiveAt

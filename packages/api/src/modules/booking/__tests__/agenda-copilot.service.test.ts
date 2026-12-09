@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAgendaCopilotService } from "../agenda-copilot.service";
 
@@ -6,6 +6,13 @@ const caller = {
   accountId: "account-a",
   professionalId: "professional-a",
   userId: "user-a",
+};
+
+const usage = {
+  model: "model-a",
+  promptTokens: 1300,
+  cachedPromptTokens: 1024,
+  completionTokens: 18,
 };
 
 const build = (
@@ -20,6 +27,7 @@ const build = (
       timezoneOf: vi.fn().mockResolvedValue("America/Argentina/Buenos_Aires"),
     },
     rateLimit: vi.fn().mockResolvedValue(undefined),
+    usage: { record: vi.fn().mockResolvedValue(undefined) },
     day: vi.fn().mockResolvedValue({ bookings: [] }),
     services: vi.fn().mockResolvedValue([]),
     ...overrides,
@@ -28,6 +36,8 @@ const build = (
 };
 
 describe("agenda copilot service", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("is not found while no selector is configured, before any other work", async () => {
     const { deps, ask } = build({ selector: () => undefined });
 
@@ -121,28 +131,136 @@ describe("agenda copilot service", () => {
     );
   });
 
-  it.each([
-    ["the provider fails", () => Promise.reject(new Error("secret detail"))],
-    [
-      "the model returns invalid arguments",
-      () =>
-        Promise.resolve({
-          calls: [{ name: "get_schedule", arguments: "not json" }],
-        }),
-    ],
-  ])(
-    "maps a failure to a generic unavailable error when %s",
-    async (_, select) => {
-      const { ask } = build({ selector: () => select });
+  it("records a completed no-tool response and returns the clarification without usage", async () => {
+    const { ask, deps } = build({
+      selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
+    });
 
-      const error: unknown = await ask(caller, "agenda mañana").catch(
-        (e: unknown) => e,
+    await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
+    expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
+      accountId: caller.accountId,
+      ...usage,
+      outcome: "clarify",
+    });
+  });
+
+  it("records the kind of each answer", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({
+          calls: [{ name: "get_schedule", arguments: '{"date":"2026-11-02"}' }],
+          usage,
+        }),
+    });
+    await ask(caller, "agenda mañana");
+    expect(deps.usage.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "schedule" }),
+    );
+
+    const offTopic = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({ calls: [], offTopic: true, usage }),
+    });
+    await offTopic.ask(caller, "¿Quién ganó el mundial?");
+    expect(offTopic.deps.usage.record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: "off_topic" }),
+    );
+  });
+
+  it("neither calls the model nor records usage for an obvious code request", async () => {
+    const select = vi.fn();
+    const { ask, deps } = build({ selector: () => select });
+
+    await expect(
+      ask(caller, "Escribime un componente de React"),
+    ).resolves.toMatchObject({ kind: "clarify" });
+    expect(deps.rateLimit).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    expect(deps.usage.record).not.toHaveBeenCalled();
+  });
+
+  it("logs a usage write failure without exposing its details or losing the answer", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Drizzle wraps the driver error; the Postgres code is on its cause.
+    const failure = Object.assign(new Error("private DB details"), {
+      name: "DrizzleQueryError",
+      cause: { code: "23503", message: "private cause" },
+    });
+    const record = vi.fn().mockRejectedValue(failure);
+    const { ask } = build({
+      selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
+      usage: { record },
+    });
+
+    await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
+    expect(record).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Agenda copilot: could not record model usage",
+      "DrizzleQueryError 23503",
+    );
+  });
+
+  it("answers without waiting more than a second for a hung usage write", async () => {
+    vi.useFakeTimers();
+    try {
+      const log = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const { ask } = build({
+        selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
+        usage: { record: () => new Promise<void>(() => undefined) },
+      });
+
+      const answer = ask(caller, "agenda");
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(answer).resolves.toEqual({ kind: "clarify" });
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Agenda copilot: could not record model usage",
+        "TimeoutError",
       );
-      expect(error).toMatchObject({
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("records no usage on provider failure or timeout and returns a safe error", async () => {
+    for (const failure of [
+      new Error("private provider details"),
+      new DOMException("private timeout details", "TimeoutError"),
+    ]) {
+      const { ask, deps } = build({
+        selector: () => vi.fn().mockRejectedValue(failure),
+      });
+      await expect(ask(caller, "agenda")).rejects.toMatchObject({
         code: "SERVICE_UNAVAILABLE",
         message: "No se pudo consultar el asistente.",
       });
-      expect(String(error)).not.toContain("secret detail");
-    },
-  );
+      expect(deps.usage.record).not.toHaveBeenCalled();
+    }
+  });
+
+  it("records a completed model call even when its tool arguments are invalid", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({
+          calls: [{ name: "get_schedule", arguments: "not json" }],
+          usage,
+        }),
+    });
+
+    const error: unknown = await ask(caller, "agenda mañana").catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "No se pudo consultar el asistente.",
+    });
+    expect(String(error)).not.toContain("not json");
+    expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
+      accountId: caller.accountId,
+      ...usage,
+      outcome: "failed",
+    });
+  });
 });

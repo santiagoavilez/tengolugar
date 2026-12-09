@@ -41,6 +41,14 @@ pnpm --filter @acme/api build
 - Clerk ids vs DB ids: `ctx.auth.userId` / `orgId` are Clerk ids. Resolve to DB ids before comparing with FK columns.
 - Contexts are typed explicitly (`TRPCContext`) so declaration emit stays portable.
 
+## Agenda copilot
+
+- `booking.askSchedule` is opt-in via `AGENDA_COPILOT_ENABLED=true` in any environment. It remains an access-checked mutation that rejects demo users and rate limits per Clerk user.
+- The service receives a usage-recording port and meters every completed model response, including one whose tool arguments are then refused (outcome `failed`). The repository writes only the account, configured model, token counts, outcome and timestamp. Provider failures and timeouts are not recorded; logging a write failure does not change the answer.
+- `admin.accounts.copilotThisMonth` aggregates calls, unresolved calls (outcome `clarify`, `off_topic` or `failed`) and reported prompt plus completion tokens per account for the current UTC calendar month. Cached prompt tokens are not counted twice.
+- Each usage row stores the answer's `outcome` (`agenda_copilot_outcome`, migration `0036`), recorded after the answer is built; the write is bounded to one second and its failure logs only the error class and database code.
+- Off-topic requests (code, programming, essays, jokes...) are turned down by `isOffTopicRequest` before any model call, and the model answers `OFF_TOPIC` for the rest; both return the same `OFF_TOPIC` clarification. Details: `docs/agenda-copilot-local.md`.
+
 ## How to test
 
 - Strict TDD: write the failing test first.

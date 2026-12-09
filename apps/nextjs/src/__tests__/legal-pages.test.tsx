@@ -84,6 +84,7 @@ describe("privacy page", () => {
       "Meta (WhatsApp)",
       "Google Maps",
       "Sentry",
+      "OpenAI",
     ])
       expect(
         screen.getByText(new RegExp(`^${provider.replace(/[()]/g, "\\$&")}`)),
@@ -114,8 +115,29 @@ describe("privacy page", () => {
   });
 });
 
+describe("agenda assistant (2026-12-09 update)", () => {
+  it("tells the professional what the assistant sends to OpenAI and that it can be wrong", () => {
+    render(<TermsPage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Asistente de agenda" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/revisá cada propuesta antes de confirmarla/),
+    ).toBeInTheDocument();
+  });
+
+  it("discloses that OpenAI receives what the professional writes, client names included", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.getByText(/incluidos los nombres de sus clientes/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("legal texts date", () => {
-  it("shows the 2026-11-19 update", () => {
-    expect(SITE.legalUpdatedAt).toBe("19 de noviembre de 2026");
+  it("shows the 2026-12-09 update", () => {
+    expect(SITE.legalUpdatedAt).toBe("9 de diciembre de 2026");
   });
 });
