@@ -153,12 +153,15 @@ export function isTimeInPrompt(time: string, prompt: string) {
 
 const MONTHS =
   "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre";
+const WEEKDAY =
+  "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b";
+const NUMERIC_DATE = "\\b\\d{1,2}[/-]\\d{1,2}\\b";
 // shortcut: a fixed list, so "Navidad" or a misspelled day is asked again.
 const WRITTEN_DAY = new RegExp(
   [
     "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo)\\b",
-    "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b",
-    "\\b\\d{1,2}[/-]\\d{1,2}\\b",
+    WEEKDAY,
+    NUMERIC_DATE,
     `\\b(?:el|dia) (?:\\d|(?:uno|primero|treinta|veinti\\w+|${HOUR_WORDS.join("|")})\\b)`,
     `\\b(?:de|\\d{1,2}) (?:${MONTHS})\\b`,
     "\\b(?:en|hace|dentro de) \\w+ dias?\\b",
@@ -176,6 +179,16 @@ export function isDayInPrompt(prompt: string, clientName: string) {
       .replace(` a la ${client} `, " ")
       .replace(/\b(?:la|esta) manana\b/g, " "),
   );
+}
+
+const RANGE = /\b(?:semana|mes|finde|proximos dias)\b/;
+const DAY_IN_RANGE = new RegExp(`${WEEKDAY}|${NUMERIC_DATE}`);
+
+/** True when a lookup names one day: "la semana que viene" is several, "el martes de la semana que viene" is one. */
+export function isOneDayInPrompt(prompt: string) {
+  const text = normalizeName(prompt);
+  if (RANGE.test(text) && !DAY_IN_RANGE.test(text)) return false;
+  return isDayInPrompt(prompt, "");
 }
 
 // "Agenda" is also the schedule itself, so alone it counts only with a client or a time after it.

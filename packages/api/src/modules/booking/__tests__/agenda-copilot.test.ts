@@ -89,6 +89,45 @@ describe("agenda copilot", () => {
     },
   );
 
+  it.each([
+    "¿Tengo agenda?",
+    "¿Cómo tengo la semana que viene?",
+    "¿Qué tengo este mes?",
+    "¿Cómo viene el finde?",
+    "¿Y los próximos días?",
+  ])(
+    "asks instead of reading a day the request does not name: %s",
+    async (prompt) => {
+      const day = vi.fn();
+      const ask = createAgendaCopilot({
+        select: () => Promise.resolve({ calls: [scheduleCall] }),
+        day,
+        services: vi.fn(),
+      });
+
+      await expect(ask(scope, prompt)).resolves.toEqual({ kind: "clarify" });
+      expect(day).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "¿Qué turnos tengo hoy?",
+    "¿Qué tengo el martes de la semana que viene?",
+    "¿Cómo tengo el 2/11?",
+    "¿Tengo algo en 3 días?",
+  ])("reads a day the request names: %s", async (prompt) => {
+    const day = vi.fn().mockResolvedValue({ bookings: [] });
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [scheduleCall] }),
+      day,
+      services: vi.fn(),
+    });
+
+    await expect(ask(scope, prompt)).resolves.toMatchObject({
+      kind: "schedule",
+    });
+  });
+
   it("reads only the server-selected professional and projects the day", async () => {
     const select = vi.fn().mockResolvedValue({
       calls: [scheduleCall],

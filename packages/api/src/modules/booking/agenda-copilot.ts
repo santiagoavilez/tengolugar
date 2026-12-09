@@ -12,6 +12,7 @@ import {
   isDayInPrompt,
   isDayLogRequest,
   isNameInPrompt,
+  isOneDayInPrompt,
   isTimeInPrompt,
 } from "./agenda-copilot-proposal";
 
@@ -178,6 +179,8 @@ export const createAgendaCopilot =
     if (call.name !== "get_schedule")
       throw new Error("Invalid schedule tool selection");
     const { date } = BookingDaySchema.strict().parse(args);
+    // The model may still default a missing day or read a range as one day.
+    if (!isOneDayInPrompt(prompt)) return { kind: "clarify" };
     const day = await deps.day(scope.accountId, scope.professionalId, date);
 
     return {
