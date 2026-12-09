@@ -11,6 +11,7 @@ import {
   isBookingRequest,
   isDayInPrompt,
   isDayLogRequest,
+  isEveryClientListed,
   isNameInPrompt,
   isOneDayInPrompt,
   isTimeInPrompt,
@@ -161,6 +162,11 @@ export const createAgendaCopilot =
           isNameInPrompt(clientName, prompt, serviceNames),
         )
       )
+        return ASK_ENTRIES;
+      // The model may drop a client it has no time for; a word left over is that client.
+      // shortcut: any unknown word asks too ("Guardalo"), safer than a table missing someone.
+      const clientNames = entries.map(({ clientName }) => clientName);
+      if (!isEveryClientListed(prompt, clientNames, serviceNames))
         return ASK_ENTRIES;
       // Every client is left out in turn, so "a Domingo" is never read as the day.
       if (

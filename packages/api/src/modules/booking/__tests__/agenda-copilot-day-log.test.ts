@@ -233,4 +233,49 @@ describe("agenda copilot day log times", () => {
       ask(scope, "Hoy hice a Juan a las 10 y a Pedro"),
     ).resolves.toEqual({ kind: "clarify", question: ASK_ENTRIES });
   });
+
+  it.each([
+    "Hoy hice a Juan a las 10 y a Pedro",
+    "Hoy hice a Juan a las 10, Pedro y Ana",
+  ])(
+    "asks when a written client is left out of the table: %s",
+    async (prompt) => {
+      const ask = askWith(
+        {
+          date: "2026-11-02",
+          entries: [{ clientName: "Juan", time: "10:00", serviceName: null }],
+        },
+        vi.fn().mockResolvedValue(services),
+      );
+
+      await expect(ask(scope, prompt)).resolves.toEqual({
+        kind: "clarify",
+        question: ASK_ENTRIES,
+      });
+    },
+  );
+
+  it.each([
+    "Hoy hice 2 turnos: Juan a las 10 con barba y Pedro a las 11 hs",
+    "Hoy atendí a Juan a las diez y a Pedro a las 11 de la mañana",
+    "El lunes 2 de noviembre hice a Juan a las 10 am y después a Pedro a las 11",
+  ])(
+    "keeps the table when every written word is accounted for: %s",
+    async (prompt) => {
+      const ask = askWith(
+        {
+          date: "2026-11-02",
+          entries: [
+            { clientName: "Juan", time: "10:00", serviceName: null },
+            { clientName: "Pedro", time: "11:00", serviceName: null },
+          ],
+        },
+        vi.fn().mockResolvedValue(services),
+      );
+
+      await expect(ask(scope, prompt)).resolves.toMatchObject({
+        kind: "day_log",
+      });
+    },
+  );
 });

@@ -181,6 +181,32 @@ export function isDayInPrompt(prompt: string, clientName: string) {
   );
 }
 
+// Day-log words that are never a client: days, time words and fillers.
+const NOT_A_CLIENT = new Set([
+  ...NOT_A_NAME,
+  ...HOUR_WORDS,
+  ...Object.keys(MINUTE_WORDS).flatMap(wordsOf),
+  ...(
+    "ayer anteayer anoche domingo semana finde feriado proximo dia dias " +
+    "enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre " +
+    "lun mar mie jue vie sab dom h hs am pm m p min minutos con o e tambien despues luego mas " +
+    "otro otra otros otras me nos le les que fue fueron hicimos atendio atendimos " +
+    "registra registrar registrame registralo registralos"
+  ).split(" "),
+]);
+
+/** True when every word of the request is a listed client, a service, a time, a day or a filler, so no client was dropped. */
+export function isEveryClientListed(
+  prompt: string,
+  clientNames: readonly string[],
+  serviceNames: readonly string[],
+) {
+  const listed = new Set([...clientNames, ...serviceNames].flatMap(wordsOf));
+  return wordsOf(prompt).every(
+    (word) => listed.has(word) || NOT_A_CLIENT.has(word) || /^\d/.test(word),
+  );
+}
+
 const RANGE = /\b(?:semana|mes|finde|proximos dias)\b/;
 const DAY_IN_RANGE = new RegExp(`${WEEKDAY}|${NUMERIC_DATE}`);
 
