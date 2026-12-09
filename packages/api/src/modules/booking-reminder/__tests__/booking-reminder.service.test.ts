@@ -183,8 +183,8 @@ describe("booking reminder service: daily send", () => {
   it("skips bookings less than 2 h away and the day after tomorrow, in the account zone", async () => {
     const { service, repository, sender } = createTestService();
     repository.listUnsent.mockResolvedValue([
-      // Today 22:00 local: less than 2 h away.
-      due({ id: "today", startsAt: at("2026-03-11T01:00:00Z") }),
+      // Today 21:45 local: less than 2 h after the 20:00 run.
+      due({ id: "today", startsAt: at("2026-03-11T00:45:00Z") }),
       // The day after tomorrow 00:30 local.
       due({ id: "later", startsAt: at("2026-03-12T03:30:00Z") }),
     ]);
@@ -371,6 +371,12 @@ describe("reminderDue: when the hourly cron reminds a booking", () => {
     expect(due(local(10, 11, 59), local(10, 10))).toBeNull();
     expect(due(local(10, 23), local(10, 21))).toBeNull();
     expect(due(local(10, 9), local(10, 10))).toBeNull();
+  });
+
+  it("counts the 2 h from the top of the hour, so a run seconds late still reminds an on-the-hour booking", () => {
+    const lateRun = new Date(local(10, 9).getTime() + 35_000);
+    expect(due(local(10, 11), lateRun)).toBe("today");
+    expect(due(local(10, 10, 59), lateRun)).toBeNull();
   });
 
   it("never reminds a booking two or more days ahead", () => {

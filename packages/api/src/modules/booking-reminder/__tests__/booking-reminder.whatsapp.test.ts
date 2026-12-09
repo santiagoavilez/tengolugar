@@ -201,8 +201,8 @@ describe("booking reminder service: daily send by WhatsApp", () => {
   it("skips other days, the demo barber, an expired account, and a booking somebody else claimed", async () => {
     const { service, repository, whatsapp } = createTestService();
     repository.listWhatsAppDue.mockResolvedValue([
-      // Today 22:00 local: less than 2 h away.
-      due({ bookingId: "today", startsAt: at("2026-03-11T01:00:00Z") }),
+      // Today 21:45 local: less than 2 h after the 20:00 run.
+      due({ bookingId: "today", startsAt: at("2026-03-11T00:45:00Z") }),
       due({ bookingId: "later", startsAt: at("2026-03-12T03:30:00Z") }),
       due({ bookingId: "demo", professionalClerkUserId: "user_demo" }),
       // S5: every message costs money; an expired account gets none.

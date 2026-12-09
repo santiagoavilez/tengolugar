@@ -72,7 +72,7 @@ const SAME_DAY_MIN_LEAD_MS = 2 * HOUR_MS;
 /**
  * Whether the hourly cron reminds this booking now, in the account zone:
  * tomorrow's from 10:00 the day before, today's from 09:00 when still 2 h
- * away, never from 21:00 on. Every booking gets one, however late it was
+ * away from the run's hour, never from 21:00 on. Every booking gets one, however late it was
  * booked. Throws on an invalid zone.
  */
 export const reminderDue = (
@@ -87,9 +87,10 @@ export const reminderDue = (
   if (day === addDays(today, 1))
     return hour >= DAY_BEFORE_FROM_HOUR ? "tomorrow" : null;
   if (day !== today || hour < SAME_DAY_FROM_HOUR) return null;
-  return startsAt.getTime() - current.getTime() >= SAME_DAY_MIN_LEAD_MS
-    ? "today"
-    : null;
+  // From the top of the hour: the run starts seconds late (cold start, purge),
+  // and an on-the-hour booking exactly 2 h ahead must not slip to the next run.
+  const runHour = Math.floor(current.getTime() / HOUR_MS) * HOUR_MS;
+  return startsAt.getTime() - runHour >= SAME_DAY_MIN_LEAD_MS ? "today" : null;
 };
 
 /** One line, single spaces; "" when nothing is left. */
