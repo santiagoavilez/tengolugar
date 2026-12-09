@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createBookingReminderService } from "../booking-reminder.service";
+import {
+  createBookingReminderService,
+  reminderDue,
+} from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
 // 2026-03-10 20:30 in Buenos Aires (UTC-3): a cron run. `now` is injected,
@@ -160,11 +163,28 @@ describe("booking reminder service: daily send", () => {
     expect(result).toEqual({ sent: 1, dropped: 0, failed: 0, unconfirmed: 0 });
   });
 
-  it("skips bookings later today and the day after tomorrow, in the account zone", async () => {
+  it("titles a reminder for later today, booked at any time, as today's", async () => {
+    const { service, repository, sender } = createTestService();
+    // Today 23:00 local (already tomorrow in UTC), 2 h 30 min after the run.
+    repository.listUnsent.mockResolvedValue([
+      due({ startsAt: at("2026-03-11T02:00:00Z") }),
+    ]);
+    repository.claim.mockResolvedValue(true);
+    sender.send.mockResolvedValue({ ok: true });
+
+    expect(await service.sendDue()).toMatchObject({ sent: 1 });
+    expect(sender.send).toHaveBeenCalledWith(device, {
+      title: "Hoy tenés turno",
+      body: "Corte con Juan a las 23:00",
+      url: "/reserva/tok_1",
+    });
+  });
+
+  it("skips bookings less than 2 h away and the day after tomorrow, in the account zone", async () => {
     const { service, repository, sender } = createTestService();
     repository.listUnsent.mockResolvedValue([
-      // Today 23:00 local (already tomorrow in UTC).
-      due({ id: "today", startsAt: at("2026-03-11T02:00:00Z") }),
+      // Today 22:00 local: less than 2 h away.
+      due({ id: "today", startsAt: at("2026-03-11T01:00:00Z") }),
       // The day after tomorrow 00:30 local.
       due({ id: "later", startsAt: at("2026-03-12T03:30:00Z") }),
     ]);
@@ -327,5 +347,33 @@ describe("booking reminder service: daily send", () => {
       unconfirmed: 0,
     });
     expect(repository.listUnsent).not.toHaveBeenCalled();
+  });
+});
+
+describe("reminderDue: when the hourly cron reminds a booking", () => {
+  // Buenos Aires is UTC-3: local hour h on 2026-03-10 is (h + 3):00Z.
+  const local = (day: number, h: number, m = 0) =>
+    new Date(Date.UTC(2026, 2, day, h + 3, m));
+  const due = (startsAt: Date, current: Date) =>
+    reminderDue(startsAt, "America/Argentina/Buenos_Aires", current);
+
+  it("reminds tomorrow's bookings from 10:00 to 21:00 the day before", () => {
+    const tomorrow = local(11, 9);
+    expect(due(tomorrow, local(10, 9, 30))).toBeNull();
+    expect(due(tomorrow, local(10, 10))).toBe("tomorrow");
+    expect(due(tomorrow, local(10, 20, 59))).toBe("tomorrow");
+    expect(due(tomorrow, local(10, 21))).toBeNull();
+  });
+
+  it("reminds today's bookings from 09:00 to 21:00 when they are at least 2 h away", () => {
+    expect(due(local(10, 12), local(10, 8))).toBeNull();
+    expect(due(local(10, 12), local(10, 9))).toBe("today");
+    expect(due(local(10, 11, 59), local(10, 10))).toBeNull();
+    expect(due(local(10, 23), local(10, 21))).toBeNull();
+    expect(due(local(10, 9), local(10, 10))).toBeNull();
+  });
+
+  it("never reminds a booking two or more days ahead", () => {
+    expect(due(local(12, 10), local(10, 12))).toBeNull();
   });
 });

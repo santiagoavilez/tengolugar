@@ -59,7 +59,7 @@ describe("booking reminders cron", () => {
       "booking-reminders",
       expect.any(Function),
       expect.objectContaining({
-        schedule: { type: "crontab", value: "0 13 * * *" },
+        schedule: { type: "crontab", value: "0 * * * *" },
         // Above maxDuration (5 min), so a run that uses it all is not "timed out".
         maxRuntime: 6,
       }),

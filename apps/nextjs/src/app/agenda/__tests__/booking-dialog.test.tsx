@@ -63,8 +63,7 @@ describe("booking dialog", () => {
 
   it.each([
     [{ state: "pending" }, "Pendiente: recordale por WhatsApp"],
-    [{ state: "push" }, "Pendiente: le llega una notificación el día anterior"],
-    [{ state: "short_lead" }, "No aplica: reservado con menos de 48 h"],
+    [{ state: "push" }, "Pendiente: le llega una notificación antes del turno"],
     [
       {
         state: "sent",

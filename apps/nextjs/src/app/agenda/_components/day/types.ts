@@ -14,17 +14,14 @@ export interface DayBooking {
   reminder?: DayReminder;
 }
 
-/**
- * Sent (and how), on its way by push, waiting for the barber's WhatsApp, or
- * not due (booked under 48 h ahead without push).
- */
+/** Sent (and how), on its way by push, or waiting for WhatsApp. */
 export type DayReminder =
   | {
       state: "sent";
       channel: "push" | "whatsapp_manual" | "whatsapp_api";
       sentAt: Date;
     }
-  | { state: "push" | "pending" | "short_lead" };
+  | { state: "push" | "pending" };
 
 export interface DayException {
   id: string;

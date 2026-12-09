@@ -60,12 +60,6 @@ const MS_PER_HOUR = 60 * MS_PER_MIN;
 /** Lead time (startsAt - createdAt) that splits the no-show comparison. */
 export const ATTENDANCE_LEAD_HOURS = 48;
 
-/**
- * A client without push gets the barber's WhatsApp reminder only when they
- * booked this far ahead: the rule the attendance stats (Fase 1) measure.
- */
-export const REMINDER_MIN_LEAD_HOURS = ATTENDANCE_LEAD_HOURS;
-
 // A phone-derived transport key must not undo the demo's phone mask.
 const visibleClientKey = (
   client: { key: string; recordId: string; phone: string | null },
@@ -107,11 +101,7 @@ const storedCancellation = (
   reason: booking.cancellationReason,
 });
 
-const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
-  b.startsAt.getTime() - b.createdAt.getTime() >=
-  REMINDER_MIN_LEAD_HOURS * MS_PER_HOUR;
-
-/** Sent (and how), on its way by push, waiting for the barber, or not due. */
+/** Sent (and how), on its way by push, or waiting for WhatsApp. */
 const reminderState = (b: BookingRow, hasPush: boolean) => {
   if (b.reminderSentAt && b.reminderChannel)
     return {
@@ -120,9 +110,7 @@ const reminderState = (b: BookingRow, hasPush: boolean) => {
       sentAt: b.reminderSentAt,
     };
   if (hasPush) return { state: "push" as const };
-  return {
-    state: reminderLeadOk(b) ? ("pending" as const) : ("short_lead" as const),
-  };
+  return { state: "pending" as const };
 };
 
 // Explicit shape: never leak accessToken or deposit data to the client.
@@ -543,7 +531,7 @@ export const createBookingService = ({
 
   /**
    * Tomorrow's appointments (account zone) the barber reminds by WhatsApp:
-   * no push device, not reminded yet, booked REMINDER_MIN_LEAD_HOURS ahead.
+   * no push device, not reminded yet, however late it was booked.
    */
   const reminderList = async (
     accountId: string,
@@ -563,12 +551,10 @@ export const createBookingService = ({
     );
     return {
       timezone: account.timezone,
-      reminders: rows
-        .filter(reminderLeadOk)
-        .map(({ createdAt: _createdAt, ...r }) => ({
-          ...r,
-          clientPhone: visiblePhone(r.clientPhone, clerkUserId),
-        })),
+      reminders: rows.map(({ createdAt: _createdAt, ...r }) => ({
+        ...r,
+        clientPhone: visiblePhone(r.clientPhone, clerkUserId),
+      })),
     };
   };
 

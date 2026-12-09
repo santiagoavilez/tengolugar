@@ -16,7 +16,6 @@ import {
   or,
   Professional,
   Service,
-  sql,
 } from "@acme/db";
 
 import type { PushDevice } from "../../lib/web-push-sender";
@@ -170,11 +169,11 @@ export const createBookingReminderRepository = (db: DbType) => {
 
   /**
    * Bookings in [from, to) the WhatsApp API may remind: the same rule as the
-   * barber's manual list (active, not reminded, a phone, no push device,
-   * booked `minLeadHours` ahead) plus the private link the template's button
+   * barber's manual list (active, not reminded, a phone, no push device)
+   * plus the private link the template's button
    * opens, so only bookings the client made themselves.
    */
-  const listWhatsAppDue = (from: Date, to: Date, minLeadHours: number) =>
+  const listWhatsAppDue = (from: Date, to: Date) =>
     db
       .select({
         bookingId: Booking.id,
@@ -221,7 +220,6 @@ export const createBookingReminderRepository = (db: DbType) => {
           isNotNull(Booking.accessToken),
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
-          sql`${Booking.startsAt} - ${Booking.createdAt} >= make_interval(hours => ${minLeadHours}::int)`,
           noPushDevice(),
         ),
       );

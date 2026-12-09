@@ -150,7 +150,6 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     expect(repository.listWhatsAppDue).toHaveBeenCalledWith(
       NOW,
       at("2026-03-12T23:30:00Z"),
-      48,
     );
     expect(whatsapp.send).toHaveBeenCalledWith(
       "5492984123456",
@@ -182,10 +181,28 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     });
   });
 
+  it("reminds a booking later today that is still 2 h away, however late it was booked", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    // Today 22:45 local, 2 h 15 min after the run.
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ startsAt: at("2026-03-11T01:45:00Z") }),
+    ]);
+
+    expect(await service.sendDue()).toMatchObject({ whatsappSent: 1 });
+
+    expect(repository.claimWhatsApp).toHaveBeenCalledWith("b-wa", NOW);
+    expect(whatsapp.send).toHaveBeenCalledWith(
+      "5492984123456",
+      expect.objectContaining({ date: "martes 10/03", time: "22:45" }),
+      { accountId: "a-wa", bookingId: "b-wa" },
+    );
+  });
+
   it("skips other days, the demo barber, an expired account, and a booking somebody else claimed", async () => {
     const { service, repository, whatsapp } = createTestService();
     repository.listWhatsAppDue.mockResolvedValue([
-      due({ bookingId: "today", startsAt: at("2026-03-11T02:00:00Z") }),
+      // Today 22:00 local: less than 2 h away.
+      due({ bookingId: "today", startsAt: at("2026-03-11T01:00:00Z") }),
       due({ bookingId: "later", startsAt: at("2026-03-12T03:30:00Z") }),
       due({ bookingId: "demo", professionalClerkUserId: "user_demo" }),
       // S5: every message costs money; an expired account gets none.

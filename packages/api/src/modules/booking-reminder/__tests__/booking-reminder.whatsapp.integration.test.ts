@@ -27,8 +27,7 @@ const DEVICE = {
 // The repository takes explicit instants (never the clock), so fixed dates are safe.
 const FROM = new Date("2026-03-10T23:00:00Z");
 const TO = new Date("2026-03-12T23:00:00Z");
-const LEAD_HOURS = 48;
-// Booked three days before the window: passes the lead rule.
+// Booked three days before the window.
 const EARLY = new Date("2026-03-07T12:00:00Z");
 const hour = (h: number) => new Date(Date.UTC(2026, 2, 11, h));
 const client = {
@@ -64,14 +63,15 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
-  it("lists only active, unreminded bookings with a phone, a link, enough lead and no push device", async () => {
+  it("lists only active, unreminded bookings with a phone, a link and no push device, however late they were booked", async () => {
     const { acc, pro, book } = await seed();
     const ok = await book("tok-ok", 13);
     await book("tok-cancelled", 14, { status: "cancelled" });
     await book("tok-nophone", 15, { clientPhone: null });
     // The barber's manual appointment: no private link for the button.
     await book(null, 16);
-    await book("tok-late", 17, { createdAt: FROM });
+    // Booked minutes before: still listed, every booking gets a reminder.
+    const late = await book("tok-late", 17, { createdAt: FROM });
     await book("tok-reminded", 18, {
       reminderSentAt: FROM,
       reminderChannel: "whatsapp_manual",
@@ -91,7 +91,9 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
       accessToken: "tok-outside",
     });
 
-    const rows = await repo().listWhatsAppDue(FROM, TO, LEAD_HOURS);
+    const rows = (await repo().listWhatsAppDue(FROM, TO)).sort(
+      (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+    );
 
     expect(rows).toEqual([
       {
@@ -111,6 +113,7 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
         locationName: ok.locationName,
         locationAddress: ok.locationAddress,
       },
+      expect.objectContaining({ bookingId: late.id, accessToken: "tok-late" }),
     ]);
   });
 

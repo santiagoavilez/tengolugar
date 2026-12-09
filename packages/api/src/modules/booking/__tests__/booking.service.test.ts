@@ -339,7 +339,8 @@ describe("booking service: day", () => {
       // A device on, even booked the same day: push goes out (no 48 h rule).
       row("push", { createdAt: ahead(5) }, "d2"),
       row("pending", { createdAt: ahead(48) }),
-      row("short", { createdAt: ahead(47) }),
+      // Booked hours before: every booking gets a reminder (no 48 h rule).
+      row("late", { createdAt: ahead(3) }),
     ]);
 
     const { bookings } = await service.day("a", "p", "2026-11-09");
@@ -349,7 +350,7 @@ describe("booking service: day", () => {
       ["manual-sent", { state: "sent", channel: "whatsapp_manual", sentAt }],
       ["push", { state: "push" }],
       ["pending", { state: "pending" }],
-      ["short", { state: "short_lead" }],
+      ["late", { state: "pending" }],
     ]);
   });
 
@@ -1384,7 +1385,7 @@ describe("booking service: reminderList", () => {
     };
   };
 
-  it("lists tomorrow in the account zone, only appointments booked 48 h or more ahead", async () => {
+  it("lists tomorrow in the account zone, however late each appointment was booked", async () => {
     const { service, repository } = createTestService();
     repository.findAccount.mockResolvedValue(BA);
     repository.listReminderCandidates.mockResolvedValue([
@@ -1404,7 +1405,11 @@ describe("booking service: reminderList", () => {
       NOW,
     );
     expect(result.timezone).toBe(BA.timezone);
-    expect(result.reminders.map((r) => r.id)).toEqual(["exactly-48", "long"]);
+    expect(result.reminders.map((r) => r.id)).toEqual([
+      "exactly-48",
+      "short",
+      "long",
+    ]);
     expect(result.reminders[0]).not.toHaveProperty("createdAt");
     expect(result.reminders[0]).toMatchObject({
       clientName: "Ana",
