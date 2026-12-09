@@ -38,8 +38,8 @@ export function AgendaCopilot({
   const last = exchanges.at(-1);
   const answering = last !== undefined && !last.answer;
   const busy = answering || proposalActions.pending;
-  const startBooking = () => {
-    if (prompt.trim() === "") onPromptChange("Agendame a ");
+  const startWith = (opening: string) => {
+    if (prompt.trim() === "") onPromptChange(opening);
     field.current?.focus();
   };
 
@@ -101,7 +101,11 @@ export function AgendaCopilot({
                 proposalActions={proposalActions}
               />
             ) : (
-              <CopilotGreeting onAsk={onAsk} onStartBooking={startBooking} />
+              <CopilotGreeting
+                onAsk={onAsk}
+                onStartBooking={() => startWith("Agendame a ")}
+                onStartDayLog={() => startWith("Hoy hice ")}
+              />
             )}
           </div>
 

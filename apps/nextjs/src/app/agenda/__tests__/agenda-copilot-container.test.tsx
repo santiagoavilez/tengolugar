@@ -509,6 +509,16 @@ it("starts a booking request from the second suggestion without sending it", () 
   expect(askSchedule).not.toHaveBeenCalled();
 });
 
+it("starts a day log from the third suggestion without sending it", () => {
+  renderCopilot();
+
+  fireEvent.click(screen.getByRole("button", { name: "Registrar el día" }));
+
+  expect(field()).toHaveValue("Hoy hice ");
+  expect(field()).toHaveFocus();
+  expect(askSchedule).not.toHaveBeenCalled();
+});
+
 const restart = () =>
   screen.queryByRole("button", { name: "Nueva conversación" });
 const greeting = () => screen.queryByText("Hola, ¿en qué te ayudo?");

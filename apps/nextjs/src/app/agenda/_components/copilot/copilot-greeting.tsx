@@ -1,4 +1,8 @@
-import { CalendarDaysIcon, UserPlusIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  ClipboardListIcon,
+  UserPlusIcon,
+} from "lucide-react";
 
 const SUGGESTION =
   "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -6,10 +10,11 @@ const ICON =
   "flex size-10 shrink-0 items-center justify-center rounded-xl border bg-background text-primary";
 const TOMORROW = "¿Cómo tengo la agenda mañana?";
 
-/** What the empty panel offers: one question to send and one to complete. */
+/** What the empty panel offers: one question to send and two to complete. */
 export function CopilotGreeting(props: {
   onAsk: (prompt: string) => void;
   onStartBooking: () => void;
+  onStartDayLog: () => void;
 }) {
   return (
     <div className="space-y-5">
@@ -36,6 +41,16 @@ export function CopilotGreeting(props: {
             <UserPlusIcon className="size-5" />
           </span>
           Agendar un cliente
+        </button>
+        <button
+          type="button"
+          className={SUGGESTION}
+          onClick={props.onStartDayLog}
+        >
+          <span aria-hidden className={ICON}>
+            <ClipboardListIcon className="size-5" />
+          </span>
+          Registrar el día
         </button>
       </div>
     </div>
