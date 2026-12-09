@@ -16,18 +16,18 @@ const proposal = {
   historical: false,
 };
 
-const renderProposal = (
-  props: Partial<Parameters<typeof CopilotProposal>[0]> = {},
-) => {
+type Props = Parameters<typeof CopilotProposal>[0];
+
+const renderProposal = ({
+  proposal: shown = proposal,
+  ...actions
+}: Partial<Props["actions"]> & Partial<Pick<Props, "proposal">> = {}) => {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
   render(
     <CopilotProposal
-      proposal={proposal}
-      pending={false}
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-      {...props}
+      proposal={shown}
+      actions={{ pending: false, onConfirm, onCancel, ...actions }}
     />,
   );
   return { onConfirm, onCancel };
@@ -98,4 +98,14 @@ it("announces a saving error without hiding the actions", () => {
   );
   expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+});
+
+it("shows a discarded proposal without actions or promises", () => {
+  render(<CopilotProposal proposal={{ ...proposal, historical: true }} />);
+
+  expect(screen.getByText("Propuesta descartada.")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Quedará como turno completado."),
+  ).not.toBeInTheDocument();
 });

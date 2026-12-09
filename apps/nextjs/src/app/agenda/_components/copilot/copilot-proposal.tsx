@@ -1,26 +1,24 @@
+import type { ComponentProps } from "react";
+
 import type { RouterOutputs } from "@acme/api";
-import { Button } from "@acme/ui/button";
+import { cn } from "@acme/ui";
 
 import { timeOf } from "~/lib/schedule-exceptions";
 import { formatDuration, formatPrice } from "~/lib/service-format";
+import { ProposalActions } from "./proposal-actions";
 
 type AppointmentProposal = Extract<
   RouterOutputs["booking"]["askSchedule"],
   { kind: "proposal" }
 >["proposal"];
 
+/** The card of a drafted turn. Without `actions` it is history: nothing to press. */
 export function CopilotProposal({
   proposal,
-  pending,
-  error,
-  onConfirm,
-  onCancel,
+  actions,
 }: {
   proposal: AppointmentProposal;
-  pending: boolean;
-  error?: string;
-  onConfirm: () => void;
-  onCancel: () => void;
+  actions?: Omit<ComponentProps<typeof ProposalActions>, "historical">;
 }) {
   const date = new Intl.DateTimeFormat("es-AR", {
     timeZone: proposal.timezone,
@@ -28,7 +26,12 @@ export function CopilotProposal({
   }).format(proposal.startsAt);
 
   return (
-    <div className="space-y-4 rounded-2xl border p-4 shadow-sm">
+    <div
+      className={cn(
+        "space-y-4 rounded-2xl border p-4",
+        actions ? "shadow-sm" : "border-dashed text-muted-foreground",
+      )}
+    >
       <h3 className="break-words text-lg font-bold leading-snug">
         {proposal.historical
           ? `Registrar turno ya realizado de ${proposal.clientName}`
@@ -54,35 +57,11 @@ export function CopilotProposal({
         <dt className="text-muted-foreground">Precio</dt>
         <dd className="font-medium">{formatPrice(proposal.price)}</dd>
       </dl>
-      {proposal.historical ? (
-        <p className="text-sm text-muted-foreground">
-          Quedará como turno completado.
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11"
-          disabled={pending}
-          onClick={onCancel}
-        >
-          Cancelar
-        </Button>
-        <Button
-          type="button"
-          className="h-11"
-          disabled={pending}
-          onClick={onConfirm}
-        >
-          {pending ? "Guardando…" : "Confirmar"}
-        </Button>
-      </div>
+      {actions ? (
+        <ProposalActions historical={proposal.historical} {...actions} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Propuesta descartada.</p>
+      )}
     </div>
   );
 }

@@ -5,27 +5,43 @@ import { useMutation } from "@tanstack/react-query";
 
 import { toast } from "@acme/ui/toast";
 
+import type { CopilotExchange } from "./agenda-copilot-answer";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { useRefreshAgenda } from "../use-refresh-agenda";
 import { AgendaCopilot } from "./agenda-copilot";
 
-/** Owns the draft, the last exchange and both requests; only Confirmar writes. */
+/** Closes an unconfirmed card, so only the last exchange can be confirmed. */
+const discardProposal = (exchanges: CopilotExchange[]): CopilotExchange[] =>
+  exchanges.map((exchange) =>
+    exchange.answer?.kind === "proposal"
+      ? { ...exchange, answer: { ...exchange.answer, kind: "discarded" } }
+      : exchange,
+  );
+
+/** Owns the draft, the conversation and both requests; only Confirmar writes. */
 export function AgendaCopilotContainer() {
   const trpc = useTRPC();
   const refresh = useRefreshAgenda();
   // Held here because closing the sheet unmounts its content.
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [question, setQuestion] = useState<string>();
-  const [savedClientName, setSavedClientName] = useState<string>();
-  // Set when the server says the visit ended (or not) since the card was built.
-  const [historical, setHistorical] = useState<boolean>();
+  const [exchanges, setExchanges] = useState<CopilotExchange[]>([]);
+  const last = exchanges.at(-1);
+  // Earlier exchanges keep their object, so their memoized items do not redraw.
+  const updateLastAnswer = (
+    update: (answer: CopilotExchange["answer"]) => CopilotExchange["answer"],
+  ) =>
+    setExchanges((current) =>
+      current.map((exchange, index) =>
+        index === current.length - 1
+          ? { ...exchange, answer: update(exchange.answer) }
+          : exchange,
+      ),
+    );
+  const answerLast = (answer: CopilotExchange["answer"]) =>
+    updateLastAnswer(() => answer);
   const ask = useMutation(trpc.booking.askSchedule.mutationOptions());
-  const result =
-    ask.data?.kind === "proposal" && historical !== undefined
-      ? { ...ask.data, proposal: { ...ask.data.proposal, historical } }
-      : ask.data;
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
       onSuccess: async (booking, { clientName }) => {
@@ -36,8 +52,7 @@ export function AgendaCopilotContainer() {
             "La visita se superpone con otro turno o un horario bloqueado. Se guardó igual.",
             { position: "top-center" },
           );
-        ask.reset();
-        setSavedClientName(clientName);
+        answerLast({ kind: "saved", clientName });
         await refresh();
       },
       onError: (error, sent) => {
@@ -46,8 +61,19 @@ export function AgendaCopilotContainer() {
           toast.error("No se guardó el turno", {
             description: errorMessage(error),
           });
+        // The visit ended (or not) since the card was built.
         if (error.data?.code === "UNPROCESSABLE_CONTENT")
-          setHistorical(!sent.historical);
+          updateLastAnswer((answer) =>
+            answer?.kind === "proposal"
+              ? {
+                  ...answer,
+                  proposal: {
+                    ...answer.proposal,
+                    historical: !sent.historical,
+                  },
+                }
+              : answer,
+          );
       },
     }),
   );
@@ -56,31 +82,39 @@ export function AgendaCopilotContainer() {
     // The model keeps no memory between questions, so one that needs more
     // goes back to the field to be completed (never over newer typing).
     const returnToField = () => setPrompt((current) => current || asked);
-    setQuestion(asked);
-    setSavedClientName(undefined);
-    setHistorical(undefined);
+    setExchanges((current) => [
+      ...discardProposal(current),
+      { question: asked },
+    ]);
     create.reset();
     ask.mutate(
       { prompt: asked },
       {
         onSuccess: (answer) => {
+          answerLast(answer);
           if (answer.kind === "clarify") returnToField();
         },
-        onError: returnToField,
+        onError: () => {
+          answerLast({ kind: "failed" });
+          returnToField();
+        },
       },
     );
   };
   const confirmProposal = () => {
-    if (result?.kind !== "proposal" || create.isPending) return;
-    const { serviceId, startsAt, clientName, historical } = result.proposal;
+    if (last?.answer?.kind !== "proposal" || create.isPending) return;
+    const { serviceId, startsAt, clientName, historical } =
+      last.answer.proposal;
     create.mutate({ serviceId, startsAt, clientName, historical });
   };
-  const backToStart = () => {
+  const cancelProposal = () => {
+    setExchanges(discardProposal);
+    create.reset();
+  };
+  const restart = () => {
     // A question given back untouched goes away with its answer; new typing stays.
-    setPrompt((current) => (current === question ? "" : current));
-    setQuestion(undefined);
-    setSavedClientName(undefined);
-    ask.reset();
+    setPrompt((current) => (current === last?.question ? "" : current));
+    setExchanges([]);
     create.reset();
   };
 
@@ -90,18 +124,14 @@ export function AgendaCopilotContainer() {
       onOpenChange={setOpen}
       prompt={prompt}
       onPromptChange={setPrompt}
-      question={question}
-      pending={ask.isPending}
-      failed={ask.isError}
-      savedClientName={savedClientName}
-      result={result}
+      exchanges={exchanges}
       onAsk={askCopilot}
-      onBackToStart={backToStart}
+      onRestart={restart}
       proposalActions={{
         pending: create.isPending,
         error: create.error ? errorMessage(create.error) : undefined,
         onConfirm: confirmProposal,
-        onCancel: backToStart,
+        onCancel: cancelProposal,
       }}
     />
   );
