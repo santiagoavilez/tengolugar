@@ -16,6 +16,7 @@ const reply = z.object({
     z.object({
       finish_reason: z.enum(["stop", "tool_calls"]),
       message: z.object({
+        content: z.string().nullish(),
         tool_calls: z
           .array(
             z.object({
@@ -71,6 +72,7 @@ export function createOpenAISelector(config: LlmConfig): SelectSchedule {
       const usage = data.usage;
       return {
         calls: (choice.message.tool_calls ?? []).map((call) => call.function),
+        offTopic: choice.message.content?.trim() === "OFF_TOPIC",
         tokens: usage?.total_tokens,
         usage: {
           model: config.model,

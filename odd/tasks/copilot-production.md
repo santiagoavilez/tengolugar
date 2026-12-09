@@ -10,13 +10,17 @@ Pricing context: `docs/product/PRICING.md` (single published plan ARS 20,000; me
 - **S3 — /admin shows the copilot usage of the month.** Next to "WhatsApp (mes)" the accounts table shows the account's copilot calls this month and their total tokens, computed like `listMonthlyCosts` in `whatsapp-message.repository.ts`. No cost in USD (the model price is not confirmed yet).
 - **S4 — Docs.** `docs/agenda-copilot-local.md` (rename or retitle if it no longer is local only) states the production flag, the env vars to set on Vercel, the usage table and the /admin column, and the advice to set a monthly hard budget in the provider dashboard. `.env.example` and the relevant package `CLAUDE.md` stay accurate.
 
+- **S5 — Requests outside the agenda.** "Respuesta para pedidos fuera de tema: «Puedo ayudarte con tu agenda: consultar un día, agendar un cliente o registrar el día.» Y que el prompt le diga al modelo que no escriba texto, para no pagar ensayos." User: "que incluya pedirle codigo o componentes de lenguajes de programacion: Ej react o cualquier pedido abusivo que me queme la cuenta." Obvious code/essay/joke requests are turned down without a model call; the model answers OFF_TOPIC for the rest.
+- **S6 — Outcome per request.** "guardar el tipo de respuesta de cada pedido (agenda, propuesta, registro, pregunta, error) en la tabla de uso"; /admin shows how many were not resolved.
+
 Out of scope (later slices): one guaranteed WhatsApp reminder per booking (slice 2); monthly caps of 200 reminders / 200 copilot calls (slice 3, after real usage is measured); any plan tiers.
 
 ## Tasks
 
-| ID | Specs | Route | Status | Commit |
-| --- | --- | --- | --- | --- |
-| T1 | S1-S4 | delegated (Codex, user request) | done | see Log L3 |
+| ID  | Specs | Route                           | Status | Commit     |
+| --- | ----- | ------------------------------- | ------ | ---------- |
+| T1  | S1-S4 | delegated (Codex, user request) | done   | see Log L3 |
+| T2  | S5-S6 | inline                          | done   | see Log L6 |
 
 ## Log
 
@@ -25,3 +29,4 @@ Out of scope (later slices): one guaranteed WhatsApp reminder per booking (slice
 - L3 (2026-12-09): T1 done by Codex (gpt-6.2-sol); the parent generated migration `0035_agenda_copilot_usage` (Codex could not run db:generate) and changed the FK to `cascade` like `whatsapp_message`. Gate green: format, lint, typecheck, unit (2,012 pass), integration (246 pass), build. Independent verifier: S1-S4 met, no blockers; advisories: usage write awaited on the answer path (latency only), stored model is the configured name, doc filename still says "local". Before enabling in prod: migration 0035 is applied by `deploy.yml` on merge to main (no manual step); set `AGENDA_COPILOT_ENABLED=true` and `LLM_API_KEY` on Vercel, set the provider's monthly hard budget.
 - L4 (2026-12-09): gentle-ai review of commit 39874d4 only (snapshot 44064c1 excluded, reviewed from a worktree at 39874d4 against 7e4594c), lenses risk/resilience/reliability: APPROVED, authority burned (lineage review-57987455e9676536). Non-blocking follow-ups: (a) R1-001 real client names in prompts now reach the model provider in prod: needs a disclosure/data-processing decision, and the doc still says "use made-up names only"; (b) usage insert awaited with no timeout on the answer path (R3/R4); (c) usage-write and admin-read failure logs drop the error class (R4). Dismissed: doc output cap 2,000 matches `maxOutputTokens` for effort "none"; the demo refusal test already exists (`booking.router.test.ts:119`).
 - L5 (2026-12-09, user): "sacale el "usa nombres inventados" que sale en el titulo del sheet [...] porque en prod no aplica, solo en local. Avisalo en terminos y privacidad en un commit aparte. arregla el 2 y el 3." Done: 5252c47 (sheet notice removed; usage write bounded to 1 s; failures log error class + DB code; admin read logs the error) and 591b0e5 (OpenAI in /privacidad, "Asistente de agenda" in /terminos, legal date 9 Dec 2026). Tests and typecheck green (api 908, nextjs 927), lint/format green.
+- L6 (2026-12-09, user): "dale, hacé el 1 y el 2, que incluya pedirle codigo o componentes de lenguajes de programacion: Ej react o cualquier pedido abusivo que me queme la cuenta." Done inline (TDD: 15 tests red first). `isOffTopicRequest` pre-filter + OFF_TOPIC model sentinel; `outcome` enum column (migration 0036, nullable for older rows); /admin "N consultas · M sin resolver · T tokens". Gate: unit (api 921, nextjs 927), integration 246, typecheck, lint, format, build green. Phone keyboard checked on a real Android over USB: the keyboard does not cover the field or the send button.

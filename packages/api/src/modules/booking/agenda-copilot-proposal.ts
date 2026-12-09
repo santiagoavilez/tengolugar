@@ -312,6 +312,19 @@ export const isDayLogRequest = (prompt: string) =>
     normalizeName(prompt),
   );
 
+// "Cuento" and "programa" are left out: "te cuento", "programame un turno".
+const OFF_TOPIC_REQUEST =
+  /\b(?:codigo|code|react|javascript|typescript|python|java|html|css|sql|php|programacion|programar|componentes?|funcion|script|ensayo|poema|chistes?|cancion|traduci(?:r|me)?|redacta(?:me)?)\b/;
+
+/**
+ * True when the request is plainly not about the agenda (code, essays, jokes), so it is
+ * turned down without paying for a model call. A booking or a day log always goes on.
+ */
+export const isOffTopicRequest = (prompt: string) =>
+  !isBookingRequest(prompt) &&
+  !isDayLogRequest(prompt) &&
+  OFF_TOPIC_REQUEST.test(normalizeName(prompt));
+
 function matchService(services: readonly ServiceWithUses[], query: string) {
   const wanted = normalizeName(query);
   if (!wanted) return undefined;

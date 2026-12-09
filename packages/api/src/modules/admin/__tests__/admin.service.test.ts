@@ -83,7 +83,7 @@ describe("admin service: list", () => {
       email: "manuel@example.com",
       lastActiveAt,
       whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
-      copilotThisMonth: { calls: 0, tokens: 0 },
+      copilotThisMonth: { calls: 0, unresolved: 0, tokens: 0 },
     });
   });
 
@@ -123,12 +123,15 @@ describe("admin service: list", () => {
     repository.listAccounts.mockResolvedValue([ROW, { ...ROW, id: "acc_2" }]);
     users.mockResolvedValue(new Map());
     listMonthlyCopilotUsage.mockResolvedValue([
-      { accountId: ROW.id, calls: 2, tokens: 1650 },
+      { accountId: ROW.id, calls: 2, unresolved: 1, tokens: 1650 },
     ]);
 
     await expect(service.list()).resolves.toMatchObject([
-      { id: ROW.id, copilotThisMonth: { calls: 2, tokens: 1650 } },
-      { id: "acc_2", copilotThisMonth: { calls: 0, tokens: 0 } },
+      {
+        id: ROW.id,
+        copilotThisMonth: { calls: 2, unresolved: 1, tokens: 1650 },
+      },
+      { id: "acc_2", copilotThisMonth: { calls: 0, unresolved: 0, tokens: 0 } },
     ]);
     expect(listMonthlyCopilotUsage).toHaveBeenCalledExactlyOnceWith(
       [ROW.id, "acc_2"],

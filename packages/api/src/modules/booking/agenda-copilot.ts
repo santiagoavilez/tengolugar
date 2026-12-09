@@ -14,6 +14,7 @@ import {
   isEachTimeWithItsClient,
   isEveryClientListed,
   isNameInPrompt,
+  isOffTopicRequest,
   isOneDayInPrompt,
   isTimeInPrompt,
 } from "./agenda-copilot-proposal";
@@ -29,6 +30,8 @@ export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
   tokens?: number;
   usage?: ScheduleModelUsage;
+  /** The model answered OFF_TOPIC: the request is not about the agenda. */
+  offTopic?: boolean;
 }
 
 export type SelectSchedule = (
@@ -83,6 +86,13 @@ const ASK_WHO_AND_WHEN: AgendaCopilotResult = {
     "¿Para quién y a qué hora? Por ejemplo: «Agendame a Juan mañana a las 15».",
 };
 
+/** The answer to anything that is not the agenda; the service tells it apart by identity. */
+export const OFF_TOPIC: AgendaCopilotResult = {
+  kind: "clarify",
+  question:
+    "Solo puedo ayudarte con tu agenda: consultar un día, agendar un cliente o registrar los turnos que hiciste.",
+};
+
 const ASK_WHICH_DAY: AgendaCopilotResult = {
   kind: "clarify",
   question:
@@ -109,10 +119,12 @@ export const createAgendaCopilot =
   ): Promise<AgendaCopilotResult> => {
     const now = deps.now?.() ?? new Date();
     const today = localDate(now, scope.timezone);
-    const { calls } = await deps.select(prompt, today);
+    if (isOffTopicRequest(prompt)) return OFF_TOPIC;
+    const { calls, offTopic } = await deps.select(prompt, today);
     if (calls.length > 1) throw new Error("Invalid schedule tool selection");
     const [call] = calls;
     if (!call) {
+      if (offTopic) return OFF_TOPIC;
       if (isDayLogRequest(prompt)) return ASK_ENTRIES;
       return isBookingRequest(prompt) ? ASK_WHO_AND_WHEN : { kind: "clarify" };
     }

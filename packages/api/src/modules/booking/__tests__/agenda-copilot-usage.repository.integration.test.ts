@@ -40,6 +40,7 @@ describe("agenda copilot usage repository", () => {
       promptTokens: usage.promptTokens,
       cachedPromptTokens: usage.cachedPromptTokens,
       completionTokens: usage.completionTokens,
+      outcome: "schedule" as const,
     };
 
     await repo().record({ ...metrics, accountId: id });
@@ -60,10 +61,11 @@ describe("agenda copilot usage repository", () => {
     const b = await seedAccount("beto");
     const c = await seedAccount("cami");
     const { record, listMonthlyUsage } = repo();
-    await record({ ...usage, accountId: a.id });
+    await record({ ...usage, accountId: a.id, outcome: "schedule" });
     await record({
       ...usage,
       accountId: a.id,
+      outcome: "off_topic",
       createdAt: new Date(end.getTime() - 1),
       promptTokens: null,
       cachedPromptTokens: null,
@@ -72,6 +74,7 @@ describe("agenda copilot usage repository", () => {
     await record({
       ...usage,
       accountId: b.id,
+      outcome: "clarify",
       promptTokens: null,
       cachedPromptTokens: null,
       completionTokens: null,
@@ -89,8 +92,8 @@ describe("agenda copilot usage repository", () => {
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        { accountId: a.id, calls: 2, tokens: 125 },
-        { accountId: b.id, calls: 1, tokens: 0 },
+        { accountId: a.id, calls: 2, unresolved: 1, tokens: 125 },
+        { accountId: b.id, calls: 1, unresolved: 1, tokens: 0 },
       ]),
     );
     expect(await listMonthlyUsage([], start, end)).toEqual([]);

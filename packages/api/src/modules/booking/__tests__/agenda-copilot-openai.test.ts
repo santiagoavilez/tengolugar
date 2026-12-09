@@ -217,6 +217,33 @@ describe("agenda copilot provider", () => {
     });
   });
 
+  it("asks the model to answer only OFF_TOPIC outside the agenda", () => {
+    const [system] = buildCopilotMessages({
+      history: [],
+      dynamicContext: "2026-12-04",
+      userMessage: "x",
+    });
+    expect(JSON.stringify(system?.content)).toMatch(/code.*OFF_TOPIC/s);
+  });
+
+  it.each([
+    ["OFF_TOPIC", true],
+    [" OFF_TOPIC\n", true],
+    ["Claro, acá va un chiste", false],
+  ])("reads the reply %j as off topic: %s", async (content, offTopic) => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          choices: [{ finish_reason: "stop", message: { content } }],
+        }),
+      ),
+    );
+    const selection = await createOpenAISelector(config)("x", "2026-12-04");
+    expect(selection.offTopic ?? false).toBe(offTopic);
+  });
+
   it("does not retry provider failures or log the response error body", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const fetchProvider = vi

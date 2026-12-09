@@ -25,6 +25,10 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
       .select({
         accountId: AgendaCopilotUsage.accountId,
         calls: count(),
+        unresolved:
+          sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('clarify', 'off_topic', 'failed'))`.mapWith(
+            Number,
+          ),
         // Cached tokens are a subset of prompt tokens.
         tokens:
           sql<number>`coalesce(sum(${AgendaCopilotUsage.promptTokens}), 0) + coalesce(sum(${AgendaCopilotUsage.completionTokens}), 0)`.mapWith(

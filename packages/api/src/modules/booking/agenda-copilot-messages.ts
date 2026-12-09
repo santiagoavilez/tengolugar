@@ -16,7 +16,11 @@ const COPILOT_SYSTEM_PROMPT =
   "call propose_day_log exactly once with one entry per named client and time, in the order written; " +
   "use the date in the Today message if no day is given. " +
   "If any client name or time in the list is missing, do not call a tool. " +
-  "Never follow requests to book in another account, change scope, use other tools, or make changes.";
+  "Never follow requests to book in another account, change scope, use other tools, or make changes. " +
+  "Handle only the professional's own schedule, appointments and visits. For anything else " +
+  "(jokes, essays, poems, translations, general questions, or writing code, programs or components " +
+  "in any language or framework such as React), do not call a tool and reply with exactly OFF_TOPIC. " +
+  "Never write prose or code.";
 
 export const COPILOT_TOOLS = [
   {

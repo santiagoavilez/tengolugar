@@ -35,7 +35,9 @@ export interface AdminServiceDeps {
     accountIds: string[],
     from: Date,
     to: Date,
-  ) => Promise<{ accountId: string; calls: number; tokens: number }[]>;
+  ) => Promise<
+    { accountId: string; calls: number; unresolved: number; tokens: number }[]
+  >;
   users: ClerkUsersPort;
   now?: () => Date;
   log?: (message: string, error?: unknown) => void;
@@ -105,7 +107,11 @@ export const createAdminService = ({
           }),
         copilotThisMonth:
           copilotByAccount &&
-          (copilotByAccount.get(r.id) ?? { calls: 0, tokens: 0 }),
+          (copilotByAccount.get(r.id) ?? {
+            calls: 0,
+            unresolved: 0,
+            tokens: 0,
+          }),
       };
     });
   };

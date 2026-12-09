@@ -37,6 +37,57 @@ describe("agenda copilot", () => {
     expect(day).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "Escribime un componente de React con useState",
+    "Dame el código de una función en Python",
+    "Haceme un script de JavaScript que lea un archivo",
+    "Contame un chiste",
+    "Haceme un ensayo sobre la Revolución de Mayo",
+  ])(
+    "turns down a request outside the agenda without calling the model: %s",
+    async (prompt) => {
+      const select = vi.fn();
+      const ask = createAgendaCopilot({
+        select,
+        day: vi.fn(),
+        services: vi.fn(),
+      });
+
+      await expect(ask(scope, prompt)).resolves.toEqual({
+        kind: "clarify",
+        question:
+          "Solo puedo ayudarte con tu agenda: consultar un día, agendar un cliente o registrar los turnos que hiciste.",
+      });
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
+  it("still sends a booking with an off-topic word to the model", async () => {
+    const select = vi.fn().mockResolvedValue({ calls: [] });
+    const ask = createAgendaCopilot({
+      select,
+      day: vi.fn(),
+      services: vi.fn(),
+    });
+
+    await ask(scope, "Agendame a Java mañana a las 10");
+    expect(select).toHaveBeenCalledOnce();
+  });
+
+  it("turns down what the model marks as outside the agenda", async () => {
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [], offTopic: true }),
+      day: vi.fn(),
+      services: vi.fn(),
+    });
+
+    await expect(ask(scope, "¿Quién ganó el mundial?")).resolves.toEqual({
+      kind: "clarify",
+      question:
+        "Solo puedo ayudarte con tu agenda: consultar un día, agendar un cliente o registrar los turnos que hiciste.",
+    });
+  });
+
   it("clarifies requests without a selected date and does not read bookings", async () => {
     const day = vi.fn();
     const ask = createAgendaCopilot({
@@ -66,7 +117,7 @@ describe("agenda copilot", () => {
     ["¿Tengo agenda?", false],
     ["Agenda de la semana", false],
     ["¿Qué reservas tengo la semana que viene?", false],
-    ["Contame un chiste", false],
+    ["¿Quién ganó el mundial?", false],
   ])(
     "without a tool call, asks who and when only for a booking: %s",
     async (prompt, booking) => {

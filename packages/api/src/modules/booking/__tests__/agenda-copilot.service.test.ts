@@ -140,7 +140,43 @@ describe("agenda copilot service", () => {
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       accountId: caller.accountId,
       ...usage,
+      outcome: "clarify",
     });
+  });
+
+  it("records the kind of each answer", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({
+          calls: [{ name: "get_schedule", arguments: '{"date":"2026-11-02"}' }],
+          usage,
+        }),
+    });
+    await ask(caller, "agenda mañana");
+    expect(deps.usage.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "schedule" }),
+    );
+
+    const offTopic = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({ calls: [], offTopic: true, usage }),
+    });
+    await offTopic.ask(caller, "¿Quién ganó el mundial?");
+    expect(offTopic.deps.usage.record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: "off_topic" }),
+    );
+  });
+
+  it("neither calls the model nor records usage for an obvious code request", async () => {
+    const select = vi.fn();
+    const { ask, deps } = build({ selector: () => select });
+
+    await expect(
+      ask(caller, "Escribime un componente de React"),
+    ).resolves.toMatchObject({ kind: "clarify" });
+    expect(deps.rateLimit).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    expect(deps.usage.record).not.toHaveBeenCalled();
   });
 
   it("logs a usage write failure without exposing its details or losing the answer", async () => {
@@ -224,6 +260,7 @@ describe("agenda copilot service", () => {
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       accountId: caller.accountId,
       ...usage,
+      outcome: "failed",
     });
   });
 });

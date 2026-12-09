@@ -110,7 +110,7 @@ export function AccountsTable(props: {
               </td>
               <td className="whitespace-nowrap p-2">
                 {row.copilotThisMonth
-                  ? `${row.copilotThisMonth.calls} ${row.copilotThisMonth.calls === 1 ? "consulta" : "consultas"} · ${row.copilotThisMonth.tokens} tokens`
+                  ? `${row.copilotThisMonth.calls} ${row.copilotThisMonth.calls === 1 ? "consulta" : "consultas"} · ${row.copilotThisMonth.unresolved} sin resolver · ${row.copilotThisMonth.tokens} tokens`
                   : "—"}
               </td>
               <td className="p-2">

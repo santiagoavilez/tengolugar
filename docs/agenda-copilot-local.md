@@ -34,7 +34,7 @@ Set a monthly hard budget in the model provider's dashboard before enabling prod
 
 ## Measure usage
 
-Migration `0035_agenda_copilot_usage` is applied by `deploy.yml` on merge to `main`; locally, run `pnpm db:migrate` before enabling the copilot. `agenda_copilot_usage` stores one row per completed model call, including calls that return a clarification. It stores the account ID, configured model, prompt tokens, cached prompt tokens, completion tokens and timestamp. Counters are null if the provider omits them. No prompt, client name or phone is stored. Provider failures and timeouts write no row; a failed usage write is logged with its error class and database code only (never the message, which carries the query params) without changing the copilot response, and the answer waits at most one second for the write.
+Migration `0035_agenda_copilot_usage` is applied by `deploy.yml` on merge to `main`; locally, run `pnpm db:migrate` before enabling the copilot. `agenda_copilot_usage` stores one row per completed model call, including calls that return a clarification. It stores the account ID, configured model, prompt tokens, cached prompt tokens, completion tokens and timestamp. Counters are null if the provider omits them. It also stores the outcome: `schedule`, `proposal`, `day_log`, `clarify`, `off_topic` or `failed` (null on rows recorded before outcomes existed). No prompt, client name or phone is stored. In `/admin`, "Copiloto (mes)" shows calls, how many were not resolved (`clarify`, `off_topic`, `failed`) and tokens: a high share of unresolved requests means the copilot is not understanding what professionals ask. Provider failures and timeouts write no row; a failed usage write is logged with its error class and database code only (never the message, which carries the query params) without changing the copilot response, and the answer waits at most one second for the write.
 
 The admin-only **Copiloto (mes)** column next to **WhatsApp (mes)** shows calls and reported tokens for each account in the current UTC calendar month. Total tokens are prompt plus completion; cached prompt tokens are already part of the prompt total. There is no USD estimate or monthly call quota.
 
@@ -56,3 +56,12 @@ pnpm --filter @acme/api exec vitest run src/modules/booking/__tests__/agenda-cop
 The live eval sends up to fourteen fixed synthetic requests (eight schedule cases and six booking cases) to the same selector. It reports outcomes, latency and provider-reported token counts without logging prompts or booking data. A passing isolated eval is not production clearance. For how the two test layers and the eight cases work, and the measured results, see [agenda copilot evals](agenda-copilot-evals.md).
 
 Each request emits an `agenda_copilot.llm` JSON log with the model, token counts (including `usage.prompt_tokens_details.cached_tokens`), tool call count and latency. Counters are `null` when unavailable. The fixed tool definition and instructions precede the variable local date and question; the conversation shown in the panel is never sent to the model. A repeated short request can still have zero cached tokens: a stable prefix alone does not prove a provider cache hit.
+
+## Requests outside the agenda
+
+The copilot only handles the professional's schedule, bookings and day log. Anything else gets "Solo puedo ayudarte con tu agenda: consultar un día, agendar un cliente o registrar los turnos que hiciste." It is turned down in two layers, so an abusive request cannot run up the model bill:
+
+1. **Before the model (free):** `isOffTopicRequest` (`agenda-copilot-proposal.ts`) turns down requests that name code, a programming language or framework (React, JavaScript, Python, SQL...), components, functions, scripts, essays, poems, jokes, songs, translations or drafting, unless the request is a booking or a day log. No model call and no usage row; the per-user rate limit still counts it.
+2. **In the model:** the instructions tell it to answer exactly `OFF_TOPIC`, with no prose or code, to anything else outside the agenda. The selector reads that reply and the copilot answers the same message; the call is recorded with outcome `off_topic`.
+
+The model's text is never shown to the professional either way: only its tool calls are used.

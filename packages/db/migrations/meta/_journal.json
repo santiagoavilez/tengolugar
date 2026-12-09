@@ -253,6 +253,13 @@
       "when": 1796832170123,
       "tag": "0035_agenda_copilot_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796835298447,
+      "tag": "0036_agenda_copilot_outcome",
+      "breakpoints": true
     }
   ]
 }

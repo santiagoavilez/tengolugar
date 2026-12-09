@@ -195,6 +195,7 @@ describe("agenda copilot procedure", () => {
       promptTokens: 1300,
       cachedPromptTokens: 1024,
       completionTokens: 18,
+      outcome: "schedule",
     });
   });
 
