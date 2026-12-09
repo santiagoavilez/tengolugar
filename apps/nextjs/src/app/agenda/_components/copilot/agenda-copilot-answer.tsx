@@ -2,23 +2,39 @@ import type { ComponentProps } from "react";
 
 import type { RouterOutputs } from "@acme/api";
 
+import { CopilotDayLog } from "./copilot-day-log";
 import { CopilotProposal } from "./copilot-proposal";
 import { CopilotSchedule } from "./copilot-schedule";
 
 export type CopilotResult = RouterOutputs["booking"]["askSchedule"];
 type Proposal = Extract<CopilotResult, { kind: "proposal" }>["proposal"];
+type DayLog = Extract<CopilotResult, { kind: "day_log" }>;
+
+/** A row of the day log as the professional edits it; `error` is its last saving error. */
+export type DayLogRow = DayLog["rows"][number] & {
+  clientPhone: string;
+  error?: string;
+};
+/** The rows still to save and how many earlier confirmations already saved. */
+export type EditableDayLog = Omit<DayLog, "rows"> & {
+  rows: DayLogRow[];
+  saved: number;
+};
 
 export interface CopilotExchange {
   question: string;
   /**
    * Missing while the copilot is answering. Only the last exchange can hold a
-   * "proposal"; it becomes "saved" or "discarded".
+   * "proposal" or a "day_log"; they become "saved"/"logged" or discarded.
    */
   answer?:
-    | CopilotResult
+    | Exclude<CopilotResult, DayLog>
+    | EditableDayLog
     | { kind: "failed" }
     | { kind: "saved"; clientName: string }
-    | { kind: "discarded"; proposal: Proposal };
+    | { kind: "discarded"; proposal: Proposal }
+    | { kind: "discarded_day_log"; log: EditableDayLog }
+    | { kind: "logged"; count: number };
 }
 
 /** Picks what to show for one question: one branch per kind of answer. */
@@ -28,7 +44,8 @@ export function CopilotAnswer({
 }: {
   answer: CopilotExchange["answer"];
   /** Missing on earlier exchanges, whose cards are history. */
-  proposalActions?: ComponentProps<typeof CopilotProposal>["actions"];
+  proposalActions?: ComponentProps<typeof CopilotProposal>["actions"] &
+    ComponentProps<typeof CopilotDayLog>["actions"];
 }) {
   if (!answer)
     return <p className="text-muted-foreground">Consultando la agenda…</p>;
@@ -50,6 +67,17 @@ export function CopilotAnswer({
     );
   if (answer.kind === "discarded")
     return <CopilotProposal proposal={answer.proposal} />;
+  if (answer.kind === "day_log")
+    return <CopilotDayLog log={answer} actions={proposalActions} />;
+  if (answer.kind === "discarded_day_log")
+    return <CopilotDayLog log={answer.log} />;
+  if (answer.kind === "logged")
+    return (
+      <p>
+        Listo, registré {answer.count}{" "}
+        {answer.count === 1 ? "turno realizado" : "turnos realizados"}.
+      </p>
+    );
 
   return <CopilotSchedule schedule={answer} />;
 }

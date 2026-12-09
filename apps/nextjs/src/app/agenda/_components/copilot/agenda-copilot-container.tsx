@@ -5,7 +5,12 @@ import { useMutation } from "@tanstack/react-query";
 
 import { toast } from "@acme/ui/toast";
 
-import type { CopilotExchange } from "./agenda-copilot-answer";
+import type {
+  CopilotExchange,
+  DayLogRow,
+  EditableDayLog,
+} from "./agenda-copilot-answer";
+import { zonedInstant } from "~/lib/schedule-exceptions";
 import { errorMessage } from "~/lib/trpc-error";
 import { useTRPC } from "~/trpc/react";
 import { useRefreshAgenda } from "../use-refresh-agenda";
@@ -13,11 +18,25 @@ import { AgendaCopilot } from "./agenda-copilot";
 
 /** Closes an unconfirmed card, so only the last exchange can be confirmed. */
 const discardProposal = (exchanges: CopilotExchange[]): CopilotExchange[] =>
-  exchanges.map((exchange) =>
-    exchange.answer?.kind === "proposal"
-      ? { ...exchange, answer: { ...exchange.answer, kind: "discarded" } }
-      : exchange,
-  );
+  exchanges.map((exchange) => {
+    const { answer } = exchange;
+    if (answer?.kind === "proposal")
+      return { ...exchange, answer: { ...answer, kind: "discarded" } };
+    if (answer?.kind === "day_log")
+      return {
+        ...exchange,
+        answer: { kind: "discarded_day_log", log: answer },
+      };
+    return exchange;
+  });
+
+/** What keeps a row from being sent, checked before any request. */
+const rowProblem = (row: DayLogRow) => {
+  if (row.clientName.trim() === "") return "Ingresá el nombre del cliente";
+  if (!/^\d{2}:\d{2}$/.test(row.time)) return "Ingresá la hora";
+  if (!row.serviceId) return "Elegí el servicio";
+  return undefined;
+};
 
 /** Owns the draft, the conversation and both requests; only Confirmar writes. */
 export function AgendaCopilotContainer() {
@@ -42,6 +61,12 @@ export function AgendaCopilotContainer() {
   const answerLast = (answer: CopilotExchange["answer"]) =>
     updateLastAnswer(() => answer);
   const ask = useMutation(trpc.booking.askSchedule.mutationOptions());
+  // The day log saves row by row through the same mutation as one proposal.
+  const logVisit = useMutation(
+    trpc.booking.createAppointment.mutationOptions(),
+  );
+  const markDone = useMutation(trpc.booking.markAttendance.mutationOptions());
+  const [logging, setLogging] = useState(false);
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
       onSuccess: async (booking, { clientName }) => {
@@ -91,7 +116,15 @@ export function AgendaCopilotContainer() {
       { prompt: asked },
       {
         onSuccess: (answer) => {
-          answerLast(answer);
+          answerLast(
+            answer.kind === "day_log"
+              ? {
+                  ...answer,
+                  rows: answer.rows.map((row) => ({ ...row, clientPhone: "" })),
+                  saved: 0,
+                }
+              : answer,
+          );
           if (answer.kind === "clarify") returnToField();
         },
         onError: () => {
@@ -101,8 +134,62 @@ export function AgendaCopilotContainer() {
       },
     );
   };
+  const confirmDayLog = async (log: EditableDayLog) => {
+    setLogging(true);
+    let saved = log.saved;
+    let overlaps = false;
+    const failed: DayLogRow[] = [];
+    // One at a time: each row is its own save, and a failure keeps only that row.
+    for (const row of log.rows) {
+      const problem = rowProblem(row);
+      if (problem || !row.serviceId) {
+        failed.push({ ...row, error: problem });
+        continue;
+      }
+      try {
+        const booking = await logVisit.mutateAsync({
+          serviceId: row.serviceId,
+          startsAt: zonedInstant(log.date, row.time, log.timezone),
+          clientName: row.clientName,
+          ...(row.clientPhone.trim() ? { clientPhone: row.clientPhone } : {}),
+          historical: true,
+        });
+        // A visit that was already booked comes back as found, still confirmed: logging it means it happened.
+        if (booking.status === "confirmed")
+          await markDone.mutateAsync({ id: booking.id, status: "completed" });
+        saved += 1;
+        overlaps ||= booking.overlapWarning;
+      } catch (error) {
+        failed.push({
+          ...row,
+          error: errorMessage(error as Parameters<typeof errorMessage>[0]),
+        });
+      }
+    }
+    setLogging(false);
+    if (overlaps)
+      toast.warning(
+        "Alguna visita se superpone con otro turno o un horario bloqueado. Se guardó igual.",
+        { position: "top-center" },
+      );
+    answerLast(
+      failed.length > 0
+        ? { ...log, rows: failed, saved }
+        : { kind: "logged", count: saved },
+    );
+    if (saved > log.saved) await refresh();
+  };
+  const editDayLog = (rows: DayLogRow[]) =>
+    updateLastAnswer((answer) =>
+      answer?.kind === "day_log" ? { ...answer, rows } : answer,
+    );
   const confirmProposal = () => {
-    if (last?.answer?.kind !== "proposal" || create.isPending) return;
+    if (create.isPending || logging) return;
+    if (last?.answer?.kind === "day_log") {
+      void confirmDayLog(last.answer);
+      return;
+    }
+    if (last?.answer?.kind !== "proposal") return;
     const { serviceId, startsAt, clientName, historical } =
       last.answer.proposal;
     create.mutate({ serviceId, startsAt, clientName, historical });
@@ -128,10 +215,11 @@ export function AgendaCopilotContainer() {
       onAsk={askCopilot}
       onRestart={restart}
       proposalActions={{
-        pending: create.isPending,
+        pending: create.isPending || logging,
         error: create.error ? errorMessage(create.error) : undefined,
         onConfirm: confirmProposal,
         onCancel: cancelProposal,
+        onEditLog: editDayLog,
       }}
     />
   );

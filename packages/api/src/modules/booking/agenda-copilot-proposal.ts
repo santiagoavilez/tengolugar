@@ -44,7 +44,7 @@ const normalizeName = (name: string) =>
 const NOT_A_NAME = new Set(
   (
     "agenda agendar agendame agendale anota anotar anotame reserva reservar reservame " +
-    "pone poner poneme turno cita cliente clienta " +
+    "pone poner poneme turno turnos cita cliente clienta clientes hice hizo atendi " +
     "hoy manana pasado lunes martes miercoles jueves viernes sabado " +
     "tarde noche mediodia medianoche hora horas hs " +
     "a al el la las los de del en para por un una y"
@@ -153,12 +153,15 @@ export function isTimeInPrompt(time: string, prompt: string) {
 
 const MONTHS =
   "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre";
+const WEEKDAY =
+  "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b";
+const NUMERIC_DATE = "\\b\\d{1,2}[/-]\\d{1,2}\\b";
 // shortcut: a fixed list, so "Navidad" or a misspelled day is asked again.
 const WRITTEN_DAY = new RegExp(
   [
     "\\b(?:hoy|ayer|anteayer|anoche|manana|pasado|semana|finde|feriado|proximo)\\b",
-    "\\b(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)\\b",
-    "\\b\\d{1,2}[/-]\\d{1,2}\\b",
+    WEEKDAY,
+    NUMERIC_DATE,
     `\\b(?:el|dia) (?:\\d|(?:uno|primero|treinta|veinti\\w+|${HOUR_WORDS.join("|")})\\b)`,
     `\\b(?:de|\\d{1,2}) (?:${MONTHS})\\b`,
     "\\b(?:en|hace|dentro de) \\w+ dias?\\b",
@@ -178,6 +181,117 @@ export function isDayInPrompt(prompt: string, clientName: string) {
   );
 }
 
+// Day-log words that are never a client: days, time words and fillers.
+const NOT_A_CLIENT = new Set([
+  ...NOT_A_NAME,
+  ...HOUR_WORDS,
+  ...Object.keys(MINUTE_WORDS).flatMap(wordsOf),
+  ...(
+    "ayer anteayer anoche domingo semana finde feriado proximo dia dias " +
+    "enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre " +
+    "lun mar mie jue vie sab dom h hs am pm m p min minutos con o e tambien despues luego mas " +
+    "otro otra otros otras me nos le les que fue fueron hicimos atendio atendimos " +
+    "registra registrar registrame registralo registralos"
+  ).split(" "),
+]);
+
+/** True when every word of the request is a listed client, a service, a time, a day or a filler, so no client was dropped. */
+export function isEveryClientListed(
+  prompt: string,
+  clientNames: readonly string[],
+  serviceNames: readonly string[],
+) {
+  const listed = new Set([...clientNames, ...serviceNames].flatMap(wordsOf));
+  return wordsOf(prompt).every(
+    (word) => listed.has(word) || NOT_A_CLIENT.has(word) || /^\d/.test(word),
+  );
+}
+
+/** True when each client's time is written after that client and before the next one, so two times cannot be swapped. */
+export function isEachTimeWithItsClient(
+  prompt: string,
+  entries: readonly { clientName: string; time: string }[],
+) {
+  const text = normalizeName(prompt);
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const spans: { start: number; end: number }[] = [];
+  let next = 0;
+  // Clients are found in the order listed, so a repeated name takes its next mention.
+  for (const { clientName } of entries) {
+    const name = wordsOf(clientName);
+    if (name.length === 0) return false;
+    let at = next;
+    while (
+      at + name.length <= words.length &&
+      !name.every((word, i) => words[at + i]?.[0] === word)
+    )
+      at++;
+    const first = words[at];
+    const last = words[at + name.length - 1];
+    if (!first || !last) return false;
+    spans.push({ start: first.index, end: last.index + last[0].length });
+    next = at + name.length;
+  }
+  return entries.every(({ time }, i) =>
+    isTimeInPrompt(
+      time,
+      text.slice(spans[i]?.end, spans[i + 1]?.start ?? text.length),
+    ),
+  );
+}
+
+const TIME_OF_DAY = /\b(?:la|esta) manana\b/g;
+// "Pasado mañana" goes before "mañana" so the longest match wins.
+const RELATIVE_DAY = "\\b(?:hoy|anteayer|ayer|anoche|pasado manana|manana)\\b";
+const DAYS_FROM_TODAY: Record<string, number> = {
+  hoy: 0,
+  ayer: -1,
+  anoche: -1,
+  anteayer: -2,
+  manana: 1,
+  "pasado manana": 2,
+};
+
+const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/**
+ * True when the date is the one written: "hoy", "ayer" or "mañana" must match exactly,
+ * no day means today, and another written day ("el lunes") is shown on the card to check.
+ */
+export function isDateAsWritten(
+  prompt: string,
+  date: string,
+  today: string,
+  clientNames: readonly string[],
+) {
+  const text = normalizeName(prompt).replace(TIME_OF_DAY, " ");
+  const written = new Set(
+    [...text.matchAll(new RegExp(RELATIVE_DAY, "g"))].map(([word]) =>
+      addDays(today, DAYS_FROM_TODAY[word] ?? 0),
+    ),
+  );
+  if (written.size > 0) return written.size === 1 && written.has(date);
+  if (date === today) return true;
+  return clientNames.every((name) => isDayInPrompt(prompt, name));
+}
+
+const RANGE = /\b(?:semana|mes|finde|proximos dias)\b/;
+const DAY_IN_RANGE = new RegExp(
+  `${WEEKDAY}|${NUMERIC_DATE}|\\b(?:el|dia) \\d{1,2}\\b`,
+);
+const NAMED_DAY = new RegExp(`${WEEKDAY}|${RELATIVE_DAY}`, "g");
+
+/** True when a lookup names one day: "la semana que viene" or "el martes y el jueves" are several. */
+export function isOneDayInPrompt(prompt: string) {
+  const text = normalizeName(prompt).replace(TIME_OF_DAY, " ");
+  if (new Set(text.match(NAMED_DAY)).size > 1) return false;
+  if (RANGE.test(text) && !DAY_IN_RANGE.test(text)) return false;
+  return isDayInPrompt(prompt, "");
+}
+
 // "Agenda" is also the schedule itself, so alone it counts only with a client or a time after it.
 const BOOKING_REQUEST = new RegExp(
   [
@@ -191,6 +305,12 @@ const BOOKING_REQUEST = new RegExp(
 /** True when the professional asks to book, not to look at the schedule. */
 export const isBookingRequest = (prompt: string) =>
   BOOKING_REQUEST.test(normalizeName(prompt));
+
+/** True when the professional reports visits already done ("hice", "atendí", "registrá"). */
+export const isDayLogRequest = (prompt: string) =>
+  /\b(?:hice|hizo|hicimos|atendi|atendio|registra(?:r|me|lo|los)?)\b/.test(
+    normalizeName(prompt),
+  );
 
 function matchService(services: readonly ServiceWithUses[], query: string) {
   const wanted = normalizeName(query);
@@ -216,6 +336,56 @@ function mostUsedService(services: readonly ServiceWithUses[]) {
   return undefined;
 }
 
+const NO_SERVICES = {
+  kind: "clarify",
+  question: "Primero creá un servicio para poder agendar.",
+} as const;
+
+type DayLogResult =
+  | typeof NO_SERVICES
+  | {
+      kind: "day_log";
+      date: string;
+      timezone: string;
+      services: Omit<ServiceWithUses, "uses">[];
+      /** `serviceId` is null when the professional has to pick it. */
+      rows: { clientName: string; time: string; serviceId: string | null }[];
+    };
+
+/** The editable table of a day's done visits: each row's service as for one proposal, or left to pick. */
+export function buildDayLog({
+  date,
+  entries,
+  services,
+  timezone,
+}: {
+  date: string;
+  entries: readonly Omit<ProposalArgs, "date">[];
+  services: readonly ServiceWithUses[];
+  timezone: string;
+}): DayLogResult {
+  if (services.length === 0) return NO_SERVICES;
+  const favorite = mostUsedService(services);
+  return {
+    kind: "day_log",
+    date,
+    timezone,
+    services: services.map(({ id, name, durationMin, price }) => ({
+      id,
+      name,
+      durationMin,
+      price,
+    })),
+    rows: entries.map(({ clientName, time, serviceName }) => ({
+      clientName,
+      time,
+      serviceId:
+        (serviceName == null ? favorite : matchService(services, serviceName))
+          ?.id ?? null,
+    })),
+  };
+}
+
 export function buildProposal({
   args,
   services,
@@ -227,12 +397,7 @@ export function buildProposal({
   timezone: string;
   now: Date;
 }): ProposalResult {
-  if (services.length === 0) {
-    return {
-      kind: "clarify",
-      question: "Primero creá un servicio para poder agendar.",
-    };
-  }
+  if (services.length === 0) return NO_SERVICES;
 
   const service =
     args.serviceName == null

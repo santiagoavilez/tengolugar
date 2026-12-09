@@ -89,6 +89,48 @@ describe("agenda copilot", () => {
     },
   );
 
+  it.each([
+    "¿Tengo agenda?",
+    "¿Cómo tengo la semana que viene?",
+    "¿Qué tengo este mes?",
+    "¿Cómo viene el finde?",
+    "¿Y los próximos días?",
+    "¿Qué tengo el martes y el jueves?",
+    "¿Cómo tengo hoy y mañana?",
+  ])(
+    "asks instead of reading a day the request does not name: %s",
+    async (prompt) => {
+      const day = vi.fn();
+      const ask = createAgendaCopilot({
+        select: () => Promise.resolve({ calls: [scheduleCall] }),
+        day,
+        services: vi.fn(),
+      });
+
+      await expect(ask(scope, prompt)).resolves.toEqual({ kind: "clarify" });
+      expect(day).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "¿Qué turnos tengo hoy?",
+    "¿Qué tengo el martes de la semana que viene?",
+    "¿Cómo tengo el 2/11?",
+    "¿Tengo algo en 3 días?",
+    "¿Qué tengo el 15 de este mes?",
+  ])("reads a day the request names: %s", async (prompt) => {
+    const day = vi.fn().mockResolvedValue({ bookings: [] });
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [scheduleCall] }),
+      day,
+      services: vi.fn(),
+    });
+
+    await expect(ask(scope, prompt)).resolves.toMatchObject({
+      kind: "schedule",
+    });
+  });
+
   it("reads only the server-selected professional and projects the day", async () => {
     const select = vi.fn().mockResolvedValue({
       calls: [scheduleCall],
@@ -289,7 +331,10 @@ describe("agenda copilot", () => {
       ["Agendame a la Rosa mañana a las 20", "Rosa"],
       ["Juan mañana a las 20", "Juan"],
     ])("keeps the written name: %s -> %s", async (prompt, clientName) => {
-      await expect(propose(prompt, { clientName })).resolves.toMatchObject({
+      // "Mañana" is 2026-11-02 here; the date must match it.
+      await expect(
+        propose(prompt, { clientName, date: "2026-11-02" }),
+      ).resolves.toMatchObject({
         kind: "proposal",
         proposal: { clientName },
       });
@@ -371,6 +416,7 @@ describe("agenda copilot", () => {
       ["Agendame a la Domingo a las 20", "Domingo"],
       ["Agendame a Domingo 李 a las 20", "Domingo 李"],
       ["Agendame a Julio a las 20", "Julio"],
+      ["Agendame a Juan mañana a las 20", "Juan"],
     ])(
       "asks for the day when the model sends another one: %s",
       async (prompt, clientName) => {

@@ -147,6 +147,27 @@ describe("agenda copilot provider", () => {
             },
           },
         },
+        {
+          type: "function",
+          function: {
+            name: "propose_day_log",
+            strict: true,
+            parameters: {
+              type: "object",
+              required: ["date", "entries"],
+              additionalProperties: false,
+              properties: {
+                entries: {
+                  type: "array",
+                  items: {
+                    required: ["clientName", "time", "serviceName"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            },
+          },
+        },
       ],
     });
     expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String));
@@ -203,7 +224,7 @@ describe("agenda copilot provider", () => {
   });
 
   it.each([
-    ["none", 200],
+    ["none", 2000],
     ["medium", 4_000],
   ] as const)(
     "caps the output at %s reasoning effort at %i tokens",
@@ -229,7 +250,7 @@ describe("agenda copilot provider", () => {
     },
   );
 
-  it.each([400, 401])(
+  it.each([6000, 6001])(
     "enforces the tool argument cap for %i characters",
     async (length) => {
       vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -256,7 +277,7 @@ describe("agenda copilot provider", () => {
       );
 
       const result = createOpenAISelector(config)("Agenda", "2026-12-04");
-      if (length === 400) {
+      if (length === 6000) {
         await expect(result).resolves.toMatchObject({ calls: [call] });
       } else {
         await expect(result).rejects.toThrow("Schedule model unavailable");

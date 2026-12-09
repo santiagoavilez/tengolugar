@@ -33,7 +33,7 @@ export function CopilotForm(props: {
           placeholder="¿Qué necesitás?"
           autoComplete="off"
           enterKeyHint="send"
-          maxLength={160}
+          maxLength={500}
           value={props.prompt}
           onChange={(event) => props.onPromptChange(event.target.value)}
         />

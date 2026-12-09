@@ -124,10 +124,16 @@ describe("agenda copilot procedure", () => {
         accountId: "account-one",
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // A day log of up to 20 clients fits in 500 characters.
+    await expect(
+      as("user_2").askSchedule({ prompt: "a".repeat(501) }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(fetchProvider).not.toHaveBeenCalled();
 
     await expect(
-      as("user_2").askSchedule({ prompt: "¿Mi agenda mañana?" }),
+      as("user_2").askSchedule({
+        prompt: "¿Mi agenda mañana?".padEnd(500, "."),
+      }),
     ).resolves.toMatchObject({ kind: "schedule", bookings: [] });
     expect(mockService.day).toHaveBeenLastCalledWith(
       "account-two",
@@ -180,6 +186,44 @@ describe("agenda copilot procedure", () => {
       "professional-two",
     );
     expect(mockService.day).not.toHaveBeenCalled();
+    expect(mockService.createAppointment).not.toHaveBeenCalled();
+  });
+
+  it("wires a day log to the resolved tenant's services without writing", async () => {
+    stubPreview("true");
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: { ...professionalContext.account, id: "account-two" },
+      professional: { id: "professional-two" },
+    });
+    listActiveServicesWithUses.mockResolvedValue([
+      { id: uuid, name: "Corte", durationMin: 30, price: 8000, uses: 1 },
+    ]);
+    providerFetch.mockImplementation(() =>
+      Promise.resolve(
+        providerReply(
+          '{"date":"2026-11-02","entries":[{"clientName":"Juan","time":"10:00","serviceName":null},{"clientName":"Pedro","time":"11:00","serviceName":null}]}',
+          "propose_day_log",
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", providerFetch);
+
+    await expect(
+      as("user_2").askSchedule({
+        prompt: "El 2/11 hice a Juan a las 10 y a Pedro a las 11",
+      }),
+    ).resolves.toMatchObject({
+      kind: "day_log",
+      rows: [
+        { clientName: "Juan", time: "10:00", serviceId: uuid },
+        { clientName: "Pedro", time: "11:00", serviceId: uuid },
+      ],
+    });
+    expect(listActiveServicesWithUses).toHaveBeenCalledExactlyOnceWith(
+      "account-two",
+      "professional-two",
+    );
     expect(mockService.createAppointment).not.toHaveBeenCalled();
   });
 
