@@ -62,10 +62,13 @@ const draft = {
   },
 } satisfies CopilotResult;
 
+const scrollIntoView = vi.fn();
 const savedMessage = "Listo, agendé el turno de Juan.";
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // jsdom does not implement it.
+  Element.prototype.scrollIntoView = scrollIntoView;
   askSchedule.mockResolvedValue(draft);
   createAppointment.mockResolvedValue({ overlapWarning: false });
   refreshAgenda.mockResolvedValue(undefined);
@@ -268,7 +271,7 @@ it("asks to confirm again as a finished visit when it ended while the card was o
 
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Volver al inicio" }),
+      screen.getByRole("button", { name: "Nueva conversación" }),
     ).toBeEnabled(),
   );
   ask("agendame a Juan a las 22");
@@ -293,12 +296,12 @@ it("keeps a future card when saving fails because the account is unavailable", a
   ).toBeInTheDocument();
 });
 
-it("removes the previous confirmation when a new question is asked", async () => {
+it("keeps earlier questions and answers above the new one, across a reopen", async () => {
   fireEvent.click(await renderDraft());
-  expect(await screen.findByText(savedMessage)).toBeInTheDocument();
+  const saved = await screen.findByText(savedMessage);
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Volver al inicio" }),
+      screen.getByRole("button", { name: "Nueva conversación" }),
     ).toBeEnabled(),
   );
   askSchedule.mockResolvedValueOnce({
@@ -306,10 +309,85 @@ it("removes the previous confirmation when a new question is asked", async () =>
     question: "¿A qué hora?",
   });
 
-  ask("agendame a Juan");
+  ask("agendame a Ana");
 
-  expect(await screen.findByText("¿A qué hora?")).toBeInTheDocument();
-  expect(screen.queryByText(savedMessage)).not.toBeInTheDocument();
+  const latest = await screen.findByText("¿A qué hora?");
+  expect(saved.compareDocumentPosition(latest)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  closePanel();
+  openPanel();
+  for (const text of [
+    "agendame a Juan a las 22",
+    savedMessage,
+    "agendame a Ana",
+    "¿A qué hora?",
+  ])
+    expect(screen.getByText(text)).toBeInTheDocument();
+});
+
+it("keeps only the last card active and confirms that one", async () => {
+  createAppointment.mockRejectedValueOnce(
+    new Error("Ese horario ya está ocupado"),
+  );
+  fireEvent.click(await renderDraft());
+  await screen.findByRole("alert");
+  askSchedule.mockResolvedValueOnce({
+    ...draft,
+    proposal: { ...draft.proposal, clientName: "Ana" },
+  });
+
+  ask("agendame a Ana a las 22");
+  // The old card cannot be confirmed even before the new answer arrives.
+  expect(
+    screen.queryByRole("button", { name: "Confirmar" }),
+  ).not.toBeInTheDocument();
+
+  await screen.findByRole("heading", { name: "Agendar a Ana" });
+  expect(
+    screen.getByRole("heading", { name: "Agendar a Juan" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Propuesta descartada.")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  expect(
+    await screen.findByText("Listo, agendé el turno de Ana."),
+  ).toBeInTheDocument();
+  expect(createAppointment).toHaveBeenLastCalledWith(
+    expect.objectContaining({ clientName: "Ana" }),
+  );
+  expect(createAppointment).toHaveBeenCalledTimes(2);
+});
+
+it("brings the last exchange into view when asked, answered and reopened", async () => {
+  let answer: (result: CopilotResult) => void = () => undefined;
+  askSchedule.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  renderCopilot();
+  ask("agendame a Juan a las 22");
+  await screen.findByText("Consultando la agenda…");
+  expect(scrollIntoView).toHaveBeenCalled();
+
+  scrollIntoView.mockClear();
+  answer(draft);
+  await screen.findByRole("button", { name: "Confirmar" });
+  expect(scrollIntoView).toHaveBeenCalled();
+
+  closePanel();
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  scrollIntoView.mockClear();
+  openPanel();
+  expect(scrollIntoView).toHaveBeenCalled();
+  expect(scrollIntoView.mock.contexts.at(-1)).toHaveTextContent(
+    "agendame a Juan a las 22",
+  );
 });
 
 it("keeps the typed draft when the panel is closed and reopened", async () => {
@@ -339,7 +417,7 @@ it("keeps an unconfirmed card across a reopen without focusing Confirmar", async
   expect(createAppointment).not.toHaveBeenCalled();
 });
 
-it("shows the sent question, empties the field and returns to the greeting on cancel", async () => {
+it("shows the sent question, empties the field and keeps the cancelled card inactive", async () => {
   await renderDraft();
 
   expect(screen.getByText("agendame a Juan a las 22")).toBeInTheDocument();
@@ -348,9 +426,11 @@ it("shows the sent question, empties the field and returns to the greeting on ca
 
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
+  expect(await screen.findByText("Propuesta descartada.")).toBeInTheDocument();
+  expect(screen.getByText("agendame a Juan a las 22")).toBeInTheDocument();
   expect(
-    await screen.findByText("Hola, ¿en qué te ayudo?"),
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: "Confirmar" }),
+  ).not.toBeInTheDocument();
 });
 
 // Each request stands alone for the model, so the professional completes the
@@ -386,7 +466,11 @@ it("returns the question after a failure, unless something new was typed", async
   fireEvent.change(field(), { target: { value: "otra cosa" } });
   fail(new Error("Unavailable"));
 
-  await screen.findByText(/No se pudo consultar el asistente/);
+  await waitFor(() =>
+    expect(
+      screen.getAllByText(/No se pudo consultar el asistente/),
+    ).toHaveLength(2),
+  );
   expect(field()).toHaveValue("otra cosa");
 });
 
@@ -414,30 +498,31 @@ it("starts a booking request from the second suggestion without sending it", () 
   expect(askSchedule).not.toHaveBeenCalled();
 });
 
-const back = () => screen.queryByRole("button", { name: "Volver al inicio" });
+const restart = () =>
+  screen.queryByRole("button", { name: "Nueva conversación" });
 const greeting = () => screen.queryByText("Hola, ¿en qué te ayudo?");
 
-it("goes back to the greeting from a saved turn", async () => {
+it("starts a new conversation from a saved turn", async () => {
   renderCopilot();
-  expect(back()).not.toBeInTheDocument();
+  expect(restart()).not.toBeInTheDocument();
   ask("agendame a Juan a las 22");
   fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
   await screen.findByText(savedMessage);
 
-  fireEvent.click(screen.getByRole("button", { name: "Volver al inicio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
 
   expect(greeting()).toBeInTheDocument();
   expect(screen.queryByText(savedMessage)).not.toBeInTheDocument();
-  expect(back()).not.toBeInTheDocument();
+  expect(restart()).not.toBeInTheDocument();
 });
 
-it("going back drops the returned question but keeps newer typing", async () => {
+it("a new conversation drops the returned question but keeps newer typing", async () => {
   askSchedule.mockResolvedValue({ kind: "clarify", question: "¿A qué hora?" });
   renderCopilot();
   ask("agendame a Juan");
   await waitFor(() => expect(field()).toHaveValue("agendame a Juan"));
 
-  fireEvent.click(screen.getByRole("button", { name: "Volver al inicio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
   await waitFor(() =>
     expect(screen.queryByText("¿A qué hora?")).not.toBeInTheDocument(),
   );
@@ -447,18 +532,18 @@ it("going back drops the returned question but keeps newer typing", async () => 
   ask("agendame a Juan");
   await waitFor(() => expect(field()).toHaveValue("agendame a Juan"));
   fireEvent.change(field(), { target: { value: "agendame a Juan a las 15" } });
-  fireEvent.click(screen.getByRole("button", { name: "Volver al inicio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
 
   expect(greeting()).toBeInTheDocument();
   expect(field()).toHaveValue("agendame a Juan a las 15");
 });
 
-it("does not go back while the turn is being saved", async () => {
+it("does not start a new conversation while the turn is being saved", async () => {
   createAppointment.mockReturnValueOnce(new Promise(() => undefined));
   fireEvent.click(await renderDraft());
   await screen.findByRole("button", { name: "Guardando…" });
 
-  expect(back()).toBeDisabled();
+  expect(restart()).toBeDisabled();
 });
 
 it("keeps a typed draft when the booking suggestion is tapped", () => {

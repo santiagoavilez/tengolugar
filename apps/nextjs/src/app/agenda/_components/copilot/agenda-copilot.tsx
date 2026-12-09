@@ -1,7 +1,8 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { useRef } from "react";
-import { ArrowLeftIcon, SparklesIcon } from "lucide-react";
+import { SparklesIcon, SquarePenIcon } from "lucide-react";
 
 import {
   Sheet,
@@ -10,34 +11,33 @@ import {
   SheetTitle,
 } from "@acme/ui/sheet";
 
-import type { CopilotAnswerProps } from "./agenda-copilot-answer";
-import { CopilotAnswer } from "./agenda-copilot-answer";
+import { CopilotConversation } from "./copilot-conversation";
 import { CopilotForm } from "./copilot-form";
 import { CopilotGreeting } from "./copilot-greeting";
 
-/** The floating star and the panel it opens: title, last exchange, field. */
+/** The floating star and the panel it opens: title, conversation, field. */
 export function AgendaCopilot({
   open,
   onOpenChange,
   prompt,
   onPromptChange,
-  question,
+  exchanges,
   onAsk,
-  onBackToStart,
-  ...answer
-}: CopilotAnswerProps & {
+  onRestart,
+  proposalActions,
+}: ComponentProps<typeof CopilotConversation> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   prompt: string;
   onPromptChange: (prompt: string) => void;
-  /** The last question sent; without one the panel greets. */
-  question?: string;
   onAsk: (prompt: string) => void;
-  onBackToStart: () => void;
+  onRestart: () => void;
 }) {
   const launcher = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const busy = answer.pending || answer.proposalActions.pending;
+  const last = exchanges.at(-1);
+  const answering = last !== undefined && !last.answer;
+  const busy = answering || proposalActions.pending;
   const startBooking = () => {
     if (prompt.trim() === "") onPromptChange("Agendame a ");
     field.current?.focus();
@@ -61,7 +61,7 @@ export function AgendaCopilot({
         <SheetContent
           className="h-[92dvh]"
           // Focus the panel, not its first button: with a card open, that one
-          // goes back to the start and discards the card.
+          // starts a new conversation and discards the card.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus();
@@ -72,15 +72,15 @@ export function AgendaCopilot({
           }}
         >
           <div className="flex items-start gap-3 px-5 pb-3 pr-16 pt-3">
-            {question && (
+            {last && (
               <button
                 type="button"
-                aria-label="Volver al inicio"
+                aria-label="Nueva conversación"
                 disabled={busy}
-                onClick={onBackToStart}
+                onClick={onRestart}
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <ArrowLeftIcon aria-hidden className="size-4" />
+                <SquarePenIcon aria-hidden className="size-4" />
               </button>
             )}
             <div className="space-y-1">
@@ -91,15 +91,18 @@ export function AgendaCopilot({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
-            {question ? (
-              <p className="break-words font-semibold">{question}</p>
+          <div
+            aria-live="polite"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
+          >
+            {last ? (
+              <CopilotConversation
+                exchanges={exchanges}
+                proposalActions={proposalActions}
+              />
             ) : (
               <CopilotGreeting onAsk={onAsk} onStartBooking={startBooking} />
             )}
-            <div aria-live="polite" className="space-y-3 leading-relaxed">
-              <CopilotAnswer {...answer} />
-            </div>
           </div>
 
           <CopilotForm
