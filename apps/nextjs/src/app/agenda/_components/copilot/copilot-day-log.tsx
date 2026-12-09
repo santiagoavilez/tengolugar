@@ -59,91 +59,94 @@ export function CopilotDayLog({
       </div>
 
       {actions ? (
-        <ol className="space-y-3">
-          {log.rows.map((row, index) => {
-            const name = row.clientName.trim() || `cliente ${index + 1}`;
-            const price = priceOf(row.serviceId);
-            return (
-              // Rows are only edited or removed, never reordered.
-              <li
-                key={index}
-                className="space-y-2 rounded-xl bg-secondary/50 p-3"
-              >
-                <div className="flex gap-2">
-                  <Input
-                    aria-label={`Cliente ${index + 1}`}
-                    value={row.clientName}
-                    maxLength={255}
-                    onChange={(event) =>
-                      edit(index, { clientName: event.target.value })
-                    }
-                    className="h-11 min-w-0 flex-1 bg-background"
-                  />
-                  <Input
-                    type="time"
-                    aria-label={`Hora de ${name}`}
-                    value={row.time}
-                    onChange={(event) =>
-                      edit(index, { time: event.target.value })
-                    }
-                    className="h-11 w-28 bg-background"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label={`Servicio de ${name}`}
-                    value={row.serviceId ?? ""}
-                    onChange={(event) =>
-                      edit(index, { serviceId: event.target.value || null })
-                    }
-                    className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3"
-                  >
-                    <option value="">Elegí el servicio</option>
-                    {log.services.map((service) => (
-                      <option key={service.id} value={service.id}>
-                        {service.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="w-20 shrink-0 text-right text-sm font-medium">
-                    {price === undefined ? "—" : formatPrice(price)}
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="off"
-                    aria-label={`Teléfono de ${name}`}
-                    placeholder="Teléfono (opcional)"
-                    value={row.clientPhone}
-                    maxLength={50}
-                    onChange={(event) =>
-                      edit(index, { clientPhone: event.target.value })
-                    }
-                    className="h-11 min-w-0 flex-1 bg-background"
-                  />
-                  {count > 1 ? (
-                    <button
-                      type="button"
-                      aria-label={`Quitar a ${name}`}
-                      disabled={actions.pending}
-                      onClick={() => remove(index)}
-                      className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        // Locked while saving: the save sends the rows as they were on Confirmar.
+        <fieldset disabled={actions.pending} className="min-w-0">
+          <ol className="space-y-3">
+            {log.rows.map((row, index) => {
+              const name = row.clientName.trim() || `cliente ${index + 1}`;
+              const price = priceOf(row.serviceId);
+              return (
+                // Rows are only edited or removed, never reordered.
+                <li
+                  key={index}
+                  className="space-y-2 rounded-xl bg-secondary/50 p-3"
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      aria-label={`Cliente ${index + 1}`}
+                      value={row.clientName}
+                      maxLength={255}
+                      onChange={(event) =>
+                        edit(index, { clientName: event.target.value })
+                      }
+                      className="h-11 min-w-0 flex-1 bg-background"
+                    />
+                    <Input
+                      type="time"
+                      aria-label={`Hora de ${name}`}
+                      value={row.time}
+                      onChange={(event) =>
+                        edit(index, { time: event.target.value })
+                      }
+                      className="h-11 w-28 bg-background"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={`Servicio de ${name}`}
+                      value={row.serviceId ?? ""}
+                      onChange={(event) =>
+                        edit(index, { serviceId: event.target.value || null })
+                      }
+                      className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3"
                     >
-                      <Trash2Icon aria-hidden className="size-4" />
-                    </button>
+                      <option value="">Elegí el servicio</option>
+                      {log.services.map((service) => (
+                        <option key={service.id} value={service.id}>
+                          {service.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="w-20 shrink-0 text-right text-sm font-medium">
+                      {price === undefined ? "—" : formatPrice(price)}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      aria-label={`Teléfono de ${name}`}
+                      placeholder="Teléfono (opcional)"
+                      value={row.clientPhone}
+                      maxLength={50}
+                      onChange={(event) =>
+                        edit(index, { clientPhone: event.target.value })
+                      }
+                      className="h-11 min-w-0 flex-1 bg-background"
+                    />
+                    {count > 1 ? (
+                      <button
+                        type="button"
+                        aria-label={`Quitar a ${name}`}
+                        disabled={actions.pending}
+                        onClick={() => remove(index)}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      >
+                        <Trash2Icon aria-hidden className="size-4" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {row.error ? (
+                    <p role="alert" className="text-sm text-destructive">
+                      {row.error}
+                    </p>
                   ) : null}
-                </div>
-                {row.error ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {row.error}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
+                </li>
+              );
+            })}
+          </ol>
+        </fieldset>
       ) : (
         <ul className="space-y-1 text-sm">
           {log.rows.map((row, index) => (

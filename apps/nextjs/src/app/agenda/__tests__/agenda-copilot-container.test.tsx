@@ -8,6 +8,7 @@ import { AgendaCopilotContainer } from "../_components/copilot/agenda-copilot-co
 const {
   askSchedule,
   createAppointment,
+  markAttendance,
   refreshAgenda,
   success,
   warning,
@@ -15,7 +16,12 @@ const {
 } = vi.hoisted(() => ({
   askSchedule: vi.fn<(input: unknown) => Promise<CopilotResult>>(),
   createAppointment:
-    vi.fn<(input: unknown) => Promise<{ overlapWarning: boolean }>>(),
+    vi.fn<
+      (
+        input: unknown,
+      ) => Promise<{ overlapWarning: boolean; id?: string; status?: string }>
+    >(),
+  markAttendance: vi.fn<(input: unknown) => Promise<unknown>>(),
   refreshAgenda: vi.fn<() => Promise<void>>(),
   success: vi.fn(),
   warning: vi.fn(),
@@ -34,6 +40,11 @@ vi.mock("~/trpc/react", () => ({
         mutationOptions: (options: object) => ({
           ...options,
           mutationFn: (input: unknown) => createAppointment(input),
+        }),
+      },
+      markAttendance: {
+        mutationOptions: () => ({
+          mutationFn: (input: unknown) => markAttendance(input),
         }),
       },
     },
@@ -672,4 +683,57 @@ it("discards an unconfirmed day log without writing", async () => {
 it("lets the field hold a whole day of clients", () => {
   renderCopilot();
   expect(field()).toHaveAttribute("maxLength", "500");
+});
+
+it("marks a visit that was already booked as done instead of only finding it", async () => {
+  createAppointment.mockResolvedValue({
+    id: "booking-1",
+    status: "confirmed",
+    overlapWarning: false,
+  });
+  markAttendance.mockResolvedValue({ id: "booking-1", status: "completed" });
+  await renderDayLog();
+  fireEvent.click(screen.getByRole("button", { name: "Quitar a Ana" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quitar a Pedro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  expect(
+    await screen.findByText("Listo, registré 1 turno realizado."),
+  ).toBeInTheDocument();
+  expect(markAttendance).toHaveBeenCalledExactlyOnceWith({
+    id: "booking-1",
+    status: "completed",
+  });
+});
+
+it("keeps a booked visit in the table when it cannot be marked as done", async () => {
+  createAppointment.mockResolvedValue({
+    id: "booking-1",
+    status: "confirmed",
+    overlapWarning: false,
+  });
+  markAttendance.mockRejectedValue(
+    new Error("La asistencia de este turno no se puede marcar"),
+  );
+  await renderDayLog();
+  fireEvent.click(screen.getByRole("button", { name: "Quitar a Ana" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quitar a Pedro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "La asistencia de este turno no se puede marcar",
+  );
+  expect(screen.getByLabelText("Cliente 1")).toHaveValue("Juan");
+});
+
+it("locks the table while the visits are being saved", async () => {
+  createAppointment.mockReturnValue(new Promise(() => undefined));
+  fireEvent.click(await renderDayLog());
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Cliente 2")).toBeDisabled(),
+  );
+  expect(screen.getByLabelText("Hora de Pedro")).toBeDisabled();
+  expect(screen.getByLabelText("Servicio de Ana")).toBeDisabled();
+  expect(screen.getByLabelText("Teléfono de Juan")).toBeDisabled();
 });

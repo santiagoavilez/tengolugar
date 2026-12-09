@@ -65,6 +65,7 @@ export function AgendaCopilotContainer() {
   const logVisit = useMutation(
     trpc.booking.createAppointment.mutationOptions(),
   );
+  const markDone = useMutation(trpc.booking.markAttendance.mutationOptions());
   const [logging, setLogging] = useState(false);
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
@@ -153,6 +154,9 @@ export function AgendaCopilotContainer() {
           ...(row.clientPhone.trim() ? { clientPhone: row.clientPhone } : {}),
           historical: true,
         });
+        // A visit that was already booked comes back as found, still confirmed: logging it means it happened.
+        if (booking.status === "confirmed")
+          await markDone.mutateAsync({ id: booking.id, status: "completed" });
         saved += 1;
         overlaps ||= booking.overlapWarning;
       } catch (error) {
