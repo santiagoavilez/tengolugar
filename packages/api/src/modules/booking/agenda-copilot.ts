@@ -10,6 +10,7 @@ import {
   buildProposal,
   isBookingRequest,
   isDayInPrompt,
+  isDayLogRequest,
   isNameInPrompt,
   isTimeInPrompt,
 } from "./agenda-copilot-proposal";
@@ -100,8 +101,10 @@ export const createAgendaCopilot =
     const { calls } = await deps.select(prompt, today);
     if (calls.length > 1) throw new Error("Invalid schedule tool selection");
     const [call] = calls;
-    if (!call)
+    if (!call) {
+      if (isDayLogRequest(prompt)) return ASK_ENTRIES;
       return isBookingRequest(prompt) ? ASK_WHO_AND_WHEN : { kind: "clarify" };
+    }
     const args: unknown = JSON.parse(call.arguments);
 
     if (call.name === "propose_appointment") {

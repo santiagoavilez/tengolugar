@@ -195,3 +195,23 @@ describe("agenda copilot day log", () => {
     expect(listServices).not.toHaveBeenCalled();
   });
 });
+
+describe("agenda copilot day log without a tool call", () => {
+  it.each([
+    "Hoy hice a Juan a las 10 y a Pedro",
+    "Ayer atendí a Luis",
+    "Hoy hice 5 turnos",
+    "Registrá los turnos de hoy",
+  ])("asks for the visits: %s", async (prompt) => {
+    const ask = createAgendaCopilot({
+      select: () => Promise.resolve({ calls: [] }),
+      day: vi.fn(),
+      services: vi.fn(),
+    });
+
+    await expect(ask(scope, prompt)).resolves.toEqual({
+      kind: "clarify",
+      question: ASK_ENTRIES,
+    });
+  });
+});

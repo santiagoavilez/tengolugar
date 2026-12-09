@@ -192,6 +192,12 @@ const BOOKING_REQUEST = new RegExp(
 export const isBookingRequest = (prompt: string) =>
   BOOKING_REQUEST.test(normalizeName(prompt));
 
+/** True when the professional reports visits already done ("hice", "atendí", "registrá"). */
+export const isDayLogRequest = (prompt: string) =>
+  /\b(?:hice|hizo|hicimos|atendi|atendio|registra(?:r|me|lo|los)?)\b/.test(
+    normalizeName(prompt),
+  );
+
 function matchService(services: readonly ServiceWithUses[], query: string) {
   const wanted = normalizeName(query);
   if (!wanted) return undefined;
