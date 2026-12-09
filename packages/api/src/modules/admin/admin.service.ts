@@ -77,8 +77,8 @@ export const createAdminService = ({
         log("admin: could not read WhatsApp costs");
         return null;
       }),
-      listMonthlyCopilotUsage(accountIds, from, to).catch(() => {
-        log("admin: could not read copilot usage");
+      listMonthlyCopilotUsage(accountIds, from, to).catch((error: unknown) => {
+        log("admin: could not read copilot usage", error);
         return null;
       }),
     ]);

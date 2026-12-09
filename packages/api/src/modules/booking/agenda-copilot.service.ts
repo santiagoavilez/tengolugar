@@ -15,6 +15,19 @@ interface UsagePort {
   record: (entry: ScheduleModelUsage & { accountId: string }) => Promise<void>;
 }
 
+/** Metering is best effort: the answer never waits longer than this for it. */
+const RECORD_TIMEOUT_MS = 1_000;
+
+/** The error class and database code only: a Drizzle message carries the query params. */
+const errorKind = (error: unknown) => {
+  if (!(error instanceof Error)) return typeof error;
+  const cause = error.cause as { code?: unknown } | undefined;
+  const code =
+    (error as { code?: unknown }).code ??
+    (typeof cause === "object" ? cause.code : undefined);
+  return typeof code === "string" ? `${error.name} ${code}` : error.name;
+};
+
 const meterSelection =
   (
     select: SelectSchedule,
@@ -25,16 +38,33 @@ const meterSelection =
     const selection = await select(prompt, today);
     const usage = selection.usage;
     if (usage) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await usagePort.record({
-          accountId,
-          model: usage.model,
-          promptTokens: usage.promptTokens,
-          cachedPromptTokens: usage.cachedPromptTokens,
-          completionTokens: usage.completionTokens,
-        });
-      } catch {
-        console.error("Agenda copilot: could not record model usage");
+        await Promise.race([
+          usagePort.record({
+            accountId,
+            model: usage.model,
+            promptTokens: usage.promptTokens,
+            cachedPromptTokens: usage.cachedPromptTokens,
+            completionTokens: usage.completionTokens,
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(
+                  new DOMException("Usage write timed out", "TimeoutError"),
+                ),
+              RECORD_TIMEOUT_MS,
+            );
+          }),
+        ]);
+      } catch (error) {
+        console.error(
+          "Agenda copilot: could not record model usage",
+          errorKind(error),
+        );
+      } finally {
+        clearTimeout(timer);
       }
     }
     return selection;

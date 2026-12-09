@@ -145,7 +145,12 @@ describe("agenda copilot service", () => {
 
   it("logs a usage write failure without exposing its details or losing the answer", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const record = vi.fn().mockRejectedValue(new Error("private DB details"));
+    // Drizzle wraps the driver error; the Postgres code is on its cause.
+    const failure = Object.assign(new Error("private DB details"), {
+      name: "DrizzleQueryError",
+      cause: { code: "23503", message: "private cause" },
+    });
+    const record = vi.fn().mockRejectedValue(failure);
     const { ask } = build({
       selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
       usage: { record },
@@ -155,7 +160,32 @@ describe("agenda copilot service", () => {
     expect(record).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledExactlyOnceWith(
       "Agenda copilot: could not record model usage",
+      "DrizzleQueryError 23503",
     );
+  });
+
+  it("answers without waiting more than a second for a hung usage write", async () => {
+    vi.useFakeTimers();
+    try {
+      const log = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const { ask } = build({
+        selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
+        usage: { record: () => new Promise<void>(() => undefined) },
+      });
+
+      const answer = ask(caller, "agenda");
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(answer).resolves.toEqual({ kind: "clarify" });
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Agenda copilot: could not record model usage",
+        "TimeoutError",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("records no usage on provider failure or timeout and returns a safe error", async () => {

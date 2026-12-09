@@ -142,7 +142,8 @@ describe("admin service: list", () => {
       createTestService();
     repository.listAccounts.mockResolvedValue([ROW]);
     users.mockResolvedValue(new Map());
-    listMonthlyCopilotUsage.mockRejectedValue(new Error("usage unavailable"));
+    const failure = new Error("usage unavailable");
+    listMonthlyCopilotUsage.mockRejectedValue(failure);
 
     await expect(service.list()).resolves.toMatchObject([
       {
@@ -151,7 +152,10 @@ describe("admin service: list", () => {
         whatsappThisMonth: { messages: 0, estimatedUsd: 0 },
       },
     ]);
-    expect(log).toHaveBeenCalledWith("admin: could not read copilot usage");
+    expect(log).toHaveBeenCalledWith(
+      "admin: could not read copilot usage",
+      failure,
+    );
   });
 });
 
