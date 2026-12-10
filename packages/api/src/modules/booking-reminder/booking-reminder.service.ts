@@ -8,10 +8,9 @@ import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
 import type { BookingReminderRepository } from "./booking-reminder.repository";
 import { addDays, localDate } from "../../lib/calendar-day";
 import { UnconfirmedSendError } from "../../lib/unconfirmed-send-error";
-import { REMINDER_MIN_LEAD_HOURS } from "../booking/booking.service";
 
 /**
- * The day-before reminder through the WhatsApp API. Throws when not sent;
+ * The client's reminder through the WhatsApp API. Throws when not sent;
  * `UnconfirmedSendError` when it cannot tell.
  */
 export interface WhatsAppReminderPort {
@@ -63,6 +62,56 @@ const HOUR_MS = 60 * 60 * 1000;
 /** WhatsApp reminders claimed and sent at the same time. */
 const WHATSAPP_BATCH = 20;
 
+/** No reminder is sent from this local hour on, nor before the first one. */
+const SEND_UNTIL_HOUR = 21;
+const DAY_BEFORE_FROM_HOUR = 10;
+const SAME_DAY_FROM_HOUR = 9;
+/** A same-day booking closer than this gets no reminder: no time to act on it. */
+const SAME_DAY_MIN_LEAD_MS = 2 * HOUR_MS;
+
+/**
+ * Whether the hourly cron reminds this booking now, in the account zone:
+ * tomorrow's from 10:00 the day before, today's from 09:00 when still 2 h
+ * away from the run's hour, never from 21:00 on. Every booking gets one, however late it was
+ * booked. Throws on an invalid zone.
+ */
+export const reminderDue = (
+  startsAt: Date,
+  timeZone: string,
+  current: Date,
+): "today" | "tomorrow" | null => {
+  const day = localDate(startsAt, timeZone);
+  const today = localDate(current, timeZone);
+  const hour = new TZDate(current.getTime(), timeZone).getHours();
+  if (hour >= SEND_UNTIL_HOUR) return null;
+  if (day === addDays(today, 1))
+    return hour >= DAY_BEFORE_FROM_HOUR ? "tomorrow" : null;
+  if (day !== today || hour < SAME_DAY_FROM_HOUR) return null;
+  // From the top of the hour: the run starts seconds late (cold start, purge),
+  // and an on-the-hour booking exactly 2 h ahead must not slip to the next run.
+  const runHour = Math.floor(current.getTime() / HOUR_MS) * HOUR_MS;
+  return startsAt.getTime() - runHour >= SAME_DAY_MIN_LEAD_MS ? "today" : null;
+};
+
+/**
+ * Whether a later hourly run still reminds this booking. False for one booked
+ * too late (after 20:00 for before 11:00 tomorrow, or under ~3 h ahead today):
+ * nothing will be sent, so the barber reminds by hand.
+ */
+export const reminderWindowLeft = (
+  startsAt: Date,
+  timeZone: string,
+  current: Date,
+): boolean => {
+  // Two or more days ahead: the day-before window is still to come.
+  if (localDate(startsAt, timeZone) > addDays(localDate(current, timeZone), 1))
+    return true;
+  const nextRun = (Math.floor(current.getTime() / HOUR_MS) + 1) * HOUR_MS;
+  for (let run = nextRun; run < startsAt.getTime(); run += HOUR_MS)
+    if (reminderDue(startsAt, timeZone, new Date(run))) return true;
+  return false;
+};
+
 /** One line, single spaces; "" when nothing is left. */
 const cleanName = (name: string | null) =>
   (name ?? "").replace(/\s+/g, " ").trim();
@@ -90,10 +139,9 @@ const localReminderDate = (instant: Date, timeZone: string) => {
 };
 
 /**
- * The client's day-before reminder. Opt-in is keyed only by the booking's
- * private token (the same key `/reserva/{token}` uses); `sendDue` runs from
- * the daily cron and reminds every booking that starts TOMORROW in its
- * account's zone, once.
+ * The client's reminder. Opt-in is keyed only by the booking's private token
+ * (the same key `/reserva/{token}` uses); `sendDue` runs from the hourly cron
+ * and reminds every booking once, when `reminderDue` says so.
  */
 export const createBookingReminderService = ({
   repository,
@@ -156,26 +204,24 @@ export const createBookingReminderService = ({
   const sendPush = async (current: Date) => {
     const result = { sent: 0, dropped: 0, failed: 0, unconfirmed: 0 };
     if (!sender) return result;
-    // Tomorrow in any zone falls inside the next 48 h; the zone check below
-    // keeps only the bookings whose LOCAL date is tomorrow.
+    // Tomorrow in any zone falls inside the next 48 h; `reminderDue` keeps
+    // only the bookings due now in their LOCAL zone.
     const rows = await repository.listUnsent(
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
     );
     const invalidZone: string[] = [];
-    const tomorrow = rows.filter((r) => {
+    const dueNow = rows.flatMap((r) => {
       // Expired accounts get no reminder; it stays in the barber's manual list.
-      if (isAccessExpired(r, current)) return false;
+      if (isAccessExpired(r, current)) return [];
       try {
-        return (
-          localDate(r.startsAt, r.timezone) ===
-          addDays(localDate(current, r.timezone), 1)
-        );
+        const when = reminderDue(r.startsAt, r.timezone, current);
+        return when ? [{ ...r, when }] : [];
       } catch (error) {
         // A broken account zone must not stop everyone else's reminders.
         log("reminder: dropped, invalid time zone", error);
         invalidZone.push(r.id);
-        return false;
+        return [];
       }
     });
     // Dropped like a failed push, so the agenda tells the barber to use WhatsApp.
@@ -186,7 +232,7 @@ export const createBookingReminderService = ({
       }),
     );
     await Promise.all(
-      tomorrow.map(async (r) => {
+      dueNow.map(async (r) => {
         try {
           if (!(await repository.claim(r.bookingId, r.id, current))) return;
         } catch (error) {
@@ -200,7 +246,8 @@ export const createBookingReminderService = ({
             sender.send(
               { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
               {
-                title: "Mañana tenés turno",
+                title:
+                  r.when === "today" ? "Hoy tenés turno" : "Mañana tenés turno",
                 body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
                 url: `/reserva/${r.accessToken}`,
               },
@@ -261,11 +308,7 @@ export const createBookingReminderService = ({
       // Only digits reach Meta, whatever format the number was stored in.
       const helpPhone = (r.professionalWhatsapp ?? "").replace(/\D/g, "");
       try {
-        if (
-          localDate(r.startsAt, r.timezone) !==
-          addDays(localDate(current, r.timezone), 1)
-        )
-          return;
+        if (!reminderDue(r.startsAt, r.timezone, current)) return;
         if (!helpPhone) {
           log(
             "reminder: professional without WhatsApp, left in the manual list",
@@ -323,7 +366,6 @@ export const createBookingReminderService = ({
     const rows = await repository.listWhatsAppDue(
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
-      REMINDER_MIN_LEAD_HOURS,
     );
     // Bound simultaneous claims and sends without starting the next batch early.
     for (let i = 0; i < rows.length; i += WHATSAPP_BATCH)

@@ -1052,7 +1052,7 @@ describe("booking repository (real Postgres)", () => {
       ...over,
     });
 
-    it("lists the barber's active, unreminded appointments without push nor a phone gap", async () => {
+    it("lists the barber's active, unreminded appointments with a phone, flagging push devices", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const service = await seedService(accA.id, proA.id);
       const ok = await seedBooking(accA.id, proA.id, {
@@ -1112,8 +1112,11 @@ describe("booking repository (real Postgres)", () => {
           clientPhone: "+54 9 299 555 0000",
           serviceName: "Corte",
           professionalName: expect.any(String),
+          hasPush: false,
         },
         expect.objectContaining({ id: hold.id, serviceName: null }),
+        // The service decides whether a run is left to push it.
+        expect.objectContaining({ id: pushed.id, hasPush: true }),
       ]);
     });
   });
@@ -1169,6 +1172,21 @@ describe("booking repository (real Postgres)", () => {
       expect(
         await repo().markReminderSent(accA.id, proA.id, withDevice.id, NOW),
       ).toBeNull();
+      // No run left to push it: the service claims over the device.
+      const overPush = await seedBooking(accA.id, proA.id, {
+        startsAt: at("13:00"),
+        endsAt: at("13:30"),
+      });
+      await testDb().insert(BookingReminder).values({
+        accountId: accA.id,
+        bookingId: overPush.id,
+        endpoint: "https://push/2",
+        p256dh: "k",
+        auth: "a",
+      });
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, overPush.id, NOW, true),
+      ).toMatchObject({ id: overPush.id, reminderChannel: "whatsapp_manual" });
 
       const rows = await testDb()
         .select({

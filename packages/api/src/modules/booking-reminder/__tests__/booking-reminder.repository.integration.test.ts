@@ -182,6 +182,33 @@ describe("booking reminder repository (real Postgres)", () => {
     expect(await repo().hasReminder(b.id)).toBe(false);
   });
 
+  it("never claims a booking cancelled after the list was read, nor a device a reschedule moved to the new booking", async () => {
+    const { acc, book } = await seed();
+    const old = await book("tok-old", 13);
+    await repo().upsert(acc.id, old.id, DEVICE);
+    const [device] = await repo().listUnsent(FROM, TO);
+    const reminderId = device?.id ?? "";
+    // The reschedule: old row cancelled, its device moved to the new one.
+    const moved = await book("tok-new", 15);
+    await testDb()
+      .update(Booking)
+      .set({ status: "cancelled" })
+      .where(eq(Booking.id, old.id));
+
+    expect(await repo().claim(old.id, reminderId, FROM)).toBe(false);
+    await testDb()
+      .update(BookingReminder)
+      .set({ bookingId: moved.id })
+      .where(eq(BookingReminder.id, reminderId));
+    // Even back to active, the device is no longer the old booking's.
+    await testDb()
+      .update(Booking)
+      .set({ status: "confirmed" })
+      .where(eq(Booking.id, old.id));
+    expect(await repo().claim(old.id, reminderId, FROM)).toBe(false);
+    expect(await repo().claim(moved.id, reminderId, FROM)).toBe(true);
+  });
+
   it("never re-claims a booking whose failed push already released it (overlapping runs)", async () => {
     const { acc, book } = await seed();
     const b = await book("tok-1", 13);

@@ -14,6 +14,7 @@ import type { BookingData, BookingRepository } from "./booking.repository";
 import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
 import { exclusionViolation } from "../../lib/pg-errors";
 import { subtractRanges } from "../availability/domain";
+import { reminderWindowLeft } from "../booking-reminder/booking-reminder.service";
 import { visiblePhone } from "../demo/demo-phone";
 import {
   depositState,
@@ -60,12 +61,6 @@ const MS_PER_HOUR = 60 * MS_PER_MIN;
 /** Lead time (startsAt - createdAt) that splits the no-show comparison. */
 export const ATTENDANCE_LEAD_HOURS = 48;
 
-/**
- * A client without push gets the barber's WhatsApp reminder only when they
- * booked this far ahead: the rule the attendance stats (Fase 1) measure.
- */
-export const REMINDER_MIN_LEAD_HOURS = ATTENDANCE_LEAD_HOURS;
-
 // A phone-derived transport key must not undo the demo's phone mask.
 const visibleClientKey = (
   client: { key: string; recordId: string; phone: string | null },
@@ -107,22 +102,19 @@ const storedCancellation = (
   reason: booking.cancellationReason,
 });
 
-const reminderLeadOk = (b: { startsAt: Date; createdAt: Date }) =>
-  b.startsAt.getTime() - b.createdAt.getTime() >=
-  REMINDER_MIN_LEAD_HOURS * MS_PER_HOUR;
-
-/** Sent (and how), on its way by push, waiting for the barber, or not due. */
-const reminderState = (b: BookingRow, hasPush: boolean) => {
+/**
+ * Sent (and how), on its way by push, or waiting for WhatsApp. A push device
+ * with no hourly run left before the booking waits for WhatsApp too.
+ */
+const reminderState = (b: BookingRow, pushDue: boolean) => {
   if (b.reminderSentAt && b.reminderChannel)
     return {
       state: "sent" as const,
       channel: b.reminderChannel,
       sentAt: b.reminderSentAt,
     };
-  if (hasPush) return { state: "push" as const };
-  return {
-    state: reminderLeadOk(b) ? ("pending" as const) : ("short_lead" as const),
-  };
+  if (pushDue) return { state: "push" as const };
+  return { state: "pending" as const };
 };
 
 // Explicit shape: never leak accessToken or deposit data to the client.
@@ -218,6 +210,7 @@ export const createBookingService = ({
   ) => {
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
+    const current = now();
 
     const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
     const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -232,7 +225,7 @@ export const createBookingService = ({
     const [weekly, exceptions, rows] = await Promise.all([
       repository.listWeekly(accountId, professionalId, dayOfWeek),
       repository.listExceptions(accountId, professionalId, from, to),
-      repository.listBookings(accountId, professionalId, from, to, now()),
+      repository.listBookings(accountId, professionalId, from, to, current),
     ]);
 
     const openRanges = weekly.flatMap((shift) =>
@@ -257,7 +250,11 @@ export const createBookingService = ({
         ...toBookingView(booking, service),
         clientPhone: visiblePhone(booking.clientPhone, clerkUserId),
         // So the barber knows whether to remind the client by WhatsApp.
-        reminder: reminderState(booking, pushDevice !== null),
+        reminder: reminderState(
+          booking,
+          pushDevice !== null &&
+            reminderWindowLeft(booking.startsAt, account.timezone, current),
+        ),
       })),
       summary: daySummary(rows, from),
     };
@@ -542,8 +539,9 @@ export const createBookingService = ({
   };
 
   /**
-   * Tomorrow's appointments (account zone) the barber reminds by WhatsApp:
-   * no push device, not reminded yet, booked REMINDER_MIN_LEAD_HOURS ahead.
+   * What is left of today and tomorrow's appointments (account zone) the
+   * barber reminds by WhatsApp: not reminded yet, however late it was booked,
+   * and no push device or no hourly run left to push it.
    */
   const reminderList = async (
     accountId: string,
@@ -553,19 +551,23 @@ export const createBookingService = ({
     const account = await repository.findAccount(accountId);
     if (!account) throw notFound("Cuenta no encontrada");
     const current = now();
-    const tomorrow = addDays(localDate(current, account.timezone), 1);
+    const afterTomorrow = addDays(localDate(current, account.timezone), 2);
     const rows = await repository.listReminderCandidates(
       accountId,
       professionalId,
-      localMidnight(tomorrow, account.timezone),
-      localMidnight(addDays(tomorrow, 1), account.timezone),
+      current,
+      localMidnight(afterTomorrow, account.timezone),
       current,
     );
     return {
       timezone: account.timezone,
       reminders: rows
-        .filter(reminderLeadOk)
-        .map(({ createdAt: _createdAt, ...r }) => ({
+        .filter(
+          (r) =>
+            !r.hasPush ||
+            !reminderWindowLeft(r.startsAt, account.timezone, current),
+        )
+        .map(({ createdAt: _createdAt, hasPush: _hasPush, ...r }) => ({
           ...r,
           clientPhone: visiblePhone(r.clientPhone, clerkUserId),
         })),
@@ -630,16 +632,34 @@ export const createBookingService = ({
     professionalId: string,
     id: string,
   ) => {
+    const current = now();
     const claimed = await repository.markReminderSent(
       accountId,
       professionalId,
       id,
-      now(),
+      current,
     );
     if (claimed) return claimed;
     const booking = await repository.findBooking(accountId, professionalId, id);
     if (booking?.kind !== "appointment") throw notFound("Turno no encontrado");
-    // Already reminded (push or a previous tap): nothing to claim.
+    if (!booking.reminderSentAt) {
+      // A push device no hourly run will reach: the barber's WhatsApp counts.
+      const account = await repository.findAccount(accountId);
+      if (
+        account &&
+        !reminderWindowLeft(booking.startsAt, account.timezone, current)
+      ) {
+        const overPush = await repository.markReminderSent(
+          accountId,
+          professionalId,
+          id,
+          current,
+          true,
+        );
+        if (overPush) return overPush;
+      }
+    }
+    // Already reminded (push or a previous tap), or push still due.
     return {
       id: booking.id,
       reminderSentAt: booking.reminderSentAt,

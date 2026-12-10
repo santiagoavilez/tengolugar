@@ -122,9 +122,8 @@ function CancellationResult({
 const ATTENDANCE_TEXT = { completed: "Vino", no_show: "No vino" } as const;
 
 const REMINDER_TEXT = {
-  push: "Pendiente: le llega una notificación el día anterior",
+  push: "Pendiente: le llega una notificación antes del turno",
   pending: "Pendiente: recordale por WhatsApp",
-  short_lead: "No aplica: reservado con menos de 48 h",
 } as const;
 
 const reminderText = (reminder: DayReminder, timeZone: string) =>

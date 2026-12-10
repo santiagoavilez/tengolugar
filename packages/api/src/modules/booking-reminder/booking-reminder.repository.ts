@@ -16,7 +16,6 @@ import {
   or,
   Professional,
   Service,
-  sql,
 } from "@acme/db";
 
 import type { PushDevice } from "../../lib/web-push-sender";
@@ -130,11 +129,18 @@ export const createBookingReminderRepository = (db: DbType) => {
         and(
           eq(Booking.id, bookingId),
           isNull(Booking.reminderSentAt),
+          activeAt(at),
+          // Still this booking's device: a reschedule moves it to the new row.
           exists(
             db
               .select({ id: BookingReminder.id })
               .from(BookingReminder)
-              .where(eq(BookingReminder.id, reminderId)),
+              .where(
+                and(
+                  eq(BookingReminder.id, reminderId),
+                  eq(BookingReminder.bookingId, Booking.id),
+                ),
+              ),
           ),
         ),
       )
@@ -159,6 +165,17 @@ export const createBookingReminderRepository = (db: DbType) => {
         .where(eq(BookingReminder.id, reminderId));
     });
 
+  // Still happening at `at`: a cancelled booking (a reschedule cancels the old
+  // row and moves its device and token) or a dead hold is never reminded.
+  const activeAt = (at: Date) =>
+    or(
+      eq(Booking.status, "confirmed"),
+      and(
+        eq(Booking.status, "pending_deposit"),
+        or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, at)),
+      ),
+    );
+
   // A function: the repository must not touch `db` until a query runs.
   const noPushDevice = () =>
     notExists(
@@ -170,11 +187,11 @@ export const createBookingReminderRepository = (db: DbType) => {
 
   /**
    * Bookings in [from, to) the WhatsApp API may remind: the same rule as the
-   * barber's manual list (active, not reminded, a phone, no push device,
-   * booked `minLeadHours` ahead) plus the private link the template's button
+   * barber's manual list (active, not reminded, a phone, no push device)
+   * plus the private link the template's button
    * opens, so only bookings the client made themselves.
    */
-  const listWhatsAppDue = (from: Date, to: Date, minLeadHours: number) =>
+  const listWhatsAppDue = (from: Date, to: Date) =>
     db
       .select({
         bookingId: Booking.id,
@@ -221,7 +238,6 @@ export const createBookingReminderRepository = (db: DbType) => {
           isNotNull(Booking.accessToken),
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
-          sql`${Booking.startsAt} - ${Booking.createdAt} >= make_interval(hours => ${minLeadHours}::int)`,
           noPushDevice(),
         ),
       );
@@ -238,6 +254,7 @@ export const createBookingReminderRepository = (db: DbType) => {
         and(
           eq(Booking.id, bookingId),
           isNull(Booking.reminderSentAt),
+          activeAt(at),
           noPushDevice(),
         ),
       )

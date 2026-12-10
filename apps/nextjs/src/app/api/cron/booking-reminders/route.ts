@@ -35,10 +35,11 @@ async function purgeWithinBudget() {
 }
 
 /**
- * Daily at 10:00 Argentina (vercel.json): push the client's reminder of every
- * booking tomorrow (clients without push are left to the barber's WhatsApp
- * list), close the waitlist entries whose day has passed, drop the abuse
- * counters older than a day, and retry the photo files whose delete failed.
+ * Every hour (vercel.json): remind each booking once, by push or WhatsApp,
+ * when `reminderDue` says so (tomorrow's from 10:00 the day before, today's
+ * when still 2 h away, never from 21:00 local on), close the waitlist entries
+ * whose day has passed, drop the abuse counters older than a day, and retry
+ * the photo files whose delete failed. Each step is safe to run every hour.
  */
 export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), env.CRON_SECRET))
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
   // then reports a missed run every day.
   if (env.NEXT_PUBLIC_VERCEL_ENV !== "production") return runReminders();
   return Sentry.withMonitor("booking-reminders", runReminders, {
-    schedule: { type: "crontab", value: "0 13 * * *" },
+    schedule: { type: "crontab", value: "0 * * * *" },
     checkinMargin: 30,
     maxRuntime: 6, // minutes: one more than maxDuration, so a full run is not reported as timed out
     timezone: "Etc/UTC",

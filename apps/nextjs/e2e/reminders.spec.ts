@@ -82,8 +82,10 @@ test("the barber empties tomorrow's WhatsApp reminders with one tap per client",
     name: "Recordar por WhatsApp a Ana",
   });
   await expect(remindAna).toBeVisible();
-  // Booked 24 h ahead: under the 48 h rule, not in the list.
-  await expect(list.getByText("Beto")).toHaveCount(0);
+  // Booked only 24 h ahead: every booking gets a reminder, so Beto is listed too.
+  await expect(
+    list.getByRole("link", { name: "Recordar por WhatsApp a Beto" }),
+  ).toBeVisible();
   const href = await remindAna.getAttribute("href");
   expect(decodeURIComponent(href ?? "")).toMatch(
     /^https:\/\/wa\.me\/5492995550000\?text=Hola Ana, te recuerdo tu turno de Corte mañana .+ a las 10:00 con .+\. ¿Confirmás\? Respondé SÍ o NO PUEDO\.$/,
@@ -97,10 +99,10 @@ test("the barber empties tomorrow's WhatsApp reminders with one tap per client",
     .poll(async () => (await readBooking(ana))?.reminder_channel)
     .toBe("whatsapp_manual");
   expect((await readBooking(ana))?.reminder_sent_at).toEqual(expect.any(Date));
-  await expect(list).toHaveCount(0);
+  await expect(list.getByText("Ana")).toHaveCount(0);
   expect((await readBooking(beto))?.reminder_sent_at).toBeNull();
 
-  // The details of tomorrow say how it went out, and Beto's says why not.
+  // The details of tomorrow say how Ana's went out, and that Beto's is pending.
   const localDate = new Date(start - 3 * HOUR).toISOString().slice(0, 10);
   await page.goto(`/agenda?fecha=${localDate}`, { waitUntil: "commit" });
   await page.getByRole("button", { name: /Ana/ }).click();
@@ -110,9 +112,7 @@ test("the barber empties tomorrow's WhatsApp reminders with one tap per client",
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Beto/ }).click();
   await expect(
-    page
-      .getByRole("dialog")
-      .getByText("No aplica: reservado con menos de 48 h"),
+    page.getByRole("dialog").getByText("Pendiente: recordale por WhatsApp"),
   ).toBeVisible();
 
   expect(problems).toEqual([]);

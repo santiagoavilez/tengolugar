@@ -227,8 +227,10 @@ export const reminderMessage = (args: {
   now: Date;
 }): string => {
   const date = todayIn(args.startsAt, args.timeZone);
-  const isTomorrow = date === addDays(todayIn(args.now, args.timeZone), 1);
-  const day = `${isTomorrow ? "mañana" : "el"} ${longDate(date)}`;
+  const today = todayIn(args.now, args.timeZone);
+  const word =
+    date === today ? "hoy" : date === addDays(today, 1) ? "mañana" : "el";
+  const day = `${word} ${longDate(date)}`;
   const time = timeOf(args.startsAt, args.timeZone);
   const hello = args.clientName ? `Hola ${args.clientName}` : "Hola";
   return `${hello}, te recuerdo tu turno de ${args.serviceName} ${day} a las ${time}${args.professionalName ? ` con ${args.professionalName}` : ""}. ¿Confirmás? Respondé SÍ o NO PUEDO.`;
