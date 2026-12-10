@@ -82,7 +82,7 @@ it("says so when an automatic reminder got there first", async () => {
 
   await vi.waitFor(() =>
     expect(info).toHaveBeenCalledWith(
-      "Ya le llegó el recordatorio automático.",
+      "Este turno ya tiene un recordatorio automático en curso.",
     ),
   );
 });

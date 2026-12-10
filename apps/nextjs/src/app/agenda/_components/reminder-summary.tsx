@@ -28,7 +28,9 @@ export function ReminderSummary() {
           result.reminderChannel &&
           result.reminderChannel !== "whatsapp_manual"
         )
-          toast.info("Ya le llegó el recordatorio automático.");
+          toast.info(
+            "Este turno ya tiene un recordatorio automático en curso.",
+          );
         return Promise.all([
           queryClient.invalidateQueries({
             queryKey: trpc.booking.reminderList.queryKey(),

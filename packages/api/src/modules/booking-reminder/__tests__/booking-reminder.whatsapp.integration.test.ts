@@ -203,6 +203,23 @@ describe("booking reminder repository: one WhatsApp attempt per booking", () => 
 
     expect(ids.sort()).toEqual([otherTemplate.id, fresh.id].sort());
   });
+
+  it("refuses the claim of a run that listed the booking before another run's refusal", async () => {
+    const { acc, book } = await seed();
+    const booking = await book("tok-stale", 13);
+    await testDb().insert(WhatsAppMessage).values({
+      accountId: acc.id,
+      bookingId: booking.id,
+      template: "booking_reminder_v2",
+      category: "utility",
+      outcome: "failed",
+      phoneLast3: "456",
+      estimatedCostUsd: "0",
+      createdAt: FROM,
+    });
+
+    expect(await repo().claimWhatsApp(booking.id, FROM)).toBe(false);
+  });
 });
 
 describe("booking reminder repository: monthly WhatsApp reminder count", () => {

@@ -73,6 +73,8 @@ const SAME_DAY_FROM_HOUR = 9;
 const SAME_DAY_MIN_LEAD_MS = 2 * HOUR_MS;
 /** How long into an hour its run may still be pending. */
 const CURRENT_RUN_GRACE_MS = 5 * 60 * 1000;
+/** A reminder push expires after a day at most, like every other push. */
+const PUSH_MAX_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * Whether the hourly cron reminds this booking now, in the account zone:
@@ -261,11 +263,15 @@ export const createBookingReminderService = ({
                 body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
                 url: `/reserva/${r.accessToken}`,
               },
-              // Never delivered after the appointment starts.
+              // Never delivered after the appointment starts, nor a day late
+              // (the title says "Mañana"). Measured at dispatch, not at the run's start.
               {
                 ttlSeconds: Math.max(
                   0,
-                  Math.floor((r.startsAt.getTime() - current.getTime()) / 1000),
+                  Math.min(
+                    PUSH_MAX_TTL_SECONDS,
+                    Math.floor((r.startsAt.getTime() - now().getTime()) / 1000),
+                  ),
                 ),
               },
             ),

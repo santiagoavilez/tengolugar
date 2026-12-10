@@ -179,6 +179,23 @@ export const createBookingReminderRepository = (db: DbType) => {
       ),
     );
 
+  // One attempt: a send Meta refused stays in the barber's manual list
+  // instead of being retried (and maybe billed) every hour.
+  // shortcut: anti-join without a bookingId index, add one if whatsapp_message grows large.
+  const noRefusedWhatsApp = () =>
+    notExists(
+      db
+        .select({ id: WhatsAppMessage.id })
+        .from(WhatsAppMessage)
+        .where(
+          and(
+            eq(WhatsAppMessage.bookingId, Booking.id),
+            eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
+            eq(WhatsAppMessage.outcome, "failed"),
+          ),
+        ),
+    );
+
   // A function: the repository must not touch `db` until a query runs.
   const noPushDevice = () =>
     notExists(
@@ -242,21 +259,7 @@ export const createBookingReminderRepository = (db: DbType) => {
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
           noPushDevice(),
-          // One attempt: a send Meta refused stays in the barber's manual list
-          // instead of being retried (and maybe billed) every hour.
-          // shortcut: anti-join without a bookingId index, add one if whatsapp_message grows large.
-          notExists(
-            db
-              .select({ id: WhatsAppMessage.id })
-              .from(WhatsAppMessage)
-              .where(
-                and(
-                  eq(WhatsAppMessage.bookingId, Booking.id),
-                  eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
-                  eq(WhatsAppMessage.outcome, "failed"),
-                ),
-              ),
-          ),
+          noRefusedWhatsApp(),
         ),
       );
 
@@ -274,6 +277,8 @@ export const createBookingReminderRepository = (db: DbType) => {
           isNull(Booking.reminderSentAt),
           activeAt(at),
           noPushDevice(),
+          // Also here: another run may have refused it after this one read its list.
+          noRefusedWhatsApp(),
         ),
       )
       .returning({ id: Booking.id });

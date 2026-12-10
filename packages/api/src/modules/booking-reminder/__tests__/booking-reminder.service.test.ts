@@ -170,6 +170,24 @@ describe("booking reminder service: daily send", () => {
     expect(result).toEqual({ sent: 1, dropped: 0, failed: 0, unconfirmed: 0 });
   });
 
+  it('keeps a reminder push at most one day, so a late phone never reads a stale "Mañana"', async () => {
+    const { service, repository, sender } = createTestService();
+    // Tomorrow 22:00 local, 25.5 h after the 20:30 run.
+    repository.listUnsent.mockResolvedValue([
+      due({ startsAt: at("2026-03-12T01:00:00Z") }),
+    ]);
+    repository.claim.mockResolvedValue(true);
+    sender.send.mockResolvedValue({ ok: true });
+
+    await service.sendDue();
+
+    expect(sender.send).toHaveBeenCalledWith(
+      device,
+      expect.objectContaining({ title: "Mañana tenés turno" }),
+      { ttlSeconds: 24 * 3600 },
+    );
+  });
+
   it("titles a reminder for later today, booked at any time, as today's", async () => {
     const { service, repository, sender } = createTestService();
     // Today 23:00 local (already tomorrow in UTC), 2 h 30 min after the run.
