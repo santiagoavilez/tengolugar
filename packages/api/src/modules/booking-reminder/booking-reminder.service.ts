@@ -93,6 +93,25 @@ export const reminderDue = (
   return startsAt.getTime() - runHour >= SAME_DAY_MIN_LEAD_MS ? "today" : null;
 };
 
+/**
+ * Whether a later hourly run still reminds this booking. False for one booked
+ * too late (after 20:00 for before 11:00 tomorrow, or under ~3 h ahead today):
+ * nothing will be sent, so the barber reminds by hand.
+ */
+export const reminderWindowLeft = (
+  startsAt: Date,
+  timeZone: string,
+  current: Date,
+): boolean => {
+  // Two or more days ahead: the day-before window is still to come.
+  if (localDate(startsAt, timeZone) > addDays(localDate(current, timeZone), 1))
+    return true;
+  const nextRun = (Math.floor(current.getTime() / HOUR_MS) + 1) * HOUR_MS;
+  for (let run = nextRun; run < startsAt.getTime(); run += HOUR_MS)
+    if (reminderDue(startsAt, timeZone, new Date(run))) return true;
+  return false;
+};
+
 /** One line, single spaces; "" when nothing is left. */
 const cleanName = (name: string | null) =>
   (name ?? "").replace(/\s+/g, " ").trim();

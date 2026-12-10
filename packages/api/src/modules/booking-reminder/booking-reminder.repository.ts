@@ -129,11 +129,18 @@ export const createBookingReminderRepository = (db: DbType) => {
         and(
           eq(Booking.id, bookingId),
           isNull(Booking.reminderSentAt),
+          activeAt(at),
+          // Still this booking's device: a reschedule moves it to the new row.
           exists(
             db
               .select({ id: BookingReminder.id })
               .from(BookingReminder)
-              .where(eq(BookingReminder.id, reminderId)),
+              .where(
+                and(
+                  eq(BookingReminder.id, reminderId),
+                  eq(BookingReminder.bookingId, Booking.id),
+                ),
+              ),
           ),
         ),
       )
@@ -157,6 +164,17 @@ export const createBookingReminderRepository = (db: DbType) => {
         .delete(BookingReminder)
         .where(eq(BookingReminder.id, reminderId));
     });
+
+  // Still happening at `at`: a cancelled booking (a reschedule cancels the old
+  // row and moves its device and token) or a dead hold is never reminded.
+  const activeAt = (at: Date) =>
+    or(
+      eq(Booking.status, "confirmed"),
+      and(
+        eq(Booking.status, "pending_deposit"),
+        or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, at)),
+      ),
+    );
 
   // A function: the repository must not touch `db` until a query runs.
   const noPushDevice = () =>
@@ -236,6 +254,7 @@ export const createBookingReminderRepository = (db: DbType) => {
         and(
           eq(Booking.id, bookingId),
           isNull(Booking.reminderSentAt),
+          activeAt(at),
           noPushDevice(),
         ),
       )

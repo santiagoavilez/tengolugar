@@ -13,7 +13,8 @@ export interface ReminderItem {
 }
 
 /**
- * "Recordatorios para mandar hoy": tomorrow's clients without push. Each
+ * "Recordatorios para mandar hoy": today's and tomorrow's clients no push
+ * reaches (none, or no hourly run left before the appointment). Each
  * button opens the barber's WhatsApp with the message written and records it.
  */
 export function ReminderList(props: {

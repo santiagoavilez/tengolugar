@@ -492,9 +492,9 @@ export const createBookingRepository = (db: DbType) => {
         ),
       );
 
-  // Tomorrow's appointments still to remind by hand: active (an expired hold
-  // is dead), not reminded, no push device (the cron covers those), and a
-  // phone to write to. The lead-time rule is the service's.
+  // Appointments in [from, to) still to remind by hand: active (an expired
+  // hold is dead), not reminded, and a phone to write to. `hasPush` says
+  // whether a device waits for the cron; whether a run is left is the service's.
   const listReminderCandidates = (
     accountId: string,
     professionalId: string,
@@ -511,6 +511,7 @@ export const createBookingRepository = (db: DbType) => {
         clientPhone: Booking.clientPhone,
         serviceName: Service.name,
         professionalName: Professional.name,
+        hasPush: sql<boolean>`${BookingReminder.id} is not null`,
       })
       .from(Booking)
       .innerJoin(
@@ -534,7 +535,6 @@ export const createBookingRepository = (db: DbType) => {
             ),
           ),
           isNull(Booking.reminderSentAt),
-          isNull(BookingReminder.id),
           isNotNull(Booking.clientPhone),
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
@@ -611,13 +611,14 @@ export const createBookingRepository = (db: DbType) => {
   /**
    * Claims the reminder for the barber's WhatsApp: null when it was already
    * reminded (by push or by hand), push is on its way, or the booking is not
-   * theirs.
+   * theirs. `overPush` claims over a push device the cron will not reach.
    */
   const markReminderSent = async (
     accountId: string,
     professionalId: string,
     id: string,
     now: Date,
+    overPush = false,
   ) => {
     const [row] = await db
       .update(Booking)
@@ -634,12 +635,14 @@ export const createBookingRepository = (db: DbType) => {
           isNull(Booking.reminderSentAt),
           // A client with push keeps it: the barber's extra WhatsApp is not
           // recorded, or it would cancel tomorrow's push.
-          notExists(
-            db
-              .select({ id: BookingReminder.id })
-              .from(BookingReminder)
-              .where(eq(BookingReminder.bookingId, Booking.id)),
-          ),
+          overPush
+            ? undefined
+            : notExists(
+                db
+                  .select({ id: BookingReminder.id })
+                  .from(BookingReminder)
+                  .where(eq(BookingReminder.bookingId, Booking.id)),
+              ),
         ),
       )
       .returning({

@@ -341,6 +341,12 @@ describe("booking service: day", () => {
       row("pending", { createdAt: ahead(48) }),
       // Booked hours before: every booking gets a reminder (no 48 h rule).
       row("late", { createdAt: ahead(3) }),
+      // A device on, but an hour away: no run is left, so the barber reminds.
+      row(
+        "push-too-late",
+        { startsAt: new Date(NOW.getTime() + 3_600_000) },
+        "d3",
+      ),
     ]);
 
     const { bookings } = await service.day("a", "p", "2026-11-09");
@@ -351,6 +357,7 @@ describe("booking service: day", () => {
       ["push", { state: "push" }],
       ["pending", { state: "pending" }],
       ["late", { state: "pending" }],
+      ["push-too-late", { state: "pending" }],
     ]);
   });
 
@@ -1372,8 +1379,12 @@ describe("booking service: attendanceStats", () => {
 describe("booking service: reminderList", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  const candidate = (id: string, leadHours: number) => {
-    const startsAt = new Date("2026-11-06T13:00:00Z");
+  const candidate = (
+    id: string,
+    leadHours: number,
+    over: { startsAt?: Date; hasPush?: boolean } = {},
+  ) => {
+    const startsAt = over.startsAt ?? new Date("2026-11-06T13:00:00Z");
     return {
       id,
       startsAt,
@@ -1382,35 +1393,46 @@ describe("booking service: reminderList", () => {
       clientPhone: "5492984123456",
       serviceName: "Corte",
       professionalName: "Juan",
+      hasPush: over.hasPush ?? false,
     };
   };
 
-  it("lists tomorrow in the account zone, however late each appointment was booked", async () => {
+  it("lists what is left of today and tomorrow in the account zone, however late each appointment was booked", async () => {
     const { service, repository } = createTestService();
     repository.findAccount.mockResolvedValue(BA);
+    // NOW is 2026-11-05 09:00 in Buenos Aires.
+    const inAnHour = new Date(NOW.getTime() + 3_600_000);
     repository.listReminderCandidates.mockResolvedValue([
+      candidate("today", 2, { startsAt: inAnHour }),
+      // Push, but no hourly run is left before it: the barber reminds.
+      candidate("today-push", 2, { startsAt: inAnHour, hasPush: true }),
       candidate("exactly-48", 48),
       candidate("short", 47.9),
       candidate("long", 200),
+      // Push goes out from today's 10:00 run on: not the barber's.
+      candidate("tomorrow-push", 30, { hasPush: true }),
     ]);
 
     const result = await service.reminderList("acc", "pro");
 
-    // NOW is 2026-11-05 09:00 in Buenos Aires: tomorrow is the 6th, local.
+    // From now to the end of tomorrow (the 6th), local.
     expect(repository.listReminderCandidates).toHaveBeenCalledWith(
       "acc",
       "pro",
-      new Date("2026-11-06T03:00:00Z"),
+      NOW,
       new Date("2026-11-07T03:00:00Z"),
       NOW,
     );
     expect(result.timezone).toBe(BA.timezone);
     expect(result.reminders.map((r) => r.id)).toEqual([
+      "today",
+      "today-push",
       "exactly-48",
       "short",
       "long",
     ]);
     expect(result.reminders[0]).not.toHaveProperty("createdAt");
+    expect(result.reminders[0]).not.toHaveProperty("hasPush");
     expect(result.reminders[0]).toMatchObject({
       clientName: "Ana",
       clientPhone: "5492984123456",
@@ -1467,6 +1489,55 @@ describe("booking service: markReminderSent", () => {
       reminderSentAt: sentAt,
       reminderChannel: "push",
     });
+  });
+
+  it("claims over a push device when no hourly run is left to push it", async () => {
+    const { service, repository } = createTestService();
+    const claimed = {
+      id: "b1",
+      reminderSentAt: NOW,
+      reminderChannel: "whatsapp_manual",
+    };
+    repository.markReminderSent
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(claimed);
+    repository.findBooking.mockResolvedValue({
+      id: "b1",
+      kind: "appointment",
+      startsAt: new Date(NOW.getTime() + 3_600_000),
+      reminderSentAt: null,
+      reminderChannel: null,
+    });
+    repository.findAccount.mockResolvedValue(BA);
+
+    expect(await service.markReminderSent("acc", "pro", "b1")).toEqual(claimed);
+    expect(repository.markReminderSent).toHaveBeenLastCalledWith(
+      "acc",
+      "pro",
+      "b1",
+      NOW,
+      true,
+    );
+  });
+
+  it("leaves a push device alone while an hourly run is still due", async () => {
+    const { service, repository } = createTestService();
+    repository.markReminderSent.mockResolvedValue(null);
+    repository.findBooking.mockResolvedValue({
+      id: "b1",
+      kind: "appointment",
+      startsAt: new Date("2026-11-07T13:00:00Z"),
+      reminderSentAt: null,
+      reminderChannel: null,
+    });
+    repository.findAccount.mockResolvedValue(BA);
+
+    expect(await service.markReminderSent("acc", "pro", "b1")).toEqual({
+      id: "b1",
+      reminderSentAt: null,
+      reminderChannel: null,
+    });
+    expect(repository.markReminderSent).toHaveBeenCalledTimes(1);
   });
 
   it("answers NOT_FOUND for another barber's booking or a block", async () => {

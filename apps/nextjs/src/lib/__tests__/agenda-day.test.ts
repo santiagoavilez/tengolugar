@@ -292,7 +292,7 @@ describe("labels", () => {
     expect(whatsappUrl(null, "Hola")).toBeNull();
   });
 
-  it("writes the plan's reminder, saying mañana only when it is tomorrow", () => {
+  it("writes the plan's reminder, saying hoy or mañana only when it is today or tomorrow", () => {
     const args = {
       clientName: "Juan",
       serviceName: "Corte",
@@ -306,6 +306,10 @@ describe("labels", () => {
     ).toBe(
       "Hola Juan, te recuerdo tu turno de Corte mañana lunes 9 de noviembre a las 10:00 con Santi. ¿Confirmás? Respondé SÍ o NO PUEDO.",
     );
+    // Booked too late for the cron: the barber reminds the same day.
+    expect(
+      reminderMessage({ ...args, now: new Date("2026-11-09T11:00:00Z") }),
+    ).toContain("turno de Corte hoy lunes 9 de noviembre a las 10:00");
     // Sunday 22:30 local is still the day before; the UTC date is not.
     expect(
       reminderMessage({ ...args, now: new Date("2026-11-09T01:30:00Z") }),

@@ -134,6 +134,23 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
     expect(await channelOf(push.id)).toBeNull();
   });
 
+  it("never claims a booking cancelled or rescheduled after the list was read", async () => {
+    const { book } = await seed();
+    const cancelled = await book("tok-1", 13);
+    const deadHold = await book("tok-2", 15, {
+      status: "pending_deposit",
+      holdExpiresAt: new Date(FROM.getTime() - 1),
+    });
+    await testDb()
+      .update(Booking)
+      .set({ status: "cancelled" })
+      .where(eq(Booking.id, cancelled.id));
+
+    expect(await repo().claimWhatsApp(cancelled.id, FROM)).toBe(false);
+    expect(await repo().claimWhatsApp(deadHold.id, FROM)).toBe(false);
+    expect(await channelOf(cancelled.id)).toBeNull();
+  });
+
   it("releases only its own claim, never the barber's manual reminder", async () => {
     const { book } = await seed();
     const mine = await book("tok-1", 13);

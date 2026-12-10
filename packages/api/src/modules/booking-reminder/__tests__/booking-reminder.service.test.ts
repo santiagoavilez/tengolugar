@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createBookingReminderService,
   reminderDue,
+  reminderWindowLeft,
 } from "../booking-reminder.service";
 
 const TZ = "America/Argentina/Buenos_Aires";
@@ -381,5 +382,31 @@ describe("reminderDue: when the hourly cron reminds a booking", () => {
 
   it("never reminds a booking two or more days ahead", () => {
     expect(due(local(12, 10), local(10, 12))).toBeNull();
+  });
+});
+
+describe("reminderWindowLeft: whether a later hourly run still reminds a booking", () => {
+  const local = (day: number, h: number, m = 0) =>
+    new Date(Date.UTC(2026, 2, day, h + 3, m));
+  const left = (startsAt: Date, current: Date) =>
+    reminderWindowLeft(startsAt, "America/Argentina/Buenos_Aires", current);
+
+  it("is false for a late-evening booking for early tomorrow: quiet until 09:00, then under 2 h", () => {
+    expect(left(local(11, 10, 30), local(10, 20, 5))).toBe(false);
+    expect(left(local(11, 11), local(10, 20, 5))).toBe(true);
+  });
+
+  it("is false for a same-day booking under 2 h from every later run", () => {
+    expect(left(local(10, 17, 30), local(10, 15, 10))).toBe(false);
+    expect(left(local(10, 18), local(10, 15, 10))).toBe(true);
+  });
+
+  it("is true for tomorrow's booking before the 10:00 run, and two or more days ahead", () => {
+    expect(left(local(11, 10), local(10, 9, 30))).toBe(true);
+    expect(left(local(20, 8), local(10, 22))).toBe(true);
+  });
+
+  it("is false once the booking has started", () => {
+    expect(left(local(10, 9), local(10, 12))).toBe(false);
   });
 });
