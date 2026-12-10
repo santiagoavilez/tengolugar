@@ -322,6 +322,22 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     expect(result).toMatchObject({ whatsappSent: 3, whatsappFailed: 0 });
   });
 
+  it("never gives back a slot a failed lookup did not take", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.countWhatsAppReminders.mockResolvedValue([
+      { accountId: "a-wa", sent: 199 },
+    ]);
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ bookingId: "bad-zone", timezone: "Not/AZone" }),
+      due({ bookingId: "b1" }),
+      due({ bookingId: "b2" }),
+    ]);
+
+    await service.sendDue();
+
+    expect(whatsapp.send).toHaveBeenCalledTimes(1);
+  });
+
   it("gives the slot of a refused send to a later batch", async () => {
     const { service, repository, whatsapp } = createTestService();
     repository.countWhatsAppReminders.mockResolvedValue([

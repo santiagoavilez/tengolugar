@@ -1,5 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
+import { COPILOT_CAP_MESSAGE, COPILOT_MONTHLY_CAP } from "@acme/db";
+
 import type {
   AgendaCopilotResult,
   ScheduleModelUsage,
@@ -26,9 +28,6 @@ interface UsagePort {
   /** Metered calls of the account in [from, to). */
   countCalls: (accountId: string, from: Date, to: Date) => Promise<number>;
 }
-
-/** Model calls per account and UTC month (the month /admin shows). */
-export const COPILOT_MONTHLY_CAP = 200;
 
 /** Metering is best effort: the answer never waits longer than this for it. */
 const RECORD_TIMEOUT_MS = 1_000;
@@ -107,7 +106,7 @@ export const createAgendaCopilotService = (deps: {
     if (calls >= COPILOT_MONTHLY_CAP)
       throw new TRPCError({
         code: "TOO_MANY_REQUESTS",
-        message: `Llegaste a las ${COPILOT_MONTHLY_CAP} consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.`,
+        message: COPILOT_CAP_MESSAGE,
       });
 
     // Only a completed model call is metered: an off-topic request turned down locally costs nothing.

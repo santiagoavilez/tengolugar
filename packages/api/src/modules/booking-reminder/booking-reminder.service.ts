@@ -324,6 +324,7 @@ export const createBookingReminderService = ({
       if (isAccessExpired(r, current)) return; // each message costs money
       // Only digits reach Meta, whatever format the number was stored in.
       const helpPhone = (r.professionalWhatsapp ?? "").replace(/\D/g, "");
+      let slot = false;
       try {
         if (!reminderDue(r.startsAt, r.timezone, current)) return;
         if (!helpPhone) {
@@ -334,13 +335,14 @@ export const createBookingReminderService = ({
           return;
         }
         // Reserved before the await: a batch claims in parallel.
-        if (!takeSlot(r.accountId)) return;
+        slot = takeSlot(r.accountId);
+        if (!slot) return;
         if (!(await repository.claimWhatsApp(r.bookingId, current))) {
           giveSlotBack(r.accountId);
           return;
         }
       } catch (error) {
-        giveSlotBack(r.accountId);
+        if (slot) giveSlotBack(r.accountId);
         log("reminder: could not claim a WhatsApp reminder", error);
         result.whatsappFailed++;
         return;

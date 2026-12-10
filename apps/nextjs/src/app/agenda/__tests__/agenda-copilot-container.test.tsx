@@ -113,7 +113,22 @@ function renderDraft() {
   return screen.findByRole("button", { name: "Confirmar" });
 }
 
-it("shows the server's message when the account or the user hit a limit", async () => {
+it("keeps the generic error for the per-user rate limit", async () => {
+  askSchedule.mockRejectedValueOnce(
+    Object.assign(new Error("Demasiados intentos. Probá de nuevo más tarde."), {
+      data: { code: "TOO_MANY_REQUESTS" },
+    }),
+  );
+  renderCopilot();
+
+  ask("agenda mañana");
+
+  expect(
+    await screen.findByText(/No se pudo consultar el asistente/),
+  ).toBeInTheDocument();
+});
+
+it("shows when the calls renew once the account hit its monthly cap", async () => {
   const limit =
     "Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.";
   askSchedule.mockRejectedValueOnce(
