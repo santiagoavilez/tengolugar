@@ -50,6 +50,7 @@ const createTestService = (opts: { sender?: boolean } = {}) => {
     listWhatsAppDue: vi.fn(),
     claimWhatsApp: vi.fn(),
     releaseWhatsApp: vi.fn(),
+    countWhatsAppReminders: vi.fn(),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
@@ -150,11 +151,16 @@ describe("booking reminder service: daily send", () => {
       NOW,
       at("2026-03-12T23:30:00Z"),
     );
-    expect(sender.send).toHaveBeenCalledWith(device, {
-      title: "Mañana tenés turno",
-      body: "Corte con Juan a las 10:00",
-      url: "/reserva/tok_1",
-    });
+    // NOW is 20:30 the day before: a notice still undelivered at 10:00 is useless.
+    expect(sender.send).toHaveBeenCalledWith(
+      device,
+      {
+        title: "Mañana tenés turno",
+        body: "Corte con Juan a las 10:00",
+        url: "/reserva/tok_1",
+      },
+      { ttlSeconds: 13.5 * 3600 },
+    );
     // Claimed BEFORE the push: an overlapping run cannot send it again.
     expect(repository.claim).toHaveBeenCalledWith("b-r1", "r1", NOW);
     expect(repository.claim.mock.invocationCallOrder[0]).toBeLessThan(
@@ -162,6 +168,24 @@ describe("booking reminder service: daily send", () => {
     );
     expect(repository.release).not.toHaveBeenCalled();
     expect(result).toEqual({ sent: 1, dropped: 0, failed: 0, unconfirmed: 0 });
+  });
+
+  it('keeps a reminder push at most one day, so a late phone never reads a stale "Mañana"', async () => {
+    const { service, repository, sender } = createTestService();
+    // Tomorrow 22:00 local, 25.5 h after the 20:30 run.
+    repository.listUnsent.mockResolvedValue([
+      due({ startsAt: at("2026-03-12T01:00:00Z") }),
+    ]);
+    repository.claim.mockResolvedValue(true);
+    sender.send.mockResolvedValue({ ok: true });
+
+    await service.sendDue();
+
+    expect(sender.send).toHaveBeenCalledWith(
+      device,
+      expect.objectContaining({ title: "Mañana tenés turno" }),
+      { ttlSeconds: 24 * 3600 },
+    );
   });
 
   it("titles a reminder for later today, booked at any time, as today's", async () => {
@@ -174,11 +198,16 @@ describe("booking reminder service: daily send", () => {
     sender.send.mockResolvedValue({ ok: true });
 
     expect(await service.sendDue()).toMatchObject({ sent: 1 });
-    expect(sender.send).toHaveBeenCalledWith(device, {
-      title: "Hoy tenés turno",
-      body: "Corte con Juan a las 23:00",
-      url: "/reserva/tok_1",
-    });
+    expect(sender.send).toHaveBeenCalledWith(
+      device,
+      {
+        title: "Hoy tenés turno",
+        body: "Corte con Juan a las 23:00",
+        url: "/reserva/tok_1",
+      },
+      // Same day: it must not reach a phone that comes online after 23:00.
+      { ttlSeconds: 2.5 * 3600 },
+    );
   });
 
   it("skips bookings less than 2 h away and the day after tomorrow, in the account zone", async () => {
@@ -250,6 +279,7 @@ describe("booking reminder service: daily send", () => {
     expect(sender.send).toHaveBeenLastCalledWith(
       device,
       expect.objectContaining({ body: "Turno con Juan a las 10:00" }),
+      { ttlSeconds: 13.5 * 3600 },
     );
     expect(log).toHaveBeenCalledWith("reminder: send failed", "status 500");
   });
@@ -408,5 +438,12 @@ describe("reminderWindowLeft: whether a later hourly run still reminds a booking
 
   it("is false once the booking has started", () => {
     expect(left(local(10, 9), local(10, 12))).toBe(false);
+  });
+
+  it("counts the current hour's run during its first 5 minutes: the cron may not have run yet", () => {
+    // The 09:00 run reminds an 11:00 booking (2 h from the top of the hour).
+    expect(left(local(10, 11), local(10, 9, 0))).toBe(true);
+    expect(left(local(10, 11), local(10, 9, 4))).toBe(true);
+    expect(left(local(10, 11), local(10, 9, 5))).toBe(false);
   });
 });

@@ -11,21 +11,35 @@ import { ReminderList } from "./reminder-list";
 export function ReminderSummary() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const list = useQuery(trpc.booking.reminderList.queryOptions());
+  // The hourly run may remind a listed client meanwhile: keep the list fresh
+  // so the barber does not send a second reminder by hand.
+  const list = useQuery({
+    ...trpc.booking.reminderList.queryOptions(),
+    refetchInterval: 60_000,
+  });
   const mark = useMutation(
     trpc.booking.markReminderSent.mutationOptions({
       // WhatsApp already opened: say it so the item left in the list is clear.
       onError: () =>
         toast.error("No pudimos registrar el recordatorio. Probá de nuevo."),
-      onSuccess: () =>
-        Promise.all([
+      onSuccess: (result) => {
+        // The list was stale: the push or the WhatsApp API got there first.
+        if (
+          result.reminderChannel &&
+          result.reminderChannel !== "whatsapp_manual"
+        )
+          toast.info(
+            "Este turno ya tiene un recordatorio automático en curso.",
+          );
+        return Promise.all([
           queryClient.invalidateQueries({
             queryKey: trpc.booking.reminderList.queryKey(),
           }),
           queryClient.invalidateQueries({
             queryKey: trpc.booking.day.queryKey(),
           }),
-        ]),
+        ]);
+      },
     }),
   );
   // Secondary info: no skeleton or error banner over the agenda.

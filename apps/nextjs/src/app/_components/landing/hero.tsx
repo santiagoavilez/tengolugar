@@ -21,11 +21,11 @@ export function Hero(props: {
     },
     props.whatsappReminders
       ? {
-          title: "Recordatorio por WhatsApp el día anterior",
+          title: "Recordatorio por WhatsApp antes del turno",
           body: "Les llega antes del turno.",
         }
       : {
-          title: "Recordatorio el día anterior",
+          title: "Recordatorio antes del turno",
           body: "Les llega un aviso al celular.",
         },
     {

@@ -515,6 +515,10 @@ export const PublicSlotsSchema = PublicProfileSchema.extend({
 /** A client can book from today up to this many days ahead (account zone). */
 export const BOOKING_HORIZON_DAYS = 60;
 
+/** Agenda copilot model calls per account and UTC month; the API enforces it, the sheet shows the message. */
+export const COPILOT_MONTHLY_CAP = 200;
+export const COPILOT_CAP_MESSAGE = `Llegaste a las ${COPILOT_MONTHLY_CAP} consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.`;
+
 /** A week of free times; `weekStart` must be a Monday (checked by the service). */
 export const PublicWeekSlotsSchema = PublicProfileSchema.extend({
   serviceId: z.string().uuid(),

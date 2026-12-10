@@ -21,6 +21,18 @@ const NOTICE = { title: "Nuevo turno", body: "Juan", url: "/agenda" };
 describe("web push sender", () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it("keeps the notice for a day by default, or for the given TTL", async () => {
+    webpush.sendNotification.mockResolvedValue({ statusCode: 201 });
+    const sender = createWebPushSender(KEYS);
+
+    await sender.send(DEVICE, NOTICE);
+    await sender.send(DEVICE, NOTICE, { ttlSeconds: 600 });
+
+    expect(webpush.sendNotification.mock.calls.map((c) => c[2].TTL)).toEqual([
+      86_400, 600,
+    ]);
+  });
+
   it("sends the notice as JSON with this sender's VAPID keys", async () => {
     webpush.sendNotification.mockResolvedValue({ statusCode: 201 });
 

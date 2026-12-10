@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
+import { COPILOT_CAP_MESSAGE } from "@acme/db";
 import { toast } from "@acme/ui/toast";
 
 import type {
@@ -127,8 +128,13 @@ export function AgendaCopilotContainer() {
           );
           if (answer.kind === "clarify") returnToField();
         },
-        onError: () => {
-          answerLast({ kind: "failed" });
+        onError: (error) => {
+          // The monthly cap says when calls renew; any other failure stays generic.
+          answerLast(
+            error.message === COPILOT_CAP_MESSAGE
+              ? { kind: "failed", message: COPILOT_CAP_MESSAGE }
+              : { kind: "failed" },
+          );
           returnToField();
         },
       },

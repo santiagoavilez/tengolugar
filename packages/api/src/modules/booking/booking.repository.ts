@@ -633,6 +633,14 @@ export const createBookingRepository = (db: DbType) => {
           eq(Booking.id, id),
           eq(Booking.kind, "appointment"),
           isNull(Booking.reminderSentAt),
+          // A stale list must not mark a cancelled booking or a lapsed hold.
+          or(
+            eq(Booking.status, "confirmed"),
+            and(
+              eq(Booking.status, "pending_deposit"),
+              or(isNull(Booking.holdExpiresAt), gt(Booking.holdExpiresAt, now)),
+            ),
+          ),
           // A client with push keeps it: the barber's extra WhatsApp is not
           // recorded, or it would cancel tomorrow's push.
           overPush

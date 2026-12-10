@@ -4,6 +4,7 @@ import {
   and,
   Booking,
   BookingReminder,
+  count,
   eq,
   exists,
   gt,
@@ -16,9 +17,11 @@ import {
   or,
   Professional,
   Service,
+  WhatsAppMessage,
 } from "@acme/db";
 
 import type { PushDevice } from "../../lib/web-push-sender";
+import { WHATSAPP_REMINDER_TEMPLATE } from "../../lib/whatsapp-reminder-sender";
 
 type DbType = typeof DbClient;
 
@@ -176,6 +179,23 @@ export const createBookingReminderRepository = (db: DbType) => {
       ),
     );
 
+  // One attempt: a send Meta refused stays in the barber's manual list
+  // instead of being retried (and maybe billed) every hour.
+  // shortcut: anti-join without a bookingId index, add one if whatsapp_message grows large.
+  const noRefusedWhatsApp = () =>
+    notExists(
+      db
+        .select({ id: WhatsAppMessage.id })
+        .from(WhatsAppMessage)
+        .where(
+          and(
+            eq(WhatsAppMessage.bookingId, Booking.id),
+            eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
+            eq(WhatsAppMessage.outcome, "failed"),
+          ),
+        ),
+    );
+
   // A function: the repository must not touch `db` until a query runs.
   const noPushDevice = () =>
     notExists(
@@ -239,6 +259,7 @@ export const createBookingReminderRepository = (db: DbType) => {
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
           noPushDevice(),
+          noRefusedWhatsApp(),
         ),
       );
 
@@ -256,6 +277,8 @@ export const createBookingReminderRepository = (db: DbType) => {
           isNull(Booking.reminderSentAt),
           activeAt(at),
           noPushDevice(),
+          // Also here: another run may have refused it after this one read its list.
+          noRefusedWhatsApp(),
         ),
       )
       .returning({ id: Booking.id });
@@ -275,6 +298,28 @@ export const createBookingReminderRepository = (db: DbType) => {
       );
   };
 
+  /** Reminders Meta accepted or may have delivered, per account, in [from, to). */
+  const countWhatsAppReminders = async (
+    accountIds: string[],
+    from: Date,
+    to: Date,
+  ) => {
+    if (accountIds.length === 0) return [];
+    return db
+      .select({ accountId: WhatsAppMessage.accountId, sent: count() })
+      .from(WhatsAppMessage)
+      .where(
+        and(
+          inArray(WhatsAppMessage.accountId, accountIds),
+          eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
+          inArray(WhatsAppMessage.outcome, ["sent", "unconfirmed"]),
+          gte(WhatsAppMessage.createdAt, from),
+          lt(WhatsAppMessage.createdAt, to),
+        ),
+      )
+      .groupBy(WhatsAppMessage.accountId);
+  };
+
   const drop = async (id: string) => {
     await db.delete(BookingReminder).where(eq(BookingReminder.id, id));
   };
@@ -291,6 +336,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     listWhatsAppDue,
     claimWhatsApp,
     releaseWhatsApp,
+    countWhatsAppReminders,
   };
 };
 export type BookingReminderRepository = ReturnType<

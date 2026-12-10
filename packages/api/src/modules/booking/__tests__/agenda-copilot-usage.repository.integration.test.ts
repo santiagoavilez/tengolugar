@@ -98,4 +98,21 @@ describe("agenda copilot usage repository", () => {
     );
     expect(await listMonthlyUsage([], start, end)).toEqual([]);
   });
+
+  it("counts one account's calls in [from, to) for the monthly cap", async () => {
+    const a = await seedAccount("a");
+    const b = await seedAccount("b");
+    await testDb()
+      .insert(AgendaCopilotUsage)
+      .values([
+        { ...usage, accountId: a.id },
+        { ...usage, accountId: a.id, outcome: "failed" },
+        { ...usage, accountId: a.id, createdAt: end },
+        { ...usage, accountId: a.id, createdAt: new Date(start.getTime() - 1) },
+        { ...usage, accountId: b.id },
+      ]);
+
+    expect(await repo().countCalls(a.id, start, end)).toBe(2);
+    expect(await repo().countCalls(b.id, end, end)).toBe(0);
+  });
 });

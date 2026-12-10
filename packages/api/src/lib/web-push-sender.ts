@@ -21,7 +21,12 @@ export type PushResult =
 
 /** Port: how the push module reaches a device (web-push is the adapter). */
 export interface PushSenderPort {
-  send: (device: PushDevice, notice: PushNotice) => Promise<PushResult>;
+  /** `ttlSeconds`: how long the push service keeps an undelivered notice (default one day). */
+  send: (
+    device: PushDevice,
+    notice: PushNotice,
+    options?: { ttlSeconds?: number },
+  ) => Promise<PushResult>;
 }
 
 export interface VapidKeys {
@@ -48,6 +53,7 @@ export const createWebPushSender = (
   const send = async (
     device: PushDevice,
     notice: PushNotice,
+    options: { ttlSeconds?: number } = {},
   ): Promise<PushResult> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -67,7 +73,7 @@ export const createWebPushSender = (
             keys: { p256dh: device.p256dh, auth: device.auth },
           },
           JSON.stringify(notice),
-          { vapidDetails: keys, TTL: DAY_SECONDS },
+          { vapidDetails: keys, TTL: options.ttlSeconds ?? DAY_SECONDS },
         ),
         timeout,
       ]);

@@ -45,6 +45,7 @@ export interface BookingReminderServiceDeps {
     | "listWhatsAppDue"
     | "claimWhatsApp"
     | "releaseWhatsApp"
+    | "countWhatsAppReminders"
   >;
   /** null = VAPID keys not configured: the feature is off. */
   sender: PushSenderPort | null;
@@ -61,6 +62,8 @@ const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
 /** WhatsApp reminders claimed and sent at the same time. */
 const WHATSAPP_BATCH = 20;
+/** WhatsApp reminders per account and UTC month (the month /admin shows); the rest stay manual. */
+export const WHATSAPP_REMINDER_MONTHLY_CAP = 200;
 
 /** No reminder is sent from this local hour on, nor before the first one. */
 const SEND_UNTIL_HOUR = 21;
@@ -68,6 +71,10 @@ const DAY_BEFORE_FROM_HOUR = 10;
 const SAME_DAY_FROM_HOUR = 9;
 /** A same-day booking closer than this gets no reminder: no time to act on it. */
 const SAME_DAY_MIN_LEAD_MS = 2 * HOUR_MS;
+/** How long into an hour its run may still be pending. */
+const CURRENT_RUN_GRACE_MS = 5 * 60 * 1000;
+/** A reminder push expires after a day at most, like every other push. */
+const PUSH_MAX_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * Whether the hourly cron reminds this booking now, in the account zone:
@@ -106,8 +113,13 @@ export const reminderWindowLeft = (
   // Two or more days ahead: the day-before window is still to come.
   if (localDate(startsAt, timeZone) > addDays(localDate(current, timeZone), 1))
     return true;
-  const nextRun = (Math.floor(current.getTime() / HOUR_MS) + 1) * HOUR_MS;
-  for (let run = nextRun; run < startsAt.getTime(); run += HOUR_MS)
+  const thisRun = Math.floor(current.getTime() / HOUR_MS) * HOUR_MS;
+  // The cron fires on the hour but may run late: early in the hour, count it.
+  const firstRun =
+    current.getTime() - thisRun < CURRENT_RUN_GRACE_MS
+      ? thisRun
+      : thisRun + HOUR_MS;
+  for (let run = firstRun; run < startsAt.getTime(); run += HOUR_MS)
     if (reminderDue(startsAt, timeZone, new Date(run))) return true;
   return false;
 };
@@ -212,7 +224,7 @@ export const createBookingReminderService = ({
     );
     const invalidZone: string[] = [];
     const dueNow = rows.flatMap((r) => {
-      // Expired accounts get no reminder; it stays in the barber's manual list.
+      // Expired accounts get no automatic reminder (push or WhatsApp).
       if (isAccessExpired(r, current)) return [];
       try {
         const when = reminderDue(r.startsAt, r.timezone, current);
@@ -250,6 +262,17 @@ export const createBookingReminderService = ({
                   r.when === "today" ? "Hoy tenés turno" : "Mañana tenés turno",
                 body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
                 url: `/reserva/${r.accessToken}`,
+              },
+              // Never delivered after the appointment starts, nor a day late
+              // (the title says "Mañana"). Measured at dispatch, not at the run's start.
+              {
+                ttlSeconds: Math.max(
+                  0,
+                  Math.min(
+                    PUSH_MAX_TTL_SECONDS,
+                    Math.floor((r.startsAt.getTime() - now().getTime()) / 1000),
+                  ),
+                ),
               },
             ),
           )
@@ -307,6 +330,7 @@ export const createBookingReminderService = ({
       if (isAccessExpired(r, current)) return; // each message costs money
       // Only digits reach Meta, whatever format the number was stored in.
       const helpPhone = (r.professionalWhatsapp ?? "").replace(/\D/g, "");
+      let slot = false;
       try {
         if (!reminderDue(r.startsAt, r.timezone, current)) return;
         if (!helpPhone) {
@@ -316,8 +340,15 @@ export const createBookingReminderService = ({
           );
           return;
         }
-        if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
+        // Reserved before the await: a batch claims in parallel.
+        slot = takeSlot(r.accountId);
+        if (!slot) return;
+        if (!(await repository.claimWhatsApp(r.bookingId, current))) {
+          giveSlotBack(r.accountId);
+          return;
+        }
       } catch (error) {
+        if (slot) giveSlotBack(r.accountId);
         log("reminder: could not claim a WhatsApp reminder", error);
         result.whatsappFailed++;
         return;
@@ -350,6 +381,7 @@ export const createBookingReminderService = ({
         }
         log("reminder: WhatsApp send failed", error);
         result.whatsappFailed++;
+        giveSlotBack(r.accountId);
         // One retry: a claim left behind shows "sent" to the barber although
         // the client got nothing.
         const release = async () => repository.releaseWhatsApp(r.bookingId);
@@ -367,6 +399,25 @@ export const createBookingReminderService = ({
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
     );
+    const month = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+    const nextMonth = new Date(month).setUTCMonth(current.getUTCMonth() + 1);
+    const used = new Map(
+      (
+        await repository.countWhatsAppReminders(
+          [...new Set(rows.map((r) => r.accountId))],
+          new Date(month),
+          new Date(nextMonth),
+        )
+      ).map((c) => [c.accountId, c.sent]),
+    );
+    const takeSlot = (accountId: string) => {
+      const sent = used.get(accountId) ?? 0;
+      if (sent >= WHATSAPP_REMINDER_MONTHLY_CAP) return false;
+      used.set(accountId, sent + 1);
+      return true;
+    };
+    const giveSlotBack = (accountId: string) =>
+      used.set(accountId, (used.get(accountId) ?? 1) - 1);
     // Bound simultaneous claims and sends without starting the next batch early.
     for (let i = 0; i < rows.length; i += WHATSAPP_BATCH)
       await Promise.all(rows.slice(i, i + WHATSAPP_BATCH).map(remind));

@@ -63,7 +63,7 @@ describe("landing page", () => {
     const on = await loadPage("true");
     const { unmount } = render(<on.default />);
     expect(
-      screen.getAllByText("Recordatorio por WhatsApp el día anterior"),
+      screen.getAllByText("Recordatorio por WhatsApp antes del turno"),
     ).toHaveLength(1);
     expect(on.metadata.description).toMatch(/recordatorio por WhatsApp/);
     unmount();
@@ -72,7 +72,7 @@ describe("landing page", () => {
     render(<off.default />);
     expect(screen.queryByText(/Recordatorio por WhatsApp/)).toBeNull();
     expect(
-      screen.getByText("Recordatorio el día anterior"),
+      screen.getByText("Recordatorio antes del turno"),
     ).toBeInTheDocument();
     expect(off.metadata.description).not.toMatch(/WhatsApp/);
   });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { Booking, eq } from "@acme/db";
+import { Booking, eq, WhatsAppMessage } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
@@ -165,5 +165,110 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
 
     expect(await channelOf(mine.id)).toBeNull();
     expect(await channelOf(manual.id)).toBe("whatsapp_manual");
+  });
+});
+
+describe("booking reminder repository: one WhatsApp attempt per booking", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  it("does not list again a booking whose reminder Meta refused", async () => {
+    const { acc, book } = await seed();
+    const refused = await book("tok-refused", 13);
+    const otherTemplate = await book("tok-other", 14);
+    const fresh = await book("tok-fresh", 15);
+    const failure = {
+      accountId: acc.id,
+      category: "utility" as const,
+      outcome: "failed" as const,
+      phoneLast3: "456",
+      estimatedCostUsd: "0",
+      createdAt: FROM,
+    };
+    await testDb()
+      .insert(WhatsAppMessage)
+      .values([
+        { ...failure, bookingId: refused.id, template: "booking_reminder_v2" },
+        {
+          ...failure,
+          bookingId: otherTemplate.id,
+          template: "booking_cancelled",
+        },
+      ]);
+
+    const ids = (await repo().listWhatsAppDue(FROM, TO)).map(
+      (r) => r.bookingId,
+    );
+
+    expect(ids.sort()).toEqual([otherTemplate.id, fresh.id].sort());
+  });
+
+  it("refuses the claim of a run that listed the booking before another run's refusal", async () => {
+    const { acc, book } = await seed();
+    const booking = await book("tok-stale", 13);
+    await testDb().insert(WhatsAppMessage).values({
+      accountId: acc.id,
+      bookingId: booking.id,
+      template: "booking_reminder_v2",
+      category: "utility",
+      outcome: "failed",
+      phoneLast3: "456",
+      estimatedCostUsd: "0",
+      createdAt: FROM,
+    });
+
+    expect(await repo().claimWhatsApp(booking.id, FROM)).toBe(false);
+  });
+});
+
+describe("booking reminder repository: monthly WhatsApp reminder count", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  const MONTH = new Date("2026-03-01T00:00:00Z");
+  const NEXT = new Date("2026-04-01T00:00:00Z");
+  const message = (over: Partial<typeof WhatsAppMessage.$inferInsert>) => ({
+    template: "booking_reminder_v2",
+    category: "utility" as const,
+    outcome: "sent" as const,
+    phoneLast3: "456",
+    estimatedCostUsd: "0.0260",
+    createdAt: MONTH,
+    ...over,
+  });
+
+  it("counts only this month's reminders Meta accepted or may have delivered, per account", async () => {
+    const a = await seedAccount("a");
+    const b = await seedAccount("b");
+    const c = await seedAccount("c");
+    await testDb()
+      .insert(WhatsAppMessage)
+      .values([
+        message({ accountId: a.id }),
+        message({ accountId: a.id, outcome: "unconfirmed" }),
+        message({ accountId: a.id, outcome: "failed" }),
+        message({ accountId: a.id, template: "booking_cancelled" }),
+        message({ accountId: a.id, createdAt: NEXT }),
+        message({ accountId: a.id, createdAt: new Date(MONTH.getTime() - 1) }),
+        message({ accountId: b.id }),
+        message({ accountId: c.id }),
+      ]);
+
+    const counts = await repo().countWhatsAppReminders(
+      [a.id, b.id],
+      MONTH,
+      NEXT,
+    );
+
+    expect(counts).toHaveLength(2);
+    expect(counts).toEqual(
+      expect.arrayContaining([
+        { accountId: a.id, sent: 2 },
+        { accountId: b.id, sent: 1 },
+      ]),
+    );
+    expect(await repo().countWhatsAppReminders([], MONTH, NEXT)).toEqual([]);
   });
 });

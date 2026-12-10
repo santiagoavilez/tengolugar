@@ -223,7 +223,7 @@ describe("hero", () => {
     for (const [name, body] of [
       ["Reservas las 24 horas", "Reservan desde tu link mientras atendés."],
       [
-        "Recordatorio por WhatsApp el día anterior",
+        "Recordatorio por WhatsApp antes del turno",
         "Les llega antes del turno.",
       ],
       ["Tu agenda en el celular", "Todos tus turnos en un solo lugar."],
@@ -238,7 +238,7 @@ describe("hero", () => {
       screen.queryByText(/Recordatorio por WhatsApp/),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Recordatorio el día anterior", { selector: "strong" })
+      screen.getByText("Recordatorio antes del turno", { selector: "strong" })
         .nextElementSibling,
     ).toHaveTextContent("Les llega un aviso al celular.");
   });

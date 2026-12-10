@@ -38,12 +38,12 @@ export function BookingReminderView(props: {
               ? "Activando…"
               : props.deposit
                 ? "Avisarme por notificación"
-                : "Avisame el día anterior"}
+                : "Avisame antes del turno"}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             {props.deposit
               ? "Recibí avisos de esta reserva en este dispositivo."
-              : "Te llega una notificación a este celular el día anterior."}
+              : "Te llega una notificación a este celular antes del turno."}
           </p>
         </>
       )}
@@ -51,7 +51,7 @@ export function BookingReminderView(props: {
         <div className="flex items-center justify-between gap-3 rounded-xl bg-secondary p-3">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <CheckIcon aria-hidden className="size-5 text-primary" />
-            {props.deposit ? "Avisos activados" : "Te avisamos el día anterior"}
+            {props.deposit ? "Avisos activados" : "Te avisamos antes del turno"}
           </p>
           <Button
             variant="ghost"
@@ -67,7 +67,7 @@ export function BookingReminderView(props: {
         <p className="text-center text-sm text-muted-foreground">
           {props.deposit
             ? "Bloqueaste las notificaciones en este navegador."
-            : "Bloqueaste las notificaciones en este navegador, así que no podemos avisarte el día anterior."}
+            : "Bloqueaste las notificaciones en este navegador, así que no podemos avisarte antes del turno."}
         </p>
       )}
       {props.error && (
@@ -164,7 +164,7 @@ function BookingReminderControls(props: { token: string; deposit?: boolean }) {
 }
 
 /**
- * "Avisame el día anterior" for the booking `token` opens. Renders nothing
+ * "Avisame antes del turno" for the booking `token` opens. Renders nothing
  * where the browser cannot receive push (an iPhone without the app installed
  * included): there is no way to remind the client there.
  */
