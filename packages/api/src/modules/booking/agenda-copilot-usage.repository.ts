@@ -3,6 +3,7 @@ import {
   AgendaCopilotUsage,
   and,
   count,
+  eq,
   gte,
   inArray,
   lt,
@@ -46,5 +47,19 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
       .groupBy(AgendaCopilotUsage.accountId);
   };
 
-  return { record, listMonthlyUsage };
+  const countCalls = async (accountId: string, from: Date, to: Date) => {
+    const [row] = await db
+      .select({ calls: count() })
+      .from(AgendaCopilotUsage)
+      .where(
+        and(
+          eq(AgendaCopilotUsage.accountId, accountId),
+          gte(AgendaCopilotUsage.createdAt, from),
+          lt(AgendaCopilotUsage.createdAt, to),
+        ),
+      );
+    return row?.calls ?? 0;
+  };
+
+  return { record, listMonthlyUsage, countCalls };
 };

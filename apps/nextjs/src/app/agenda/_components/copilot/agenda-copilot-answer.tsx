@@ -30,7 +30,7 @@ export interface CopilotExchange {
   answer?:
     | Exclude<CopilotResult, DayLog>
     | EditableDayLog
-    | { kind: "failed" }
+    | { kind: "failed"; message?: string }
     | { kind: "saved"; clientName: string }
     | { kind: "discarded"; proposal: Proposal }
     | { kind: "discarded_day_log"; log: EditableDayLog }
@@ -51,7 +51,10 @@ export function CopilotAnswer({
     return <p className="text-muted-foreground">Consultando la agenda…</p>;
   if (answer.kind === "failed")
     return (
-      <p>No se pudo consultar el asistente. La agenda sigue disponible.</p>
+      <p>
+        {answer.message ??
+          "No se pudo consultar el asistente. La agenda sigue disponible."}
+      </p>
     );
   if (answer.kind === "saved")
     return <p>Listo, agendé el turno de {answer.clientName}.</p>;

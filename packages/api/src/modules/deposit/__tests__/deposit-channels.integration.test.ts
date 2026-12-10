@@ -35,6 +35,7 @@ vi.mock("../../../lib/whatsapp-code-sender", () => ({
   whatsAppCodeSender: () => ({ sendCode: transport.whatsappCode }),
 }));
 vi.mock("../../../lib/whatsapp-reminder-sender", () => ({
+  WHATSAPP_REMINDER_TEMPLATE: "booking_reminder_v2",
   whatsAppReminderSender: () => ({ send: transport.whatsappReminder }),
 }));
 vi.mock("../../../lib/web-push-sender", () => ({

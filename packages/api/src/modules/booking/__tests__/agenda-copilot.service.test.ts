@@ -27,7 +27,11 @@ const build = (
       timezoneOf: vi.fn().mockResolvedValue("America/Argentina/Buenos_Aires"),
     },
     rateLimit: vi.fn().mockResolvedValue(undefined),
-    usage: { record: vi.fn().mockResolvedValue(undefined) },
+    usage: {
+      record: vi.fn().mockResolvedValue(undefined),
+      countCalls: vi.fn().mockResolvedValue(0),
+    },
+    now: () => new Date("2026-03-10T23:30:00Z"),
     day: vi.fn().mockResolvedValue({ bookings: [] }),
     services: vi.fn().mockResolvedValue([]),
     ...overrides,
@@ -116,6 +120,36 @@ describe("agenda copilot service", () => {
     expect(select).not.toHaveBeenCalled();
   });
 
+  it("refuses the 201st call of the UTC month before the model is called", async () => {
+    const select = vi.fn().mockResolvedValue({
+      calls: [{ name: "get_schedule", arguments: '{"date":"2026-03-11"}' }],
+    });
+    const countCalls = vi.fn().mockResolvedValue(200);
+    const record = vi.fn();
+    const { ask } = build({
+      selector: () => select,
+      usage: { record, countCalls },
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+      message:
+        "Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.",
+    });
+    expect(countCalls).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      new Date("2026-03-01T00:00:00Z"),
+      new Date("2026-04-01T00:00:00Z"),
+    );
+    expect(select).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+
+    countCalls.mockResolvedValue(199);
+    await expect(ask(caller, "agenda mañana")).resolves.toMatchObject({
+      kind: "schedule",
+    });
+  });
+
   it("reads the caller's tenant for the selected day", async () => {
     const { deps, ask } = build();
 
@@ -189,7 +223,7 @@ describe("agenda copilot service", () => {
     const record = vi.fn().mockRejectedValue(failure);
     const { ask } = build({
       selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
-      usage: { record },
+      usage: { record, countCalls: vi.fn().mockResolvedValue(0) },
     });
 
     await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
@@ -208,7 +242,10 @@ describe("agenda copilot service", () => {
         .mockImplementation(() => undefined);
       const { ask } = build({
         selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
-        usage: { record: () => new Promise<void>(() => undefined) },
+        usage: {
+          record: () => new Promise<void>(() => undefined),
+          countCalls: vi.fn().mockResolvedValue(0),
+        },
       });
 
       const answer = ask(caller, "agenda");

@@ -44,6 +44,7 @@ const createTestService = (
     listWhatsAppDue: vi.fn(),
     claimWhatsApp: vi.fn().mockResolvedValue(true),
     releaseWhatsApp: vi.fn(),
+    countWhatsAppReminders: vi.fn().mockResolvedValue([]),
   };
   const whatsapp = { send: vi.fn() };
   const sender = { send: vi.fn() };
@@ -291,6 +292,56 @@ describe("booking reminder service: daily send by WhatsApp", () => {
       expect.objectContaining({ date: "miércoles 11/03" }),
       { accountId: "a-wa", bookingId: "b-wa" },
     );
+  });
+
+  it("sends no more than 200 reminders per account in the UTC month; the rest stay manual", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.countWhatsAppReminders.mockResolvedValue([
+      { accountId: "a-wa", sent: 198 },
+    ]);
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ bookingId: "b1" }),
+      due({ bookingId: "b2" }),
+      due({ bookingId: "b3" }),
+      due({ bookingId: "other", accountId: "a-other" }),
+    ]);
+
+    const result = await service.sendDue();
+
+    expect(repository.countWhatsAppReminders).toHaveBeenCalledWith(
+      ["a-wa", "a-other"],
+      at("2026-03-01T00:00:00Z"),
+      at("2026-04-01T00:00:00Z"),
+    );
+    expect(whatsapp.send.mock.calls.map((call) => call[2])).toEqual([
+      { accountId: "a-wa", bookingId: "b1" },
+      { accountId: "a-wa", bookingId: "b2" },
+      { accountId: "a-other", bookingId: "other" },
+    ]);
+    expect(repository.claimWhatsApp).not.toHaveBeenCalledWith("b3", NOW);
+    expect(result).toMatchObject({ whatsappSent: 3, whatsappFailed: 0 });
+  });
+
+  it("gives the slot of a refused send to a later batch", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.countWhatsAppReminders.mockResolvedValue([
+      { accountId: "a-wa", sent: 199 },
+    ]);
+    // Batch 1 (20): b0 takes the last slot and Meta refuses it; batch 2 gets it back.
+    const ids = Array.from({ length: 21 }, (_, i) => `b${i}`);
+    repository.listWhatsAppDue.mockResolvedValue(
+      ids.map((bookingId) => due({ bookingId })),
+    );
+    whatsapp.send
+      .mockRejectedValueOnce(new Error("HTTP 400"))
+      .mockResolvedValue(undefined);
+
+    await service.sendDue();
+
+    expect(whatsapp.send.mock.calls.map((call) => call[2].bookingId)).toEqual([
+      "b0",
+      "b20",
+    ]);
   });
 
   it("releases a failed send so the barber's list gets it, and keeps going", async () => {

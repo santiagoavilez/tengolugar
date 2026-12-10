@@ -15,7 +15,8 @@ export const metaErrorCode = async (
   }
 };
 
-const template = "booking_reminder_v2";
+export const WHATSAPP_REMINDER_TEMPLATE = "booking_reminder_v2";
+const template = WHATSAPP_REMINDER_TEMPLATE;
 
 /**
  * Meta Graph adapter for the day-before reminder: the `booking_reminder_v2`

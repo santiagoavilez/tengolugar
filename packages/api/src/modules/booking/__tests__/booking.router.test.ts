@@ -55,6 +55,7 @@ vi.mock("../booking.service", () => ({
 vi.mock("../agenda-copilot-usage.repository", () => ({
   createAgendaCopilotUsageRepository: vi.fn(() => ({
     record: recordCopilotUsage,
+    countCalls: () => Promise.resolve(0),
   })),
 }));
 

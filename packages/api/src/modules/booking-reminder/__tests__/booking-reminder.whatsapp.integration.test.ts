@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { Booking, eq } from "@acme/db";
+import { Booking, eq, WhatsAppMessage } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
@@ -165,5 +165,56 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
 
     expect(await channelOf(mine.id)).toBeNull();
     expect(await channelOf(manual.id)).toBe("whatsapp_manual");
+  });
+});
+
+describe("booking reminder repository: monthly WhatsApp reminder count", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  const MONTH = new Date("2026-03-01T00:00:00Z");
+  const NEXT = new Date("2026-04-01T00:00:00Z");
+  const message = (over: Partial<typeof WhatsAppMessage.$inferInsert>) => ({
+    template: "booking_reminder_v2",
+    category: "utility" as const,
+    outcome: "sent" as const,
+    phoneLast3: "456",
+    estimatedCostUsd: "0.0260",
+    createdAt: MONTH,
+    ...over,
+  });
+
+  it("counts only this month's reminders Meta accepted or may have delivered, per account", async () => {
+    const a = await seedAccount("a");
+    const b = await seedAccount("b");
+    const c = await seedAccount("c");
+    await testDb()
+      .insert(WhatsAppMessage)
+      .values([
+        message({ accountId: a.id }),
+        message({ accountId: a.id, outcome: "unconfirmed" }),
+        message({ accountId: a.id, outcome: "failed" }),
+        message({ accountId: a.id, template: "booking_cancelled" }),
+        message({ accountId: a.id, createdAt: NEXT }),
+        message({ accountId: a.id, createdAt: new Date(MONTH.getTime() - 1) }),
+        message({ accountId: b.id }),
+        message({ accountId: c.id }),
+      ]);
+
+    const counts = await repo().countWhatsAppReminders(
+      [a.id, b.id],
+      MONTH,
+      NEXT,
+    );
+
+    expect(counts).toHaveLength(2);
+    expect(counts).toEqual(
+      expect.arrayContaining([
+        { accountId: a.id, sent: 2 },
+        { accountId: b.id, sent: 1 },
+      ]),
+    );
+    expect(await repo().countWhatsAppReminders([], MONTH, NEXT)).toEqual([]);
   });
 });

@@ -127,8 +127,13 @@ export function AgendaCopilotContainer() {
           );
           if (answer.kind === "clarify") returnToField();
         },
-        onError: () => {
-          answerLast({ kind: "failed" });
+        onError: (error) => {
+          // A limit says when to come back; any other failure stays generic.
+          answerLast(
+            error.data?.code === "TOO_MANY_REQUESTS"
+              ? { kind: "failed", message: error.message }
+              : { kind: "failed" },
+          );
           returnToField();
         },
       },

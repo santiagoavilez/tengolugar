@@ -45,6 +45,7 @@ export interface BookingReminderServiceDeps {
     | "listWhatsAppDue"
     | "claimWhatsApp"
     | "releaseWhatsApp"
+    | "countWhatsAppReminders"
   >;
   /** null = VAPID keys not configured: the feature is off. */
   sender: PushSenderPort | null;
@@ -61,6 +62,8 @@ const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
 /** WhatsApp reminders claimed and sent at the same time. */
 const WHATSAPP_BATCH = 20;
+/** WhatsApp reminders per account and UTC month (the month /admin shows); the rest stay manual. */
+export const WHATSAPP_REMINDER_MONTHLY_CAP = 200;
 
 /** No reminder is sent from this local hour on, nor before the first one. */
 const SEND_UNTIL_HOUR = 21;
@@ -316,8 +319,14 @@ export const createBookingReminderService = ({
           );
           return;
         }
-        if (!(await repository.claimWhatsApp(r.bookingId, current))) return;
+        // Reserved before the await: a batch claims in parallel.
+        if (!takeSlot(r.accountId)) return;
+        if (!(await repository.claimWhatsApp(r.bookingId, current))) {
+          giveSlotBack(r.accountId);
+          return;
+        }
       } catch (error) {
+        giveSlotBack(r.accountId);
         log("reminder: could not claim a WhatsApp reminder", error);
         result.whatsappFailed++;
         return;
@@ -350,6 +359,7 @@ export const createBookingReminderService = ({
         }
         log("reminder: WhatsApp send failed", error);
         result.whatsappFailed++;
+        giveSlotBack(r.accountId);
         // One retry: a claim left behind shows "sent" to the barber although
         // the client got nothing.
         const release = async () => repository.releaseWhatsApp(r.bookingId);
@@ -367,6 +377,25 @@ export const createBookingReminderService = ({
       current,
       new Date(current.getTime() + 48 * HOUR_MS),
     );
+    const month = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+    const nextMonth = new Date(month).setUTCMonth(current.getUTCMonth() + 1);
+    const used = new Map(
+      (
+        await repository.countWhatsAppReminders(
+          [...new Set(rows.map((r) => r.accountId))],
+          new Date(month),
+          new Date(nextMonth),
+        )
+      ).map((c) => [c.accountId, c.sent]),
+    );
+    const takeSlot = (accountId: string) => {
+      const sent = used.get(accountId) ?? 0;
+      if (sent >= WHATSAPP_REMINDER_MONTHLY_CAP) return false;
+      used.set(accountId, sent + 1);
+      return true;
+    };
+    const giveSlotBack = (accountId: string) =>
+      used.set(accountId, (used.get(accountId) ?? 1) - 1);
     // Bound simultaneous claims and sends without starting the next batch early.
     for (let i = 0; i < rows.length; i += WHATSAPP_BATCH)
       await Promise.all(rows.slice(i, i + WHATSAPP_BATCH).map(remind));

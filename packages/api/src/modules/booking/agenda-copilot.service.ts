@@ -23,7 +23,12 @@ interface UsagePort {
   record: (
     entry: ScheduleModelUsage & { accountId: string; outcome: CopilotOutcome },
   ) => Promise<void>;
+  /** Metered calls of the account in [from, to). */
+  countCalls: (accountId: string, from: Date, to: Date) => Promise<number>;
 }
+
+/** Model calls per account and UTC month (the month /admin shows). */
+export const COPILOT_MONTHLY_CAP = 200;
 
 /** Metering is best effort: the answer never waits longer than this for it. */
 const RECORD_TIMEOUT_MS = 1_000;
@@ -92,6 +97,18 @@ export const createAgendaCopilotService = (deps: {
     const timezone = await deps.accounts.timezoneOf(caller.accountId);
     if (!timezone) throw new TRPCError({ code: "NOT_FOUND" });
     await deps.rateLimit(caller.userId);
+    const current = (deps.now ?? (() => new Date()))();
+    const month = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+    const calls = await deps.usage.countCalls(
+      caller.accountId,
+      new Date(month),
+      new Date(new Date(month).setUTCMonth(current.getUTCMonth() + 1)),
+    );
+    if (calls >= COPILOT_MONTHLY_CAP)
+      throw new TRPCError({
+        code: "TOO_MANY_REQUESTS",
+        message: `Llegaste a las ${COPILOT_MONTHLY_CAP} consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.`,
+      });
 
     // Only a completed model call is metered: an off-topic request turned down locally costs nothing.
     let usage: ScheduleModelUsage | undefined;
