@@ -120,7 +120,7 @@ describe("booking reminder", () => {
     wrap();
 
     const button = await screen.findByRole("button", {
-      name: "Avisame el día anterior",
+      name: "Avisame antes del turno",
     });
     expect(requestPermission).not.toHaveBeenCalled();
     api.status.mockResolvedValue({ on: true });
@@ -138,7 +138,7 @@ describe("booking reminder", () => {
       ),
     );
     expect(
-      await screen.findByText("Te avisamos el día anterior"),
+      await screen.findByText("Te avisamos antes del turno"),
     ).toBeInTheDocument();
   });
 
@@ -149,7 +149,7 @@ describe("booking reminder", () => {
     wrap();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Avisame el día anterior" }),
+      await screen.findByRole("button", { name: "Avisame antes del turno" }),
     );
 
     await waitFor(() => expect(api.subscribe).toHaveBeenCalled());
@@ -169,7 +169,7 @@ describe("booking reminder", () => {
     wrap();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Avisame el día anterior" }),
+      await screen.findByRole("button", { name: "Avisame antes del turno" }),
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -184,7 +184,7 @@ describe("booking reminder", () => {
     wrap();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Avisame el día anterior" }),
+      await screen.findByRole("button", { name: "Avisame antes del turno" }),
     );
 
     expect(

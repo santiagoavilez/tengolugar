@@ -39,8 +39,8 @@ const painsFor = (whatsappReminders: boolean): Pain[] => [
   {
     scene: "El que no viene y no avisa.",
     fix: whatsappReminders
-      ? "El día anterior le llega un recordatorio por WhatsApp con un botón para cancelar si no puede ir, así se libera el lugar. Y vos ves quién faltó y cuántas veces."
-      : "El día anterior le llega un aviso al celu, o se lo mandás vos por WhatsApp con un toque desde tu agenda. Y vos ves quién faltó y cuántas veces.",
+      ? "Antes del turno le llega un recordatorio por WhatsApp con un botón para cancelar si no puede ir, así se libera el lugar. Y vos ves quién faltó y cuántas veces."
+      : "Antes del turno le llega un aviso al celu, o se lo mandás vos por WhatsApp con un toque desde tu agenda. Y vos ves quién faltó y cuántas veces.",
   },
 ];
 

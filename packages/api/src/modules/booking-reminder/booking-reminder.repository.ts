@@ -242,6 +242,21 @@ export const createBookingReminderRepository = (db: DbType) => {
           gte(Booking.startsAt, from),
           lt(Booking.startsAt, to),
           noPushDevice(),
+          // One attempt: a send Meta refused stays in the barber's manual list
+          // instead of being retried (and maybe billed) every hour.
+          // shortcut: anti-join without a bookingId index, add one if whatsapp_message grows large.
+          notExists(
+            db
+              .select({ id: WhatsAppMessage.id })
+              .from(WhatsAppMessage)
+              .where(
+                and(
+                  eq(WhatsAppMessage.bookingId, Booking.id),
+                  eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
+                  eq(WhatsAppMessage.outcome, "failed"),
+                ),
+              ),
+          ),
         ),
       );
 

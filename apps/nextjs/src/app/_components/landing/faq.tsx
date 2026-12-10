@@ -14,8 +14,8 @@ const questionsFor = (whatsappReminders: boolean) => [
     group: "Vos y tus clientes",
     question: "¿De qué número les llega el WhatsApp a mis clientes?",
     answer: whatsappReminders
-      ? `Del número de ${SITE.name}, no del tuyo. Les llega el código para confirmar su número cuando reservan y el recordatorio el día anterior, sin que tengas que escribirles. Si activaron las notificaciones, el recordatorio les llega como aviso en el celular.`
-      : "Por ahora no les llega nada automático por WhatsApp. El recordatorio del día anterior les llega como aviso en el celular si lo activaron; si no, tu agenda te marca a quién recordarle y abre tu WhatsApp con el mensaje listo.",
+      ? `Del número de ${SITE.name}, no del tuyo. Les llega el código para confirmar su número cuando reservan y el recordatorio antes del turno, sin que tengas que escribirles. Si activaron las notificaciones, el recordatorio les llega como aviso en el celular.`
+      : "Por ahora no les llega nada automático por WhatsApp. El recordatorio les llega como aviso en el celular si lo activaron; si no, tu agenda te marca a quién recordarle y abre tu WhatsApp con el mensaje listo.",
   },
   {
     group: "Vos y tus clientes",

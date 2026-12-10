@@ -168,6 +168,43 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
   });
 });
 
+describe("booking reminder repository: one WhatsApp attempt per booking", () => {
+  beforeAll(setupTestDb);
+  afterAll(closeTestDb);
+  beforeEach(truncateAll);
+
+  it("does not list again a booking whose reminder Meta refused", async () => {
+    const { acc, book } = await seed();
+    const refused = await book("tok-refused", 13);
+    const otherTemplate = await book("tok-other", 14);
+    const fresh = await book("tok-fresh", 15);
+    const failure = {
+      accountId: acc.id,
+      category: "utility" as const,
+      outcome: "failed" as const,
+      phoneLast3: "456",
+      estimatedCostUsd: "0",
+      createdAt: FROM,
+    };
+    await testDb()
+      .insert(WhatsAppMessage)
+      .values([
+        { ...failure, bookingId: refused.id, template: "booking_reminder_v2" },
+        {
+          ...failure,
+          bookingId: otherTemplate.id,
+          template: "booking_cancelled",
+        },
+      ]);
+
+    const ids = (await repo().listWhatsAppDue(FROM, TO)).map(
+      (r) => r.bookingId,
+    );
+
+    expect(ids.sort()).toEqual([otherTemplate.id, fresh.id].sort());
+  });
+});
+
 describe("booking reminder repository: monthly WhatsApp reminder count", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);

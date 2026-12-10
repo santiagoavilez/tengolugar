@@ -1122,6 +1122,51 @@ describe("booking repository (real Postgres)", () => {
   });
 
   describe("markReminderSent: claim and scoping", () => {
+    it("records nothing for a cancelled booking or an expired deposit hold", async () => {
+      const { accA, proA } = await seedTwoBarbers();
+      const cancelled = await seedBooking(accA.id, proA.id, {
+        startsAt: at("10:00"),
+        endsAt: at("10:30"),
+        status: "cancelled",
+      });
+      const lapsedHold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("11:00"),
+        endsAt: at("11:30"),
+        status: "pending_deposit",
+        holdExpiresAt: NOW,
+      });
+      const liveHold = await seedBooking(accA.id, proA.id, {
+        startsAt: at("12:00"),
+        endsAt: at("12:30"),
+        status: "pending_deposit",
+        holdExpiresAt: new Date(NOW.getTime() + 60_000),
+      });
+
+      for (const overPush of [false, true]) {
+        expect(
+          await repo().markReminderSent(
+            accA.id,
+            proA.id,
+            cancelled.id,
+            NOW,
+            overPush,
+          ),
+        ).toBeNull();
+        expect(
+          await repo().markReminderSent(
+            accA.id,
+            proA.id,
+            lapsedHold.id,
+            NOW,
+            overPush,
+          ),
+        ).toBeNull();
+      }
+      expect(
+        await repo().markReminderSent(accA.id, proA.id, liveHold.id, NOW),
+      ).toMatchObject({ id: liveHold.id, reminderChannel: "whatsapp_manual" });
+    });
+
     it("claims once as whatsapp_manual, never another barber's nor a reminded one", async () => {
       const { accA, accB, proA, proB } = await seedTwoBarbers();
       const mine = await seedBooking(accA.id, proA.id, {

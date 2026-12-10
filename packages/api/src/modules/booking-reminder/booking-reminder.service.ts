@@ -71,6 +71,8 @@ const DAY_BEFORE_FROM_HOUR = 10;
 const SAME_DAY_FROM_HOUR = 9;
 /** A same-day booking closer than this gets no reminder: no time to act on it. */
 const SAME_DAY_MIN_LEAD_MS = 2 * HOUR_MS;
+/** How long into an hour its run may still be pending. */
+const CURRENT_RUN_GRACE_MS = 5 * 60 * 1000;
 
 /**
  * Whether the hourly cron reminds this booking now, in the account zone:
@@ -109,8 +111,13 @@ export const reminderWindowLeft = (
   // Two or more days ahead: the day-before window is still to come.
   if (localDate(startsAt, timeZone) > addDays(localDate(current, timeZone), 1))
     return true;
-  const nextRun = (Math.floor(current.getTime() / HOUR_MS) + 1) * HOUR_MS;
-  for (let run = nextRun; run < startsAt.getTime(); run += HOUR_MS)
+  const thisRun = Math.floor(current.getTime() / HOUR_MS) * HOUR_MS;
+  // The cron fires on the hour but may run late: early in the hour, count it.
+  const firstRun =
+    current.getTime() - thisRun < CURRENT_RUN_GRACE_MS
+      ? thisRun
+      : thisRun + HOUR_MS;
+  for (let run = firstRun; run < startsAt.getTime(); run += HOUR_MS)
     if (reminderDue(startsAt, timeZone, new Date(run))) return true;
   return false;
 };
@@ -215,7 +222,7 @@ export const createBookingReminderService = ({
     );
     const invalidZone: string[] = [];
     const dueNow = rows.flatMap((r) => {
-      // Expired accounts get no reminder; it stays in the barber's manual list.
+      // Expired accounts get no automatic reminder (push or WhatsApp).
       if (isAccessExpired(r, current)) return [];
       try {
         const when = reminderDue(r.startsAt, r.timezone, current);
@@ -253,6 +260,13 @@ export const createBookingReminderService = ({
                   r.when === "today" ? "Hoy tenés turno" : "Mañana tenés turno",
                 body: `${r.serviceName ?? "Turno"} con ${r.professionalName} a las ${localTime(r.startsAt, r.timezone)}`,
                 url: `/reserva/${r.accessToken}`,
+              },
+              // Never delivered after the appointment starts.
+              {
+                ttlSeconds: Math.max(
+                  0,
+                  Math.floor((r.startsAt.getTime() - current.getTime()) / 1000),
+                ),
               },
             ),
           )
