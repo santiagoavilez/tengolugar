@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 
 import { signInAsE2EUser } from "./helpers/auth";
 import {
+  resetBookingRateLimit,
   seedBlock,
   seedOnboardedBarber,
   seedProfileDetails,
@@ -67,7 +68,12 @@ const guardErrors = (page: Page) => {
     if (m.text().includes("Ese horario")) return;
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
   });
-  page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+  page.on("pageerror", (e) => {
+    // next dev only: a Turbopack rebuild refresh racing a navigation cuts the
+    // RSC stream. A production build never throws it (checked 2026-12-10).
+    if (e.message === "Connection closed.") return;
+    problems.push(`pageerror: ${e.message}`);
+  });
   return problems;
 };
 
@@ -90,6 +96,8 @@ const barberPage = async (
 
 const seedBarber = async () => {
   const userId = requireE2EUserId();
+  // Every spec books from localhost: earlier ones would use up the 5/hour IP limit.
+  await resetBookingRateLimit();
   await seedOnboardedBarber(userId);
   await seedService(userId, { name: "Corte", durationMin: 30, price: 8000 });
   await seedWeeklySchedule(userId);

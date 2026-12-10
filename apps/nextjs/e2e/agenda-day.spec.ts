@@ -157,6 +157,8 @@ for (const { name, size } of VIEWPORTS) {
       await shot(page, testInfo, name, "5-detail");
       await dialog.getByRole("button", { name: "Cancelar turno" }).click();
       await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
+      // The sheet keeps the "Turno cancelado" result until dismissed.
+      await dialog.getByRole("button", { name: "Volver a la agenda" }).click();
       await expect(appointment).toHaveCount(0);
       await expect(blocked).toBeVisible();
       await shot(page, testInfo, name, "6-cancelled");

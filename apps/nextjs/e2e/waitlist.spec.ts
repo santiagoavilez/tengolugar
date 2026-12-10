@@ -92,8 +92,9 @@ test("a cancelled slot reaches the waitlist: the client joins, the barber tells 
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancelar turno" }).click();
   await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
-  // The open sheet hides the page from the accessibility tree: wait for it to
-  // close (the cancel answered) before leaving, or the request is aborted.
+  // The sheet keeps the "Turno cancelado" result until dismissed; closing it
+  // also proves the cancel answered before leaving (else the request aborts).
+  await dialog.getByRole("button", { name: "Volver a la agenda" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: /Beto/ })).toHaveCount(0);
 
