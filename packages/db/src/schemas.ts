@@ -10,6 +10,7 @@ import {
 } from "./onboarding-rules";
 import {
   Account,
+  agendaCopilotResolution,
   ClientNote,
   depositMode,
   Professional,
@@ -514,6 +515,14 @@ export const PublicSlotsSchema = PublicProfileSchema.extend({
 
 /** A client can book from today up to this many days ahead (account zone). */
 export const BOOKING_HORIZON_DAYS = 60;
+
+/** How the professional closed a copilot card; the usage id comes with the card. */
+export const ResolveCopilotAnswerSchema = z
+  .object({
+    usageId: z.string().uuid(),
+    resolution: z.enum(agendaCopilotResolution.enumValues),
+  })
+  .strict();
 
 /** Agenda copilot model calls per account and UTC month; the API enforces it, the sheet shows the message. */
 export const COPILOT_MONTHLY_CAP = 200;

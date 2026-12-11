@@ -36,7 +36,15 @@ export interface AdminServiceDeps {
     from: Date,
     to: Date,
   ) => Promise<
-    { accountId: string; calls: number; unresolved: number; tokens: number }[]
+    {
+      accountId: string;
+      calls: number;
+      unresolved: number;
+      tokens: number;
+      /** Proposals and day logs, and how many the professional discarded or corrected. */
+      cards: number;
+      discarded: number;
+    }[]
   >;
   users: ClerkUsersPort;
   now?: () => Date;
@@ -111,6 +119,8 @@ export const createAdminService = ({
             calls: 0,
             unresolved: 0,
             tokens: 0,
+            cards: 0,
+            discarded: 0,
           }),
       };
     });

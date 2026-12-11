@@ -30,13 +30,15 @@ const build = (
     usage: {
       record: vi.fn().mockResolvedValue(undefined),
       countCalls: vi.fn().mockResolvedValue(0),
+      resolve: vi.fn().mockResolvedValue(undefined),
     },
     now: () => new Date("2026-03-10T23:30:00Z"),
     day: vi.fn().mockResolvedValue({ bookings: [] }),
     services: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
-  return { deps, ask: createAgendaCopilotService(deps) };
+  const service = createAgendaCopilotService(deps);
+  return { deps, ask: service.ask, resolve: service.resolve };
 };
 
 describe("agenda copilot service", () => {
@@ -128,7 +130,7 @@ describe("agenda copilot service", () => {
     const record = vi.fn();
     const { ask } = build({
       selector: () => select,
-      usage: { record, countCalls },
+      usage: { record, countCalls, resolve: vi.fn() },
     });
 
     await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
@@ -172,7 +174,9 @@ describe("agenda copilot service", () => {
 
     await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
+      id: expect.any(String),
       accountId: caller.accountId,
+      tracked: true,
       ...usage,
       outcome: "clarify",
     });
@@ -223,7 +227,11 @@ describe("agenda copilot service", () => {
     const record = vi.fn().mockRejectedValue(failure);
     const { ask } = build({
       selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
-      usage: { record, countCalls: vi.fn().mockResolvedValue(0) },
+      usage: {
+        record,
+        countCalls: vi.fn().mockResolvedValue(0),
+        resolve: vi.fn(),
+      },
     });
 
     await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
@@ -245,6 +253,7 @@ describe("agenda copilot service", () => {
         usage: {
           record: () => new Promise<void>(() => undefined),
           countCalls: vi.fn().mockResolvedValue(0),
+          resolve: vi.fn(),
         },
       });
 
@@ -295,9 +304,75 @@ describe("agenda copilot service", () => {
     });
     expect(String(error)).not.toContain("not json");
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
+      id: expect.any(String),
       accountId: caller.accountId,
+      tracked: true,
       ...usage,
       outcome: "failed",
     });
+  });
+
+  it("returns the id of the recorded usage row with a proposal, so its resolution can be reported", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({
+          calls: [
+            {
+              name: "propose_appointment",
+              arguments:
+                '{"clientName":"Juan","date":"2026-03-11","time":"15:00"}',
+            },
+          ],
+          usage,
+        }),
+      services: vi.fn().mockResolvedValue([
+        {
+          id: "service-a",
+          name: "Corte",
+          durationMin: 30,
+          price: 1000,
+          uses: 3,
+        },
+      ]),
+    });
+
+    const result = await ask(caller, "Agendame a Juan mañana a las 15");
+
+    expect(result).toMatchObject({
+      kind: "proposal",
+      usageId: expect.any(String),
+    });
+    expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: (result as { usageId: string }).usageId,
+        outcome: "proposal",
+        // Written by the code that returns usageId, never by a database default.
+        tracked: true,
+      }),
+    );
+  });
+
+  it("returns no usage id with an answer there is nothing to resolve on", async () => {
+    const { ask } = build({
+      selector: () =>
+        vi.fn().mockResolvedValue({
+          calls: [{ name: "get_schedule", arguments: '{"date":"2026-11-02"}' }],
+          usage,
+        }),
+    });
+
+    expect(await ask(caller, "agenda mañana")).not.toHaveProperty("usageId");
+  });
+
+  it("resolves the usage row within the caller's account only", async () => {
+    const { resolve, deps } = build();
+
+    await resolve("account-a", "usage-1", "cancelled");
+
+    expect(deps.usage.resolve).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      "usage-1",
+      "cancelled",
+    );
   });
 });

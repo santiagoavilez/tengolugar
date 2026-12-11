@@ -39,6 +39,15 @@ const rowProblem = (row: DayLogRow) => {
   return undefined;
 };
 
+/** True when a row differs from what the copilot proposed; a phone is theirs to add. */
+const differs = (
+  row: DayLogRow,
+  proposed: EditableDayLog["proposedRows"][number] | undefined,
+) =>
+  row.clientName.trim() !== proposed?.clientName.trim() ||
+  row.time !== proposed.time ||
+  row.serviceId !== proposed.serviceId;
+
 /** Owns the draft, the conversation and both requests; only Confirmar writes. */
 export function AgendaCopilotContainer() {
   const trpc = useTRPC();
@@ -67,6 +76,27 @@ export function AgendaCopilotContainer() {
     trpc.booking.createAppointment.mutationOptions(),
   );
   const markDone = useMutation(trpc.booking.markAttendance.mutationOptions());
+  // Measures how good the copilot's cards are; a failed report never reaches the professional.
+  const report = useMutation(
+    trpc.booking.resolveCopilotAnswer.mutationOptions(),
+  );
+  const resolveCard = (
+    resolution: "confirmed" | "edited" | "cancelled" | "replaced",
+    answer = last?.answer,
+  ) => {
+    if (answer?.kind !== "proposal" && answer?.kind !== "day_log") return;
+    // A day log left after saving some rows dropped the rest: a correction.
+    const partlySaved =
+      answer.kind === "day_log" &&
+      answer.saved > 0 &&
+      (resolution === "cancelled" || resolution === "replaced");
+    // Missing when the provider reported no usage, so nothing was metered.
+    if (!("usageId" in answer)) return;
+    report.mutate({
+      usageId: answer.usageId,
+      resolution: partlySaved ? "edited" : resolution,
+    });
+  };
   const [logging, setLogging] = useState(false);
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
@@ -108,6 +138,7 @@ export function AgendaCopilotContainer() {
     // The model keeps no memory between questions, so one that needs more
     // goes back to the field to be completed (never over newer typing).
     const returnToField = () => setPrompt((current) => current || asked);
+    resolveCard("replaced");
     setExchanges((current) => [
       ...discardProposal(current),
       { question: asked },
@@ -123,6 +154,8 @@ export function AgendaCopilotContainer() {
                   ...answer,
                   rows: answer.rows.map((row) => ({ ...row, clientPhone: "" })),
                   saved: 0,
+                  proposedRows: answer.rows,
+                  edited: false,
                 }
               : answer,
           );
@@ -141,15 +174,26 @@ export function AgendaCopilotContainer() {
     );
   };
   const confirmDayLog = async (log: EditableDayLog) => {
+    // Kept across retries, since the card is reported once its last row is
+    // saved. A removed row counts; a changed one only once it saves, so an
+    // edit that failed and was undone does not.
+    let edited = log.edited || log.rows.length !== log.proposedRows.length;
     setLogging(true);
     let saved = log.saved;
     let overlaps = false;
     const failed: DayLogRow[] = [];
+    // The proposed row of each failed one, so a retry compares like with like.
+    const failedProposed: EditableDayLog["proposedRows"] = [];
     // One at a time: each row is its own save, and a failure keeps only that row.
-    for (const row of log.rows) {
+    for (const [index, row] of log.rows.entries()) {
+      const keep = (error: string | undefined) => {
+        failed.push({ ...row, error });
+        const proposed = log.proposedRows[index];
+        if (proposed) failedProposed.push(proposed);
+      };
       const problem = rowProblem(row);
       if (problem || !row.serviceId) {
-        failed.push({ ...row, error: problem });
+        keep(problem);
         continue;
       }
       try {
@@ -164,12 +208,10 @@ export function AgendaCopilotContainer() {
         if (booking.status === "confirmed")
           await markDone.mutateAsync({ id: booking.id, status: "completed" });
         saved += 1;
+        edited ||= differs(row, log.proposedRows[index]);
         overlaps ||= booking.overlapWarning;
       } catch (error) {
-        failed.push({
-          ...row,
-          error: errorMessage(error as Parameters<typeof errorMessage>[0]),
-        });
+        keep(errorMessage(error as Parameters<typeof errorMessage>[0]));
       }
     }
     setLogging(false);
@@ -180,10 +222,15 @@ export function AgendaCopilotContainer() {
       );
     answerLast(
       failed.length > 0
-        ? { ...log, rows: failed, saved }
+        ? { ...log, rows: failed, proposedRows: failedProposed, saved, edited }
         : { kind: "logged", count: saved },
     );
-    if (saved > log.saved) await refresh();
+    // Before the refresh, which can outlive the panel.
+    // shortcut: a log that saved some rows and failed others after the
+    // professional left the agenda is never reported (the card is gone, so it
+    // stays unresolved, not edited); report on unmount if it shows in the data.
+    if (failed.length === 0) resolveCard(edited ? "edited" : "confirmed", log);
+    if (saved !== log.saved) await refresh();
   };
   const editDayLog = (rows: DayLogRow[]) =>
     updateLastAnswer((answer) =>
@@ -196,17 +243,25 @@ export function AgendaCopilotContainer() {
       return;
     }
     if (last?.answer?.kind !== "proposal") return;
-    const { serviceId, startsAt, clientName, historical } =
-      last.answer.proposal;
-    create.mutate({ serviceId, startsAt, clientName, historical });
+    const answer = last.answer;
+    const { serviceId, startsAt, clientName, historical } = answer.proposal;
+    // Only a saved turn counts: a failed save can still end cancelled. Not a
+    // per-call onSuccess: TanStack skips it once the panel unmounts.
+    create.mutateAsync({ serviceId, startsAt, clientName, historical }).then(
+      () => resolveCard("confirmed", answer),
+      // onError above already shows it.
+      () => undefined,
+    );
   };
   const cancelProposal = () => {
+    resolveCard("cancelled");
     setExchanges(discardProposal);
     create.reset();
   };
   const restart = () => {
     // A question given back untouched goes away with its answer; new typing stays.
     setPrompt((current) => (current === last?.question ? "" : current));
+    resolveCard("cancelled");
     setExchanges([]);
     create.reset();
   };

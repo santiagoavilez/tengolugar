@@ -9,6 +9,7 @@ import {
   CreateBlockSchema,
   MarkAttendanceSchema,
   MarkReminderSentSchema,
+  ResolveCopilotAnswerSchema,
 } from "@acme/db";
 import { db } from "@acme/db/client";
 
@@ -64,7 +65,7 @@ export const createBookingRouter = () =>
     askSchedule: nonDemoProfessionalProcedure
       .input(z.object({ prompt: z.string().trim().min(1).max(500) }).strict())
       .mutation(({ ctx, input }) =>
-        agendaCopilot(
+        agendaCopilot.ask(
           {
             accountId: ctx.accountId,
             professionalId: ctx.professionalId,
@@ -72,6 +73,11 @@ export const createBookingRouter = () =>
           },
           input.prompt,
         ),
+      ),
+    resolveCopilotAnswer: nonDemoProfessionalProcedure
+      .input(ResolveCopilotAnswerSchema)
+      .mutation(({ ctx, input }) =>
+        agendaCopilot.resolve(ctx.accountId, input.usageId, input.resolution),
       ),
     day: professionalProcedure
       .input(BookingDaySchema)

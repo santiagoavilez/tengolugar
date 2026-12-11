@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgEnum,
@@ -20,6 +21,18 @@ export const agendaCopilotOutcome = pgEnum("agenda_copilot_outcome", [
   "failed",
 ]);
 
+/**
+ * What the professional did with a card the copilot proposed: "edited" means
+ * they changed the model's rows before confirming. Null: no card, or the
+ * conversation was left with the card open.
+ */
+export const agendaCopilotResolution = pgEnum("agenda_copilot_resolution", [
+  "confirmed",
+  "edited",
+  "cancelled",
+  "replaced",
+]);
+
 export const AgendaCopilotUsage = pgTable(
   "agenda_copilot_usage",
   {
@@ -33,6 +46,10 @@ export const AgendaCopilotUsage = pgTable(
     completionTokens: integer(),
     // Null on rows recorded before outcomes were tracked.
     outcome: agendaCopilotOutcome(),
+    resolution: agendaCopilotResolution(),
+    // True only when the writer returns usageId, so a card can report how it
+    // ended; older rows and older deployments count out of the discard rate.
+    tracked: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

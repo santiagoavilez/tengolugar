@@ -1,0 +1,1 @@
+ALTER TABLE "agenda_copilot_usage" ADD COLUMN "tracked" boolean DEFAULT false NOT NULL;
