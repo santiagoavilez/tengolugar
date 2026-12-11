@@ -170,18 +170,20 @@ export const createAgendaCopilotService = (deps: {
         ),
         traces &&
           bestEffort(
-            traces.record({
-              id: usageId,
-              accountId: caller.accountId,
-              promptVersion: COPILOT_PROMPT_VERSION,
-              ...maskTrace({
-                secret: traces.secret,
-                usageId,
-                prompt,
-                calls: toolCalls,
-                serviceNames,
-              }),
-            }),
+            // Async, so a masking error is logged like a write error.
+            (async () =>
+              traces.record({
+                id: usageId,
+                accountId: caller.accountId,
+                promptVersion: COPILOT_PROMPT_VERSION,
+                ...maskTrace({
+                  secret: traces.secret,
+                  usageId,
+                  prompt,
+                  calls: toolCalls,
+                  serviceNames,
+                }),
+              }))(),
             "Agenda copilot: could not record the trace",
           ),
       ]);

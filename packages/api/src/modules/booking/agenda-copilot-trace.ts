@@ -18,9 +18,10 @@ export interface TraceInput {
 }
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
-const PHONE = /\+?\d(?:[\s-]?\d){7,}/g;
-// Argument fields a name can reach; dates and times stay readable.
-const TEXT_FIELDS = new Set(["clientName", "serviceName"]);
+// Seven or more digits, however they are separated: "(11) 5555.1234".
+const PHONE = /\+?\(?\d(?:[\s.()-]*\d){6,}/g;
+// The only argument fields kept as written; any other text is masked.
+const READABLE_FIELDS = new Set(["date", "time"]);
 
 /**
  * Keeps only known words: anything else (a client name, a typo) becomes a
@@ -49,7 +50,7 @@ export function maskTrace(input: TraceInput) {
     try {
       return JSON.stringify(
         JSON.parse(json, (key, value: unknown) =>
-          TEXT_FIELDS.has(key) && typeof value === "string"
+          typeof value === "string" && !READABLE_FIELDS.has(key)
             ? maskText(value)
             : value,
         ),

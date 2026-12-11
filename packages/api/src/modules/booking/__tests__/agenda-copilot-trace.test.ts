@@ -99,6 +99,42 @@ describe("maskTrace", () => {
     expect(prompt).toContain("a las 15");
   });
 
+  it("replaces phones written with dots or parentheses", () => {
+    const { prompt } = maskTrace({
+      ...base,
+      prompt: "Agendame a las 15, tel (11) 5555.1234",
+      calls: [],
+    });
+
+    expect(prompt).not.toMatch(/5555|1234/);
+    expect(prompt).toContain("a las 15");
+  });
+
+  it("masks every argument except dates and times, even a field the tools do not define", () => {
+    const { calls } = maskTrace({
+      ...base,
+      prompt: "Agendame a Juan",
+      calls: [
+        {
+          name: "propose_appointment",
+          arguments: JSON.stringify({
+            clientName: "Juan",
+            note: "Juan Pérez",
+            date: "2026-12-12",
+            time: "15:00",
+          }),
+        },
+      ],
+    });
+
+    const args = JSON.parse(calls[0]?.arguments ?? "") as Record<
+      string,
+      string
+    >;
+    expect(args.note).toMatch(/^Cliente_[0-9a-f]{6} Cliente_[0-9a-f]{6}$/);
+    expect(args).toMatchObject({ date: "2026-12-12", time: "15:00" });
+  });
+
   it("keeps malformed tool arguments out of the trace", () => {
     const { calls } = maskTrace({
       ...base,

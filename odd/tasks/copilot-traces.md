@@ -22,3 +22,4 @@ Objective: keep a masked trace of every copilot model call for 30 days, so failu
 
 - L1 (2026-12-11, user): "Arrancá la slice 2 de observabilidad del copilot". Plan from memory `copilot-observability-slice2`.
 - L2 (2026-12-11, user): masking of prompts without a tool call → "Allowlist (Recomendado)".
+- L3 (2026-12-11): native review of T1-T2 (lenses risk, reliability) granted by the user, approved and acknowledged (lineage `review-e26acf99bde7a2ac`, boundary `8e4e7cc`). Advisories fixed right after: phones with dots or parentheses, arguments masked except `date`/`time` (a field the tools do not define is masked too), masking inside the best-effort write. Accepted: a run of 7+ digits (an ISO date, a long price) also reads `[telefono]`; a word in the vocabulary that is also a name (for example "Mar") stays readable.
