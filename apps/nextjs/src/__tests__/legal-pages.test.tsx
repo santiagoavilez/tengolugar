@@ -143,7 +143,7 @@ describe("agenda assistant (2026-12-09 update)", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /consultas al asistente durante 30 días para mejorarlo, con los nombres, teléfonos y emails de los clientes reemplazados/,
+        /Antes de guardarlas reemplazamos los teléfonos, los emails y los nombres de los clientes, salvo un nombre que también sea una palabra común de la agenda/,
       ),
     ).toBeInTheDocument();
     expect(

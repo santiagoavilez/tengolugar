@@ -95,8 +95,9 @@ export default function PrivacyPage() {
           OpenAI: procesa lo que el profesional escribe en el asistente de
           agenda, incluidos los nombres de sus clientes, para entender el pedido
           y proponer turnos. Guardamos esas consultas al asistente durante 30
-          días para mejorarlo, con los nombres, teléfonos y emails de los
-          clientes reemplazados.
+          días para mejorarlo. Antes de guardarlas reemplazamos los teléfonos,
+          los emails y los nombres de los clientes, salvo un nombre que también
+          sea una palabra común de la agenda (por ejemplo, un día de la semana).
         </li>
         <li>
           Servicios de notificaciones de los navegadores (Google, Apple, Mozilla
