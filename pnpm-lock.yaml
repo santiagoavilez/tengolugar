@@ -260,12 +260,18 @@ importers:
       '@types/web-push':
         specifier: ^3.6.4
         version: 3.6.4
+      dotenv-cli:
+        specifier: ^8.0.0
+        version: 8.0.0
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@1.21.7)
       prettier:
         specifier: 'catalog:'
         version: 3.9.10
+      tsx:
+        specifier: ^4.19.4
+        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

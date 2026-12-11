@@ -123,6 +123,7 @@ describe("env validation", () => {
     ["LLM_BASE_URL", "ftp://llm.example.test/v1"],
     ["LLM_REASONING_EFFORT", "minimal"],
     ["LLM_API_KEY", "   "],
+    ["COPILOT_TRACE_SECRET", "too-short"],
   ])("rejects an invalid %s when it is set", async (name, value) => {
     await expect(loadEnv({ ...BASE, [name]: value })).rejects.toThrow(
       "Invalid environment variables",

@@ -51,7 +51,7 @@ const NOT_A_NAME = new Set(
   ).split(" "),
 );
 
-const wordsOf = (text: string): string[] =>
+export const wordsOf = (text: string): string[] =>
   normalizeName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** True when the professional wrote this client name, not a model invention or another request word. */
@@ -182,7 +182,7 @@ export function isDayInPrompt(prompt: string, clientName: string) {
 }
 
 // Day-log words that are never a client: days, time words and fillers.
-const NOT_A_CLIENT = new Set([
+export const NOT_A_CLIENT = new Set([
   ...NOT_A_NAME,
   ...HOUR_WORDS,
   ...Object.keys(MINUTE_WORDS).flatMap(wordsOf),

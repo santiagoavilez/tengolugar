@@ -21,12 +21,14 @@
   "scripts": {
     "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "copilot:export-traces": "pnpm with-env tsx src/scripts/export-copilot-traces.ts",
     "dev": "tsc",
     "format": "prettier --check . --ignore-path ../../.gitignore",
     "lint": "eslint",
     "test": "vitest run",
     "test:integration": "vitest run -c vitest.integration.config.ts",
-    "typecheck": "tsc --noEmit --emitDeclarationOnly false"
+    "typecheck": "tsc --noEmit --emitDeclarationOnly false",
+    "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
     "@acme/db": "workspace:*",
@@ -45,8 +47,10 @@
     "@acme/tsconfig": "workspace:*",
     "@types/node": "^22.15.3",
     "@types/web-push": "^3.6.4",
+    "dotenv-cli": "^8.0.0",
     "eslint": "catalog:",
     "prettier": "catalog:",
+    "tsx": "^4.19.4",
     "typescript": "catalog:",
     "vitest": "^3.2.4"
   },

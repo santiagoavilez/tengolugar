@@ -60,6 +60,8 @@ Tests that need Postgres are `src/**/*.integration.test.ts`: excluded from `pnpm
 
 `schema/agenda-copilot-usage.ts` defines the RLS-enabled `agenda_copilot_usage` table, with a required account FK and an `(account_id, created_at)` index for monthly usage. It has no prompt or client fields. Missing provider token counts stay null. `resolution` (`agenda_copilot_resolution`, migration `0037`) is what the professional did with a proposal or day log card; null for other outcomes and for cards left open. `tracked` (migration `0038`, default false) is set true by the copilot service, which returns the card's `usageId`; older rows and rows from an older deployment stay false; only tracked cards count toward the discard rate.
 
+`schema/agenda-copilot-trace.ts` (migration `0039`, RLS enabled) stores one masked trace per copilot call: `id` is the usage row's id (no FK: the usage write is best effort), `accountId` (FK, cascade), the masked `prompt`, masked tool `calls` (jsonb) and `promptVersion`, indexed by `created_at` for the 30-day purge. The text arrives masked from the API (`maskTrace`); this table must never receive raw client text.
+
 ### WhatsApp verification tables
 
 `schema/phone-verification.ts` adds `phone_verification_code` (salted code hash, five-attempt counter, expiry/consumption and delivery time) and `phone_verification_proof` (opaque proof hash and ninety-day expiry). Both have restrictive account FKs and normalized phone checks. The code account/phone/time index supports the rolling paid-send budget; the proof account/phone/hash key supports scoped verification. Request and attempt serialization is owned by the API service/repository, not a client input.

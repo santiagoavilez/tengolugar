@@ -7,6 +7,10 @@ type Env = Partial<Record<string, string | undefined>>;
 export const isAgendaCopilotEnabled = (env: Env) =>
   env.AGENDA_COPILOT_ENABLED === "true";
 
+/** Traces stay off until a secret keys their client pseudonyms. */
+export const traceSecret = (env: Env) =>
+  env.COPILOT_TRACE_SECRET?.trim() ? env.COPILOT_TRACE_SECRET : undefined;
+
 let selector: SelectSchedule | undefined;
 
 /** Built on first use, so a disabled copilot never needs the LLM settings. */

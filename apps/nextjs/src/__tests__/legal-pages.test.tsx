@@ -134,10 +134,26 @@ describe("agenda assistant (2026-12-09 update)", () => {
       screen.getByText(/incluidos los nombres de sus clientes/),
     ).toBeInTheDocument();
   });
+
+  it("says masked assistant requests are kept 30 days to improve it", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.queryByText(/No guardamos ese texto/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Antes de guardarlas reemplazamos los teléfonos, los emails y los nombres de los clientes, salvo un nombre que también sea una palabra común de la agenda/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Las consultas al asistente se borran a los 30 días/),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("legal texts date", () => {
-  it("shows the 2026-12-09 update", () => {
-    expect(SITE.legalUpdatedAt).toBe("9 de diciembre de 2026");
+  it("shows the 2026-12-11 update", () => {
+    expect(SITE.legalUpdatedAt).toBe("11 de diciembre de 2026");
   });
 });

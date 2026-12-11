@@ -24,7 +24,9 @@ import {
 import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
-import { configuredAgendaSelector } from "./agenda-copilot-config";
+import { configuredAgendaSelector, traceSecret } from "./agenda-copilot-config";
+import { TRACE_RETENTION_MS } from "./agenda-copilot-trace";
+import { createAgendaCopilotTraceRepository } from "./agenda-copilot-trace.repository";
 import { createAgendaCopilotUsageRepository } from "./agenda-copilot-usage.repository";
 import { createAgendaCopilotService } from "./agenda-copilot.service";
 import { createBookingRepository } from "./booking.repository";
@@ -43,9 +45,22 @@ const booking = createBookingService({
   isDemoUser,
 });
 
+const copilotTraceSecret = traceSecret(process.env);
+const copilotTraces = createAgendaCopilotTraceRepository(db);
+
+/** Deletes copilot traces older than 30 days; run by the hourly cron. */
+export const purgeCopilotTraces = () =>
+  copilotTraces.deleteBefore(new Date(Date.now() - TRACE_RETENTION_MS));
+
 const agendaCopilot = createAgendaCopilotService({
   selector: configuredAgendaSelector,
   usage: createAgendaCopilotUsageRepository(db),
+  traces: copilotTraceSecret
+    ? {
+        secret: copilotTraceSecret,
+        record: copilotTraces.record,
+      }
+    : undefined,
   accounts: {
     timezoneOf: async (accountId) =>
       (await repository.findAccount(accountId))?.timezone,

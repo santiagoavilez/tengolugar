@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type OpenAI from "openai";
 
 const COPILOT_SYSTEM_PROMPT =
@@ -98,6 +99,12 @@ export const COPILOT_TOOLS = [
     },
   },
 ] satisfies OpenAI.Chat.Completions.ChatCompletionTool[];
+
+/** Changes whenever the instructions or tools change, so traces tell prompt versions apart. */
+export const COPILOT_PROMPT_VERSION = createHash("sha256")
+  .update(JSON.stringify([COPILOT_SYSTEM_PROMPT, COPILOT_TOOLS]))
+  .digest("hex")
+  .slice(0, 12);
 
 export function buildCopilotMessages({
   history,

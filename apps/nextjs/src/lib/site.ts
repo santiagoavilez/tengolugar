@@ -25,5 +25,5 @@ export const SITE = {
   monthlyPrice: "20.000",
   founder,
   /** Date of the current terms and privacy texts. */
-  legalUpdatedAt: "9 de diciembre de 2026",
+  legalUpdatedAt: "11 de diciembre de 2026",
 } as const;
