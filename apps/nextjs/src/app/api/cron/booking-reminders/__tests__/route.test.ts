@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   expireWaitlist: vi.fn(),
   purgeRateLimits: vi.fn(),
   retryPhotoDeletions: vi.fn(),
+  purgeCopilotTraces: vi.fn(),
 }));
 
 const sentry = vi.hoisted(() => ({
@@ -45,6 +46,7 @@ describe("booking reminders cron", () => {
     api.expireWaitlist.mockResolvedValue(4);
     api.purgeRateLimits.mockResolvedValue(7);
     api.retryPhotoDeletions.mockResolvedValue({ deleted: 5, stopped: false });
+    api.purgeCopilotTraces.mockResolvedValue(6);
     sentry.withMonitor.mockImplementation((_slug, run: () => unknown) => run());
     env.NEXT_PUBLIC_VERCEL_ENV = undefined;
   });
@@ -143,6 +145,23 @@ describe("booking reminders cron", () => {
     );
   });
 
+  it("still answers when the copilot trace purge rejects", async () => {
+    const error = new Error("db down");
+    api.purgeCopilotTraces.mockRejectedValueOnce(error);
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sent: 2,
+      copilotTracesPurged: null,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "cron copilot trace purge failed",
+      error,
+    );
+  });
+
   it("returns the reminder, waitlist, purge and photo counts on success", async () => {
     const response = await GET(request);
 
@@ -154,6 +173,7 @@ describe("booking reminders cron", () => {
       unconfirmed: 1,
       waitlistExpired: 4,
       rateLimitsPurged: 7,
+      copilotTracesPurged: 6,
       photosDeleted: { deleted: 5, stopped: false },
     });
   });

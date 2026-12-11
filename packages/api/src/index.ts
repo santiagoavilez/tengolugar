@@ -6,6 +6,7 @@ import {
   runDepositHoldJob,
   sendDueReminders,
 } from "./modules/booking-reminder/booking-reminder.router";
+import { purgeCopilotTraces } from "./modules/booking/booking.router";
 import { resetDemo } from "./modules/demo/demo.router";
 import { openDepositProof } from "./modules/deposit/deposit.router";
 import { pruneDepositProofs } from "./modules/deposit/prune-deposit-proofs";
@@ -50,6 +51,7 @@ export {
   openClientDepositProof,
   openDepositProof,
   pruneDepositProofs,
+  purgeCopilotTraces,
   purgeRateLimits,
   resetDemo,
   retryPhotoDeletions,

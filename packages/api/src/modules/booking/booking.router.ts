@@ -45,13 +45,20 @@ const booking = createBookingService({
 });
 
 const copilotTraceSecret = traceSecret(process.env);
+const copilotTraces = createAgendaCopilotTraceRepository(db);
+const TRACE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Deletes copilot traces older than 30 days; run by the hourly cron. */
+export const purgeCopilotTraces = () =>
+  copilotTraces.deleteBefore(new Date(Date.now() - TRACE_RETENTION_MS));
+
 const agendaCopilot = createAgendaCopilotService({
   selector: configuredAgendaSelector,
   usage: createAgendaCopilotUsageRepository(db),
   traces: copilotTraceSecret
     ? {
         secret: copilotTraceSecret,
-        record: createAgendaCopilotTraceRepository(db).record,
+        record: copilotTraces.record,
       }
     : undefined,
   accounts: {

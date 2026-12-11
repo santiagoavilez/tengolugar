@@ -39,4 +39,31 @@ describe("agenda copilot trace repository", () => {
       { ...entry, createdAt: expect.any(Date) },
     ]);
   });
+
+  it("deletes traces created before the cutoff, of every account", async () => {
+    const { id: a } = await seedAccount("a");
+    const { id: b } = await seedAccount("b");
+    const trace = (accountId: string, createdAt: Date) => ({
+      id: crypto.randomUUID(),
+      accountId,
+      prompt: "agenda",
+      calls: [],
+      promptVersion: "0123456789ab",
+      createdAt,
+    });
+    const cutoff = new Date("2026-03-01T00:00:00Z");
+    const kept = trace(a, cutoff);
+    await testDb()
+      .insert(AgendaCopilotTrace)
+      .values([
+        trace(a, new Date("2026-02-28T23:59:59Z")),
+        trace(b, new Date("2026-01-01T00:00:00Z")),
+        kept,
+      ]);
+
+    expect(await repo().deleteBefore(cutoff)).toBe(2);
+    expect(
+      (await testDb().select().from(AgendaCopilotTrace)).map(({ id }) => id),
+    ).toEqual([kept.id]);
+  });
 });

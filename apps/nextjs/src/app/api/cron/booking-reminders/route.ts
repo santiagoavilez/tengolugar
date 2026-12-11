@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 
 import {
   expireWaitlist,
+  purgeCopilotTraces,
   purgeRateLimits,
   retryPhotoDeletions,
   sendDueReminders,
@@ -71,6 +72,10 @@ async function runReminders() {
   const waitlistExpired = await expireWaitlist().catch(
     reportedAsNull("cron waitlist expiry failed"),
   );
+  // Masked traces are kept 30 days (odd/tasks/copilot-traces.md).
+  const copilotTracesPurged = await purgeCopilotTraces().catch(
+    reportedAsNull("cron copilot trace purge failed"),
+  );
   // Last: a slow storage call must not delay the reminders.
   const photosDeleted = await retryPhotoDeletions().catch(
     reportedAsNull("cron photo deletion retry failed"),
@@ -79,6 +84,7 @@ async function runReminders() {
     ...reminders,
     waitlistExpired,
     rateLimitsPurged,
+    copilotTracesPurged,
     photosDeleted,
   };
   console.info("cron booking-reminders", JSON.stringify(summary));
