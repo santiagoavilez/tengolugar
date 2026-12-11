@@ -52,6 +52,18 @@ Null means the conversation was left with the card open. The update is scoped to
 
 The admin-only **Copiloto (mes)** column next to **WhatsApp (mes)** shows calls and reported tokens for each account in the current UTC calendar month. Total tokens are prompt plus completion; cached prompt tokens are already part of the prompt total. There is no USD estimate. Each account gets `COPILOT_MONTHLY_CAP` (200, in `@acme/db` with `COPILOT_CAP_MESSAGE`) model calls per UTC calendar month, counted from `agenda_copilot_usage`: the 201st request is refused before the model with `TOO_MANY_REQUESTS` and «Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.», which the sheet shows as the answer; any other error, the per-user rate limit included, keeps the generic «No se pudo consultar el asistente». Requests turned down locally as off-topic write no row and do not count.
 
+### Masked traces and draft eval samples
+
+With `COPILOT_TRACE_SECRET` set (32 or more characters), every metered call also writes a masked trace to `agenda_copilot_trace` (migration `0039`): the request and the model's tool calls with each client name replaced by a `Cliente_xxxxxx` pseudonym and phones and emails replaced by `[telefono]` and `[email]`, plus the prompt version. The hourly cron deletes traces older than 30 days. Masking rules: `packages/api/CLAUDE.md`, "Agenda copilot".
+
+To turn the failures into live-eval cases, export the traces whose call was not resolved (`clarify`, `off_topic`, `failed`) or whose card was discarded (`cancelled`, `replaced`, `edited`), oldest first, from every account:
+
+```bash
+POSTGRES_URL=<database url> pnpm copilot:export-traces > copilot-drafts.ts
+```
+
+Without `POSTGRES_URL` in the command, the script reads the one in the root `.env`. It prints one draft `SAMPLES` entry per trace, with the date, outcome, resolution, prompt version and tool calls as comments, and `check: () => false`. A draft is not a test yet: rename each pseudonym to a made-up name, move its dates to the eval's today (2026-11-01), write the check, and add it to `agenda-copilot.live.test.ts` only after reviewing it. Do not commit the export file.
+
 ## Verify
 
 Run deterministic API and UI cases without a model or Clerk account:

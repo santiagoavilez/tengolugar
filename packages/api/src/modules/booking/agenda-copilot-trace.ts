@@ -17,6 +17,9 @@ export interface TraceInput {
   serviceNames: string[];
 }
 
+/** How long a trace is kept: the cron purges older ones, the export reads this window. */
+export const TRACE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
 // Seven or more digits, however they are separated: "(11) 5555.1234", "11–5555–1234".
 const PHONE = /\+?\(?\d(?:[\s.()/\p{Pd}−]*\d){6,}/gu;

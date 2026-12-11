@@ -25,6 +25,7 @@ import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
 import { configuredAgendaSelector, traceSecret } from "./agenda-copilot-config";
+import { TRACE_RETENTION_MS } from "./agenda-copilot-trace";
 import { createAgendaCopilotTraceRepository } from "./agenda-copilot-trace.repository";
 import { createAgendaCopilotUsageRepository } from "./agenda-copilot-usage.repository";
 import { createAgendaCopilotService } from "./agenda-copilot.service";
@@ -46,7 +47,6 @@ const booking = createBookingService({
 
 const copilotTraceSecret = traceSecret(process.env);
 const copilotTraces = createAgendaCopilotTraceRepository(db);
-const TRACE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Deletes copilot traces older than 30 days; run by the hourly cron. */
 export const purgeCopilotTraces = () =>

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { AgendaCopilotTrace } from "@acme/db";
+import { AgendaCopilotTrace, AgendaCopilotUsage } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
@@ -65,5 +65,75 @@ describe("agenda copilot trace repository", () => {
     expect(
       (await testDb().select().from(AgendaCopilotTrace)).map(({ id }) => id),
     ).toEqual([kept.id]);
+  });
+
+  it("lists unresolved and discarded traces since a date, oldest first", async () => {
+    const { id: a } = await seedAccount("a");
+    const { id: b } = await seedAccount("b");
+    const since = new Date("2026-03-01T00:00:00Z");
+    const call = async (
+      accountId: string,
+      createdAt: Date,
+      usage: Partial<typeof AgendaCopilotUsage.$inferInsert> | null,
+    ) => {
+      const id = crypto.randomUUID();
+      if (usage)
+        await testDb()
+          .insert(AgendaCopilotUsage)
+          .values({ id, accountId, model: "test-model", ...usage });
+      await testDb()
+        .insert(AgendaCopilotTrace)
+        .values({
+          id,
+          accountId,
+          prompt: `prompt ${id}`,
+          calls: [],
+          promptVersion: "0123456789ab",
+          createdAt,
+        });
+      return id;
+    };
+    const day = (n: number) => new Date(Date.UTC(2026, 2, n));
+
+    const failed = await call(a, day(5), { outcome: "failed" });
+    const clarify = await call(b, day(2), { outcome: "clarify" });
+    const offTopic = await call(a, day(3), { outcome: "off_topic" });
+    const cancelled = await call(b, day(4), {
+      outcome: "proposal",
+      resolution: "cancelled",
+    });
+    const replaced = await call(a, day(6), {
+      outcome: "day_log",
+      resolution: "replaced",
+    });
+    const edited = await call(b, day(7), {
+      outcome: "day_log",
+      resolution: "edited",
+    });
+    await call(a, day(8), { outcome: "proposal", resolution: "confirmed" });
+    await call(a, day(9), { outcome: "proposal" });
+    await call(a, day(10), { outcome: "schedule" });
+    await call(a, day(11), null);
+    await call(a, new Date("2026-02-28T23:59:59Z"), { outcome: "failed" });
+
+    const rows = await repo().listForReview(since);
+
+    expect(rows.map(({ id }) => id)).toEqual([
+      clarify,
+      offTopic,
+      cancelled,
+      failed,
+      replaced,
+      edited,
+    ]);
+    expect(rows[0]).toEqual({
+      id: clarify,
+      prompt: `prompt ${clarify}`,
+      calls: [],
+      promptVersion: "0123456789ab",
+      createdAt: day(2),
+      outcome: "clarify",
+      resolution: null,
+    });
   });
 });

@@ -53,3 +53,6 @@ dist/
 # e2e
 apps/nextjs/e2e/screenshots/
 
+
+# copilot trace export (pnpm copilot:export-traces)
+copilot-drafts.ts
