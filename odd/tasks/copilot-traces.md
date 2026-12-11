@@ -1,0 +1,24 @@
+# Copilot traces (observability slice 2)
+
+Objective: keep a masked trace of every copilot model call for 30 days, so failures and discarded cards become live-eval samples without client names, phones or emails ever stored raw. Branch: `feat/copilot-traces`. Delivery: ask-on-risk. Test runner: Vitest (`pnpm test`, `pnpm test:integration`).
+
+## Specs
+
+- **S1 — Masking before any write.** Plan (agreed 2026-12-10): "HMAC pseudonyms `Cliente_xxx` keyed by a server secret + `usageId` + normalized name (stable within a trace, not linkable across traces); regex for phones and emails." Decision L2: "Allowlist": only known vocabulary is kept (agenda verbs, days, numbers, times, fillers, the account's service names); every other word becomes `Cliente_xxx`, in the prompt and in the tool call arguments (`clientName`, `serviceName`). Phones and emails are replaced before word masking.
+- **S2 — One trace per metered call.** Table `agenda_copilot_trace` (accountId-scoped, RLS like the other tables, keyed by `usageId`): masked prompt, masked tool calls, `promptVersion` (hash of the system prompt), created at. Outcome and resolution are read from `agenda_copilot_usage` by `usageId`. Every metered call is stored, not only failures. A write failure never breaks the answer. Without the secret (`COPILOT_TRACE_SECRET`) nothing is stored.
+- **S3 — 30-day retention.** Traces older than 30 days are deleted by an existing cron.
+- **S4 — Export.** "`pnpm copilot:export-traces`: failed/discarded traces → draft Samples for `agenda-copilot.live.test.ts`, reviewed by the user before adding."
+- **S5 — Privacy and docs.** "Privacy policy update (`/privacidad`): masked copilot queries kept 30 days to improve the assistant." `docs/agenda-copilot-local.md`, `packages/api/CLAUDE.md`, `.env.example` stay accurate.
+
+## Tasks
+
+- [x] T1 — S1 — inline — pure masking function with unit tests (`agenda-copilot-trace.ts`; RED: module missing; GREEN 6/6, booking suite 361 passed).
+- [ ] T2 — S2 — inline — migration, repository, service wiring, env. Risk: item 1 (new migration), item 2 (privacy of stored text).
+- [ ] T3 — S3 — inline — purge in the cron.
+- [ ] T4 — S4 — inline — export script.
+- [ ] T5 — S5 — inline — `/privacidad` and docs.
+
+## Log
+
+- L1 (2026-12-11, user): "Arrancá la slice 2 de observabilidad del copilot". Plan from memory `copilot-observability-slice2`.
+- L2 (2026-12-11, user): masking of prompts without a tool call → "Allowlist (Recomendado)".
