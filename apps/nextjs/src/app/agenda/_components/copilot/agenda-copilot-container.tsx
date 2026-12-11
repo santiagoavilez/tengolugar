@@ -39,17 +39,14 @@ const rowProblem = (row: DayLogRow) => {
   return undefined;
 };
 
-/** True when the professional changed what the copilot proposed; a phone is theirs to add. */
-const wasCorrected = (log: EditableDayLog) =>
-  log.rows.length !== log.proposedRows.length ||
-  log.rows.some((row, index) => {
-    const proposed = log.proposedRows[index];
-    return (
-      row.clientName.trim() !== proposed?.clientName.trim() ||
-      row.time !== proposed.time ||
-      row.serviceId !== proposed.serviceId
-    );
-  });
+/** True when a row differs from what the copilot proposed; a phone is theirs to add. */
+const differs = (
+  row: DayLogRow,
+  proposed: EditableDayLog["proposedRows"][number] | undefined,
+) =>
+  row.clientName.trim() !== proposed?.clientName.trim() ||
+  row.time !== proposed.time ||
+  row.serviceId !== proposed.serviceId;
 
 /** Owns the draft, the conversation and both requests; only Confirmar writes. */
 export function AgendaCopilotContainer() {
@@ -177,9 +174,10 @@ export function AgendaCopilotContainer() {
     );
   };
   const confirmDayLog = async (log: EditableDayLog) => {
-    // Judged on the rows as sent, before failed ones replace them, and kept
-    // across retries: the card is reported once, when its last row is saved.
-    const edited = log.edited || wasCorrected(log);
+    // Kept across retries, since the card is reported once its last row is
+    // saved. A removed row counts; a changed one only once it saves, so an
+    // edit that failed and was undone does not.
+    let edited = log.edited || log.rows.length !== log.proposedRows.length;
     setLogging(true);
     let saved = log.saved;
     let overlaps = false;
@@ -210,6 +208,7 @@ export function AgendaCopilotContainer() {
         if (booking.status === "confirmed")
           await markDone.mutateAsync({ id: booking.id, status: "completed" });
         saved += 1;
+        edited ||= differs(row, log.proposedRows[index]);
         overlaps ||= booking.overlapWarning;
       } catch (error) {
         keep(errorMessage(error as Parameters<typeof errorMessage>[0]));
@@ -227,6 +226,9 @@ export function AgendaCopilotContainer() {
         : { kind: "logged", count: saved },
     );
     // Before the refresh, which can outlive the panel.
+    // shortcut: a log that saved some rows and failed others after the
+    // professional left the agenda is never reported (the card is gone, so it
+    // stays unresolved, not edited); report on unmount if it shows in the data.
     if (failed.length === 0) resolveCard(edited ? "edited" : "confirmed", log);
     if (saved !== log.saved) await refresh();
   };

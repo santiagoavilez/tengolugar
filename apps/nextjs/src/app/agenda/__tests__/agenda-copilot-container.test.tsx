@@ -1045,3 +1045,31 @@ it("reports a confirmed proposal even when the copilot unmounts while it saves",
     }),
   );
 });
+
+it("reports a day log as confirmed when a change that never saved was undone", async () => {
+  askSchedule.mockResolvedValue({
+    ...dayLog,
+    usageId,
+    rows: [{ clientName: "Juan", time: "10:00", serviceId: "service-1" }],
+  });
+  renderCopilot();
+  ask("Hoy hice a Juan a las 10");
+  fireEvent.change(await screen.findByLabelText("Cliente 1"), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Ingresá el nombre del cliente",
+  );
+
+  fireEvent.change(screen.getByLabelText("Cliente 1"), {
+    target: { value: "Juan" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  await screen.findByText(/Listo, registré 1 turno/);
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "confirmed",
+  });
+});

@@ -43,7 +43,7 @@ A `proposal` or `day_log` answer carries `usageId`, the id of its usage row (cho
 - `confirmed`: a proposal saved with Confirmar, or a day log saved as the copilot wrote it (a phone added does not count as a change).
 - `edited`: a day log saved after its client, time or service was changed, or a row removed. A day log that saved some rows and was then cancelled or asked over is `edited` too: the professional dropped the rest.
 
-A proposal is reported once it is saved, and a day log once its last row is: a failed save leaves the card open, so it can still end `cancelled` or `replaced`, and a correction made while retrying failed rows still counts. A confirmation is reported even if the professional leaves the agenda while it saves.
+A proposal is reported once it is saved, and a day log once its last row is: a failed save leaves the card open, so it can still end `cancelled` or `replaced`, and a correction made while retrying failed rows still counts. A changed row counts only once it saves: a change that failed and was undone before saving does not. A day log that saved some rows and failed others after the professional left the agenda is not reported and stays unresolved. A confirmation is reported even if the professional leaves the agenda while it saves. A confirmation is reported even if the professional leaves the agenda while it saves.
 
 - `cancelled`: Cancelar, or "Nueva conversación" with the card open.
 - `replaced`: a new question sent with the card open, usually the same request reworded.
