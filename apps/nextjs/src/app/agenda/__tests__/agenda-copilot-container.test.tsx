@@ -959,3 +959,89 @@ it("reports an untouched day log as confirmed even when the model padded a name"
     resolution: "confirmed",
   });
 });
+
+it("reports a day log once, as edited, when a row fixed after a partial save completes it", async () => {
+  askSchedule.mockResolvedValue({ ...dayLog, usageId });
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Elegí el servicio",
+  );
+  expect(resolveCopilotAnswer).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText("Servicio de Ana"), {
+    target: { value: "service-2" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  await screen.findByText("Listo, registré 3 turnos realizados.");
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "edited",
+  });
+});
+
+it("reports a day log retried untouched after a failed row as confirmed", async () => {
+  askSchedule.mockResolvedValue({
+    ...dayLog,
+    usageId,
+    rows: dayLog.rows.map((row) => ({ ...row, serviceId: "service-1" })),
+  });
+  createAppointment
+    .mockResolvedValueOnce({ overlapWarning: false })
+    .mockRejectedValueOnce(new Error("Se cortó la conexión"));
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+  await screen.findByText("Se cortó la conexión");
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+  await screen.findByText("Listo, registré 3 turnos realizados.");
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "confirmed",
+  });
+});
+
+it("reports a day log cancelled after a partial save as edited", async () => {
+  askSchedule.mockResolvedValue({ ...dayLog, usageId });
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Elegí el servicio",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+      usageId,
+      resolution: "edited",
+    }),
+  );
+});
+
+it("reports a confirmed proposal even when the copilot unmounts while it saves", async () => {
+  askSchedule.mockResolvedValue({ ...draft, usageId });
+  let save = (_: { overlapWarning: boolean }) => undefined as void;
+  createAppointment.mockReturnValue(
+    new Promise((resolve) => {
+      save = resolve;
+    }),
+  );
+  fireEvent.click(await renderDraft());
+  await waitFor(() => expect(createAppointment).toHaveBeenCalledOnce());
+
+  cleanup();
+  save({ overlapWarning: false });
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+      usageId,
+      resolution: "confirmed",
+    }),
+  );
+});

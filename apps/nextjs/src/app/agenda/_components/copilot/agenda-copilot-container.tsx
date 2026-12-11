@@ -88,9 +88,17 @@ export function AgendaCopilotContainer() {
     answer = last?.answer,
   ) => {
     if (answer?.kind !== "proposal" && answer?.kind !== "day_log") return;
+    // A day log left after saving some rows dropped the rest: a correction.
+    const partlySaved =
+      answer.kind === "day_log" &&
+      answer.saved > 0 &&
+      (resolution === "cancelled" || resolution === "replaced");
     // Missing when the provider reported no usage, so nothing was metered.
     if (!("usageId" in answer)) return;
-    report.mutate({ usageId: answer.usageId, resolution });
+    report.mutate({
+      usageId: answer.usageId,
+      resolution: partlySaved ? "edited" : resolution,
+    });
   };
   const [logging, setLogging] = useState(false);
   const create = useMutation(
@@ -150,6 +158,7 @@ export function AgendaCopilotContainer() {
                   rows: answer.rows.map((row) => ({ ...row, clientPhone: "" })),
                   saved: 0,
                   proposedRows: answer.rows,
+                  edited: false,
                 }
               : answer,
           );
@@ -168,17 +177,25 @@ export function AgendaCopilotContainer() {
     );
   };
   const confirmDayLog = async (log: EditableDayLog) => {
-    // Judged on the rows as sent, before failed ones replace them.
-    const resolution = wasCorrected(log) ? "edited" : "confirmed";
+    // Judged on the rows as sent, before failed ones replace them, and kept
+    // across retries: the card is reported once, when its last row is saved.
+    const edited = log.edited || wasCorrected(log);
     setLogging(true);
     let saved = log.saved;
     let overlaps = false;
     const failed: DayLogRow[] = [];
+    // The proposed row of each failed one, so a retry compares like with like.
+    const failedProposed: EditableDayLog["proposedRows"] = [];
     // One at a time: each row is its own save, and a failure keeps only that row.
-    for (const row of log.rows) {
+    for (const [index, row] of log.rows.entries()) {
+      const keep = (error: string | undefined) => {
+        failed.push({ ...row, error });
+        const proposed = log.proposedRows[index];
+        if (proposed) failedProposed.push(proposed);
+      };
       const problem = rowProblem(row);
       if (problem || !row.serviceId) {
-        failed.push({ ...row, error: problem });
+        keep(problem);
         continue;
       }
       try {
@@ -195,10 +212,7 @@ export function AgendaCopilotContainer() {
         saved += 1;
         overlaps ||= booking.overlapWarning;
       } catch (error) {
-        failed.push({
-          ...row,
-          error: errorMessage(error as Parameters<typeof errorMessage>[0]),
-        });
+        keep(errorMessage(error as Parameters<typeof errorMessage>[0]));
       }
     }
     setLogging(false);
@@ -209,13 +223,12 @@ export function AgendaCopilotContainer() {
       );
     answerLast(
       failed.length > 0
-        ? { ...log, rows: failed, saved }
+        ? { ...log, rows: failed, proposedRows: failedProposed, saved, edited }
         : { kind: "logged", count: saved },
     );
-    if (saved === log.saved) return;
-    // Reported once something is saved, so a log that failed can still end cancelled.
-    resolveCard(resolution, log);
-    await refresh();
+    // Before the refresh, which can outlive the panel.
+    if (failed.length === 0) resolveCard(edited ? "edited" : "confirmed", log);
+    if (saved !== log.saved) await refresh();
   };
   const editDayLog = (rows: DayLogRow[]) =>
     updateLastAnswer((answer) =>
@@ -230,10 +243,12 @@ export function AgendaCopilotContainer() {
     if (last?.answer?.kind !== "proposal") return;
     const answer = last.answer;
     const { serviceId, startsAt, clientName, historical } = answer.proposal;
-    // Only a saved turn counts: a failed save can still end cancelled.
-    create.mutate(
-      { serviceId, startsAt, clientName, historical },
-      { onSuccess: () => resolveCard("confirmed", answer) },
+    // Only a saved turn counts: a failed save can still end cancelled. Not a
+    // per-call onSuccess: TanStack skips it once the panel unmounts.
+    create.mutateAsync({ serviceId, startsAt, clientName, historical }).then(
+      () => resolveCard("confirmed", answer),
+      // onError above already shows it.
+      () => undefined,
     );
   };
   const cancelProposal = () => {

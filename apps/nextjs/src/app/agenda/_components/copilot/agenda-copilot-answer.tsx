@@ -17,12 +17,14 @@ export type DayLogRow = DayLog["rows"][number] & {
 };
 /**
  * The rows still to save, how many earlier confirmations already saved, and
- * the rows as the copilot proposed them (to tell a corrected log apart).
+ * the proposed rows matching the rows still to save (to tell a corrected log
+ * apart), and whether an earlier confirmation already sent corrected rows.
  */
 export type EditableDayLog = Omit<DayLog, "rows"> & {
   rows: DayLogRow[];
   saved: number;
   proposedRows: DayLog["rows"];
+  edited: boolean;
 };
 
 export interface CopilotExchange {
