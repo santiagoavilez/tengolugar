@@ -18,14 +18,14 @@ export const maxDuration = 300;
 // A stalled cleanup must leave the cron time to send reminders.
 const PURGE_BUDGET_MS = 5000;
 
-async function purgeWithinBudget() {
+async function purgeWithinBudget(purge: () => Promise<number>, what: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      purgeRateLimits(),
+      purge(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("Rate limit purge timed out")),
+          () => reject(new Error(`${what} purge timed out`)),
           PURGE_BUDGET_MS,
         );
       }),
@@ -64,17 +64,20 @@ const reportedAsNull = (label: string) => (error: unknown) => {
 };
 
 async function runReminders() {
-  const rateLimitsPurged = await purgeWithinBudget().catch(
-    reportedAsNull("cron rate limit purge failed"),
-  );
+  const rateLimitsPurged = await purgeWithinBudget(
+    purgeRateLimits,
+    "Rate limit",
+  ).catch(reportedAsNull("cron rate limit purge failed"));
+  // Masked traces are kept 30 days (odd/tasks/copilot-traces.md): before the
+  // reminders, so a failing reminder run cannot keep them longer.
+  const copilotTracesPurged = await purgeWithinBudget(
+    purgeCopilotTraces,
+    "Copilot trace",
+  ).catch(reportedAsNull("cron copilot trace purge failed"));
   const reminders = await sendDueReminders();
   // A waitlist failure must not hide (or fail) the reminders already sent.
   const waitlistExpired = await expireWaitlist().catch(
     reportedAsNull("cron waitlist expiry failed"),
-  );
-  // Masked traces are kept 30 days (odd/tasks/copilot-traces.md).
-  const copilotTracesPurged = await purgeCopilotTraces().catch(
-    reportedAsNull("cron copilot trace purge failed"),
   );
   // Last: a slow storage call must not delay the reminders.
   const photosDeleted = await retryPhotoDeletions().catch(

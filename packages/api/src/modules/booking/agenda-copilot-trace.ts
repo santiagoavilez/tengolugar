@@ -18,21 +18,62 @@ export interface TraceInput {
 }
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
-// Seven or more digits, however they are separated: "(11) 5555.1234".
-const PHONE = /\+?\(?\d(?:[\s.()-]*\d){6,}/g;
-// The only argument fields kept as written; any other text is masked.
-const READABLE_FIELDS = new Set(["date", "time"]);
+// Seven or more digits, however they are separated: "(11) 5555.1234", "11–5555–1234".
+const PHONE = /\+?\(?\d(?:[\s.()/\p{Pd}−]*\d){6,}/gu;
+// Date and time arguments are kept only when they are exactly that.
+const READABLE = {
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  time: /^\d{2}:\d{2}$/,
+} as Record<string, RegExp | undefined>;
+// What the tools define (COPILOT_TOOLS); anything else the model invents is masked.
+const TOOL_NAMES = new Set([
+  "get_schedule",
+  "propose_appointment",
+  "propose_day_log",
+]);
+const FIELD_NAMES = new Set([
+  "clientName",
+  "date",
+  "time",
+  "serviceName",
+  "entries",
+]);
+
+const parse = (json: string): unknown => {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+};
+
+// Every clientName value in the parsed arguments.
+const clientNames = (value: unknown): string[] => {
+  if (Array.isArray(value)) return value.flatMap(clientNames);
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, field]) =>
+    key === "clientName" && typeof field === "string"
+      ? [field]
+      : clientNames(field),
+  );
+};
 
 /**
  * Keeps only known words: anything else (a client name, a typo) becomes a
- * pseudonym stable within this trace and unlinkable across traces.
+ * pseudonym stable within this trace and unlinkable across traces. A word the
+ * model used as a client name is masked even when it is an agenda word
+ * ("Domingo").
  */
 export function maskTrace(input: TraceInput) {
-  const known = new Set([
-    ...NOT_A_CLIENT,
-    ...wordsOf(LOOKUP_WORDS),
-    ...input.serviceNames.flatMap(wordsOf),
-  ]);
+  const parsed = input.calls.map((call) => parse(call.arguments));
+  const names = new Set(parsed.flatMap(clientNames).flatMap(wordsOf));
+  const known = new Set(
+    [
+      ...NOT_A_CLIENT,
+      ...wordsOf(LOOKUP_WORDS),
+      ...input.serviceNames.flatMap(wordsOf),
+    ].filter((word) => !names.has(word)),
+  );
   const pseudonym = (word: string) =>
     `Cliente_${createHmac("sha256", input.secret)
       .update(`${input.usageId}:${word}`)
@@ -46,26 +87,30 @@ export function maskTrace(input: TraceInput) {
         const [normalized = ""] = wordsOf(word);
         return known.has(normalized) ? word : pseudonym(normalized);
       });
-  const maskArguments = (json: string) => {
-    try {
-      return JSON.stringify(
-        JSON.parse(json, (key, value: unknown) =>
-          typeof value === "string" && !READABLE_FIELDS.has(key)
-            ? maskText(value)
-            : value,
-        ),
+  const maskValue = (value: unknown, key: string): unknown => {
+    if (typeof value === "string")
+      return READABLE[key]?.test(value) ? value : maskText(value);
+    if (Array.isArray(value)) return value.map((item) => maskValue(item, key));
+    if (typeof value === "object" && value !== null)
+      return Object.fromEntries(
+        Object.entries(value).map(([field, item]) => [
+          FIELD_NAMES.has(field) ? field : maskText(field),
+          maskValue(item, field),
+        ]),
       );
-    } catch {
-      // Unparseable arguments could carry anything raw.
-      return null;
-    }
+    // No tool takes a number: one here could be a phone.
+    return typeof value === "number" ? null : value;
   };
 
   return {
     prompt: maskText(input.prompt),
-    calls: input.calls.map((call) => ({
-      name: call.name,
-      arguments: maskArguments(call.arguments),
+    calls: input.calls.map((call, index) => ({
+      name: TOOL_NAMES.has(call.name) ? call.name : "[desconocida]",
+      // Unparseable arguments could carry anything raw.
+      arguments:
+        parsed[index] === undefined
+          ? null
+          : JSON.stringify(maskValue(parsed[index], "")),
     })),
   };
 }
