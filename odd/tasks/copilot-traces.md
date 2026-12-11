@@ -13,7 +13,7 @@ Objective: keep a masked trace of every copilot model call for 30 days, so failu
 ## Tasks
 
 - [x] T1 — S1 — inline — pure masking function with unit tests (`agenda-copilot-trace.ts`; RED: module missing; GREEN 6/6, booking suite 361 passed).
-- [ ] T2 — S2 — inline — migration, repository, service wiring, env. Risk: item 1 (new migration), item 2 (privacy of stored text).
+- [x] T2 — S2 — inline — migration `0039`, repository, service wiring, env (RED: 3 service tests; GREEN: booking suite 365, trace + usage integration 6/6, env test 21). Risk: item 1 (new migration), item 2 (privacy of stored text).
 - [ ] T3 — S3 — inline — purge in the cron.
 - [ ] T4 — S4 — inline — export script.
 - [ ] T5 — S5 — inline — `/privacidad` and docs.

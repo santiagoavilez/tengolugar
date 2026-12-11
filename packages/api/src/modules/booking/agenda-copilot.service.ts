@@ -7,7 +7,10 @@ import type {
   ScheduleModelUsage,
   SelectSchedule,
 } from "./agenda-copilot";
+import type { TraceInput } from "./agenda-copilot-trace";
 import { createAgendaCopilot, OFF_TOPIC } from "./agenda-copilot";
+import { COPILOT_PROMPT_VERSION } from "./agenda-copilot-messages";
+import { maskTrace } from "./agenda-copilot-trace";
 
 const unavailable = () =>
   new TRPCError({
@@ -44,6 +47,18 @@ interface UsagePort {
   countCalls: (accountId: string, from: Date, to: Date) => Promise<number>;
 }
 
+interface TracesPort {
+  /** Keys the pseudonyms of client names. */
+  secret: string;
+  record: (
+    entry: ReturnType<typeof maskTrace> & {
+      id: string;
+      accountId: string;
+      promptVersion: string;
+    },
+  ) => Promise<void>;
+}
+
 /** Metering is best effort: the answer never waits longer than this for it. */
 const RECORD_TIMEOUT_MS = 1_000;
 
@@ -57,27 +72,21 @@ const errorKind = (error: unknown) => {
   return typeof code === "string" ? `${error.name} ${code}` : error.name;
 };
 
-const recordUsage = async (
-  usagePort: UsagePort,
-  entry: Parameters<UsagePort["record"]>[0],
-) => {
+/** Waits at most RECORD_TIMEOUT_MS for a best-effort write and logs its failure. */
+const bestEffort = async (write: Promise<void>, failure: string) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      usagePort.record(entry),
+      write,
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () =>
-            reject(new DOMException("Usage write timed out", "TimeoutError")),
+          () => reject(new DOMException("Write timed out", "TimeoutError")),
           RECORD_TIMEOUT_MS,
         );
       }),
     ]);
   } catch (error) {
-    console.error(
-      "Agenda copilot: could not record model usage",
-      errorKind(error),
-    );
+    console.error(failure, errorKind(error));
   } finally {
     clearTimeout(timer);
   }
@@ -89,6 +98,8 @@ export const createAgendaCopilotService = (deps: {
   accounts: { timezoneOf: (accountId: string) => Promise<string | undefined> };
   rateLimit: (userId: string) => Promise<void>;
   usage: UsagePort;
+  /** Undefined while traces are off (no secret configured). */
+  traces?: TracesPort;
   day: Copilot["day"];
   services: Copilot["services"];
   now?: Copilot["now"];
@@ -126,30 +137,62 @@ export const createAgendaCopilotService = (deps: {
 
     // Only a completed model call is metered: an off-topic request turned down locally costs nothing.
     let usage: ScheduleModelUsage | undefined;
+    let toolCalls: TraceInput["calls"] = [];
     const metered: SelectSchedule = async (...args) => {
       const selection = await select(...args);
       usage = selection.usage;
+      toolCalls = selection.calls;
       return selection;
+    };
+    // Kept to leave service names readable in the trace; read only for cards.
+    let serviceNames: string[] = [];
+    const services: Copilot["services"] = async (...args) => {
+      const list = await deps.services(...args);
+      serviceNames = list.map(({ name }) => name);
+      return list;
     };
     // Chosen before the write, so the card carries it even when the write fails.
     const usageId = crypto.randomUUID();
-    const record = (outcome: CopilotOutcome) =>
-      usage &&
-      recordUsage(deps.usage, {
-        id: usageId,
-        accountId: caller.accountId,
-        ...usage,
-        outcome,
-        // This code returns usageId, so its cards can report how they ended.
-        tracked: true,
-      });
+    const record = async (outcome: CopilotOutcome) => {
+      if (!usage) return;
+      const { traces } = deps;
+      await Promise.all([
+        bestEffort(
+          deps.usage.record({
+            id: usageId,
+            accountId: caller.accountId,
+            ...usage,
+            outcome,
+            // This code returns usageId, so its cards can report how they ended.
+            tracked: true,
+          }),
+          "Agenda copilot: could not record model usage",
+        ),
+        traces &&
+          bestEffort(
+            traces.record({
+              id: usageId,
+              accountId: caller.accountId,
+              promptVersion: COPILOT_PROMPT_VERSION,
+              ...maskTrace({
+                secret: traces.secret,
+                usageId,
+                prompt,
+                calls: toolCalls,
+                serviceNames,
+              }),
+            }),
+            "Agenda copilot: could not record the trace",
+          ),
+      ]);
+    };
 
     let result: AgendaCopilotResult;
     try {
       result = await createAgendaCopilot({
         select: metered,
         day: deps.day,
-        services: deps.services,
+        services,
         now: deps.now,
       })(
         {
@@ -166,7 +209,7 @@ export const createAgendaCopilotService = (deps: {
     }
     await record(result === OFF_TOPIC ? "off_topic" : result.kind);
     // Only cards can be confirmed or discarded, so only they report back.
-    // shortcut: a usage insert that outlives recordUsage's timeout may land after
+    // shortcut: a usage insert that outlives its one-second budget may land after
     // the card's resolution, which then updates nothing and the card stays
     // unresolved (the slow insert is already logged); reconcile early
     // resolutions if the logs show it happening.

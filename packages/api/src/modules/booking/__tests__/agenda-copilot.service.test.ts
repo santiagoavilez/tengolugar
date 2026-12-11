@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { COPILOT_PROMPT_VERSION } from "../agenda-copilot-messages";
 import { createAgendaCopilotService } from "../agenda-copilot.service";
 
 const caller = {
@@ -374,5 +375,97 @@ describe("agenda copilot service", () => {
       "usage-1",
       "cancelled",
     );
+  });
+
+  describe("traces", () => {
+    const proposalSelector = () =>
+      vi.fn().mockResolvedValue({
+        calls: [
+          {
+            name: "propose_appointment",
+            arguments:
+              '{"clientName":"Juan","date":"2026-03-11","time":"15:00","serviceName":"Corte"}',
+          },
+        ],
+        usage,
+      });
+    const corte = () =>
+      vi.fn().mockResolvedValue([
+        {
+          id: "service-a",
+          name: "Corte",
+          durationMin: 30,
+          price: 1000,
+          uses: 3,
+        },
+      ]);
+
+    it("records a masked trace of a metered call under its usage id and prompt version", async () => {
+      const traces = {
+        secret: "trace-secret",
+        record: vi.fn().mockResolvedValue(undefined),
+      };
+      const { ask } = build({
+        selector: proposalSelector,
+        services: corte(),
+        traces,
+      });
+
+      const result = await ask(caller, "Agendame a Juan mañana a las 15");
+
+      const entry = traces.record.mock.calls[0]?.[0] as {
+        prompt: string;
+        calls: { name: string; arguments: string }[];
+      };
+      expect(traces.record).toHaveBeenCalledExactlyOnceWith({
+        id: (result as { usageId: string }).usageId,
+        accountId: "account-a",
+        promptVersion: COPILOT_PROMPT_VERSION,
+        prompt: expect.stringMatching(
+          /^Agendame a Cliente_[0-9a-f]{6} mañana a las 15$/,
+        ),
+        calls: [{ name: "propose_appointment", arguments: expect.any(String) }],
+      });
+      expect(JSON.stringify(entry)).not.toMatch(/juan/i);
+      expect(JSON.parse(entry.calls[0]?.arguments ?? "")).toMatchObject({
+        serviceName: "Corte",
+        time: "15:00",
+      });
+    });
+
+    it("records no trace without the trace settings or a metered call", async () => {
+      const traces = { secret: "trace-secret", record: vi.fn() };
+
+      await build({ selector: proposalSelector, services: corte() }).ask(
+        caller,
+        "Agendame a Juan mañana a las 15",
+      );
+      await build({ traces }).ask(caller, "agenda mañana");
+
+      expect(traces.record).not.toHaveBeenCalled();
+    });
+
+    it("keeps the answer when the trace write fails", async () => {
+      const log = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const { ask, deps } = build({
+        selector: proposalSelector,
+        services: corte(),
+        traces: {
+          secret: "trace-secret",
+          record: vi.fn().mockRejectedValue(new Error("private DB details")),
+        },
+      });
+
+      await expect(
+        ask(caller, "Agendame a Juan mañana a las 15"),
+      ).resolves.toMatchObject({ kind: "proposal" });
+      expect(deps.usage.record).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Agenda copilot: could not record the trace",
+        "Error",
+      );
+    });
   });
 });

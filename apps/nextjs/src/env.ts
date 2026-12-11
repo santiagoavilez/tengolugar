@@ -38,6 +38,8 @@ export const env = createEnv({
     LLM_MODEL: optionalWhenBlank(llmEnv.shape.LLM_MODEL),
     LLM_REASONING_EFFORT: optionalWhenBlank(llmEnv.shape.LLM_REASONING_EFFORT),
     AGENDA_COPILOT_ENABLED: optionalWhenBlank(z.enum(["true", "false"])),
+    // Keys the client pseudonyms of copilot traces; unset = no traces stored.
+    COPILOT_TRACE_SECRET: optionalWhenBlank(z.string().min(32)),
     VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),
     // "true" asks public clients for the WhatsApp code; unset or "false" = off.
     WHATSAPP_BOOKING_CODE: z.enum(["true", "false"]).optional(),

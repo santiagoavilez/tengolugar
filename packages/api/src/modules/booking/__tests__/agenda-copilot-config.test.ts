@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   configuredAgendaSelector,
   isAgendaCopilotEnabled,
+  traceSecret,
 } from "../agenda-copilot-config";
 
 describe("agenda copilot availability", () => {
@@ -44,5 +45,13 @@ describe("configured selector", () => {
     vi.stubEnv("AGENDA_COPILOT_ENABLED", "true");
     vi.stubEnv("LLM_API_KEY", "");
     expect(() => configuredAgendaSelector()).toThrow("LLM_API_KEY");
+  });
+});
+
+describe("copilot trace secret", () => {
+  it("turns traces on only with a non-blank secret", () => {
+    expect(traceSecret({})).toBeUndefined();
+    expect(traceSecret({ COPILOT_TRACE_SECRET: "  " })).toBeUndefined();
+    expect(traceSecret({ COPILOT_TRACE_SECRET: "a-secret" })).toBe("a-secret");
   });
 });
