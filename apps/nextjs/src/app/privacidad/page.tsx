@@ -94,7 +94,9 @@ export default function PrivacyPage() {
         <li>
           OpenAI: procesa lo que el profesional escribe en el asistente de
           agenda, incluidos los nombres de sus clientes, para entender el pedido
-          y proponer turnos. No guardamos ese texto en nuestra base.
+          y proponer turnos. Guardamos esas consultas al asistente durante 30
+          días para mejorarlo, con los nombres, teléfonos y emails de los
+          clientes reemplazados.
         </li>
         <li>
           Servicios de notificaciones de los navegadores (Google, Apple, Mozilla
@@ -112,7 +114,8 @@ export default function PrivacyPage() {
       <h2>Cuánto tiempo los guardamos</h2>
       <p>
         Mientras la cuenta del profesional esté activa. Si pide la baja,
-        eliminamos su cuenta y los datos de sus clientes.
+        eliminamos su cuenta y los datos de sus clientes. Las consultas al
+        asistente se borran a los 30 días.
       </p>
 
       <h2>Tus derechos</h2>
