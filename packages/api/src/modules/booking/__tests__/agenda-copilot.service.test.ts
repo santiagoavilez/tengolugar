@@ -176,6 +176,7 @@ describe("agenda copilot service", () => {
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       id: expect.any(String),
       accountId: caller.accountId,
+      tracked: true,
       ...usage,
       outcome: "clarify",
     });
@@ -305,6 +306,7 @@ describe("agenda copilot service", () => {
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       id: expect.any(String),
       accountId: caller.accountId,
+      tracked: true,
       ...usage,
       outcome: "failed",
     });
@@ -344,6 +346,8 @@ describe("agenda copilot service", () => {
       expect.objectContaining({
         id: (result as { usageId: string }).usageId,
         outcome: "proposal",
+        // Written by the code that returns usageId, never by a database default.
+        tracked: true,
       }),
     );
   });

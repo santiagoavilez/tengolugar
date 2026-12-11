@@ -31,6 +31,7 @@ interface UsagePort {
       id: string;
       accountId: string;
       outcome: CopilotOutcome;
+      tracked: boolean;
     },
   ) => Promise<void>;
   /** Sets the resolution of the account's own row, once; anything else matches nothing. */
@@ -139,6 +140,8 @@ export const createAgendaCopilotService = (deps: {
         accountId: caller.accountId,
         ...usage,
         outcome,
+        // This code returns usageId, so its cards can report how they ended.
+        tracked: true,
       });
 
     let result: AgendaCopilotResult;
