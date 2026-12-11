@@ -36,6 +36,17 @@ Set a monthly hard budget in the model provider's dashboard before enabling prod
 
 Migration `0035_agenda_copilot_usage` is applied by `deploy.yml` on merge to `main`; locally, run `pnpm db:migrate` before enabling the copilot. `agenda_copilot_usage` stores one row per completed model call, including calls that return a clarification. It stores the account ID, configured model, prompt tokens, cached prompt tokens, completion tokens and timestamp. Counters are null if the provider omits them. It also stores the outcome: `schedule`, `proposal`, `day_log`, `clarify`, `off_topic` or `failed` (null on rows recorded before outcomes existed). No prompt, client name or phone is stored. In `/admin`, "Copiloto (mes)" shows calls, how many were not resolved (`clarify`, `off_topic`, `failed`) and tokens: a high share of unresolved requests means the copilot is not understanding what professionals ask. Provider failures and timeouts write no row; a failed usage write is logged with its error class and database code only (never the message, which carries the query params) without changing the copilot response, and the answer waits at most one second for the write.
 
+### What professionals do with a card
+
+A `proposal` or `day_log` answer carries `usageId`, the id of its usage row (chosen before the write, so a failed write just leaves nothing to update). When the professional closes the card, the panel calls `booking.resolveCopilotAnswer({ usageId, resolution })` without waiting for it and ignores its failure. The resolution (migration `0037_agenda_copilot_resolution`) is:
+
+- `confirmed`: Confirmar on a proposal, or on a day log left as the copilot wrote it (a phone added does not count as a change).
+- `edited`: Confirmar on a day log whose client, time or service was changed, or a row removed.
+- `cancelled`: Cancelar, or "Nueva conversación" with the card open.
+- `replaced`: a new question sent with the card open, usually the same request reworded.
+
+Null means the conversation was left with the card open. The update is scoped to the session's account, applies only to `proposal` and `day_log` rows, and keeps the first resolution. `edited`, `cancelled` and `replaced` are the cards the copilot got wrong or the professional did not want; "Copiloto (mes)" in `/admin` shows them as "N de M propuestas descartadas". Exclude training sessions by date before reading the rate: professionals cancel cards on purpose while learning.
+
 The admin-only **Copiloto (mes)** column next to **WhatsApp (mes)** shows calls and reported tokens for each account in the current UTC calendar month. Total tokens are prompt plus completion; cached prompt tokens are already part of the prompt total. There is no USD estimate. Each account gets `COPILOT_MONTHLY_CAP` (200, in `@acme/db` with `COPILOT_CAP_MESSAGE`) model calls per UTC calendar month, counted from `agenda_copilot_usage`: the 201st request is refused before the model with `TOO_MANY_REQUESTS` and «Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.», which the sheet shows as the answer; any other error, the per-user rate limit included, keeps the generic «No se pudo consultar el asistente». Requests turned down locally as off-topic write no row and do not count.
 
 ## Verify

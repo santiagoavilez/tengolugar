@@ -21,9 +21,23 @@ type Copilot = Parameters<typeof createAgendaCopilot>[0];
 export type CopilotOutcome =
   AgendaCopilotResult["kind"] | "off_topic" | "failed";
 
+/** What the professional did with a proposal or day log card. */
+export type CopilotResolution =
+  "confirmed" | "edited" | "cancelled" | "replaced";
+
 interface UsagePort {
   record: (
-    entry: ScheduleModelUsage & { accountId: string; outcome: CopilotOutcome },
+    entry: ScheduleModelUsage & {
+      id: string;
+      accountId: string;
+      outcome: CopilotOutcome;
+    },
+  ) => Promise<void>;
+  /** Sets the resolution of the account's own row, once; anything else matches nothing. */
+  resolve: (
+    accountId: string,
+    usageId: string,
+    resolution: CopilotResolution,
   ) => Promise<void>;
   /** Metered calls of the account in [from, to). */
   countCalls: (accountId: string, from: Date, to: Date) => Promise<number>;
@@ -77,7 +91,7 @@ export const createAgendaCopilotService = (deps: {
   day: Copilot["day"];
   services: Copilot["services"];
   now?: Copilot["now"];
-}) =>
+}) => {
   async function ask(
     caller: { accountId: string; professionalId: string; userId: string },
     prompt: string,
@@ -116,9 +130,12 @@ export const createAgendaCopilotService = (deps: {
       usage = selection.usage;
       return selection;
     };
+    // Chosen before the write, so the card carries it even when the write fails.
+    const usageId = crypto.randomUUID();
     const record = (outcome: CopilotOutcome) =>
       usage &&
       recordUsage(deps.usage, {
+        id: usageId,
         accountId: caller.accountId,
         ...usage,
         outcome,
@@ -145,5 +162,17 @@ export const createAgendaCopilotService = (deps: {
       throw unavailable();
     }
     await record(result === OFF_TOPIC ? "off_topic" : result.kind);
-    return result;
-  };
+    // Only cards can be confirmed or discarded, so only they report back.
+    return usage && (result.kind === "proposal" || result.kind === "day_log")
+      ? { ...result, usageId }
+      : result;
+  }
+
+  const resolve = (
+    accountId: string,
+    usageId: string,
+    resolution: CopilotResolution,
+  ) => deps.usage.resolve(accountId, usageId, resolution);
+
+  return { ask, resolve };
+};

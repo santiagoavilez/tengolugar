@@ -20,6 +20,18 @@ export const agendaCopilotOutcome = pgEnum("agenda_copilot_outcome", [
   "failed",
 ]);
 
+/**
+ * What the professional did with a card the copilot proposed: "edited" means
+ * they changed the model's rows before confirming. Null: no card, or the
+ * conversation was left with the card open.
+ */
+export const agendaCopilotResolution = pgEnum("agenda_copilot_resolution", [
+  "confirmed",
+  "edited",
+  "cancelled",
+  "replaced",
+]);
+
 export const AgendaCopilotUsage = pgTable(
   "agenda_copilot_usage",
   {
@@ -33,6 +45,7 @@ export const AgendaCopilotUsage = pgTable(
     completionTokens: integer(),
     // Null on rows recorded before outcomes were tracked.
     outcome: agendaCopilotOutcome(),
+    resolution: agendaCopilotResolution(),
     createdAt: createdAt(),
   },
   (t) => [

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { CopilotResult } from "../_components/copilot/agenda-copilot-answer";
@@ -9,11 +15,13 @@ const {
   askSchedule,
   createAppointment,
   markAttendance,
+  resolveCopilotAnswer,
   refreshAgenda,
   success,
   warning,
   failure,
 } = vi.hoisted(() => ({
+  resolveCopilotAnswer: vi.fn<(input: unknown) => Promise<void>>(),
   askSchedule: vi.fn<(input: unknown) => Promise<CopilotResult>>(),
   createAppointment:
     vi.fn<
@@ -45,6 +53,11 @@ vi.mock("~/trpc/react", () => ({
       markAttendance: {
         mutationOptions: () => ({
           mutationFn: (input: unknown) => markAttendance(input),
+        }),
+      },
+      resolveCopilotAnswer: {
+        mutationOptions: () => ({
+          mutationFn: (input: unknown) => resolveCopilotAnswer(input),
         }),
       },
     },
@@ -82,6 +95,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = scrollIntoView;
   askSchedule.mockResolvedValue(draft);
   createAppointment.mockResolvedValue({ overlapWarning: false });
+  resolveCopilotAnswer.mockResolvedValue(undefined);
   refreshAgenda.mockResolvedValue(undefined);
 });
 
@@ -777,4 +791,117 @@ it("locks the table while the visits are being saved", async () => {
   expect(screen.getByLabelText("Hora de Pedro")).toBeDisabled();
   expect(screen.getByLabelText("Servicio de Ana")).toBeDisabled();
   expect(screen.getByLabelText("Teléfono de Juan")).toBeDisabled();
+});
+
+// How each card ended, reported once per card with the id the server sent along.
+const usageId = "123e4567-e89b-42d3-a456-426614174000";
+
+it("reports a confirmed proposal", async () => {
+  askSchedule.mockResolvedValue({ ...draft, usageId });
+  fireEvent.click(await renderDraft());
+
+  await screen.findByText(savedMessage);
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "confirmed",
+  });
+});
+
+it("reports a cancelled proposal", async () => {
+  askSchedule.mockResolvedValue({ ...draft, usageId });
+  await renderDraft();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+      usageId,
+      resolution: "cancelled",
+    }),
+  );
+});
+
+it("reports a card asked over as replaced, and a new conversation over a card as cancelled", async () => {
+  askSchedule.mockResolvedValueOnce({ ...draft, usageId });
+  await renderDraft();
+  askSchedule.mockResolvedValueOnce({
+    ...draft,
+    usageId: "223e4567-e89b-42d3-a456-426614174000",
+  });
+
+  ask("agendame a Juan a las 21");
+  await waitFor(() => expect(askSchedule).toHaveBeenCalledTimes(2));
+  await screen.findByRole("button", { name: "Confirmar" });
+  fireEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer.mock.calls).toEqual([
+      [{ usageId, resolution: "replaced" }],
+      [
+        {
+          usageId: "223e4567-e89b-42d3-a456-426614174000",
+          resolution: "cancelled",
+        },
+      ],
+    ]),
+  );
+});
+
+it("reports a day log confirmed as the model wrote it, a phone added included", async () => {
+  askSchedule.mockResolvedValue({
+    ...dayLog,
+    usageId,
+    rows: dayLog.rows.map((row) => ({ ...row, serviceId: "service-1" })),
+  });
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  const confirm = await screen.findByRole("button", { name: "Confirmar" });
+  fireEvent.change(screen.getByLabelText("Teléfono de Juan"), {
+    target: { value: "11 5555 0000" },
+  });
+
+  fireEvent.click(confirm);
+
+  await screen.findByText("Listo, registré 3 turnos realizados.");
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "confirmed",
+  });
+});
+
+it("reports a day log corrected before confirming as edited", async () => {
+  askSchedule.mockResolvedValue({ ...dayLog, usageId });
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  const confirm = await screen.findByRole("button", { name: "Confirmar" });
+  fireEvent.change(screen.getByLabelText("Hora de Pedro"), {
+    target: { value: "11:30" },
+  });
+  fireEvent.change(screen.getByLabelText("Servicio de Ana"), {
+    target: { value: "service-2" },
+  });
+
+  fireEvent.click(confirm);
+
+  await screen.findByText("Listo, registré 3 turnos realizados.");
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "edited",
+  });
+});
+
+it("reports nothing for a card without a usage id, and a failed report changes nothing", async () => {
+  fireEvent.click(await renderDraft());
+  await screen.findByText(savedMessage);
+  expect(resolveCopilotAnswer).not.toHaveBeenCalled();
+
+  cleanup();
+  resolveCopilotAnswer.mockRejectedValue(new Error("down"));
+  askSchedule.mockResolvedValue({ ...draft, usageId });
+  await renderDraft();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await waitFor(() => expect(resolveCopilotAnswer).toHaveBeenCalledOnce());
+  expect(failure).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

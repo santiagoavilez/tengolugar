@@ -6,6 +6,7 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lt,
   sql,
 } from "@acme/db";
@@ -28,6 +29,15 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
         calls: count(),
         unresolved:
           sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('clarify', 'off_topic', 'failed'))`.mapWith(
+            Number,
+          ),
+        cards:
+          sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('proposal', 'day_log'))`.mapWith(
+            Number,
+          ),
+        // A card cancelled, asked again over, or corrected before confirming.
+        discarded:
+          sql<number>`count(*) filter (where ${AgendaCopilotUsage.resolution} in ('cancelled', 'replaced', 'edited'))`.mapWith(
             Number,
           ),
         // Cached tokens are a subset of prompt tokens.
@@ -61,5 +71,26 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
     return row?.calls ?? 0;
   };
 
-  return { record, listMonthlyUsage, countCalls };
+  /** First resolution wins, and only on the account's own card rows. */
+  const resolve = async (
+    accountId: string,
+    usageId: string,
+    resolution: NonNullable<
+      (typeof AgendaCopilotUsage.$inferSelect)["resolution"]
+    >,
+  ) => {
+    await db
+      .update(AgendaCopilotUsage)
+      .set({ resolution })
+      .where(
+        and(
+          eq(AgendaCopilotUsage.id, usageId),
+          eq(AgendaCopilotUsage.accountId, accountId),
+          inArray(AgendaCopilotUsage.outcome, ["proposal", "day_log"]),
+          isNull(AgendaCopilotUsage.resolution),
+        ),
+      );
+  };
+
+  return { record, listMonthlyUsage, countCalls, resolve };
 };

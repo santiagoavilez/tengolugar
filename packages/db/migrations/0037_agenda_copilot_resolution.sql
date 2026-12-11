@@ -1,0 +1,2 @@
+CREATE TYPE "public"."agenda_copilot_resolution" AS ENUM('confirmed', 'edited', 'cancelled', 'replaced');--> statement-breakpoint
+ALTER TABLE "agenda_copilot_usage" ADD COLUMN "resolution" "agenda_copilot_resolution";

@@ -17,7 +17,13 @@ const ROW: AdminAccount = {
   bookings7d: 9,
   linkBookings7d: 4,
   whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
-  copilotThisMonth: { calls: 2, unresolved: 1, tokens: 1650 },
+  copilotThisMonth: {
+    calls: 2,
+    unresolved: 1,
+    tokens: 1650,
+    cards: 2,
+    discarded: 1,
+  },
   state: "expiring",
   daysLeft: 3,
   email: "manuel@example.com",
@@ -65,7 +71,7 @@ describe("AccountsTable", () => {
     expect(whatsapp.nextElementSibling).toBe(copilot);
     expect(
       screen.getByRole("cell", {
-        name: "2 consultas · 1 sin resolver · 1650 tokens",
+        name: "2 consultas · 1 sin resolver · 1 de 2 propuestas descartadas · 1650 tokens",
       }),
     ).toBeInTheDocument();
   });
@@ -73,12 +79,18 @@ describe("AccountsTable", () => {
   it("shows zero copilot usage when the account made no calls", () => {
     renderTable({
       ...ROW,
-      copilotThisMonth: { calls: 0, unresolved: 0, tokens: 0 },
+      copilotThisMonth: {
+        calls: 0,
+        unresolved: 0,
+        tokens: 0,
+        cards: 0,
+        discarded: 0,
+      },
     });
 
     expect(
       screen.getByRole("cell", {
-        name: "0 consultas · 0 sin resolver · 0 tokens",
+        name: "0 consultas · 0 sin resolver · 0 de 0 propuestas descartadas · 0 tokens",
       }),
     ).toBeInTheDocument();
   });

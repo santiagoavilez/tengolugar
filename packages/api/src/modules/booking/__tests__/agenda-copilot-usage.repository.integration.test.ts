@@ -51,6 +51,7 @@ describe("agenda copilot usage repository", () => {
         id: expect.any(String),
         accountId: id,
         ...metrics,
+        resolution: null,
         createdAt: expect.any(Date),
       },
     ]);
@@ -92,8 +93,22 @@ describe("agenda copilot usage repository", () => {
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        { accountId: a.id, calls: 2, unresolved: 1, tokens: 125 },
-        { accountId: b.id, calls: 1, unresolved: 1, tokens: 0 },
+        {
+          accountId: a.id,
+          calls: 2,
+          unresolved: 1,
+          tokens: 125,
+          cards: 0,
+          discarded: 0,
+        },
+        {
+          accountId: b.id,
+          calls: 1,
+          unresolved: 1,
+          tokens: 0,
+          cards: 0,
+          discarded: 0,
+        },
       ]),
     );
     expect(await listMonthlyUsage([], start, end)).toEqual([]);
@@ -114,5 +129,65 @@ describe("agenda copilot usage repository", () => {
 
     expect(await repo().countCalls(a.id, start, end)).toBe(2);
     expect(await repo().countCalls(b.id, end, end)).toBe(0);
+  });
+
+  it("counts the cards of the month and those the professional discarded or corrected", async () => {
+    const a = await seedAccount("ana");
+    await testDb()
+      .insert(AgendaCopilotUsage)
+      .values([
+        {
+          ...usage,
+          accountId: a.id,
+          outcome: "proposal",
+          resolution: "confirmed",
+        },
+        {
+          ...usage,
+          accountId: a.id,
+          outcome: "proposal",
+          resolution: "cancelled",
+        },
+        {
+          ...usage,
+          accountId: a.id,
+          outcome: "proposal",
+          resolution: "replaced",
+        },
+        { ...usage, accountId: a.id, outcome: "day_log", resolution: "edited" },
+        { ...usage, accountId: a.id, outcome: "day_log" },
+        { ...usage, accountId: a.id, outcome: "schedule" },
+      ]);
+
+    expect(await repo().listMonthlyUsage([a.id], start, end)).toEqual([
+      expect.objectContaining({ calls: 6, cards: 5, discarded: 3 }),
+    ]);
+  });
+
+  it("resolves an account's own card once and ignores other accounts and other answers", async () => {
+    const a = await seedAccount("a");
+    const b = await seedAccount("b");
+    const [card, schedule] = await testDb()
+      .insert(AgendaCopilotUsage)
+      .values([
+        { ...usage, accountId: a.id, outcome: "proposal" },
+        { ...usage, accountId: a.id, outcome: "schedule" },
+      ])
+      .returning();
+    if (!card || !schedule) throw new Error("seed failed");
+    const resolutionOf = async (id: string) =>
+      (await testDb().select().from(AgendaCopilotUsage)).find(
+        (row) => row.id === id,
+      )?.resolution;
+
+    await repo().resolve(b.id, card.id, "cancelled");
+    expect(await resolutionOf(card.id)).toBeNull();
+
+    await repo().resolve(a.id, card.id, "replaced");
+    await repo().resolve(a.id, card.id, "confirmed");
+    expect(await resolutionOf(card.id)).toBe("replaced");
+
+    await repo().resolve(a.id, schedule.id, "confirmed");
+    expect(await resolutionOf(schedule.id)).toBeNull();
   });
 });

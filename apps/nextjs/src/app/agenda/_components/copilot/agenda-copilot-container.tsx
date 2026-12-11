@@ -39,6 +39,18 @@ const rowProblem = (row: DayLogRow) => {
   return undefined;
 };
 
+/** True when the professional changed what the copilot proposed; a phone is theirs to add. */
+const wasCorrected = (log: EditableDayLog) =>
+  log.rows.length !== log.proposedRows.length ||
+  log.rows.some((row, index) => {
+    const proposed = log.proposedRows[index];
+    return (
+      row.clientName.trim() !== proposed?.clientName ||
+      row.time !== proposed.time ||
+      row.serviceId !== proposed.serviceId
+    );
+  });
+
 /** Owns the draft, the conversation and both requests; only Confirmar writes. */
 export function AgendaCopilotContainer() {
   const trpc = useTRPC();
@@ -67,6 +79,19 @@ export function AgendaCopilotContainer() {
     trpc.booking.createAppointment.mutationOptions(),
   );
   const markDone = useMutation(trpc.booking.markAttendance.mutationOptions());
+  // Measures how good the copilot's cards are; a failed report never reaches the professional.
+  const report = useMutation(
+    trpc.booking.resolveCopilotAnswer.mutationOptions(),
+  );
+  const resolveCard = (
+    resolution: "confirmed" | "edited" | "cancelled" | "replaced",
+  ) => {
+    const answer = last?.answer;
+    if (answer?.kind !== "proposal" && answer?.kind !== "day_log") return;
+    // Missing when the provider reported no usage, so nothing was metered.
+    if (!("usageId" in answer)) return;
+    report.mutate({ usageId: answer.usageId, resolution });
+  };
   const [logging, setLogging] = useState(false);
   const create = useMutation(
     trpc.booking.createAppointment.mutationOptions({
@@ -108,6 +133,7 @@ export function AgendaCopilotContainer() {
     // The model keeps no memory between questions, so one that needs more
     // goes back to the field to be completed (never over newer typing).
     const returnToField = () => setPrompt((current) => current || asked);
+    resolveCard("replaced");
     setExchanges((current) => [
       ...discardProposal(current),
       { question: asked },
@@ -123,6 +149,7 @@ export function AgendaCopilotContainer() {
                   ...answer,
                   rows: answer.rows.map((row) => ({ ...row, clientPhone: "" })),
                   saved: 0,
+                  proposedRows: answer.rows,
                 }
               : answer,
           );
@@ -192,21 +219,26 @@ export function AgendaCopilotContainer() {
   const confirmProposal = () => {
     if (create.isPending || logging) return;
     if (last?.answer?.kind === "day_log") {
+      // Only the first confirmation counts; the server keeps the first report.
+      resolveCard(wasCorrected(last.answer) ? "edited" : "confirmed");
       void confirmDayLog(last.answer);
       return;
     }
     if (last?.answer?.kind !== "proposal") return;
+    resolveCard("confirmed");
     const { serviceId, startsAt, clientName, historical } =
       last.answer.proposal;
     create.mutate({ serviceId, startsAt, clientName, historical });
   };
   const cancelProposal = () => {
+    resolveCard("cancelled");
     setExchanges(discardProposal);
     create.reset();
   };
   const restart = () => {
     // A question given back untouched goes away with its answer; new typing stays.
     setPrompt((current) => (current === last?.question ? "" : current));
+    resolveCard("cancelled");
     setExchanges([]);
     create.reset();
   };

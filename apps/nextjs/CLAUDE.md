@@ -174,7 +174,8 @@ When you mock `useTRPC`, give the query keys the real shape's prefix (`["notific
 
 - `app/agenda/page.tsx` passes only the server-computed availability boolean to `AgendaContainer`. The production flag and other server-only settings are documented in [Agenda copilot setup and usage](../../docs/agenda-copilot-local.md).
 - The **WhatsApp (mes)** column of `AccountsTable` formats each account's `admin.accounts.whatsappThisMonth` as a message count and estimated USD. The API uses the current UTC calendar month. This is not a delivery or billing report.
-- The adjacent **Copiloto (mes)** column shows `admin.accounts.copilotThisMonth`: calls and total reported tokens for the current UTC month, with no USD estimate. A dash means usage could not be read, not that the account made zero calls.
+- The adjacent **Copiloto (mes)** column shows `admin.accounts.copilotThisMonth`: calls, unresolved calls, "N de M propuestas descartadas" (cards cancelled, asked over or corrected) and total reported tokens for the current UTC month, with no USD estimate. A dash means usage could not be read, not that the account made zero calls.
+- `AgendaCopilotContainer` reports how each card ended with `booking.resolveCopilotAnswer` (fire and forget, never shown): Confirmar (`confirmed`, or `edited` for a day log whose rows differ from `proposedRows`), Cancelar and "Nueva conversación" (`cancelled`), a new question over an open card (`replaced`).
 
 ## Barber signup and profile WhatsApp
 

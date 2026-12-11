@@ -26,6 +26,7 @@ const mockAccountRepo = vi.hoisted(() => ({
 const listActiveServicesWithUses = vi.hoisted(() => vi.fn());
 const checkUserRateLimit = vi.hoisted(() => vi.fn());
 const recordCopilotUsage = vi.hoisted(() => vi.fn());
+const resolveCopilotUsage = vi.hoisted(() => vi.fn());
 // The copilot builds its provider client once, and the SDK keeps the first fetch it sees:
 // every test shares this one function and sets a fresh reply per call (a Response body reads once).
 const providerFetch = vi.hoisted(() => vi.fn());
@@ -56,6 +57,7 @@ vi.mock("../agenda-copilot-usage.repository", () => ({
   createAgendaCopilotUsageRepository: vi.fn(() => ({
     record: recordCopilotUsage,
     countCalls: () => Promise.resolve(0),
+    resolve: resolveCopilotUsage,
   })),
 }));
 
@@ -191,6 +193,7 @@ describe("agenda copilot procedure", () => {
       "user_2",
     );
     expect(recordCopilotUsage).toHaveBeenCalledExactlyOnceWith({
+      id: expect.any(String),
       accountId: "account-two",
       model: "configured-model",
       promptTokens: 1300,
@@ -289,6 +292,58 @@ describe("agenda copilot procedure", () => {
     });
     expect(String(error)).not.toContain("secret provider detail");
     expect(recordCopilotUsage).not.toHaveBeenCalled();
+  });
+});
+
+describe("copilot answer resolution", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("DEMO_CLERK_USER_ID", "demo");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("resolves the card within the account from the session", async () => {
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
+      ...professionalContext,
+      account: { ...professionalContext.account, id: "account-two" },
+    });
+
+    await as("user_2").resolveCopilotAnswer({
+      usageId: uuid,
+      resolution: "replaced",
+    });
+
+    expect(resolveCopilotUsage).toHaveBeenCalledExactlyOnceWith(
+      "account-two",
+      uuid,
+      "replaced",
+    );
+  });
+
+  it("refuses an unknown resolution, a malformed id and the demo user", async () => {
+    mockAccountRepo.findContextByClerkUserId.mockResolvedValue(
+      professionalContext,
+    );
+
+    await expect(
+      as("user_2").resolveCopilotAnswer({
+        usageId: uuid,
+        resolution: "abandoned" as "cancelled",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      as("user_2").resolveCopilotAnswer({
+        usageId: "not-a-uuid",
+        resolution: "cancelled",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      as("demo").resolveCopilotAnswer({
+        usageId: uuid,
+        resolution: "cancelled",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(resolveCopilotUsage).not.toHaveBeenCalled();
   });
 });
 
