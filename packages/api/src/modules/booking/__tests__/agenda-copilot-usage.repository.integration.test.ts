@@ -52,6 +52,7 @@ describe("agenda copilot usage repository", () => {
         accountId: id,
         ...metrics,
         resolution: null,
+        tracked: true,
         createdAt: expect.any(Date),
       },
     ]);
@@ -157,10 +158,12 @@ describe("agenda copilot usage repository", () => {
         { ...usage, accountId: a.id, outcome: "day_log", resolution: "edited" },
         { ...usage, accountId: a.id, outcome: "day_log" },
         { ...usage, accountId: a.id, outcome: "schedule" },
+        // Recorded before cards reported back: it could never be discarded.
+        { ...usage, accountId: a.id, outcome: "proposal", tracked: false },
       ]);
 
     expect(await repo().listMonthlyUsage([a.id], start, end)).toEqual([
-      expect.objectContaining({ calls: 6, cards: 5, discarded: 3 }),
+      expect.objectContaining({ calls: 7, cards: 5, discarded: 3 }),
     ]);
   });
 

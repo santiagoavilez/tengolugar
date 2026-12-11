@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgEnum,
@@ -46,6 +47,9 @@ export const AgendaCopilotUsage = pgTable(
     // Null on rows recorded before outcomes were tracked.
     outcome: agendaCopilotOutcome(),
     resolution: agendaCopilotResolution(),
+    // False on rows recorded before cards could report a resolution, so they
+    // never count as cards in the discard rate.
+    tracked: boolean().notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [

@@ -163,6 +163,10 @@ export const createAgendaCopilotService = (deps: {
     }
     await record(result === OFF_TOPIC ? "off_topic" : result.kind);
     // Only cards can be confirmed or discarded, so only they report back.
+    // shortcut: a usage insert that outlives recordUsage's timeout may land after
+    // the card's resolution, which then updates nothing and the card stays
+    // unresolved (the slow insert is already logged); reconcile early
+    // resolutions if the logs show it happening.
     return usage && (result.kind === "proposal" || result.kind === "day_log")
       ? { ...result, usageId }
       : result;

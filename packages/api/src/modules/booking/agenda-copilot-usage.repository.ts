@@ -31,8 +31,9 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
           sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('clarify', 'off_topic', 'failed'))`.mapWith(
             Number,
           ),
+        // Only cards that could report how they ended.
         cards:
-          sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('proposal', 'day_log'))`.mapWith(
+          sql<number>`count(*) filter (where ${AgendaCopilotUsage.outcome} in ('proposal', 'day_log') and ${AgendaCopilotUsage.tracked})`.mapWith(
             Number,
           ),
         // A card cancelled, asked again over, or corrected before confirming.
