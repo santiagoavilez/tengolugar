@@ -40,8 +40,11 @@ Migration `0035_agenda_copilot_usage` is applied by `deploy.yml` on merge to `ma
 
 A `proposal` or `day_log` answer carries `usageId`, the id of its usage row (chosen before the write, so a failed write just leaves nothing to update). When the professional closes the card, the panel calls `booking.resolveCopilotAnswer({ usageId, resolution })` without waiting for it and ignores its failure. The resolution (migration `0037_agenda_copilot_resolution`) is:
 
-- `confirmed`: Confirmar on a proposal, or on a day log left as the copilot wrote it (a phone added does not count as a change).
-- `edited`: Confirmar on a day log whose client, time or service was changed, or a row removed.
+- `confirmed`: a proposal saved with Confirmar, or a day log saved as the copilot wrote it (a phone added does not count as a change).
+- `edited`: a day log saved after its client, time or service was changed, or a row removed.
+
+Both are reported only once something is saved: a failed save leaves the card open, so it can still end `cancelled` or `replaced`.
+
 - `cancelled`: Cancelar, or "Nueva conversación" with the card open.
 - `replaced`: a new question sent with the card open, usually the same request reworded.
 

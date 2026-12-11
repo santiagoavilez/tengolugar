@@ -45,7 +45,7 @@ const wasCorrected = (log: EditableDayLog) =>
   log.rows.some((row, index) => {
     const proposed = log.proposedRows[index];
     return (
-      row.clientName.trim() !== proposed?.clientName ||
+      row.clientName.trim() !== proposed?.clientName.trim() ||
       row.time !== proposed.time ||
       row.serviceId !== proposed.serviceId
     );
@@ -85,8 +85,8 @@ export function AgendaCopilotContainer() {
   );
   const resolveCard = (
     resolution: "confirmed" | "edited" | "cancelled" | "replaced",
+    answer = last?.answer,
   ) => {
-    const answer = last?.answer;
     if (answer?.kind !== "proposal" && answer?.kind !== "day_log") return;
     // Missing when the provider reported no usage, so nothing was metered.
     if (!("usageId" in answer)) return;
@@ -168,6 +168,8 @@ export function AgendaCopilotContainer() {
     );
   };
   const confirmDayLog = async (log: EditableDayLog) => {
+    // Judged on the rows as sent, before failed ones replace them.
+    const resolution = wasCorrected(log) ? "edited" : "confirmed";
     setLogging(true);
     let saved = log.saved;
     let overlaps = false;
@@ -210,7 +212,10 @@ export function AgendaCopilotContainer() {
         ? { ...log, rows: failed, saved }
         : { kind: "logged", count: saved },
     );
-    if (saved > log.saved) await refresh();
+    if (saved === log.saved) return;
+    // Reported once something is saved, so a log that failed can still end cancelled.
+    resolveCard(resolution, log);
+    await refresh();
   };
   const editDayLog = (rows: DayLogRow[]) =>
     updateLastAnswer((answer) =>
@@ -219,16 +224,17 @@ export function AgendaCopilotContainer() {
   const confirmProposal = () => {
     if (create.isPending || logging) return;
     if (last?.answer?.kind === "day_log") {
-      // Only the first confirmation counts; the server keeps the first report.
-      resolveCard(wasCorrected(last.answer) ? "edited" : "confirmed");
       void confirmDayLog(last.answer);
       return;
     }
     if (last?.answer?.kind !== "proposal") return;
-    resolveCard("confirmed");
-    const { serviceId, startsAt, clientName, historical } =
-      last.answer.proposal;
-    create.mutate({ serviceId, startsAt, clientName, historical });
+    const answer = last.answer;
+    const { serviceId, startsAt, clientName, historical } = answer.proposal;
+    // Only a saved turn counts: a failed save can still end cancelled.
+    create.mutate(
+      { serviceId, startsAt, clientName, historical },
+      { onSuccess: () => resolveCard("confirmed", answer) },
+    );
   };
   const cancelProposal = () => {
     resolveCard("cancelled");

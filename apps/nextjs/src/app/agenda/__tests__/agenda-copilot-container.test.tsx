@@ -905,3 +905,57 @@ it("reports nothing for a card without a usage id, and a failed report changes n
   expect(failure).not.toHaveBeenCalled();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("reports a proposal whose save failed and was then cancelled as cancelled, not confirmed", async () => {
+  askSchedule.mockResolvedValue({ ...draft, usageId });
+  createAppointment.mockRejectedValue(new Error("Ese horario ya está ocupado"));
+  fireEvent.click(await renderDraft());
+  await screen.findByText("Ese horario ya está ocupado");
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+      usageId,
+      resolution: "cancelled",
+    }),
+  );
+});
+
+it("reports a day log that saved nothing and was then cancelled as cancelled", async () => {
+  askSchedule.mockResolvedValue({ ...dayLog, usageId });
+  createAppointment.mockRejectedValue(
+    new Error("Ese servicio está desactivado"),
+  );
+  renderCopilot();
+  ask("Hoy hice 3 turnos: Juan a las 10, Pedro a las 11 y Ana a las 12");
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+  await screen.findAllByText("Ese servicio está desactivado");
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await waitFor(() =>
+    expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+      usageId,
+      resolution: "cancelled",
+    }),
+  );
+});
+
+it("reports an untouched day log as confirmed even when the model padded a name", async () => {
+  askSchedule.mockResolvedValue({
+    ...dayLog,
+    usageId,
+    rows: [{ clientName: " Juan ", time: "10:00", serviceId: "service-1" }],
+  });
+  renderCopilot();
+  ask("Hoy hice a Juan a las 10");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+
+  await screen.findByText(/Listo, registré 1 turno/);
+  expect(resolveCopilotAnswer).toHaveBeenCalledExactlyOnceWith({
+    usageId,
+    resolution: "confirmed",
+  });
+});
