@@ -88,6 +88,19 @@ describe("securityHeaders", () => {
     );
   });
 
+  it("allows what Google Maps reported (WebAssembly labels, styles, data: workers) and the photo fetch", () => {
+    const policy = header("Content-Security-Policy-Report-Only");
+    expect(directive(policy, "script-src")).toContain("'wasm-unsafe-eval'");
+    expect(directive(policy, "connect-src")).toContain("https://*.gstatic.com");
+    expect(directive(policy, "connect-src")).toContain("data:");
+    expect(directive(policy, "connect-src")).toContain("blob:");
+    expect(directive(policy, "connect-src")).toContain(
+      "https://res.cloudinary.com",
+    );
+    // Injected by Instagram's in-app browser, not by the app: stays blocked.
+    expect(policy).not.toContain("facebook");
+  });
+
   it("reports violations to Sentry outside development only", () => {
     expect(
       directive(header("Content-Security-Policy-Report-Only"), "report-uri"),
