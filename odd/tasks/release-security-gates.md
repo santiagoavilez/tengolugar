@@ -13,15 +13,16 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 
 ## Tasks
 
-| ID  | Specs  | Route  | Status            | Commit |
-| --- | ------ | ------ | ----------------- | ------ |
-| T1  | S1     | inline | done (gate green) | see L3 |
-| T2  | S3, S4 | inline | todo              |        |
-| T3  | S5     | inline | todo              |        |
-| T4  | S2     | inline | todo              |        |
+| ID  | Specs  | Route  | Status                             | Commit  |
+| --- | ------ | ------ | ---------------------------------- | ------- |
+| T1  | S1     | inline | done (gate green, review approved) | 061a3e7 |
+| T2  | S3, S4 | inline | done (owner sign-off pending)      | see L4  |
+| T3  | S5     | inline | todo                               |         |
+| T4  | S2     | inline | todo                               |         |
 
 ## Log
 
 - **L1 (2026-12-13, user):** "1. Seguridad con prod en vivo (lo más importante). Con el código abierto, cualquiera puede leer cómo funciona una app que ya guarda teléfonos y turnos de clientes reales. Siguen abiertos: SEC-002 (huecos de seguridad de la app), postergado. TEN-001, en revisión: falta la prueba que confirma que un negocio no puede ver los datos de otro. BOOK-001, en revisión: falta confirmar que dos reservas simultáneas no pisan el mismo turno. ok arranquemos con esto"
 - **L2:** Order: T1 first (concrete, already triaged in `docs/audit/sessions/2026-12-03-02.md`), then the tenant matrix, then concurrency, then the control dispositions.
 - **L3 (T1):** `next` `^15.3.9` -> `^15.5.29`, resolved `15.5.29`; lockfile diff limited to Next.js packages. PostCSS `8.4.31` is an exact pin of `next@15.5.29` (all paths go through `next`); proposed disposition: accept until Next.js lifts it (owner sign-off pending). Gate with `TURBO_FORCE=true`: lint, typecheck, test (db 12, api 72 + 1 skipped, nextjs 137, pr-guard 1 files), build passed. `pnpm format` fails locally only on `apps/nextjs/.impeccable/hook.cache.json`, a file excluded through `.git/info/exclude` that CI never sees. Note: `pnpm lint --force` passes `--force` to eslint, use `TURBO_FORCE=true` instead.
+- **L4 (T2):** Five boundaries added since 2026-12-03 inventoried (`askSchedule`, `resolveCopilotAnswer`, `purgeCopilotTraces`, `copilot:export-traces`, admin usage column), all with existing second-tenant or system-job tests. GAP rows from TEN-004/TEN-005 closed. `pnpm test:integration` green, 28 files. No source change was needed. `resolveCopilotAnswer` filters by account only; acceptable while shops are not wired.
