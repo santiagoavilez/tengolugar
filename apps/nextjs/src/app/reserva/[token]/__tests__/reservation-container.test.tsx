@@ -421,11 +421,12 @@ describe("reservation container", () => {
         },
       }),
     );
+    const revokeObjectURL = vi.fn();
     vi.stubGlobal(
       "URL",
       class extends URL {
         static createObjectURL = vi.fn().mockReturnValue("blob:receipt");
-        static revokeObjectURL = vi.fn();
+        static revokeObjectURL = revokeObjectURL;
       },
     );
     vi.stubGlobal(
@@ -456,6 +457,11 @@ describe("reservation container", () => {
       expect(
         screen.queryByRole("button", { name: "Cancelar turno" }),
       ).not.toBeInTheDocument();
+      // The link renders in the commit whose passive cleanup frees the preview;
+      // unstubbing URL before that cleanup runs makes it hit jsdom's URL.
+      await waitFor(() =>
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:receipt"),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
