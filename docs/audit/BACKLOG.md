@@ -77,6 +77,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Acceptance:** Real Postgres proves one winner, adjacent slots, transaction-guarded reschedule/exception/expiry transitions, repeat requests and tenant/timezone cases. Retain half-open instant ranges and existing constraint; no schema rewrite without a demonstrated failure.
 - **Validation:** pnpm test:integration; pnpm --filter @acme/api test.
 - **Evidence (2026-12-03):** Six focused PostgreSQL suites initially passed (114 tests). Added four deterministic cases for receipt upload versus expiry and staff approval versus receipt replacement, covering both write orders. Both affected suites passed (20 tests total), API typecheck passed, and the scoped Gentle AI review approved without findings. The tests are in their own follow-up commit (`5e4b8ca`). See the [coverage audit](sessions/2026-12-03-03.md#mixed-operation-regressions). No application or migration changes.
+- **Evidence (2026-12-13):** Acceptance met; ready for owner sign-off. Since 2026-12-03 the only new booking write path is the copilot, which reuses `booking.createAppointment` and adds historical (completed) saves that bypass the exclusion constraint by design. Added an integration case: five parallel identical historical saves store one visit; a mutation check (schedule lock removed) turns it red. Full `pnpm test:integration` green: 259 tests (db 40, api 219). No schema change.
 
 <a id="qa-001"></a>
 

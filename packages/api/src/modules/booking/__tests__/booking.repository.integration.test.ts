@@ -257,6 +257,35 @@ describe("booking repository (real Postgres)", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("stores one visit when the same historical save arrives twice in parallel (double submit)", async () => {
+    const { accA, proA } = await seedTwoBarbers();
+    const svc = await seedService(accA.id, proA.id);
+    const startsAt = new Date(Date.now() - 3 * 3_600_000);
+    const service = createBookingService({ repository: repo() });
+    const input = {
+      serviceId: svc.id,
+      startsAt,
+      clientName: "Walk-in",
+      clientPhone: "5491155501234",
+    };
+
+    // Completed rows bypass the exclusion constraint: only the schedule lock
+    // and the identical-row lookup keep a double click from storing two visits.
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        service.createAppointment(accA.id, proA.id, "user_a", input),
+      ),
+    );
+
+    expect(new Set(results.map((r) => r.id)).size).toBe(1);
+    expect(results.every((r) => r.status === "completed")).toBe(true);
+    const rows = await testDb()
+      .select()
+      .from(Booking)
+      .where(eq(Booking.accountId, accA.id));
+    expect(rows).toHaveLength(1);
+  });
+
   it("serializes a concurrent booking and schedule exception: exactly one commits", async () => {
     const { accA, proA } = await seedTwoBarbers();
     const schedule = createScheduleRepository(

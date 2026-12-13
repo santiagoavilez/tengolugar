@@ -17,7 +17,7 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 | --- | ------ | ------ | ---------------------------------- | ------- |
 | T1  | S1     | inline | done (gate green, review approved) | 061a3e7 |
 | T2  | S3, S4 | inline | done (owner sign-off pending)      | see L4  |
-| T3  | S5     | inline | todo                               |         |
+| T3  | S5     | inline | done (owner sign-off pending)      | see L5  |
 | T4  | S2     | inline | todo                               |         |
 
 ## Log
@@ -26,3 +26,4 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 - **L2:** Order: T1 first (concrete, already triaged in `docs/audit/sessions/2026-12-03-02.md`), then the tenant matrix, then concurrency, then the control dispositions.
 - **L3 (T1):** `next` `^15.3.9` -> `^15.5.29`, resolved `15.5.29`; lockfile diff limited to Next.js packages. PostCSS `8.4.31` is an exact pin of `next@15.5.29` (all paths go through `next`); proposed disposition: accept until Next.js lifts it (owner sign-off pending). Gate with `TURBO_FORCE=true`: lint, typecheck, test (db 12, api 72 + 1 skipped, nextjs 137, pr-guard 1 files), build passed. `pnpm format` fails locally only on `apps/nextjs/.impeccable/hook.cache.json`, a file excluded through `.git/info/exclude` that CI never sees. Note: `pnpm lint --force` passes `--force` to eslint, use `TURBO_FORCE=true` instead.
 - **L4 (T2):** Five boundaries added since 2026-12-03 inventoried (`askSchedule`, `resolveCopilotAnswer`, `purgeCopilotTraces`, `copilot:export-traces`, admin usage column), all with existing second-tenant or system-job tests. GAP rows from TEN-004/TEN-005 closed. `pnpm test:integration` green, 28 files. No source change was needed. `resolveCopilotAnswer` filters by account only; acceptable while shops are not wired.
+- **L5 (T3):** Copilot confirmations go through `booking.createAppointment`; the new risk is parallel historical saves, which bypass `booking_no_overlap`. Pinned with a five-way parallel test in `booking.repository.integration.test.ts`; red with the schedule lock removed (mutation check), green with it. `pnpm test:integration`: 259 passed. No RED before the test because the behavior was already correct; the test pins it.
