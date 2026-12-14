@@ -10,9 +10,11 @@ Requirements: Node >= 22.14 (`.nvmrc`), pnpm 10.6.3.
 
 ```bash
 pnpm install
-cp .env.example .env        # then fill in real values
-pnpm dev:next               # http://localhost:3000
+cp .env.example .env        # placeholders run the tests and public pages
+pnpm dev:local              # local Postgres in Docker + http://localhost:3000
 ```
+
+What works without provider accounts, and what each one adds: [CONTRIBUTING.md](CONTRIBUTING.md#fresh-setup-no-provider-accounts).
 
 ## Run locally
 
