@@ -12,7 +12,7 @@ The original static audit covered individual onboarding, booking and agenda, man
 - **TEN-001:** DONE with owner sign-off (2026-12-14): 52 boundaries, 0 GAP, two NEEDS-DECISION owned by TEN-002 and BOOK-003; see [the inventory](TENANT_ISOLATION.md).
 - **SEC-003 evidence:** Synthetic tests and source changes now cover token placeholders, phone/email scrubbing, retained breadcrumbs, and exception-safe notification-failure logs. Tests and runtime validation remain pending with Claude.
 - **SEC-001 evidence:** [Local secret scan](SECRET_SCAN.md) is in REVIEW on `fix/sec-003-telemetry-scrub` at `c1c3b3d58142`. No Git credential was confirmed; local ignored credential material did not match other scanned text. The owner still needs to disposition the historical Playwright candidate and possible personal data, and clear assets and external artifacts before publication.
-- **Release blockers:** The [publication checklist](OPEN_SOURCE_READINESS.md) is not cleared: CSP enforcement, clean-history attestation, license/scope approval, `SECURITY.md`, contributor setup, privacy reconciliation and visibility authorization.
+- **Release blockers:** The [publication checklist](OPEN_SOURCE_READINESS.md) is not cleared: CSP enforcement, license/scope approval, enabling GitHub private vulnerability reporting, contributor setup, privacy reconciliation and visibility authorization.
 - **Decisions pending:** Founder confirms tier/copy/usage policy, retention and receipt disposition, shop permission authority, license and release scope. Provider changes, billing, production migrations and rollout are not authorized.
 
 [BACKLOG.md](BACKLOG.md) owns individual task states. The [roadmap](ROADMAP.md) explains sequencing, not approvals.

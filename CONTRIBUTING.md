@@ -9,6 +9,8 @@
 5. Run the local gate: `pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 6. Open a PR using the template and fill in every section.
 
+Found a vulnerability? Do not open an issue or PR: follow [SECURITY.md](SECURITY.md).
+
 ## The documented + tested rule
 
 A PR that changes production source (`apps/*/src/**`, `packages/*/src/**`) must also change at least one test file AND at least one documentation file. The `pr-guard` CI job fails the PR otherwise. "Documentation" is `docs/**`, any `CLAUDE.md`, any `README.md` or `odd/**`: update the `CLAUDE.md` of the package you touched when its structure or conventions change.
