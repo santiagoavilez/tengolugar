@@ -13,12 +13,12 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 
 ## Tasks
 
-| ID  | Specs  | Route  | Status                                  | Commit  |
-| --- | ------ | ------ | --------------------------------------- | ------- |
-| T1  | S1     | inline | done (gate green, review approved)      | 061a3e7 |
-| T2  | S3, S4 | inline | done (owner sign-off pending)           | see L4  |
-| T3  | S5     | inline | done (owner sign-off pending)           | see L5  |
-| T4  | S2     | inline | in progress (CSP adjusted, report-only) | see L6  |
+| ID  | Specs  | Route  | Status                                 | Commit  |
+| --- | ------ | ------ | -------------------------------------- | ------- |
+| T1  | S1     | inline | done (gate green, review approved)     | 061a3e7 |
+| T2  | S3, S4 | inline | done (owner sign-off pending)          | see L4  |
+| T3  | S5     | inline | done (owner sign-off pending)          | see L5  |
+| T4  | S2     | inline | dispositions done; CSP enforce pending | see L8  |
 
 ## Log
 
@@ -29,3 +29,4 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 - **L5 (T3):** Copilot confirmations go through `booking.createAppointment`; the new risk is parallel historical saves, which bypass `booking_no_overlap`. Pinned with a five-way parallel test in `booking.repository.integration.test.ts`; red with the schedule lock removed (mutation check), green with it. `pnpm test:integration`: 259 passed. No RED before the test because the behavior was already correct; the test pins it.
 - **L6 (2026-12-13, user):** "Dale revisa primero" (review the CSP reports before deciding). Then: "Dale aplicados ajustes en modo solo reportar". Sentry reviewed (10 issues, 90 days); Maps needs `'wasm-unsafe-eval'`, `connect-src` `*.gstatic.com`, `data:`, `blob:`; one `res.cloudinary.com` photo fetch; Facebook `pcm.js` comes from Instagram's in-app browser and stays blocked. RED then GREEN in `security-headers.test.ts`; nextjs lint, typecheck, test (951) and build passed. Pending: a week of clean reports, then enforce; middleware/upload/redirect/cron dispositions.
 - **L7 (2026-12-13, user):** "Corre el e2e". Full run on the rebased branch: 42 passed, 2 failed. (a) The anonymous-routes test expected the cron summary without `copilotTracesPurged`, a key #113 added without updating the e2e; fixed here, it then passed three times. (b) "a visitor books ... the visitor cancels" fails intermittently on a browser console error `Error: Connection closed.` in `<ReservationPage>` (an RSC stream cut, server logs `ECONNRESET`): 1 of 3 desktop runs with Next.js 15.5.29 and 1 of 6 runs with 15.5.28, so it predates this branch. It is the dev-only Turbopack stream cut already diagnosed on 2026-12-10 (the run uses `next dev`); the guard ignored it only as a `pageerror`, and React's error boundary also logs it as a console error. The guard now ignores that exact message on both channels. The next three runs passed (21/21) without it occurring, so the filter itself was not exercised.
+- **L8 (2026-12-14, user):** "Arranca con el paso 2." Boundary dispositions recorded in [docs/audit/sessions/2026-12-14-01.md](../../docs/audit/sessions/2026-12-14-01.md); all accepted except the CSP, which stays a release blocker until enforced (after about a week of clean reports from 2026-12-14). `deposit-proof-middleware.test.ts` renamed to `middleware.test.ts` and extended to pin the whole public list; green, red under a mutation that opens `/agenda`. No source change.

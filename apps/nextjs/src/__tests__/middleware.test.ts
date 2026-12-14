@@ -30,3 +30,27 @@ it.each([
     expect(protect).toHaveBeenCalledTimes(protectedRoute ? 1 : 0);
   },
 );
+
+// Every route is private unless the middleware lists it: a new public
+// exception must show up here and be reviewed (SEC-002).
+it.each([
+  ["/agenda", true],
+  ["/admin", true],
+  ["/agenda/clientes", true],
+  ["/api/anything-new", true],
+  ["/api/cron", false],
+  ["/api/trpc/booking.list", false],
+  ["/api/og/some-slug", false],
+  ["/api/version", false],
+  ["/", false],
+  ["/sign-in", false],
+  ["/probar", false],
+  ["/empezar", false],
+  ["/some-slug", false],
+  ["/reserva/some-token", false],
+  ["/reserva/some-token/extra", true],
+])("public only where listed (%s)", async (path, protectedRoute) => {
+  const protect = vi.fn();
+  await authorize({ protect }, new NextRequest(`https://localhost${path}`));
+  expect(protect).toHaveBeenCalledTimes(protectedRoute ? 1 : 0);
+});
