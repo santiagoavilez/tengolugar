@@ -2,18 +2,18 @@
 
 ## Database backups (Supabase Free)
 
-Supabase Free keeps no backups the project can restore, so the repository takes its own (backlog BACKUP-001).
+Supabase Free keeps no backups the project can restore, so a workflow takes its own (backlog BACKUP-001). Since 2026-12-14 it runs in the private repository `santiagoavilez/tengolugar-backups`, not here: artifacts of a public repository can be downloaded by anyone signed in to GitHub, and the dumps hold client names and phones (SEC-001). The restore script stays in this repository too.
 
 |             |                                                                                                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | What        | `pg_dump` of the `public` (app tables) and `drizzle` (migration history) schemas. Supabase's own schemas (`auth`, `storage`, ...) are not used by the app: auth is Clerk. |
-| When        | Daily at 06:00 UTC (03:00 Argentina), `.github/workflows/db-backup.yml`; also by hand (Actions → DB backup → Run workflow).                                               |
+| When        | Daily at 06:00 UTC (03:00 Argentina), `.github/workflows/db-backup.yml` in `tengolugar-backups`; also by hand (Actions → DB backup → Run workflow there).                 |
 | Check       | Every run restores the dump into a throwaway Postgres 17 with `scripts/db-backup/restore.sh` before keeping it. A dump that does not restore fails the run.               |
-| Where       | Workflow artifact `db-backup-YYYY-MM-DD` (`db.dump.gpg`, AES-256, passphrase in the `BACKUP_PASSPHRASE` secret), kept 30 days.                                            |
+| Where       | Artifact `db-backup-YYYY-MM-DD` of `tengolugar-backups` (`db.dump.gpg`, AES-256, passphrase in the `BACKUP_PASSPHRASE` secret), kept 30 days.                             |
 | RPO         | Up to 24 h of data (the last daily dump).                                                                                                                                 |
 | Not covered | Photos (Cloudinary), env vars (Vercel), Clerk users.                                                                                                                      |
 
-Setup (once): create the repository secret `BACKUP_PASSPHRASE` (a long random string) and store a copy outside GitHub, e.g. a password manager. **Without the passphrase the backups cannot be decrypted.** The workflow reuses `SUPABASE_MIGRATIONS_URL` (session pooler) from `deploy.yml`.
+Setup (once, in `tengolugar-backups`): create the repository secret `BACKUP_PASSPHRASE` (a long random string) and store a copy outside GitHub, e.g. a password manager. **Without the passphrase the backups cannot be decrypted.** It also needs `SUPABASE_MIGRATIONS_URL`, the same Supabase session pooler string (port 5432) that `deploy.yml` uses here; secrets cannot be copied between repositories, so set it by hand.
 
 A failed run (secret missing, dump or restore check failing) shows in Actions and GitHub emails the repository owner by default.
 
@@ -44,6 +44,7 @@ Never restore over the live database. The script refuses a target whose `public`
 | ---------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-11-16 | Local Postgres 17 with all 22 migrations, RLS on every table and the `rls_auto_enable` function, as in production | Dump → encrypt → decrypt → restore OK: 22 migrations, data rows, `booking_no_overlap` and RLS restored; a non-empty target is refused |
 | 2026-11-16 | Production, first workflow run (manual, 50 s)                                                                     | Dump 80 KB; restore check OK: 22 migrations, 3 accounts, 202 bookings, `booking_no_overlap` present                                   |
+| 2026-12-14 | Production, first run in `tengolugar-backups` (manual)                                                            | Dump 129 KB; restore check OK: 40 migrations, 7 accounts, 345 bookings, `booking_no_overlap` present                                  |
 
 Production facts the procedure depends on (checked 2026-11-16): Postgres 17, about 12 MB, `btree_gist` installed in `public`, RLS enabled on all 17 tables without policies (the app connects as the owner).
 
