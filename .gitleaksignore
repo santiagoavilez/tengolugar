@@ -1,0 +1,8 @@
+# Reviewed 2026-12-14 (SEC-001): synthetic test and placeholder values, not credentials.
+# See docs/audit/SECRET_SCAN.md#gitleaks-2026-12-14.
+8122907b8bb282e997f960b2be3ef2fc75eebc1f:apps/nextjs/playwright.config.ts:generic-api-key:83
+45050da30f412204fcf5589c32c3ccf1ac9bf98d:apps/nextjs/src/lib/__tests__/security-headers.test.ts:generic-api-key:10
+052fdf121340bb3d89b00c5d3f603c14a09d1860:apps/nextjs/e2e/test-config.ts:generic-api-key:16
+d7b1d62b297c37544ee0a40da05d0d0862661719:.github/workflows/ci.yml:generic-api-key:92
+b3883ed4913d9de826e5da0dce6dec599bae91c3:.env.example:generic-api-key:8
+b3883ed4913d9de826e5da0dce6dec599bae91c3:.github/workflows/ci.yml:generic-api-key:57
