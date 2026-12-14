@@ -40,7 +40,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence:** [Redacted scan](SECRET_SCAN.md) covered the working tree and 295 reachable local commits. No credential confirmed in Git; credential material in the ignored local dotenv did not match other scanned text. Owner review of historical candidates, possible personal data, images and release/CI artifacts remains a publication gate.
 - **Evidence (2026-12-14):** Owner decided to publish this repository with its existing history. [Gitleaks 8.30.1](SECRET_SCAN.md#gitleaks-2026-12-14) found no credential: 6 findings over 395 local commits (5 on `origin/main`), all placeholders or test fixtures, recorded in `.gitleaksignore`. Remaining: owner review of the email-like and phone-like history rows, images and release/CI artifacts.
 - **Evidence (2026-12-14, owner and artifacts):** Owner approved keeping the public contact email and landing WhatsApp in history; other contact-like values and every image in `origin/main` are synthetic or demo ([details](SECRET_SCAN.md#owner-dispositions-and-artifact-review-2026-12-14)). **Release blocker:** `db-backup.yml` keeps encrypted production dumps as Actions artifacts, downloadable by anyone once the repository is public; backups must move elsewhere and the retained artifacts be deleted before the visibility change.
-- **Evidence (2026-12-14, backups moved):** The backup workflow now runs in the private repository `tengolugar-backups` (first run green) and `db-backup.yml` was removed from this repository; see the [runbook](../production/OPERATIONS_RUNBOOK.md#database-backups-supabase-free). Remaining: delete the retained `db-backup-*` artifacts here.
+- **Evidence (2026-12-14, backups moved):** The backup workflow now runs in the private repository `tengolugar-backups` (first run green) and `db-backup.yml` was removed from this repository; see the [runbook](../production/OPERATIONS_RUNBOOK.md#database-backups-supabase-free). The 27 retained `db-backup-*` artifacts were saved by the owner offline and deleted here (0 artifacts left). Not reviewed: old backup run logs (they print dump size and row counts).
 
 <a id="ten-001"></a>
 
@@ -187,6 +187,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Risk:** Third-party code or branding rights may differ from code provenance; no current authority to publish.
 - **Acceptance:** Clear inherited and third-party material, record license/scope approval, confirm all P0 gates and explicit visibility approval. Do not assume AGPL-3.0 selected.
 - **Validation:** git ls-files -- 'LICENSE*' 'COPYING*' 'NOTICE*' 'SECURITY.md'; redacted rights inventory review.
+- **Evidence (2026-12-14):** Owner chose AGPL-3.0-only ([ADR 0010](../adr/0010-managed-saas-open-source-model.md#decision-2026-12-14)). Added `LICENSE`, `NOTICE` (create-t3-turbo MIT, Plus Jakarta Sans OFL-1.1), `apps/nextjs/assets/fonts/OFL.txt`, the license field in every `package.json` and a README section that keeps the brand outside the license. Production dependency licenses reviewed locally; none vendored. Remaining for OSS-001: release scope and explicit visibility approval.
 
 <a id="oss-002"></a>
 
@@ -197,6 +198,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Dependencies:** QA-001 for reproducibility; OSS-001 for release; SEC-001 for artifact clearance
 - **Risk:** Example and demo artifacts may reveal PII or hidden setup assumptions; publishing is not implied.
 - **Acceptance:** Fresh test-only setup; English/Spanish reader entry points, provider requirements and beta limitations, synthetic demo, contribution templates and confirmed private disclosure channel.
+- **Evidence (2026-12-14):** Root [`SECURITY.md`](../../SECURITY.md) added: GitHub private vulnerability reporting (preferred) and the public contact email, response goals, scope and testing rules; linked from `CONTRIBUTING.md`. GitHub only offers private vulnerability reporting on public repositories: enable it in Settings → Code security right after the visibility change. Remaining: reader entry points and templates.
+- **Evidence (2026-12-14, fresh setup):** A clean clone of `docs/security-policy` with `.env.example` copied as is: `pnpm install` (55 s), format, lint, typecheck, test pass; `build` failed on the blank `NEXT_PUBLIC_SENTRY_DSN`, fixed in `0af1de9` (blank = Sentry off, with a test), then passed. `pnpm db:test:up && pnpm test:integration`: 259 tests (db 40, api 219). `pnpm dev:local` served `/`, `/sign-in` and `/api/version` (200); `/agenda` redirects to the placeholder Clerk domain, as expected without keys. What works without provider accounts is documented in [CONTRIBUTING](../../CONTRIBUTING.md#fresh-setup-no-provider-accounts). Not run: e2e (needs Clerk test users) and a signed-in walkthrough.
 - **Validation:** git diff --check; fresh-checkout review using approved VALIDATION.md rows.
 
 <a id="ten-002"></a>

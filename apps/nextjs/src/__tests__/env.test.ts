@@ -144,4 +144,16 @@ describe("env validation", () => {
     expect(env.LLM_API_KEY).toBeUndefined();
     expect(env.LLM_BASE_URL).toBeUndefined();
   });
+
+  // .env.example ships it blank: a fresh checkout must still build.
+  it("treats a blank Sentry DSN as Sentry off", async () => {
+    const { env } = await loadEnv({ ...BASE, NEXT_PUBLIC_SENTRY_DSN: "" });
+    expect(env.NEXT_PUBLIC_SENTRY_DSN).toBeUndefined();
+  });
+
+  it("still rejects a Sentry DSN that is not a URL", async () => {
+    await expect(
+      loadEnv({ ...BASE, NEXT_PUBLIC_SENTRY_DSN: "not-a-url" }),
+    ).rejects.toThrow("Invalid environment variables");
+  });
 });

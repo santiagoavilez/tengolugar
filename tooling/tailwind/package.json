@@ -6,7 +6,7 @@
   "exports": {
     "./web": "./web.ts"
   },
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
     "format": "prettier --check . --ignore-path ../../.gitignore",
