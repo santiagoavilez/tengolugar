@@ -11,8 +11,8 @@ const inProduction = <T extends z.ZodTypeAny>(schema: T) =>
   isProductionDeploy ? schema : schema.optional();
 // Any Vercel build (production or preview); Vercel sets VERCEL=1.
 const onVercel = process.env.VERCEL === "1";
-// Copilot settings are optional and a blank entry counts as unset, so they can
-// never stop a deploy that does not use the copilot.
+// Optional settings where a blank entry counts as unset, so a blank line in
+// .env (copilot, Sentry) never stops a build that does not use them.
 const optionalWhenBlank = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess(blankAsUndefined, schema.optional());
 const whatsAppCodeOn = process.env.WHATSAPP_BOOKING_CODE === "true";
@@ -87,8 +87,8 @@ export const env = createEnv({
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: z.string().trim().optional(),
     // Public (not a secret): used to build photo delivery URLs in the browser.
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: inProduction(z.string().min(1)),
-    // Error tracking (README, "Error tracking"); unset = Sentry is off.
-    NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
+    // Error tracking (README, "Error tracking"); unset or blank = Sentry is off.
+    NEXT_PUBLIC_SENTRY_DSN: optionalWhenBlank(z.string().url()),
     // Set by Vercel (production, preview); tags Sentry events.
     NEXT_PUBLIC_VERCEL_ENV: z.string().optional(),
     // WhatsApp (digits, `wa.me` form) of the access banner; unset = SITE.whatsapp.
