@@ -38,12 +38,15 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Acceptance:** Record branch/tag/history/tree/artifact coverage, tool version, redacted counts and disposition. If a credential is confirmed, restrict access and obtain owner-approved revocation/rotation; do not assume history cleanup fixes exposure.
 - **Validation:** git ls-files -- '.env*' ':(glob)**/.env*'; approved scanner in redacted mode (record exact command/options before running).
 - **Evidence:** [Redacted scan](SECRET_SCAN.md) covered the working tree and 295 reachable local commits. No credential confirmed in Git; credential material in the ignored local dotenv did not match other scanned text. Owner review of historical candidates, possible personal data, images and release/CI artifacts remains a publication gate.
+- **Evidence (2026-12-14):** Owner decided to publish this repository with its existing history. [Gitleaks 8.30.1](SECRET_SCAN.md#gitleaks-2026-12-14) found no credential: 6 findings over 395 local commits (5 on `origin/main`), all placeholders or test fixtures, recorded in `.gitleaksignore`. Remaining: owner review of the email-like and phone-like history rows, images and release/CI artifacts.
+- **Evidence (2026-12-14, owner and artifacts):** Owner approved keeping the public contact email and landing WhatsApp in history; other contact-like values and every image in `origin/main` are synthetic or demo ([details](SECRET_SCAN.md#owner-dispositions-and-artifact-review-2026-12-14)). **Release blocker:** `db-backup.yml` keeps encrypted production dumps as Actions artifacts, downloadable by anyone once the repository is public; backups must move elsewhere and the retained artifacts be deleted before the visibility change.
+- **Evidence (2026-12-14, backups moved):** The backup workflow now runs in the private repository `tengolugar-backups` (first run green) and `db-backup.yml` was removed from this repository; see the [runbook](../production/OPERATIONS_RUNBOOK.md#database-backups-supabase-free). Remaining: delete the retained `db-backup-*` artifacts here.
 
 <a id="ten-001"></a>
 
 ### TEN-001 — Verify tenant authorization at every private boundary
 
-- **State / priority / effort:** REVIEW / P0 / L
+- **State / priority / effort:** DONE / P0 / L Owner sign-off 2026-12-14.
 - **Relevant files:** `packages/api/src/trpc.ts`, `packages/api/src/auth/capabilities.ts`, `packages/api/src/modules/`, `packages/db/src/schema/`, `apps/nextjs/src/app/api/deposit-proof/`
 - **Dependencies:** AUD-000, QA-001 integration prerequisites
 - **Risk:** Missing scope can expose another tenant; adding shop features before authority is settled grows the blast radius.
@@ -51,6 +54,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; pnpm test:e2e (isolated).
 - **Evidence:** Static [tenant isolation inventory](TENANT_ISOLATION.md): 47 boundaries, 42 OK, 2 GAP, 3 NEEDS-DECISION; no cross-tenant read or write path found. Every private procedure takes `accountId`/`professionalId` from `professionalProcedure`, and every professional-owned repository query filters by both. Added `packages/api/src/__tests__/org-procedure.test.ts` (no org, insufficient and unknown role, signed out; 6 pass). Leftovers: [TEN-003](#ten-003), [TEN-004](#ten-004), [TEN-005](#ten-005); shop roles stay with [TEN-002](#ten-002). Integration and e2e suites were not run for this task.
 - **Evidence (2026-12-13):** Acceptance met; ready for owner sign-off. `pnpm test:integration` ran green on real Postgres (28 files: db 4, api 24), and every owned repository with a client-supplied id carries a second-tenant case. The [inventory](TENANT_ISOLATION.md) now covers the copilot, usage-cap and trace boundaries added since 2026-12-03 (52 boundaries, 49 OK, 0 GAP, 1 DECIDED, 2 NEEDS-DECISION owned by TEN-002 and BOOK-003). `resolveCopilotAnswer` is scoped by account only, which is safe while shop roles are not wired; revisit with TEN-002. The e2e suite was not run for this update.
+- **Sign-off (2026-12-14):** Owner approved the acceptance as recorded, including the two NEEDS-DECISION boundaries staying with TEN-002 and BOOK-003 and the account-only copilot scope until shop roles are wired.
 
 <a id="sec-002"></a>
 
@@ -66,12 +70,14 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence (2026-12-03):** Middleware, CSP and public API controls inventoried in the [session log](sessions/2026-12-03-02.md#sec-002-public-api-review). No new access-control blocker found in the routes reviewed. The demo reset route's mocked authorization regression test [passed both cases](VALIDATION.md#follow-up-verification). The authorized npm audit found 11 advisories in five packages; see [first-pass triage](sessions/2026-12-03-02.md#production-advisory-triage). No dependency or live configuration changes were made.
 - **Evidence (2026-12-13):** Remediation resumed in [release-security-gates](../../odd/tasks/release-security-gates.md). Next.js now resolves to `15.5.29`, the vendor minimum fix for the three moderate advisories; the lockfile changed only Next.js packages. Forced local gate (`TURBO_FORCE=true`: lint, typecheck, test, build) passed. PostCSS `8.4.31` remains, pinned exactly by Next.js `15.5.29` itself; it runs at build time over the project's own CSS, and no user input reaches it. Proposed disposition: accept it until a Next.js release lifts the pin, rather than overriding a framework pin (pending owner sign-off). Zod, `cross-spawn` and `minimatch` remain separate. Not yet done: report-only CSP and boundary dispositions (task T4).
 - **Evidence (2026-12-13, CSP):** 90 days of Sentry CSP reports (10 issues) are dispositioned in the [operations runbook](../production/OPERATIONS_RUNBOOK.md#security-headers). The report-only policy now allows what Google Maps needs (`'wasm-unsafe-eval'`, `connect-src` `https://*.gstatic.com`, `data:`, `blob:`) and the photo fetch from `res.cloudinary.com`; Instagram's injected Facebook script and preview-only `vercel.live` stay blocked. Next step: about a week of clean reports in production, then enforce in a separate change. Middleware, upload, redirect and cron boundary dispositions remain.
+- **Evidence (2026-12-14, boundaries):** Every S2 boundary has a disposition in the [session log](sessions/2026-12-14-01.md): middleware exceptions, tRPC origin and auth, cron, photo and receipt uploads, redirects, link previews and version are accepted with their source controls and tests. A new middleware test pins the full public list (mutation check: opening `/agenda` turns it red). The one remaining release blocker is enforcing the CSP after a week of clean reports.
+- **Sign-off (2026-12-14):** Owner accepted PostCSS `8.4.31` until a Next.js release lifts its exact pin; no override.
 
 <a id="book-001"></a>
 
 ### BOOK-001 — Revalidate booking and deposit transitions under concurrency
 
-- **State / priority / effort:** REVIEW / P0 / M
+- **State / priority / effort:** DONE / P0 / M Owner sign-off 2026-12-14.
 - **Relevant files:** `packages/db/migrations/0001_booking_no_overlap.sql`, `packages/api/src/modules/{booking,availability,public-booking,schedule,deposit}/`
 - **Dependencies:** AUD-000, QA-001 integration prerequisites
 - **Risk:** Availability is advisory; DB exclusion does not independently define expiry, reschedule, hold or exception policy.
@@ -79,6 +85,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/api test.
 - **Evidence (2026-12-03):** Six focused PostgreSQL suites initially passed (114 tests). Added four deterministic cases for receipt upload versus expiry and staff approval versus receipt replacement, covering both write orders. Both affected suites passed (20 tests total), API typecheck passed, and the scoped Gentle AI review approved without findings. The tests are in their own follow-up commit (`5e4b8ca`). See the [coverage audit](sessions/2026-12-03-03.md#mixed-operation-regressions). No application or migration changes.
 - **Evidence (2026-12-13):** Acceptance met; ready for owner sign-off. Since 2026-12-03 the only new booking write path is the copilot, which reuses `booking.createAppointment` and adds historical (completed) saves that bypass the exclusion constraint by design. Added an integration case: five parallel identical historical saves store one visit; a mutation check (schedule lock removed) turns it red. Full `pnpm test:integration` green: 259 tests (db 40, api 219). No schema change.
+- **Sign-off (2026-12-14):** Owner approved the acceptance as recorded.
 
 <a id="qa-001"></a>
 
