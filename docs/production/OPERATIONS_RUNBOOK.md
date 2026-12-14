@@ -83,6 +83,20 @@ Every route sends the headers from `apps/nextjs/src/lib/security-headers.ts`. HS
 
 Checked locally on 2026-11-16 (production build): the landing, `/demo` with the map and the signed-in agenda load without violations. Not exercised: a photo upload (`api.cloudinary.com`) and the Cloudflare sign-in challenge.
 
+Reports reviewed on 2026-12-13 (90 days, 10 issues, [SEC-002](../audit/BACKLOG.md#sec-002)):
+
+| Report                                                                    | Source                                                      | Disposition                                                                                            |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `script` from `wasm-eval:` (TENGO-LUGAR-5)                                | Google Maps label worker, every browser                     | allowed: `'wasm-unsafe-eval'` in `script-src` (narrower than the `'unsafe-eval'` Google's guide lists) |
+| `connect` to `www.gstatic.com` (TENGO-LUGAR-7)                            | Google Maps styles                                          | allowed: `https://*.gstatic.com` in `connect-src`                                                      |
+| `connect` to `data:` (TENGO-LUGAR-4)                                      | Google Maps label worker                                    | allowed: `data:` and `blob:` in `connect-src`                                                          |
+| `connect` to `res.cloudinary.com` (TENGO-LUGAR-N, once)                   | an app chunk fetching a profile photo in an Android WebView | allowed: `https://res.cloudinary.com` in `connect-src`                                                 |
+| `script` from `connect.facebook.net/pcm.js` (TENGO-LUGAR-H)               | injected by Instagram's in-app browser                      | kept blocked (not the app's code)                                                                      |
+| `vercel.live` script and frame, a preview `manifest`                      | preview deployments only                                    | kept blocked in production                                                                             |
+| `connect` to `tengolugar.com` (8, 2026-11-18 only), one `frame-ancestors` | a past deployment / a framing attempt                       | no change                                                                                              |
+
+`script-src` keeps `'unsafe-inline'` (Next's bootstrap scripts carry no nonce), so enforcing the policy blocks third-party origins and framing but not an inline script injection; nonces are separate work.
+
 To enforce it:
 
 1. Let production run about two weeks and read the CSP reports in Sentry. Each real report means a missing origin: add it to the policy (and its test).

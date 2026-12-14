@@ -34,8 +34,12 @@ const contentSecurityPolicy = ({
   const directives = [
     "default-src 'self'",
     // 'unsafe-inline': Next's inline bootstrap scripts carry no nonce.
-    `script-src 'self' 'unsafe-inline' ${dev ? "'unsafe-eval' " : ""}${clerk} https://challenges.cloudflare.com https://*.protect.clerk.com https://maps.googleapis.com https://va.vercel-scripts.com`,
-    `connect-src 'self' ${clerk} https://*.protect.clerk.com:* https://clerk-telemetry.com https://*.clerk-telemetry.com https://api.cloudinary.com https://maps.googleapis.com ${sentry}`.trim(),
+    // 'wasm-unsafe-eval': Maps compiles its label worker from WebAssembly
+    // (Sentry CSP reports, 2026-12); it allows no JavaScript eval.
+    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' ${dev ? "'unsafe-eval' " : ""}${clerk} https://challenges.cloudflare.com https://*.protect.clerk.com https://maps.googleapis.com https://va.vercel-scripts.com`,
+    // Maps fetches styles from *.gstatic.com and its workers read data:/blob:
+    // URLs (Google's Maps CSP guide); res.cloudinary.com serves our photos.
+    `connect-src 'self' data: blob: ${clerk} https://*.protect.clerk.com:* https://clerk-telemetry.com https://*.clerk-telemetry.com https://api.cloudinary.com https://res.cloudinary.com https://maps.googleapis.com https://*.gstatic.com ${sentry}`.trim(),
     "img-src 'self' data: blob: https://img.clerk.com https://res.cloudinary.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",

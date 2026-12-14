@@ -61,16 +61,20 @@ const openService = (page: Page) =>
     await expect(sheet).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
 
+// next dev only: a Turbopack rebuild refresh racing a navigation cuts the RSC
+// stream. A production build never throws it (checked 2026-12-10). It arrives
+// as a page error or, once React's error boundary logs it, as a console error.
+const DEV_STREAM_CUT = "Error: Connection closed.";
+
 const guardErrors = (page: Page) => {
   const problems: string[] = [];
   page.on("console", (m) => {
     // The dev tRPC logger prints the expected "slot taken" rejection as an error.
     if (m.text().includes("Ese horario")) return;
+    if (m.text().includes(DEV_STREAM_CUT)) return;
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
   });
   page.on("pageerror", (e) => {
-    // next dev only: a Turbopack rebuild refresh racing a navigation cuts the
-    // RSC stream. A production build never throws it (checked 2026-12-10).
     if (e.message === "Connection closed.") return;
     problems.push(`pageerror: ${e.message}`);
   });
@@ -402,6 +406,7 @@ test.describe("public routes (anonymous)", () => {
       unconfirmed: expect.any(Number),
       waitlistExpired: expect.any(Number),
       rateLimitsPurged: expect.any(Number),
+      copilotTracesPurged: expect.any(Number),
       photosDeleted: {
         deleted: expect.any(Number),
         stopped: expect.any(Boolean),
