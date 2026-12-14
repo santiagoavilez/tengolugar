@@ -37,7 +37,7 @@
       "default": "./src/schema/index.ts"
     }
   },
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",

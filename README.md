@@ -181,4 +181,6 @@ To see the read-only state: "Suspender" your own test account, then open `/agend
 
 Every feature merged via PR must be documented AND tested; the `pr-guard` CI job enforces it. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-License: UNLICENSED (private).
+## License
+
+[AGPL-3.0-only](LICENSE) © 2026 Santiago Avilez. Third-party notices (create-t3-turbo, Plus Jakarta Sans) are in [NOTICE](NOTICE). The "Tengo Lugar" name and logo are not licensed: forks must use their own. Security reports: [SECURITY.md](SECURITY.md).

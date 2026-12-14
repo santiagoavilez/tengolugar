@@ -187,6 +187,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Risk:** Third-party code or branding rights may differ from code provenance; no current authority to publish.
 - **Acceptance:** Clear inherited and third-party material, record license/scope approval, confirm all P0 gates and explicit visibility approval. Do not assume AGPL-3.0 selected.
 - **Validation:** git ls-files -- 'LICENSE*' 'COPYING*' 'NOTICE*' 'SECURITY.md'; redacted rights inventory review.
+- **Evidence (2026-12-14):** Owner chose AGPL-3.0-only ([ADR 0010](../adr/0010-managed-saas-open-source-model.md#decision-2026-12-14)). Added `LICENSE`, `NOTICE` (create-t3-turbo MIT, Plus Jakarta Sans OFL-1.1), `apps/nextjs/assets/fonts/OFL.txt`, the license field in every `package.json` and a README section that keeps the brand outside the license. Production dependency licenses reviewed locally; none vendored. Remaining for OSS-001: release scope and explicit visibility approval.
 
 <a id="oss-002"></a>
 
