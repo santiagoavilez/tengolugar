@@ -101,6 +101,12 @@ Gitleaks `8.30.1` (installed with winget), redacted, report kept outside the rep
 
 The six fingerprints are listed in `.gitleaksignore`; a rerun reports no leaks. Gitleaks does not look for personal data: the email-like and phone-like rows in the [PII-like evidence](#pii-like-evidence) still need owner review.
 
+### Owner dispositions and artifact review (2026-12-14)
+
+- **Contact data:** the owner approved keeping the product's public contact email (`site.ts`, README) and the landing WhatsApp number in the published history; both are already shown on the live site. The other phone-like values in history are synthetic test patterns (`…123456`, `…555…`, `2984000001`); email-like values are `example.com`, `x.com`, local hosts and placeholder database URLs.
+- **Images:** every raster image added to `origin/main` was reviewed visually: brand icons, a drawn e2e avatar (`e2e/fixtures/barber.png`), and the current and two earlier versions of the four landing captures (`736a959`, `c6c021d`). The captures show the demo studio ("nada es real"); every client name in them comes from the demo seed or the capture script. Disposition: publishable.
+- **CI artifacts: release blocker.** `db-backup.yml` uploads a production dump (client names and phones) every day as an Actions artifact, 30-day retention; 27 were retained on 2026-12-14. It is GPG-encrypted with a symmetric passphrase, but artifacts of a public repository can be downloaded by any signed-in GitHub user, so a public repo would publish the encrypted customer data for offline attack. Before changing visibility: move backups out of this repository's artifacts and delete the retained ones. Workflow logs were not reviewed.
+
 ## Owner actions before publication
 
 1. Keep the checkout private. Exclude `.env`, the ignored browser captures, local caches and DBs. Investigate `apps/nextjs/playwright.config.ts` at `8122907b8bb2:83` in a private session: confirm its provenance and whether any environment ever accepted it. Do not treat a test filename as proof a credential is safe.

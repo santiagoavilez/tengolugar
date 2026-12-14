@@ -39,6 +39,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** git ls-files -- '.env*' ':(glob)**/.env*'; approved scanner in redacted mode (record exact command/options before running).
 - **Evidence:** [Redacted scan](SECRET_SCAN.md) covered the working tree and 295 reachable local commits. No credential confirmed in Git; credential material in the ignored local dotenv did not match other scanned text. Owner review of historical candidates, possible personal data, images and release/CI artifacts remains a publication gate.
 - **Evidence (2026-12-14):** Owner decided to publish this repository with its existing history. [Gitleaks 8.30.1](SECRET_SCAN.md#gitleaks-2026-12-14) found no credential: 6 findings over 395 local commits (5 on `origin/main`), all placeholders or test fixtures, recorded in `.gitleaksignore`. Remaining: owner review of the email-like and phone-like history rows, images and release/CI artifacts.
+- **Evidence (2026-12-14, owner and artifacts):** Owner approved keeping the public contact email and landing WhatsApp in history; other contact-like values and every image in `origin/main` are synthetic or demo ([details](SECRET_SCAN.md#owner-dispositions-and-artifact-review-2026-12-14)). **Release blocker:** `db-backup.yml` keeps encrypted production dumps as Actions artifacts, downloadable by anyone once the repository is public; backups must move elsewhere and the retained artifacts be deleted before the visibility change.
 
 <a id="ten-001"></a>
 
