@@ -54,7 +54,7 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
-    "drizzle-zod": "^0.7.1",
+    "drizzle-zod": "^0.8.3",
     "pg": "^8.21.0",
     "postgres": "^3.4.4",
     "zod": "catalog:"
