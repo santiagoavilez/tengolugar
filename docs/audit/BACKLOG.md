@@ -43,7 +43,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### TEN-001 — Verify tenant authorization at every private boundary
 
-- **State / priority / effort:** REVIEW / P0 / L
+- **State / priority / effort:** DONE / P0 / L Owner sign-off 2026-12-14.
 - **Relevant files:** `packages/api/src/trpc.ts`, `packages/api/src/auth/capabilities.ts`, `packages/api/src/modules/`, `packages/db/src/schema/`, `apps/nextjs/src/app/api/deposit-proof/`
 - **Dependencies:** AUD-000, QA-001 integration prerequisites
 - **Risk:** Missing scope can expose another tenant; adding shop features before authority is settled grows the blast radius.
@@ -51,6 +51,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/nextjs test; pnpm test:e2e (isolated).
 - **Evidence:** Static [tenant isolation inventory](TENANT_ISOLATION.md): 47 boundaries, 42 OK, 2 GAP, 3 NEEDS-DECISION; no cross-tenant read or write path found. Every private procedure takes `accountId`/`professionalId` from `professionalProcedure`, and every professional-owned repository query filters by both. Added `packages/api/src/__tests__/org-procedure.test.ts` (no org, insufficient and unknown role, signed out; 6 pass). Leftovers: [TEN-003](#ten-003), [TEN-004](#ten-004), [TEN-005](#ten-005); shop roles stay with [TEN-002](#ten-002). Integration and e2e suites were not run for this task.
 - **Evidence (2026-12-13):** Acceptance met; ready for owner sign-off. `pnpm test:integration` ran green on real Postgres (28 files: db 4, api 24), and every owned repository with a client-supplied id carries a second-tenant case. The [inventory](TENANT_ISOLATION.md) now covers the copilot, usage-cap and trace boundaries added since 2026-12-03 (52 boundaries, 49 OK, 0 GAP, 1 DECIDED, 2 NEEDS-DECISION owned by TEN-002 and BOOK-003). `resolveCopilotAnswer` is scoped by account only, which is safe while shop roles are not wired; revisit with TEN-002. The e2e suite was not run for this update.
+- **Sign-off (2026-12-14):** Owner approved the acceptance as recorded, including the two NEEDS-DECISION boundaries staying with TEN-002 and BOOK-003 and the account-only copilot scope until shop roles are wired.
 
 <a id="sec-002"></a>
 
@@ -67,12 +68,13 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence (2026-12-13):** Remediation resumed in [release-security-gates](../../odd/tasks/release-security-gates.md). Next.js now resolves to `15.5.29`, the vendor minimum fix for the three moderate advisories; the lockfile changed only Next.js packages. Forced local gate (`TURBO_FORCE=true`: lint, typecheck, test, build) passed. PostCSS `8.4.31` remains, pinned exactly by Next.js `15.5.29` itself; it runs at build time over the project's own CSS, and no user input reaches it. Proposed disposition: accept it until a Next.js release lifts the pin, rather than overriding a framework pin (pending owner sign-off). Zod, `cross-spawn` and `minimatch` remain separate. Not yet done: report-only CSP and boundary dispositions (task T4).
 - **Evidence (2026-12-13, CSP):** 90 days of Sentry CSP reports (10 issues) are dispositioned in the [operations runbook](../production/OPERATIONS_RUNBOOK.md#security-headers). The report-only policy now allows what Google Maps needs (`'wasm-unsafe-eval'`, `connect-src` `https://*.gstatic.com`, `data:`, `blob:`) and the photo fetch from `res.cloudinary.com`; Instagram's injected Facebook script and preview-only `vercel.live` stay blocked. Next step: about a week of clean reports in production, then enforce in a separate change. Middleware, upload, redirect and cron boundary dispositions remain.
 - **Evidence (2026-12-14, boundaries):** Every S2 boundary has a disposition in the [session log](sessions/2026-12-14-01.md): middleware exceptions, tRPC origin and auth, cron, photo and receipt uploads, redirects, link previews and version are accepted with their source controls and tests. A new middleware test pins the full public list (mutation check: opening `/agenda` turns it red). The one remaining release blocker is enforcing the CSP after a week of clean reports.
+- **Sign-off (2026-12-14):** Owner accepted PostCSS `8.4.31` until a Next.js release lifts its exact pin; no override.
 
 <a id="book-001"></a>
 
 ### BOOK-001 — Revalidate booking and deposit transitions under concurrency
 
-- **State / priority / effort:** REVIEW / P0 / M
+- **State / priority / effort:** DONE / P0 / M Owner sign-off 2026-12-14.
 - **Relevant files:** `packages/db/migrations/0001_booking_no_overlap.sql`, `packages/api/src/modules/{booking,availability,public-booking,schedule,deposit}/`
 - **Dependencies:** AUD-000, QA-001 integration prerequisites
 - **Risk:** Availability is advisory; DB exclusion does not independently define expiry, reschedule, hold or exception policy.
@@ -80,6 +82,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Validation:** pnpm test:integration; pnpm --filter @acme/api test.
 - **Evidence (2026-12-03):** Six focused PostgreSQL suites initially passed (114 tests). Added four deterministic cases for receipt upload versus expiry and staff approval versus receipt replacement, covering both write orders. Both affected suites passed (20 tests total), API typecheck passed, and the scoped Gentle AI review approved without findings. The tests are in their own follow-up commit (`5e4b8ca`). See the [coverage audit](sessions/2026-12-03-03.md#mixed-operation-regressions). No application or migration changes.
 - **Evidence (2026-12-13):** Acceptance met; ready for owner sign-off. Since 2026-12-03 the only new booking write path is the copilot, which reuses `booking.createAppointment` and adds historical (completed) saves that bypass the exclusion constraint by design. Added an integration case: five parallel identical historical saves store one visit; a mutation check (schedule lock removed) turns it red. Full `pnpm test:integration` green: 259 tests (db 40, api 219). No schema change.
+- **Sign-off (2026-12-14):** Owner approved the acceptance as recorded.
 
 <a id="qa-001"></a>
 
