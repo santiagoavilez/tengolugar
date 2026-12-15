@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 
 import {
   BOOKING_HORIZON_DAYS,
-  isAccessExpired,
+  isAccessBlocked,
   ScheduleConflictError,
 } from "@acme/db";
 
@@ -216,7 +216,7 @@ export const createPublicBookingService = ({
 
   // An expired account takes no new bookings; existing ones are kept (S4).
   const isClosed = (profile: Profile) =>
-    isAccessExpired(profile.account, now());
+    isAccessBlocked(profile.account, now());
   const requireOpen = async (slug: string) => {
     const profile = await requireProfile(slug);
     if (isClosed(profile)) throw agendaUnavailableError();

@@ -118,6 +118,11 @@ describe("AccountsTable", () => {
       expect(within(row).getByText(text)).toBeInTheDocument();
   });
 
+  it("says a lapsed trial is on Free", () => {
+    renderTable({ ...ROW, state: "free", daysLeft: -2 });
+    expect(screen.getByText("Prueba · en Free")).toBeInTheDocument();
+  });
+
   it("runs +30 días, Suspender and a hand-set date (end of that day in Buenos Aires)", () => {
     const actions = renderTable();
 

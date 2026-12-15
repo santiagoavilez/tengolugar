@@ -6,7 +6,7 @@ The barber sees a warning when trial or paid access is close to ending. A short 
 
 ## What it does
 
-The barber can see when trial/paid access is ending and contact the owner to continue. Expiry makes the panel read-only and stops new public bookings without deleting existing data. Payment collection itself is outside this application; admin controls the stored access state.
+The barber can see when trial/paid access is ending and contact the owner to continue. A new account gets a 14-day trial with Pro limits; when a trial or paid access lapses, the account falls to the Free plan and keeps working (bookings, panel, public page) with the Free limits (`odd/tasks/plans.md`). Only a suspended account is read-only and stops new public bookings, without deleting existing data. Payment collection itself is outside this application; admin controls the stored access state.
 
 ## Flow
 
@@ -137,12 +137,13 @@ Expired --> Ok: Admin extension gives active future access
 
 Rule anchors: `packages/db/src/access-rules.ts:24`.
 
-- Stored status: trial, active or suspended. Derived state: ok, expiring, grace or expired.
-- More than 5 x 24 hours left: ok. From 5 days down to exactly expiry: expiring. After expiry through exactly 3 x 24 hours late: grace. Past 3 days: expired. Suspended is immediately expired regardless of date.
-- The calculated days remaining (`daysLeft`) uses ceiling of milliseconds/86400000, not local calendar-day counting. Default trial/extension period is 30 days.
-- Queries remain available. Explicit expired-access mutations are booking.cancel, notification.markRead/markAllRead and push.unsubscribe.
+- Stored status: trial, active or suspended, plus the paid plan (`basico` | `pro`, migration `0040`, default `pro`). Derived state: ok, expiring, grace, free or expired.
+- More than 5 x 24 hours left: ok. From 5 days down to exactly expiry: expiring. A trial is `free` right after expiry (no grace). Paid access: through exactly 10 x 24 hours late, grace; past that, free. Suspended is immediately expired regardless of date.
+- `planOf` gives the limits that apply: a running trial is Pro, paid access (grace included) its stored plan, `free` and suspended accounts Free. `PLAN_LIMITS` in `@acme/db/access-rules` is the one table of limits.
+- The calculated days remaining (`daysLeft`) uses ceiling of milliseconds/86400000, not local calendar-day counting. The trial is 14 days (`TRIAL_DAYS`); the admin extension stays 30 days. A number that already had its trial starts on Free (a trial ending at signup) instead of suspended.
+- Only `expired` (suspended) blocks. Queries remain available. Explicit suspended-access mutations are booking.cancel, notification.markRead/markAllRead and push.unsubscribe.
 - Public profile returns available false, slots/rescheduleSlots empty; create/reschedule/requestCode and waitlist.join refuse. get/cancel/verifyCode still work.
-- Reminder passes skip expired accounts; waitlist freed-slot pushes and pending list do too. Grace is still full working access.
+- Reminder passes skip suspended accounts; waitlist freed-slot pushes and pending list do too. Grace is still full working access.
 - Banner dates use America/Argentina/Buenos_Aires and contact NEXT_PUBLIC_ACCESS_WHATSAPP, falling back to SITE.whatsapp.
 
 ## Edge cases and failure handling

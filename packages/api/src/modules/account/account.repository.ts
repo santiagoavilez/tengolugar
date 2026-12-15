@@ -7,7 +7,7 @@ import {
   Professional,
   TrialPhone,
 } from "@acme/db";
-import { ACCESS_PERIOD_DAYS } from "@acme/db/access-rules";
+import { TRIAL_DAYS } from "@acme/db/access-rules";
 
 type DbType = typeof DbClient;
 interface OnboardInput {
@@ -95,9 +95,10 @@ export const createAccountRepository = (db: DbType, now = () => new Date()) => {
           locationAddress: input.locationAddress,
           city: input.city,
           province: input.province,
-          accessStatus: claimed ? "trial" : "suspended",
+          // A number that already had its trial starts on Free (a trial that ends now).
+          accessStatus: "trial",
           accessUntil: claimed
-            ? new Date(at.getTime() + ACCESS_PERIOD_DAYS * 86_400_000)
+            ? new Date(at.getTime() + TRIAL_DAYS * 86_400_000)
             : at,
         })
         .returning();

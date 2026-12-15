@@ -24,8 +24,9 @@ const STATE = {
   ok: "al día",
   expiring: "por vencer",
   grace: "en gracia",
+  free: "en Free",
   expired: "vencido",
-};
+} satisfies Record<AdminAccount["state"], string>;
 
 const statusLabel = (row: AdminAccount) =>
   row.accessStatus === "suspended"

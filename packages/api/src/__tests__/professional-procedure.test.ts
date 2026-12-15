@@ -80,9 +80,9 @@ describe("professionalProcedure", () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  describe("access (read-only once expired)", () => {
-    it("refuses a mutation of an expired account with ACCESS_EXPIRED", async () => {
-      resolve.mockResolvedValue(resolved(-11));
+  describe("access (read-only once suspended)", () => {
+    it("refuses a mutation of a suspended account with ACCESS_EXPIRED", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       const error = await as("user_1")
         .save()
@@ -106,8 +106,14 @@ describe("professionalProcedure", () => {
       });
     });
 
-    it("still answers queries of an expired account", async () => {
+    it("lets a lapsed account (Free plan) keep writing", async () => {
       resolve.mockResolvedValue(resolved(-11));
+
+      await expect(as("user_1").save()).resolves.toBe("saved");
+    });
+
+    it("still answers queries of a suspended account", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       await expect(as("user_1").whoami()).resolves.toEqual({
         accountId: "acc_1",
@@ -121,8 +127,8 @@ describe("professionalProcedure", () => {
       await expect(as("user_1").save()).resolves.toBe("saved");
     });
 
-    it("lets an allowExpired mutation through when expired", async () => {
-      resolve.mockResolvedValue(resolved(-11));
+    it("lets an allowExpired mutation through when suspended", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       await expect(as("user_1").saveAnyway()).resolves.toBe("saved");
     });

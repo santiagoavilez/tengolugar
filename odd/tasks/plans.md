@@ -1,0 +1,41 @@
+# Plans: Free, Básico and Pro with per-plan monthly caps
+
+Objective: replace the single plan with Free / Básico / Pro, bound the WhatsApp cost per account, and turn trial expiry into a downgrade to Free instead of read-only. Branch: `feat/plans`. Delivery: ask-on-risk. Test runner: Vitest (`pnpm test`, `pnpm test:integration`).
+
+## Specs
+
+- **S1 — Plan catalog.** User: "un plan gratuito con reservas ilimitadas, luego uno basico de 10k con recodatorios limitados a 80 al mes y 80 consultas al copilot, y el pro a a 20k 200 recordatorios y 200 mensajes del copilot." Decision (L3): "dale, dejemos 80 y 200". One table in `@acme/db` is the single source:
+
+  | | Free | Básico (ARS 10.000) | Pro (ARS 20.000) |
+  |---|---|---|---|
+  | Bookings | unlimited | unlimited | unlimited |
+  | WhatsApp messages/month (booking codes, waitlist codes, reminders, cancellation notices) | 0 | 80 | 200 |
+  | Copilot calls/month | 0 | 80 | 200 |
+  | Gallery photos | 3 | 6 | 12 |
+  | Deposits | no | no | yes |
+
+  Months are UTC calendar months (the same as /admin). Push reminders cost nothing and stay on every plan.
+- **S2 — Trial and expiry.** User (L2): "Prueba Pro -> free pero 30 dias es demasiado, dejalo en 14 dias". A new account gets a 14-day trial with Pro limits. When a trial ends, the account is on Free immediately (no grace). A paid account (`active`) keeps its plan through the existing 10 grace days and then falls to Free. Free is never read-only: panel, public booking, rescheduling and waitlist keep working. `suspended` still blocks as today. The paid plan (`basico` | `pro`) is stored on the account; Free is derived, never stored. Existing accounts migrate with plan `pro`.
+- **S3 — One WhatsApp bucket.** Every WhatsApp send for an account (booking code, waitlist code, reminder, cancellation notice) counts against the plan's monthly messages. With the bucket empty (or on Free), the public booking and waitlist need no WhatsApp code, as on the demo account; reminders stay in the manual `wa.me` list; the cancellation notice is not sent. No booking is ever lost because of the bucket. The signup code is unchanged (it runs before an account exists, and the new account is a Pro trial).
+- **S4 — Copilot per plan.** The copilot cap is the plan's copilot calls. Past it (or on Free) the request is refused before any model call with one message that names no number: «Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.»
+- **S5 — Gallery and deposits per plan.** Adding a photo past the plan's limit is refused; existing photos are never deleted on a downgrade. Turning on deposits outside Pro is refused, and the public booking asks no deposit when the account is not on Pro (bookings never fail because of it).
+- **S6 — Admin sets the plan.** /admin shows each account's effective plan and lets the owner set the paid plan (Básico or Pro) next to the existing access actions.
+- **S7 — Copy and docs.** The landing shows the three plans and "14 días gratis"; the expired-access banner says the account is on Free instead of read-only; `docs/product/PRICING.md`, `docs/features/access.md` and the docs that cite the 200 caps match S1-S6.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1, S2 | inline | pending | |
+| T2 | S3 | inline | pending | |
+| T3 | S4, S5 | inline | pending | |
+| T4 | S6 | inline | pending | |
+| T5 | S7 | inline | pending | |
+
+Route evidence: units depend on T1 (the plan column and `planOf`), so no parallel writer reason holds.
+
+## Log
+
+- **L1 (2026-12-15, user):** "Definamos el pricing y los planes de pago. lee PRICING.md y dime que controles hay que aplicar, porque ahora esta el copilot, que es lo que vale plata aparte de whatsapp y la seña por cloudinary. Estaba pensando en tener un plan gratuito con reservas ilimitadas, luego uno basico de 10k con recodatorios limitados a 80 al mes y 80 consultas al copilot, y el pro a a 20k 200 recordatorios y 200 mensajes del copilot. El tema que tambien por cada reserva de la pagina publica se me cobra un mensaje de whatsapp hay que hacer la forma de que en el plan free la reserva no cueste dinero y se reserve por webhooks mediante verificacion inversa: que el usuario mande un mensaje pre armado al numero de tengolugar confirmando el turno. o la otra es sacarle la validacion de whatsapp en el tier free como lo tiene la cuenta demo."
+- **L2 (2026-12-15, user):** "Prueba Pro -> free pero 30 dias es demasiado, dejalo en 14 dias". Defaults accepted with that answer: Free has 0 copilot calls and no WhatsApp code; deposits Pro only; existing accounts migrate to Pro.
+- **L3 (2026-12-15, user):** "dale, dejemos 80 y 200, implementalo". Analysis: at US$ 0.0299 per message the uncapped booking code was the loss risk, so codes, reminders and notices share one bucket; reverse WhatsApp verification (inbound webhook) is deferred to its own slice.

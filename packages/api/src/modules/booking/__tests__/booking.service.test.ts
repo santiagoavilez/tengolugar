@@ -1030,8 +1030,8 @@ describe("booking service: cancellation notice", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("still cancels for expired accounts and demo users, without sending", async () => {
-    const expired = setup({}, { accessUntil: new Date("2026-10-01") });
+  it("still cancels for suspended accounts and demo users, without sending", async () => {
+    const expired = setup({}, { accessStatus: "suspended" });
     const demo = setup();
     demo.isDemoUser.mockReturnValue(true);
     for (const { service, repository, send } of [expired, demo]) {

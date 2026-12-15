@@ -45,21 +45,21 @@ beforeEach(async () => {
   await testDb().delete(SignupPhoneProof);
 });
 
-it("grants a new number exactly thirty days and persists its claim", async () => {
+it("grants a new number exactly fourteen days and persists its claim", async () => {
   const { account } = await repo().onboard("user_1", input, true);
   expect(account.accessStatus).toBe("trial");
   expect(account.accessUntil).toEqual(
-    new Date(now.getTime() + 30 * 86_400_000),
+    new Date(now.getTime() + 14 * 86_400_000),
   );
   expect(
     await testDb().select({ phone: TrialPhone.phone }).from(TrialPhone),
   ).toEqual([{ phone: input.whatsapp }]);
 });
-it("creates a claimed number suspended immediately", async () => {
+it("puts a claimed number on Free immediately (trial already over)", async () => {
   await testDb().insert(TrialPhone).values({ phone: input.whatsapp });
   const { account } = await repo().onboard("user_1", input, true);
   expect(account).toMatchObject({
-    accessStatus: "suspended",
+    accessStatus: "trial",
     accessUntil: now,
   });
   expect(await testDb().select().from(TrialPhone)).toHaveLength(1);
@@ -69,10 +69,10 @@ it("gives exactly one trial to concurrent signups for one number", async () => {
     repo().onboard("user_a", { ...input, slug: "barber-a" }, true),
     repo().onboard("user_b", { ...input, slug: "barber-b" }, true),
   ]);
-  expect(rows.map(({ account }) => account.accessStatus).sort()).toEqual([
-    "suspended",
-    "trial",
-  ]);
+  // One wins fourteen days; the other's trial ends at once (Free).
+  expect(
+    rows.map(({ account }) => account.accessUntil.getTime()).sort(),
+  ).toEqual([now.getTime(), now.getTime() + 14 * 86_400_000]);
   expect(await testDb().select().from(TrialPhone)).toHaveLength(1);
   expect(await testDb().select().from(Account)).toHaveLength(2);
 });
@@ -84,7 +84,7 @@ it("keeps the claim after account deletion", async () => {
   await testDb().delete(Account).where(eq(Account.id, account.id));
   expect(await testDb().select().from(TrialPhone)).toHaveLength(1);
   const next = await repo().onboard("user_b", input, true);
-  expect(next.account.accessStatus).toBe("suspended");
+  expect(next.account.accessUntil).toEqual(now);
 });
 it("demo neither claims a number nor loses its trial", async () => {
   await testDb().insert(TrialPhone).values({ phone: input.whatsapp });

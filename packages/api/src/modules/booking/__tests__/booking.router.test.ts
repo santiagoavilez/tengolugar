@@ -120,13 +120,13 @@ describe("agenda copilot procedure", () => {
     expect(recordCopilotUsage).not.toHaveBeenCalled();
   });
 
-  it("blocks an expired account before the model, rate limit or usage record", async () => {
+  it("blocks a suspended account before the model, rate limit or usage record", async () => {
     stubCopilot("true");
     mockAccountRepo.findContextByClerkUserId.mockResolvedValue({
       ...professionalContext,
       account: {
         ...professionalContext.account,
-        accessStatus: "trial",
+        accessStatus: "suspended",
         accessUntil: new Date(Date.now() - 30 * 86_400_000),
       },
     });

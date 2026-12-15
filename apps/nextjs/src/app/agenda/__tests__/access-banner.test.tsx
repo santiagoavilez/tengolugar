@@ -48,11 +48,28 @@ describe("AccessBanner", () => {
   });
 
   it("says it already ended during the grace days", () => {
-    renderBanner(until(-2));
-    expect(screen.getByText(/^Tu prueba venció el/)).toBeInTheDocument();
+    renderBanner(until(-2), "active");
+    expect(screen.getByText(/^Tu acceso venció el/)).toBeInTheDocument();
   });
 
-  it("says the account is read-only once expired", () => {
+  it("says an ended trial is on Free, with no read-only notice", () => {
+    renderBanner(until(-1));
+    expect(
+      screen.getByText(
+        "Tu prueba terminó: estás en el plan Free. Escribime por WhatsApp para pasar a Básico o Pro.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/solo lectura/)).not.toBeInTheDocument();
+  });
+
+  it("says lapsed paid access is on Free after the grace days", () => {
+    renderBanner(until(-11), "active");
+    expect(
+      screen.getByText(/^Tu acceso terminó: estás en el plan Free\./),
+    ).toBeInTheDocument();
+  });
+
+  it("says the account is read-only once suspended", () => {
     renderBanner(until(20), "suspended");
 
     expect(

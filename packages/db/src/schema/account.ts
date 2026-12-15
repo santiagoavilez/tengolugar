@@ -19,6 +19,9 @@ export const accessStatus = pgEnum("access_status", [
   "suspended",
 ]);
 
+/** The paid plan the owner sold (see `planOf`): Free is derived from lapsed access, never stored. */
+export const paidPlan = pgEnum("paid_plan", ["basico", "pro"]);
+
 /**
  * Tenant and billing unit. Everything else belongs to an account.
  * - `individual`: one self-employed barber who pays for themselves; the shop
@@ -49,6 +52,8 @@ export const Account = pgTable(
     accessUntil: timestamptz()
       .notNull()
       .default(sql`now() + interval '30 days'`),
+    /** Applies while access is `active`; a running trial is always Pro. */
+    plan: paidPlan().notNull().default("pro"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

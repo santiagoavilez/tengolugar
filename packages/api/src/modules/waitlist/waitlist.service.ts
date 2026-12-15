@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessExpired } from "@acme/db/access-rules";
+import { isAccessBlocked } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
@@ -147,7 +147,7 @@ export const createWaitlistService = ({
         message: "No encontramos a este profesional",
       });
     const current = now();
-    if (isAccessExpired(profile, current)) throw agendaUnavailableError();
+    if (isAccessBlocked(profile, current)) throw agendaUnavailableError();
     const today = localDate(current, profile.timezone);
     const date = input.preferredDate;
     if (date && (date < today || date > addDays(today, MAX_AHEAD_DAYS)))
@@ -210,7 +210,7 @@ export const createWaitlistService = ({
       );
       if (!pro) return;
       // An expired account takes no bookings: telling a client a slot opened would mislead.
-      if (isAccessExpired(pro, current)) return;
+      if (isAccessBlocked(pro, current)) return;
       // Someone may have taken it again (a new hold, say) before this runs.
       if (
         await repository.isSlotTaken(
@@ -302,7 +302,7 @@ export const createWaitlistService = ({
       });
     const current = now();
     // An expired account takes no bookings: inviting clients to a slot would mislead.
-    if (isAccessExpired(pro, current))
+    if (isAccessBlocked(pro, current))
       return { timezone: pro.timezone, professionalName: pro.name, items: [] };
     const [slots, entries] = await Promise.all([
       repository.listFreedSlots(

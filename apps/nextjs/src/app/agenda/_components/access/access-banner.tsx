@@ -10,8 +10,9 @@ const dayMonth = new Intl.DateTimeFormat("es-AR", {
 });
 
 /**
- * The panel's access notice: a warning in the last 5 days and the 3 grace
- * days, and "solo lectura" once expired (the API refuses changes then).
+ * The panel's access notice: a warning in the last 5 days and the 10 grace
+ * days of paid access, the Free plan once access lapsed, and "solo lectura"
+ * once suspended (the API refuses changes then).
  */
 export function AccessBanner(props: {
   accessStatus: AccessStatus;
@@ -28,7 +29,9 @@ export function AccessBanner(props: {
   const text =
     state === "expired"
       ? "Tu cuenta está en solo lectura."
-      : `${what} ${ended ? "venció" : "vence"} el ${date}. Escribime por WhatsApp para seguir.`;
+      : state === "free"
+        ? `${what} terminó: estás en el plan Free. Escribime por WhatsApp para pasar a Básico o Pro.`
+        : `${what} ${ended ? "venció" : "vence"} el ${date}. Escribime por WhatsApp para seguir.`;
   const href = `https://wa.me/${props.whatsapp}?text=${encodeURIComponent(
     "Hola, quiero seguir usando Tengo Lugar.",
   )}`;

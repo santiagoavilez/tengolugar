@@ -139,6 +139,7 @@ const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   // Paid access is set only from /admin; a barber must never extend their own.
   accessStatus: true,
   accessUntil: true,
+  plan: true,
 });
 export const UpdateAccountSettingsSchema = AccountSettingsBase.partial();
 

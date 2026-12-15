@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 
-import { isAccessExpired } from "@acme/db/access-rules";
+import { isAccessBlocked } from "@acme/db/access-rules";
 
 import type { BookingRepository } from "./booking.repository";
 import type { WhatsAppCancellationPort } from "./booking.service";
@@ -55,7 +55,7 @@ export const createCancellationNotice =
         accountId,
         professionalId,
       );
-      if (!profile || isAccessExpired(profile, at)) return false;
+      if (!profile || isAccessBlocked(profile, at)) return false;
 
       const date = localDate(booking.startsAt, profile.timezone)
         .split("-")

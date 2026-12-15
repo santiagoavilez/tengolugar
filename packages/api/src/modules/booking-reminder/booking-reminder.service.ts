@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessExpired } from "@acme/db/access-rules";
+import { isAccessBlocked } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
@@ -225,7 +225,7 @@ export const createBookingReminderService = ({
     const invalidZone: string[] = [];
     const dueNow = rows.flatMap((r) => {
       // Expired accounts get no automatic reminder (push or WhatsApp).
-      if (isAccessExpired(r, current)) return [];
+      if (isAccessBlocked(r, current)) return [];
       try {
         const when = reminderDue(r.startsAt, r.timezone, current);
         return when ? [{ ...r, when }] : [];
@@ -327,7 +327,7 @@ export const createBookingReminderService = ({
     ) => {
       if (!r.clientPhone || !r.accessToken) return;
       if (isDemoUser(r.professionalClerkUserId)) return;
-      if (isAccessExpired(r, current)) return; // each message costs money
+      if (isAccessBlocked(r, current)) return; // each message costs money
       // Only digits reach Meta, whatever format the number was stored in.
       const helpPhone = (r.professionalWhatsapp ?? "").replace(/\D/g, "");
       let slot = false;
