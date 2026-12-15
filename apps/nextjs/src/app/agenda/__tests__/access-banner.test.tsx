@@ -33,7 +33,7 @@ describe("AccessBanner", () => {
 
     expect(
       screen.getByText(
-        "Tu prueba vence el 14 de marzo. Escribime por WhatsApp para seguir.",
+        "Tu prueba vence el 14 de marzo. Después seguís en el plan Free; escribime por WhatsApp para pasar a Básico o Pro.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /whatsapp/i })).toHaveAttribute(

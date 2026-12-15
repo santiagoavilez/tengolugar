@@ -31,7 +31,9 @@ export function AccessBanner(props: {
       ? "Tu cuenta está en solo lectura."
       : state === "free"
         ? `${what} terminó: estás en el plan Free. Escribime por WhatsApp para pasar a Básico o Pro.`
-        : `${what} ${ended ? "venció" : "vence"} el ${date}. Escribime por WhatsApp para seguir.`;
+        : props.accessStatus === "trial"
+          ? `Tu prueba vence el ${date}. Después seguís en el plan Free; escribime por WhatsApp para pasar a Básico o Pro.`
+          : `${what} ${ended ? "venció" : "vence"} el ${date}. Escribime por WhatsApp para seguir.`;
   const href = `https://wa.me/${props.whatsapp}?text=${encodeURIComponent(
     "Hola, quiero seguir usando Tengo Lugar.",
   )}`;
