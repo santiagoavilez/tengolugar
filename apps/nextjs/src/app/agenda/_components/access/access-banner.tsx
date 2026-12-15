@@ -1,3 +1,5 @@
+import { XIcon } from "lucide-react";
+
 import type { AccessStatus } from "@acme/db/access-rules";
 import { getAccessState } from "@acme/db/access-rules";
 
@@ -12,16 +14,20 @@ const dayMonth = new Intl.DateTimeFormat("es-AR", {
 /**
  * The panel's access notice: a warning in the last 5 days and the 10 grace
  * days of paid access, the Free plan once access lapsed, and "solo lectura"
- * once suspended (the API refuses changes then).
+ * once suspended (the API refuses changes then). Only the Free notice can be
+ * closed (`onDismiss`); the container brings it back a week later.
  */
 export function AccessBanner(props: {
   accessStatus: AccessStatus;
   accessUntil: Date;
   now: Date;
   whatsapp: string;
+  freeDismissed?: boolean;
+  onDismiss?: () => void;
 }) {
   const { state } = getAccessState(props, props.now);
   if (state === "ok") return null;
+  if (state === "free" && props.freeDismissed) return null;
 
   const what = props.accessStatus === "trial" ? "Tu prueba" : "Tu acceso";
   const ended = props.accessUntil.getTime() < props.now.getTime();
@@ -56,6 +62,16 @@ export function AccessBanner(props: {
       >
         Escribir por WhatsApp
       </a>
+      {state === "free" && props.onDismiss && (
+        <button
+          type="button"
+          aria-label="Cerrar aviso"
+          onClick={props.onDismiss}
+          className="-my-2 ml-1 inline-flex size-11 items-center justify-center align-middle"
+        >
+          <XIcon className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
