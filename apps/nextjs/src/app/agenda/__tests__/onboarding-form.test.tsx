@@ -346,7 +346,7 @@ it("blocks the contact step until its WhatsApp is proven and warns about a used 
   click(/verificar whatsapp/i);
   expect(
     await screen.findByText(
-      "Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en solo lectura hasta que actives un plan.",
+      "Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en el plan Free: tu link toma turnos igual, y podés pasar a Básico o Pro cuando quieras.",
     ),
   ).toBeVisible();
   expect(verify).toHaveBeenCalledWith(

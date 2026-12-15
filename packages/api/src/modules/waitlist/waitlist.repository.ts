@@ -46,6 +46,7 @@ export const createWaitlistRepository = (db: DbType) => {
         clerkUserId: Professional.clerkUserId,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
       })
       .from(Professional)
       .innerJoin(Account, eq(Account.id, Professional.accountId))
@@ -79,7 +80,15 @@ export const createWaitlistRepository = (db: DbType) => {
   };
 
   /** One open entry per phone and barber: joining again replaces it. */
-  const upsertEntry = async (entry: NewWaitlistEntry) => {
+  /**
+   * Opens the phone's entry, or replaces its open one. `replace: false` only
+   * inserts (null when that phone already has an open entry), in one
+   * statement, so a code-free join can never overwrite someone's entry.
+   */
+  const upsertEntry = async (
+    entry: NewWaitlistEntry,
+    { replace }: { replace: boolean } = { replace: true },
+  ) => {
     const { device, ...data } = entry;
     const values = {
       ...data,
@@ -88,15 +97,22 @@ export const createWaitlistRepository = (db: DbType) => {
       p256dh: device?.p256dh ?? null,
       auth: device?.auth ?? null,
     };
-    const [row] = await db
-      .insert(WaitlistEntry)
-      .values(values)
-      .onConflictDoUpdate({
-        target: [WaitlistEntry.professionalId, WaitlistEntry.clientPhone],
-        targetWhere: sql`${WaitlistEntry.status} IN ('active', 'notified')`,
-        set: { ...values, updatedAt: new Date() },
-      })
-      .returning({ id: WaitlistEntry.id });
+    const conflict = {
+      target: [WaitlistEntry.professionalId, WaitlistEntry.clientPhone],
+      targetWhere: sql`${WaitlistEntry.status} IN ('active', 'notified')`,
+    };
+    const insert = db.insert(WaitlistEntry).values(values);
+    const [row] = await (
+      replace
+        ? insert.onConflictDoUpdate({
+            ...conflict,
+            set: { ...values, updatedAt: new Date() },
+          })
+        : insert.onConflictDoNothing({
+            target: conflict.target,
+            where: conflict.targetWhere,
+          })
+    ).returning({ id: WaitlistEntry.id });
     return row ?? null;
   };
 

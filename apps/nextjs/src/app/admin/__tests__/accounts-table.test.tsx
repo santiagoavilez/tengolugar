@@ -14,6 +14,8 @@ const ROW: AdminAccount = {
   createdAt: new Date("2026-02-01T15:00:00Z"),
   accessStatus: "trial",
   accessUntil: new Date("2026-03-15T02:00:00Z"), // 14 March in Buenos Aires
+  plan: "basico",
+  effectivePlan: "pro",
   bookings7d: 9,
   linkBookings7d: 4,
   whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
@@ -36,6 +38,7 @@ const renderTable = (row: AdminAccount = ROW) => {
     onSuspend: vi.fn(),
     onReactivate: vi.fn(),
     onSetUntil: vi.fn(),
+    onSetPlan: vi.fn(),
   };
   render(<AccountsTable rows={[row]} pending={false} {...actions} />);
   return actions;
@@ -118,6 +121,27 @@ describe("AccountsTable", () => {
       expect(within(row).getByText(text)).toBeInTheDocument();
   });
 
+  it("shows the plan in use and sets the paid plan (Free is never set by hand)", () => {
+    const actions = renderTable();
+    const row = screen.getByRole("row", { name: /Manuel/ });
+    expect(within(row).getByText("En uso: Pro")).toBeInTheDocument();
+    const select = within(row).getByLabelText("Plan pago (Manuel)");
+    expect(select).toHaveValue("basico");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Básico", "Pro"]);
+
+    fireEvent.change(select, { target: { value: "pro" } });
+    expect(actions.onSetPlan).toHaveBeenCalledWith("acc_1", "pro");
+  });
+
+  it("says a lapsed trial is on Free", () => {
+    renderTable({ ...ROW, state: "free", daysLeft: -2 });
+    expect(screen.getByText("Prueba · en Free")).toBeInTheDocument();
+  });
+
   it("runs +30 días, Suspender and a hand-set date (end of that day in Buenos Aires)", () => {
     const actions = renderTable();
 
@@ -143,6 +167,7 @@ describe("AccountsTable", () => {
       onSuspend: vi.fn(),
       onReactivate: vi.fn(),
       onSetUntil: vi.fn(),
+      onSetPlan: vi.fn(),
     };
     const { rerender } = render(<AccountsTable rows={[ROW]} {...props} />);
     const field = () => screen.getByLabelText("Vence el (Manuel)");

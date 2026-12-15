@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import type { AccountAccess } from "@acme/db/access-rules";
-import { isAccessExpired } from "@acme/db/access-rules";
+import { isAccessBlocked } from "@acme/db/access-rules";
 
 /** The `reason` the web reads (`error.data.reason`) to show the read-only notice. */
 export const ACCESS_EXPIRED = "ACCESS_EXPIRED";
@@ -39,6 +39,6 @@ export const assertAccess = (
   type: "query" | "mutation" | "subscription",
   now: Date,
 ) => {
-  if (type === "mutation" && isAccessExpired(access, now))
+  if (type === "mutation" && isAccessBlocked(access, now))
     throw accessExpiredError();
 };

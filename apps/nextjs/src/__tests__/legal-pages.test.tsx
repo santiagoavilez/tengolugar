@@ -30,14 +30,17 @@ describe("terms page sections (2026-11-19 update)", () => {
     ])
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     expect(screen.getByText(/mayor de 18 años/)).toBeInTheDocument();
-    expect(screen.getByText(/se atrasa más de 10 días/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/se atrasa más de 10 días, la cuenta pasa al plan Free/),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/al menos 30 días de anticipación/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(`costo de $${SITE.monthlyPrice} por mes`, {
-        exact: false,
-      }),
+      screen.getByText(
+        `Básico, de $${SITE.prices.basico} por mes, y Pro, de $${SITE.prices.pro} por mes`,
+        { exact: false },
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/pagos entre el profesional y su cliente/),

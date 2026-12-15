@@ -131,7 +131,7 @@ Rule anchors: `packages/api/src/modules/account/account.repository.ts:66`, `pack
 - Account kind is individual; default zone `America/Argentina/Buenos_Aires`, grid 30 minutes, default hold 30 minutes, cancellation window 0 hours. One individual account per Clerk owner.
 - Signup verification reuses six digits, 10-minute expiry, 5 wrong attempts and 90-day hashed proof. Its separate signup-code table/lock counts at most 3 requests per phone/rolling hour across signup users; it is not a combined budget with public-booking code rows.
 - Extra per-user fixed-hour limits: 5 signup code request (`requestPhoneCode`) and 20 signup code verification (`verifyPhoneCode`). Proof stays in form memory, never signup browser local storage (`localStorage`). Changing the normalized number discards it.
-- A proven unused number claims one 30-day trial. Reused number still creates the account, but suspended with stored access end date (`accessUntil`) = now. Preview advisory trial-availability flag (`trialAvailable`) is advisory; the transaction decides the winner.
+- A proven unused number claims one 14-day trial (`TRIAL_DAYS`, Pro limits). A reused number still creates the account, on a trial that ends now, so it starts on the Free plan (`docs/product/PRICING.md`). Preview advisory trial-availability flag (`trialAvailable`) is advisory; the transaction decides the winner.
 - Flag off or demo skips requests/proof requirement and claims no global trial-phone claim table (`trial_phone`) row, allowing the normal trial. Direct signup code verification (`verifyPhoneCode`) still delegates verification; flag-off is not a synthetic proof response.
 
 ## Edge cases and failure handling

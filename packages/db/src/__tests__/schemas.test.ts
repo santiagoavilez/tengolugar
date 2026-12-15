@@ -84,14 +84,16 @@ describe("UpdateAccountSettingsSchema (fields)", () => {
     expect(r).not.toHaveProperty("clerkOrgId");
     expect(r).not.toHaveProperty("ownerClerkUserId");
   });
-  it("never takes the paid access: only /admin sets accessStatus or accessUntil", () => {
+  it("never takes the paid access: only /admin sets accessStatus, accessUntil or plan", () => {
     const r = UpdateAccountSettingsSchema.parse({
       ...base,
       accessStatus: "active",
       accessUntil: new Date("2999-01-01T00:00:00Z"),
+      plan: "pro",
     });
     expect(r).not.toHaveProperty("accessStatus");
     expect(r).not.toHaveProperty("accessUntil");
+    expect(r).not.toHaveProperty("plan");
   });
   it("accepts a valid IANA timezone and rejects an invalid one", () => {
     expect(

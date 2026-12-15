@@ -41,7 +41,7 @@ describe("SignInPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Iniciá sesión" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/30 días gratis/)).toBeNull();
+    expect(screen.queryByText(/14 días gratis/)).toBeNull();
   });
 
   it("reads as starting the free trial when reached from the landing's trial", async () => {
@@ -53,7 +53,7 @@ describe("SignInPage", () => {
       screen.getByRole("heading", { level: 1, name: "Creá tu agenda" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("30 días gratis, sin tarjeta y sin permanencia."),
+      screen.getByText("14 días gratis, sin tarjeta y sin permanencia."),
     ).toBeInTheDocument();
   });
 });

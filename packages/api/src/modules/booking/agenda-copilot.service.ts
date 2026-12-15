@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 
-import { COPILOT_CAP_MESSAGE, COPILOT_MONTHLY_CAP } from "@acme/db";
+import type { Plan } from "@acme/db/access-rules";
+import { COPILOT_CAP_MESSAGE } from "@acme/db";
+import { PLAN_LIMITS } from "@acme/db/access-rules";
 
 import type {
   AgendaCopilotResult,
@@ -105,7 +107,12 @@ export const createAgendaCopilotService = (deps: {
   now?: Copilot["now"];
 }) => {
   async function ask(
-    caller: { accountId: string; professionalId: string; userId: string },
+    caller: {
+      accountId: string;
+      professionalId: string;
+      userId: string;
+      plan: Plan;
+    },
     prompt: string,
   ) {
     let select: SelectSchedule | undefined;
@@ -129,7 +136,7 @@ export const createAgendaCopilotService = (deps: {
       new Date(month),
       new Date(new Date(month).setUTCMonth(current.getUTCMonth() + 1)),
     );
-    if (calls >= COPILOT_MONTHLY_CAP)
+    if (calls >= PLAN_LIMITS[caller.plan].copilot)
       throw new TRPCError({
         code: "TOO_MANY_REQUESTS",
         message: COPILOT_CAP_MESSAGE,

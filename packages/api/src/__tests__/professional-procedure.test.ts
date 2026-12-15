@@ -15,6 +15,7 @@ const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
 const access = (days: number, accessStatus = "trial") => ({
   accessStatus,
   accessUntil: daysFromNow(days),
+  plan: "basico",
 });
 const resolved = (days = 30, accessStatus = "trial") => ({
   accountId: "acc_1",
@@ -28,6 +29,7 @@ const router = createTRPCRouter({
     accountId: ctx.accountId,
     professionalId: ctx.professionalId,
   })),
+  plan: createProfessionalProcedure(resolve).query(({ ctx }) => ctx.plan),
   save: createProfessionalProcedure(resolve).mutation(() => "saved"),
   saveAnyway: createProfessionalProcedure(resolve, {
     allowExpired: true,
@@ -49,6 +51,15 @@ describe("professionalProcedure", () => {
 
     expect(resolve).toHaveBeenCalledWith("user_1", expect.anything());
     expect(result).toEqual({ accountId: "acc_1", professionalId: "pro_1" });
+  });
+
+  it.each([
+    ["a running trial", resolved(), "pro"],
+    ["paid access", resolved(30, "active"), "basico"],
+    ["a lapsed trial", resolved(-1), "free"],
+  ] as const)("puts the plan of %s in the context", async (_, found, plan) => {
+    resolve.mockResolvedValue(found);
+    expect(await as("user_1").plan()).toBe(plan);
   });
 
   it("records the accountId in the context's error tags", async () => {
@@ -80,9 +91,9 @@ describe("professionalProcedure", () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  describe("access (read-only once expired)", () => {
-    it("refuses a mutation of an expired account with ACCESS_EXPIRED", async () => {
-      resolve.mockResolvedValue(resolved(-11));
+  describe("access (read-only once suspended)", () => {
+    it("refuses a mutation of a suspended account with ACCESS_EXPIRED", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       const error = await as("user_1")
         .save()
@@ -106,8 +117,14 @@ describe("professionalProcedure", () => {
       });
     });
 
-    it("still answers queries of an expired account", async () => {
+    it("lets a lapsed account (Free plan) keep writing", async () => {
       resolve.mockResolvedValue(resolved(-11));
+
+      await expect(as("user_1").save()).resolves.toBe("saved");
+    });
+
+    it("still answers queries of a suspended account", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       await expect(as("user_1").whoami()).resolves.toEqual({
         accountId: "acc_1",
@@ -121,8 +138,8 @@ describe("professionalProcedure", () => {
       await expect(as("user_1").save()).resolves.toBe("saved");
     });
 
-    it("lets an allowExpired mutation through when expired", async () => {
-      resolve.mockResolvedValue(resolved(-11));
+    it("lets an allowExpired mutation through when suspended", async () => {
+      resolve.mockResolvedValue(resolved(-11, "suspended"));
 
       await expect(as("user_1").saveAnyway()).resolves.toBe("saved");
     });

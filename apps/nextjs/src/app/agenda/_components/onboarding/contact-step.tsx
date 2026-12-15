@@ -38,8 +38,9 @@ export function ContactStep({ form, phoneVerification }: StepProps) {
       {phoneVerification?.proof && <p role="status">WhatsApp verificado</p>}
       {phoneVerification?.proof?.trialAvailable === false && (
         <p role="status">
-          Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en
-          solo lectura hasta que actives un plan.
+          Este WhatsApp ya usó la prueba gratuita. Tu cuenta se va a crear en el
+          plan Free: tu link toma turnos igual, y podés pasar a Básico o Pro
+          cuando quieras.
         </p>
       )}
       {phoneVerification?.error && (

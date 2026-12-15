@@ -10,6 +10,7 @@ export const professionalContext = {
     id: "acc_1",
     accessStatus: "active",
     accessUntil: new Date("2999-01-01T00:00:00Z"),
+    plan: "pro",
   },
   professional: { id: "pro_1" },
 };

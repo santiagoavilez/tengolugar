@@ -50,7 +50,7 @@ const createTestService = (opts: { sender?: boolean } = {}) => {
     listWhatsAppDue: vi.fn(),
     claimWhatsApp: vi.fn(),
     releaseWhatsApp: vi.fn(),
-    countWhatsAppReminders: vi.fn(),
+    countWhatsAppMessages: vi.fn(),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();

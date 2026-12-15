@@ -33,6 +33,13 @@ vi.mock("../../phone-verification/phone-verification.repository", () => ({
 vi.mock("../../phone-verification/phone-verification.service", () => ({
   createPhoneVerificationService: vi.fn(() => ({ isVerified })),
 }));
+const countSent = vi.hoisted(() => vi.fn().mockResolvedValue(0));
+vi.mock("../../whatsapp-message/whatsapp-message.repository", () => ({
+  createWhatsAppMessageRepository: vi.fn(() => ({
+    record: vi.fn(),
+    countSent,
+  })),
+}));
 vi.mock("../../../lib/demo", () => ({
   isDemoUser: (id: string | null) => id === "user_demo",
 }));
@@ -109,23 +116,52 @@ describe("waitlist router", () => {
     isVerified.mockResolvedValue(false);
 
     await expect(
-      deps.isPhoneProven(
-        { accountId: "acc_1", clerkUserId: "user_1" },
+      deps.phoneProof(
+        { accountId: "acc_1", clerkUserId: "user_1", plan: "pro" },
         "5492984123456",
         "t".repeat(43),
       ),
-    ).resolves.toBe(false);
+    ).resolves.toBe("missing");
     expect(isVerified).toHaveBeenCalledWith(
       "acc_1",
       "5492984123456",
       "t".repeat(43),
     );
     await expect(
-      deps.isPhoneProven(
-        { accountId: "acc_demo", clerkUserId: "user_demo" },
+      deps.phoneProof(
+        { accountId: "acc_demo", clerkUserId: "user_demo", plan: "pro" },
         "5492984123456",
       ),
-    ).resolves.toBe(true);
+    ).resolves.toBe("proven");
+  });
+
+  it("joins without a code once the plan's WhatsApp messages run out, but a valid proof still counts", async () => {
+    const deps = serviceDeps;
+    if (!deps) throw new Error("waitlist service not created");
+    isVerified.mockResolvedValue(false);
+    countSent.mockResolvedValueOnce(80);
+
+    await expect(
+      deps.phoneProof(
+        { accountId: "acc_1", clerkUserId: "user_1", plan: "basico" },
+        "5492984123456",
+      ),
+    ).resolves.toBe("code_free");
+    await expect(
+      deps.phoneProof(
+        { accountId: "acc_1", clerkUserId: "user_1", plan: "free" },
+        "5492984123456",
+      ),
+    ).resolves.toBe("code_free");
+
+    isVerified.mockResolvedValue(true);
+    await expect(
+      deps.phoneProof(
+        { accountId: "acc_1", clerkUserId: "user_1", plan: "free" },
+        "5492984123456",
+        "t".repeat(43),
+      ),
+    ).resolves.toBe("proven");
   });
 
   it("refuses joining over the per-IP limit", async () => {

@@ -1,7 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessExpired } from "@acme/db/access-rules";
+import type { Plan } from "@acme/db/access-rules";
+import { isAccessBlocked, planOf } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
@@ -30,15 +31,17 @@ export interface WaitlistServiceDeps {
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
   /**
-   * Whether the client proved this WhatsApp (true when the barber needs no
-   * code). Joining replaces the entry of that phone, so without it anyone
-   * could rename another client's entry and redirect its push.
+   * Whether the client proved this WhatsApp: `proven` (a valid proof, or the
+   * barber needs no code), `code_free` (the plan's WhatsApp messages are spent,
+   * so no code could be sent) or `missing`. Joining replaces the entry of that
+   * phone, so without a proof anyone could rename another client's entry and
+   * redirect its push: `code_free` may only add a new entry.
    */
-  isPhoneProven: (
-    owner: { accountId: string; clerkUserId: string | null },
+  phoneProof: (
+    owner: { accountId: string; clerkUserId: string | null; plan: Plan },
     phone: string,
     proofToken?: string,
-  ) => Promise<boolean>;
+  ) => Promise<"proven" | "code_free" | "missing">;
   now?: () => Date;
   log?: (message: string, error: unknown) => void;
 }
@@ -127,7 +130,7 @@ export const bookingLink = (slug: string, instant: Date, timeZone: string) =>
 export const createWaitlistService = ({
   repository,
   sender,
-  isPhoneProven,
+  phoneProof,
   now = () => new Date(),
   log = (message, error) => console.error(message, error),
 }: WaitlistServiceDeps) => {
@@ -147,7 +150,7 @@ export const createWaitlistService = ({
         message: "No encontramos a este profesional",
       });
     const current = now();
-    if (isAccessExpired(profile, current)) throw agendaUnavailableError();
+    if (isAccessBlocked(profile, current)) throw agendaUnavailableError();
     const today = localDate(current, profile.timezone);
     const date = input.preferredDate;
     if (date && (date < today || date > addDays(today, MAX_AHEAD_DAYS)))
@@ -158,8 +161,10 @@ export const createWaitlistService = ({
     const owner = {
       accountId: profile.accountId,
       clerkUserId: profile.clerkUserId,
+      plan: planOf(profile, current),
     };
-    if (!(await isPhoneProven(owner, input.clientPhone, input.proofToken)))
+    const proof = await phoneProof(owner, input.clientPhone, input.proofToken);
+    if (proof === "missing")
       // FORBIDDEN, not PRECONDITION_FAILED: that one already means "no push".
       throw new TRPCError({
         code: "FORBIDDEN",
@@ -170,19 +175,28 @@ export const createWaitlistService = ({
         code: "PRECONDITION_FAILED",
         message: "Los avisos al celular no están disponibles",
       });
-    await repository.upsertEntry({
-      accountId: profile.accountId,
-      professionalId: profile.professionalId,
-      clientName: input.clientName,
-      clientPhone: input.clientPhone,
-      preferredDate: date,
-      preferredBand: input.preferredBand,
-      device: input.device ?? null,
-      // The end of the chosen day, or a week when any day works.
-      expiresAt: date
-        ? localMidnight(addDays(date, 1), profile.timezone)
-        : new Date(current.getTime() + ANY_DAY_DAYS * 24 * HOUR_MS),
-    });
+    const written = await repository.upsertEntry(
+      {
+        accountId: profile.accountId,
+        professionalId: profile.professionalId,
+        clientName: input.clientName,
+        clientPhone: input.clientPhone,
+        preferredDate: date,
+        preferredBand: input.preferredBand,
+        device: input.device ?? null,
+        // The end of the chosen day, or a week when any day works.
+        expiresAt: date
+          ? localMidnight(addDays(date, 1), profile.timezone)
+          : new Date(current.getTime() + ANY_DAY_DAYS * 24 * HOUR_MS),
+      },
+      // Without a proof only a new entry may be opened, never someone's replaced.
+      { replace: proof === "proven" },
+    );
+    if (!written)
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Ya estás anotado en la lista de espera con este WhatsApp.",
+      });
     return { ok: true as const };
   };
 
@@ -210,7 +224,7 @@ export const createWaitlistService = ({
       );
       if (!pro) return;
       // An expired account takes no bookings: telling a client a slot opened would mislead.
-      if (isAccessExpired(pro, current)) return;
+      if (isAccessBlocked(pro, current)) return;
       // Someone may have taken it again (a new hold, say) before this runs.
       if (
         await repository.isSlotTaken(
@@ -302,7 +316,7 @@ export const createWaitlistService = ({
       });
     const current = now();
     // An expired account takes no bookings: inviting clients to a slot would mislead.
-    if (isAccessExpired(pro, current))
+    if (isAccessBlocked(pro, current))
       return { timezone: pro.timezone, professionalName: pro.name, items: [] };
     const [slots, entries] = await Promise.all([
       repository.listFreedSlots(

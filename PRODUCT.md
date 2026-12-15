@@ -26,7 +26,7 @@ Mobile first: mid-range Android phones on mobile data. The professional opens it
 
 - Public booking link, agenda by day and week, time blocks, waitlist, client cancellation and rescheduling from their link, no-show history per client, push notices to the professional.
 - WhatsApp reminders and booking codes come from the Tengo Lugar number and exist only while `WHATSAPP_BOOKING_CODE` is on; copy promises them only then.
-- Pricing: $20.000 per month, 30 days free, no card, no lock-in, cash or transfer. Founder offer for the first 10 professionals: price frozen 12 months and in-person setup; spots left are updated by hand (`SITE.founder`).
+- Pricing: Free ($0, unlimited bookings), Básico ($10.000 per month) and Pro ($20.000 per month), 14 days free with Pro, no card, no lock-in, cash or transfer (`docs/product/PRICING.md`). Founder offer for the first 10 professionals: price frozen 12 months and in-person setup; spots left are updated by hand (`SITE.founder`).
 - Access: after the trial or a lapsed payment the panel becomes read-only and the link stops taking new bookings.
 
 ## Brand Commitments

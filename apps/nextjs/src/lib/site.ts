@@ -21,8 +21,8 @@ export const SITE = {
   contactEmail: "santiagoavilezdev@gmail.com",
   /** Contact WhatsApp for wa.me links: digits only, with the 9 of Argentine mobiles. */
   whatsapp: "5492984648765",
-  /** The one plan's monthly price per barber in ARS, as shown on the landing. */
-  monthlyPrice: "20.000",
+  /** Monthly price per professional in ARS of each paid plan (Free is $0); limits in `PLAN_LIMITS`. */
+  prices: { basico: "10.000", pro: "20.000" },
   founder,
   /** Date of the current terms and privacy texts. */
   legalUpdatedAt: "11 de diciembre de 2026",

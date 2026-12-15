@@ -34,6 +34,7 @@ const PROFILE = {
     province: "Río Negro",
     accessStatus: "active",
     accessUntil: new Date("2026-12-31T00:00:00Z"),
+    plan: "basico",
   },
 };
 // Suspended: expired whatever `accessUntil` says.
@@ -571,6 +572,76 @@ describe("public booking service: create", () => {
     await service.create(input);
     expect(phoneVerification.isVerified).not.toHaveBeenCalled();
     expect(repository.insertWithPhoneLimit).toHaveBeenCalled();
+  });
+
+  it("asks no code and sends nothing once the plan's WhatsApp messages run out", async () => {
+    const { repository, phoneVerification } = createTestService();
+    const whatsappBudget = vi.fn().mockResolvedValue(false);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      whatsappBudget,
+    });
+    expect((await service.profile("manuel")).phoneCodeRequired).toBe(false);
+    // The page loaded while messages were left: it must not wait for a code.
+    await expect(
+      service.requestCode({ slug: "manuel", clientPhone: "5492984123456" }),
+    ).resolves.toEqual({ codeRequired: false });
+    await service.create(input);
+    expect(whatsappBudget).toHaveBeenCalledWith("acc_1", "basico", NOW);
+    expect(phoneVerification.requestCode).not.toHaveBeenCalled();
+    expect(phoneVerification.isVerified).not.toHaveBeenCalled();
+    expect(repository.insertWithPhoneLimit).toHaveBeenCalled();
+  });
+
+  it("asks for the code while the plan still has WhatsApp messages", async () => {
+    const { repository, phoneVerification } = createTestService();
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      whatsappBudget: vi.fn().mockResolvedValue(true),
+    });
+    expect((await service.profile("manuel")).phoneCodeRequired).toBe(true);
+    phoneVerification.requestCode.mockResolvedValue({ expiresAt: NOW });
+    await expect(
+      service.requestCode({ slug: "manuel", clientPhone: "5492984123456" }),
+    ).resolves.toEqual({ codeRequired: true, expiresAt: NOW });
+    expect(phoneVerification.requestCode).toHaveBeenCalledWith(
+      "acc_1",
+      "5492984123456",
+    );
+  });
+
+  it("recovers a proven phone's own booking even after the last message was spent", async () => {
+    const { repository, phoneVerification } = createTestService();
+    phoneVerification.isVerified.mockResolvedValue(true);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      whatsappBudget: vi.fn().mockResolvedValue(false),
+    });
+    const existing = {
+      accessToken: "existing-private-token",
+      startsAt: input.startsAt,
+      endsAt: z("14:00"),
+    };
+    // The first attempt committed; its response was lost.
+    repository.listBookings.mockResolvedValue([
+      { booking: { ...existing, status: "confirmed", holdExpiresAt: null } },
+    ]);
+    repository.findActiveSlotBooking.mockResolvedValue(existing);
+
+    await expect(
+      service.create({ ...input, proofToken: "valid" }),
+    ).resolves.toMatchObject({ accessToken: "existing-private-token" });
+    expect(phoneVerification.isVerified).toHaveBeenCalledWith(
+      "acc_1",
+      input.clientPhone,
+      "valid",
+    );
   });
 
   it("never asks the demo barber's clients for a code", async () => {

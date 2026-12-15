@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createGalleryService, MAX_GALLERY_PHOTOS } from "../gallery.service";
+import { createGalleryService } from "../gallery.service";
 
 const PREFIX = "dev/professionals/user_1/";
 const MINE = `${PREFIX}gallery/abc`;
@@ -45,7 +45,7 @@ describe("gallery service", () => {
 
   it("adds a photo from the user's own gallery folder", async () => {
     const { service, repository } = createTestService();
-    expect(await service.add("user_1", "acc_1", "pro_1", MINE)).toEqual({
+    expect(await service.add("user_1", "acc_1", "pro_1", MINE, "pro")).toEqual({
       id: "ph_1",
       publicId: MINE,
     });
@@ -63,7 +63,7 @@ describe("gallery service", () => {
       `${PREFIX}gallery/%2e%2e/abc`, // encoded traversal
     ])
       await expect(
-        service.add("user_1", "acc_1", "pro_1", publicId),
+        service.add("user_1", "acc_1", "pro_1", publicId, "pro"),
       ).rejects.toMatchObject({
         code: "BAD_REQUEST",
         message: "La foto no es válida, subila de nuevo",
@@ -80,23 +80,31 @@ describe("gallery service", () => {
       }),
     );
     await expect(
-      service.add("user_1", "acc_1", "pro_1", MINE),
+      service.add("user_1", "acc_1", "pro_1", MINE, "pro"),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "Esa foto ya está en tu galería",
     });
   });
 
-  it(`refuses a photo past ${MAX_GALLERY_PHOTOS}`, async () => {
+  it.each([
+    ["free", 3],
+    ["basico", 6],
+    ["pro", 12],
+  ] as const)("refuses a photo past the %s plan's %i", async (plan, max) => {
     const { service, repository } = createTestService();
-    repository.count.mockResolvedValue(MAX_GALLERY_PHOTOS);
+    repository.count.mockResolvedValue(max);
     await expect(
-      service.add("user_1", "acc_1", "pro_1", MINE),
+      service.add("user_1", "acc_1", "pro_1", MINE, plan),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
-      message: `Llegaste al máximo de ${MAX_GALLERY_PHOTOS} fotos. Borrá una para subir otra.`,
+      message: `Llegaste al máximo de ${max} fotos de tu plan. Borrá una para subir otra.`,
     });
     expect(repository.insert).not.toHaveBeenCalled();
+
+    repository.count.mockResolvedValue(max - 1);
+    await service.add("user_1", "acc_1", "pro_1", MINE, plan);
+    expect(repository.insert).toHaveBeenCalled();
   });
 
   it("removes the row, queueing its file in the user's folder, then deletes it", async () => {

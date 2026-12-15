@@ -1,3 +1,6 @@
+import type { Plan } from "@acme/db/access-rules";
+import { PLAN_LIMITS } from "@acme/db/access-rules";
+
 import { hasCapability } from "../../auth/capabilities";
 
 /**
@@ -15,6 +18,8 @@ export interface DepositTermsInput {
     depositAmount: number | null;
     transferAlias: string | null;
   };
+  /** The account's plan now (`planOf`): deposits are a Pro feature. */
+  plan: Plan;
 }
 
 export interface DepositTerms {
@@ -24,7 +29,10 @@ export interface DepositTerms {
 
 export const depositTerms = ({
   professional,
+  plan,
 }: DepositTermsInput): DepositTerms | null => {
+  // Outside Pro (a downgrade included) new bookings confirm on their own; settings are kept.
+  if (!PLAN_LIMITS[plan].deposits) return null;
   // Opt-in (Ajustes → Seña): without it every booking confirms on its own.
   if (professional.depositMode !== "transfer") return null;
   const amount = professional.depositAmount ?? 0;

@@ -7,6 +7,7 @@ import type { WaitlistHooks } from "./waitlist.service";
 import { isDemoUser } from "../../lib/demo";
 import { vapidKeysFromEnv } from "../../lib/vapid-config";
 import { createWebPushSender } from "../../lib/web-push-sender";
+import { createWhatsAppBudget } from "../../lib/whatsapp-budget";
 import { whatsAppCodeSender } from "../../lib/whatsapp-code-sender";
 import { professionalProcedure } from "../../trpc";
 import { createPhoneVerificationRepository } from "../phone-verification/phone-verification.repository";
@@ -28,16 +29,25 @@ const phoneVerification = createPhoneVerificationService({
   repository: createPhoneVerificationRepository(db),
   sender: whatsAppCodeSender(createWhatsAppMessageRepository(db).record),
 });
-// Same rule as public booking: the code flag, and never for the demo barber.
+// Same rule as public booking: the code flag, never for the demo barber, and
+// no proof once the plan's WhatsApp bucket is empty (no code could be sent).
 const requirePhoneCode = process.env.WHATSAPP_BOOKING_CODE === "true";
+const whatsappBudget = createWhatsAppBudget(
+  createWhatsAppMessageRepository(db).countSent,
+);
 
 const waitlist = createWaitlistService({
   repository: createWaitlistRepository(db),
   sender: keys ? createWebPushSender(keys) : null,
-  isPhoneProven: (owner, phone, proofToken) =>
-    !requirePhoneCode || isDemoUser(owner.clerkUserId)
-      ? Promise.resolve(true)
-      : phoneVerification.isVerified(owner.accountId, phone, proofToken),
+  phoneProof: async (owner, phone, proofToken) => {
+    if (!requirePhoneCode || isDemoUser(owner.clerkUserId)) return "proven";
+    if (await phoneVerification.isVerified(owner.accountId, phone, proofToken))
+      return "proven";
+    // No messages left: no code could be sent (the service still protects existing entries).
+    if (!(await whatsappBudget(owner.accountId, owner.plan, new Date())))
+      return "code_free";
+    return "missing";
+  },
 });
 
 /** Most a cancellation or a booking waits for the waitlist, like the barber's notice. */

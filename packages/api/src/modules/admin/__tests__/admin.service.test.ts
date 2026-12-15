@@ -17,6 +17,7 @@ const ROW = {
   createdAt: new Date("2026-02-01T12:00:00Z"),
   accessStatus: "trial" as const,
   accessUntil: until(3),
+  plan: "basico" as const,
   bookings7d: 9,
   linkBookings7d: 4,
 };
@@ -80,6 +81,7 @@ describe("admin service: list", () => {
       ...ROW,
       state: "expiring",
       daysLeft: 3,
+      effectivePlan: "pro",
       email: "manuel@example.com",
       lastActiveAt,
       whatsappThisMonth: { messages: 12, estimatedUsd: 0.3588 },
@@ -218,6 +220,17 @@ describe("admin service: actions", () => {
       ["acc_1", { accessStatus: "active" }],
       ["acc_1", { accessUntil: date }],
     ]);
+  });
+
+  it("sets the paid plan by hand", async () => {
+    const { service, repository } = createTestService();
+    repository.updateAccess.mockResolvedValue({ id: "acc_1" });
+
+    await service.setPlan("acc_1", "basico");
+
+    expect(repository.updateAccess).toHaveBeenCalledWith("acc_1", {
+      plan: "basico",
+    });
   });
 
   it("answers NOT_FOUND for an unknown account", async () => {

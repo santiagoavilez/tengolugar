@@ -22,6 +22,7 @@ export const createAdminRepository = (db: DbType) => {
         createdAt: Account.createdAt,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
         bookings7d: sql<number>`count(distinct ${Booking.id})`.mapWith(Number),
         // `createdBy` is null only for bookings the client made from the link.
         linkBookings7d:
@@ -66,7 +67,7 @@ export const createAdminRepository = (db: DbType) => {
   const updateAccess = async (
     accountId: string,
     data: Partial<
-      Pick<typeof Account.$inferInsert, "accessStatus" | "accessUntil">
+      Pick<typeof Account.$inferInsert, "accessStatus" | "accessUntil" | "plan">
     >,
   ) => {
     const [row] = await db
@@ -77,6 +78,7 @@ export const createAdminRepository = (db: DbType) => {
         id: Account.id,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
       });
     return row ?? null;
   };

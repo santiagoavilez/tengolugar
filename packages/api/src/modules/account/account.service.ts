@@ -8,7 +8,9 @@ import type {
   UpdateDepositSchema,
   UpdateProfileSchema,
 } from "@acme/db";
+import type { Plan } from "@acme/db/access-rules";
 import { normalizeArgentineWhatsapp, signupSlugProblem } from "@acme/db";
+import { PLAN_LIMITS, planOf } from "@acme/db/access-rules";
 
 import type {
   PhotoDeletionsPort,
@@ -25,6 +27,7 @@ export interface AccountServiceDeps {
   /** The demo barber's session (`/probar`); the panel says so. */
   isDemoUser?: (clerkUserId: string) => boolean;
   requirePhoneCode?: boolean;
+  now?: () => Date;
   phoneVerification?: {
     isVerified(userId: string, phone: string, token?: string): Promise<boolean>;
     requestCode(userId: string, phone: string): Promise<unknown>;
@@ -50,6 +53,7 @@ export const createAccountService = ({
   deletions,
   isDemoUser = () => false,
   requirePhoneCode = false,
+  now = () => new Date(),
   phoneVerification,
 }: AccountServiceDeps) => {
   const phoneCodeRequired = (userId: string) =>
@@ -88,7 +92,13 @@ export const createAccountService = ({
   };
   const me = async (clerkUserId: string) => {
     const found = await repository.findContextByClerkUserId(clerkUserId);
-    return found ? { ...found, isDemo: isDemoUser(clerkUserId) } : null;
+    if (!found) return null;
+    // The plan whose limits apply now; the panel shows them (gallery, banner).
+    return {
+      ...found,
+      isDemo: isDemoUser(clerkUserId),
+      plan: planOf(found.account, now()),
+    };
   };
 
   const onboard = async (
@@ -239,7 +249,14 @@ export const createAccountService = ({
     accountId: string,
     professionalId: string,
     input: z.infer<typeof UpdateDepositSchema>,
+    plan: Plan,
   ) => {
+    if (input.depositMode !== "off" && !PLAN_LIMITS[plan].deposits)
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message:
+          "La seña está incluida en el plan Pro. Escribinos por WhatsApp para cambiar de plan.",
+      });
     const row = await repository.updateDeposit(
       accountId,
       professionalId,

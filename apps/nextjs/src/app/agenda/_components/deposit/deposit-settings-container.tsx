@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { PLAN_LIMITS } from "@acme/db/access-rules";
 import { toast } from "@acme/ui/toast";
 
 import { PageLoader } from "~/app/_components/page-loader";
@@ -43,28 +44,41 @@ export function DepositSettingsContainer() {
         </p>
       );
     if (me.isPending || notOnboarded || !me.data) return <PageLoader />;
-    const { account, professional } = me.data;
+    const { account, professional, plan } = me.data;
     return (
-      <DepositSettingsForm
-        // Remount on every saved state, so the switch and the reset of the
-        // hidden terms compare against what is really saved.
-        key={[
-          professional.depositMode,
-          professional.depositAmount,
-          professional.transferAlias,
-          account.holdMinutes,
-        ].join("|")}
-        defaultValues={{
-          depositMode: professional.depositMode,
-          depositAmount: professional.depositAmount,
-          transferAlias: professional.transferAlias,
-          holdMinutes: account.holdMinutes,
-        }}
-        isPending={save.isPending}
-        onSubmit={(values) =>
-          save.mutate({ ...values, savedMode: professional.depositMode })
-        }
-      />
+      <>
+        {!PLAN_LIMITS[plan].deposits && (
+          // The API asks no deposit outside Pro; the saved terms stay for later.
+          <p
+            role="status"
+            className="mb-4 rounded-xl bg-secondary px-4 py-3 text-sm"
+          >
+            Tu plan no incluye seña: las reservas nuevas se confirman solas. Lo
+            que guardaste queda para cuando pases a Pro, y las señas que ya
+            estaban pendientes siguen igual.
+          </p>
+        )}
+        <DepositSettingsForm
+          // Remount on every saved state, so the switch and the reset of the
+          // hidden terms compare against what is really saved.
+          key={[
+            professional.depositMode,
+            professional.depositAmount,
+            professional.transferAlias,
+            account.holdMinutes,
+          ].join("|")}
+          defaultValues={{
+            depositMode: professional.depositMode,
+            depositAmount: professional.depositAmount,
+            transferAlias: professional.transferAlias,
+            holdMinutes: account.holdMinutes,
+          }}
+          isPending={save.isPending}
+          onSubmit={(values) =>
+            save.mutate({ ...values, savedMode: professional.depositMode })
+          }
+        />
+      </>
     );
   };
 

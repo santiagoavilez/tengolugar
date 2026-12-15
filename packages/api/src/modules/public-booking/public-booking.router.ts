@@ -15,6 +15,7 @@ import { db } from "@acme/db/client";
 
 import { cloudinaryDepositProofs } from "../../lib/cloudinary-deposit-proofs";
 import { isDemoUser } from "../../lib/demo";
+import { createWhatsAppBudget } from "../../lib/whatsapp-budget";
 import { whatsAppCodeSender } from "../../lib/whatsapp-code-sender";
 import { publicProcedure } from "../../trpc";
 import { recordNotice } from "../notification/notification.router";
@@ -42,6 +43,9 @@ const publicBooking = createPublicBookingService({
   notifyBarber,
   isDemoUser,
   requirePhoneCode: process.env.WHATSAPP_BOOKING_CODE === "true",
+  whatsappBudget: createWhatsAppBudget(
+    createWhatsAppMessageRepository(db).countSent,
+  ),
   recordNotice,
   waitlist: waitlistHooks,
   depositProofs: cloudinaryDepositProofs,

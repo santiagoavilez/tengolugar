@@ -117,4 +117,22 @@ describe("WhatsApp message repository", () => {
       { accountId: a.id, messages: 2, estimatedUsd: 0.0598 },
     ]);
   });
+
+  it("counts one account's sent and unconfirmed messages of every template in the month", async () => {
+    const a = await seedAccount("ana");
+    const b = await seedAccount("beto");
+    await repo().record({ ...message, accountId: a.id });
+    await repo().record({
+      ...message,
+      accountId: a.id,
+      template: "booking_reminder_v2",
+      category: "utility",
+      outcome: "unconfirmed",
+    });
+    await repo().record({ ...message, accountId: a.id, outcome: "failed" });
+    await repo().record({ ...message, accountId: a.id, createdAt: MONTH_END });
+    await repo().record({ ...message, accountId: b.id });
+
+    expect(await repo().countSent(a.id, MONTH_START, MONTH_END)).toBe(2);
+  });
 });

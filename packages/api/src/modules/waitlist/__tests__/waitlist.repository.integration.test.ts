@@ -57,6 +57,27 @@ describe("waitlist repository (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("insert-only (replace: false) never touches an open entry of that phone, but opens one when there is none", async () => {
+    const { proA, entry } = await seed();
+    const first = await repo().upsertEntry(entry(), { replace: false });
+    expect(first?.id).toBeDefined();
+
+    const again = await repo().upsertEntry(
+      entry({ clientName: "Otro", device: DEVICE }),
+      { replace: false },
+    );
+    expect(again).toBeNull();
+    expect(await rowOf(first?.id ?? "")).toMatchObject({
+      clientName: "Ana",
+      endpoint: null,
+    });
+
+    // Once that entry is closed, an insert-only join opens a new one.
+    await repo().markBooked(proA.id, entry().clientPhone);
+    const fresh = await repo().upsertEntry(entry(), { replace: false });
+    expect(fresh?.id).not.toBe(first?.id);
+  });
+
   it("keeps one open entry per phone and barber: joining again replaces it", async () => {
     const { entry } = await seed();
     const first = await repo().upsertEntry(entry());

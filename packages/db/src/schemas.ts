@@ -139,6 +139,7 @@ const AccountSettingsBase = createInsertSchema(Account, accountRefine).omit({
   // Paid access is set only from /admin; a barber must never extend their own.
   accessStatus: true,
   accessUntil: true,
+  plan: true,
 });
 export const UpdateAccountSettingsSchema = AccountSettingsBase.partial();
 
@@ -524,9 +525,9 @@ export const ResolveCopilotAnswerSchema = z
   })
   .strict();
 
-/** Agenda copilot model calls per account and UTC month; the API enforces it, the sheet shows the message. */
-export const COPILOT_MONTHLY_CAP = 200;
-export const COPILOT_CAP_MESSAGE = `Llegaste a las ${COPILOT_MONTHLY_CAP} consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.`;
+/** Past the plan's copilot calls this UTC month (`PLAN_LIMITS`); the API enforces it, the sheet shows the message. */
+export const COPILOT_CAP_MESSAGE =
+  "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.";
 
 /** A week of free times; `weekStart` must be a Monday (checked by the service). */
 export const PublicWeekSlotsSchema = PublicProfileSchema.extend({
@@ -664,6 +665,11 @@ export const ClientRecordSchema = SaveClientNoteSchema.pick({
 export const AdminAccountSchema = z.object({ accountId: z.string().uuid() });
 export const AdminSetAccessUntilSchema = AdminAccountSchema.extend({
   accessUntil: z.date(),
+});
+
+/** The paid plan /admin sells; Free is derived from lapsed access, never set. */
+export const AdminSetPlanSchema = AdminAccountSchema.extend({
+  plan: z.enum(["basico", "pro"]),
 });
 
 export const SignupRequestPhoneCodeSchema = z.object({ whatsapp: WHATSAPP });

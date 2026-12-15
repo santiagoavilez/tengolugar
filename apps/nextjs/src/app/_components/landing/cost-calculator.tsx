@@ -7,7 +7,7 @@ import { Input } from "@acme/ui/input";
 import { SITE } from "~/lib/site";
 
 const WEEKS_PER_MONTH = 4;
-const MONTHLY_PRICE = Number(SITE.monthlyPrice.replace(/\./g, ""));
+const MONTHLY_PRICE = Number(SITE.prices.basico.replace(/\./g, ""));
 const pesos = (value: number) => `$${value.toLocaleString("es-AR")}`;
 
 /** Whole, non-negative numbers only: what a professional types into these fields. */
@@ -21,7 +21,7 @@ export function CostCalculator() {
   const id = useId();
   // Example values the professional replaces with their own.
   const [gaps, setGaps] = useState("3");
-  const [price, setPrice] = useState(SITE.monthlyPrice.replace(/\./g, ""));
+  const [price, setPrice] = useState("20000");
   const lost = amount(gaps) * amount(price) * WEEKS_PER_MONTH;
   const turnsToPay =
     amount(price) > 0 ? Math.ceil(MONTHLY_PRICE / amount(price)) : 0;
@@ -71,7 +71,7 @@ export function CostCalculator() {
           </p>
           {turnsToPay > 0 && (
             <p className="mt-3 text-lg">
-              {SITE.name} cuesta ${SITE.monthlyPrice} por mes: con{" "}
+              {SITE.name} Básico cuesta ${SITE.prices.basico} por mes: con{" "}
               {turnsToPay === 1
                 ? "un turno extra"
                 : `${turnsToPay} turnos extra`}{" "}

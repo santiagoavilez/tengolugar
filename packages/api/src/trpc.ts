@@ -10,7 +10,8 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
 
-import type { AccountAccess } from "@acme/db/access-rules";
+import type { AccountAccess, PaidPlan } from "@acme/db/access-rules";
+import { planOf } from "@acme/db/access-rules";
 import { db } from "@acme/db/client";
 
 import type { Capability } from "./auth/capabilities";
@@ -179,7 +180,7 @@ type ResolveProfessional = (
 ) => Promise<{
   accountId: string;
   professionalId: string;
-  access: AccountAccess;
+  access: AccountAccess & { plan: PaidPlan };
 } | null>;
 
 /**
@@ -202,12 +203,15 @@ export const createProfessionalProcedure = (
       });
     }
     if (ctx.errorTags) ctx.errorTags.accountId = found.accountId;
-    if (!allowExpired) assertAccess(found.access, type, new Date());
+    const now = new Date();
+    if (!allowExpired) assertAccess(found.access, type, now);
     return next({
       ctx: {
         ...ctx,
         accountId: found.accountId,
         professionalId: found.professionalId,
+        /** The plan whose limits apply now (`planOf`): trial Pro, lapsed Free. */
+        plan: planOf(found.access, now),
       },
     });
   });

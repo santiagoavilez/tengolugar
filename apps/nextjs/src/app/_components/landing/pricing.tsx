@@ -1,5 +1,7 @@
 import { CircleCheckIcon } from "lucide-react";
 
+import { PLAN_LIMITS, TRIAL_DAYS } from "@acme/db/access-rules";
+
 import { SITE } from "~/lib/site";
 import { CreateAgenda } from "./create-agenda";
 
@@ -19,8 +21,32 @@ function BoardLine(props: { name: string; price: string }) {
   );
 }
 
-/** The price, set like the price board on a shop wall. */
-export function Pricing(props: { features: readonly string[] }) {
+/** What a paid plan adds, from the same limits the API enforces. */
+const paidLine = (plan: "basico" | "pro", whatsapp: boolean) => {
+  const limits = PLAN_LIMITS[plan];
+  const messages = whatsapp
+    ? `${limits.whatsapp} mensajes de WhatsApp y ${limits.copilot} consultas al asistente por mes`
+    : `${limits.copilot} consultas al asistente por mes`;
+  const deposit = limits.deposits ? " · cobro de seña" : "";
+  return `${messages} · ${limits.galleryPhotos} fotos${deposit}`;
+};
+
+/** One plan: its board line and what it includes. */
+function Plan(props: { name: string; price: string; detail: string }) {
+  return (
+    <div>
+      <BoardLine name={props.name} price={props.price} />
+      <p className="mt-1 text-sm text-white/75">{props.detail}</p>
+    </div>
+  );
+}
+
+/** The plans, set like the price board on a shop wall. */
+export function Pricing(props: {
+  features: readonly string[];
+  /** Mention WhatsApp messages only while they are sent (`WHATSAPP_BOOKING_CODE`). */
+  whatsappReminders: boolean;
+}) {
   const { founder } = SITE;
   // "Quedan 10 de 10" says nobody joined yet: the count shows once one did.
   const spotsTaken = founder.spotsLeft < founder.spots;
@@ -39,14 +65,27 @@ export function Pricing(props: { features: readonly string[] }) {
             Precio
           </h2>
           <div className="mt-8 flex flex-col gap-4">
-            <BoardLine
-              name={SITE.name}
-              price={`$${SITE.monthlyPrice} por mes`}
+            <Plan
+              name="Free"
+              price="$0"
+              detail={`Turnos ilimitados desde tu link · ${PLAN_LIMITS.free.copilot} consultas al asistente por mes · ${PLAN_LIMITS.free.galleryPhotos} fotos`}
             />
-            <BoardLine name="Un turno de tu agenda" price="lo mismo" />
+            <Plan
+              name="Básico"
+              price={`$${SITE.prices.basico} por mes`}
+              detail={paidLine("basico", props.whatsappReminders)}
+            />
+            <Plan
+              name="Pro"
+              price={`$${SITE.prices.pro} por mes`}
+              detail={paidLine("pro", props.whatsappReminders)}
+            />
           </div>
           <ul className="mt-8 flex flex-col gap-1 text-white/80">
-            <li>30 días gratis, sin tarjeta, sin permanencia.</li>
+            <li>
+              {TRIAL_DAYS} días gratis con todo lo de Pro, sin tarjeta. Después
+              seguís en Free si no elegís un plan.
+            </li>
             <li>Pagás en efectivo o por transferencia.</li>
           </ul>
           <p className="mt-6 rounded-xl border border-white/20 px-4 py-3">

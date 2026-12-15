@@ -26,6 +26,7 @@ const due = (overrides: Record<string, unknown> = {}) => ({
   locationAddress: "Islas Malvinas 221",
   accessStatus: "active",
   accessUntil: at("2026-12-31T00:00:00Z"),
+  plan: "pro",
   ...overrides,
 });
 
@@ -44,7 +45,7 @@ const createTestService = (
     listWhatsAppDue: vi.fn(),
     claimWhatsApp: vi.fn().mockResolvedValue(true),
     releaseWhatsApp: vi.fn(),
-    countWhatsAppReminders: vi.fn().mockResolvedValue([]),
+    countWhatsAppMessages: vi.fn().mockResolvedValue([]),
   };
   const whatsapp = { send: vi.fn() };
   const sender = { send: vi.fn() };
@@ -294,9 +295,38 @@ describe("booking reminder service: daily send by WhatsApp", () => {
     );
   });
 
-  it("sends no more than 200 reminders per account in the UTC month; the rest stay manual", async () => {
+  it("sends nothing past the plan's 80 messages on Básico, counting every template", async () => {
     const { service, repository, whatsapp } = createTestService();
-    repository.countWhatsAppReminders.mockResolvedValue([
+    repository.countWhatsAppMessages.mockResolvedValue([
+      { accountId: "a-wa", sent: 79 },
+    ]);
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ bookingId: "b1", plan: "basico" }),
+      due({ bookingId: "b2", plan: "basico" }),
+    ]);
+
+    await service.sendDue();
+
+    expect(whatsapp.send.mock.calls.map((call) => call[2].bookingId)).toEqual([
+      "b1",
+    ]);
+  });
+
+  it("sends no WhatsApp reminder on Free (a lapsed trial); the booking stays manual", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.listWhatsAppDue.mockResolvedValue([
+      due({ accessStatus: "trial", accessUntil: at("2026-03-01T00:00:00Z") }),
+    ]);
+
+    await service.sendDue();
+
+    expect(whatsapp.send).not.toHaveBeenCalled();
+    expect(repository.claimWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it("sends no more than 200 messages per Pro account in the UTC month; the rest stay manual", async () => {
+    const { service, repository, whatsapp } = createTestService();
+    repository.countWhatsAppMessages.mockResolvedValue([
       { accountId: "a-wa", sent: 198 },
     ]);
     repository.listWhatsAppDue.mockResolvedValue([
@@ -308,7 +338,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
 
     const result = await service.sendDue();
 
-    expect(repository.countWhatsAppReminders).toHaveBeenCalledWith(
+    expect(repository.countWhatsAppMessages).toHaveBeenCalledWith(
       ["a-wa", "a-other"],
       at("2026-03-01T00:00:00Z"),
       at("2026-04-01T00:00:00Z"),
@@ -324,7 +354,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
 
   it("never gives back a slot a failed lookup did not take", async () => {
     const { service, repository, whatsapp } = createTestService();
-    repository.countWhatsAppReminders.mockResolvedValue([
+    repository.countWhatsAppMessages.mockResolvedValue([
       { accountId: "a-wa", sent: 199 },
     ]);
     repository.listWhatsAppDue.mockResolvedValue([
@@ -340,7 +370,7 @@ describe("booking reminder service: daily send by WhatsApp", () => {
 
   it("gives the slot of a refused send to a later batch", async () => {
     const { service, repository, whatsapp } = createTestService();
-    repository.countWhatsAppReminders.mockResolvedValue([
+    repository.countWhatsAppMessages.mockResolvedValue([
       { accountId: "a-wa", sent: 199 },
     ]);
     // Batch 1 (20): b0 takes the last slot and Meta refuses it; batch 2 gets it back.

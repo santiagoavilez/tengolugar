@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ChevronDownIcon } from "lucide-react";
 
+import { PLAN_LIMITS } from "@acme/db/access-rules";
+
 import { SITE } from "~/lib/site";
 
 const questionsFor = (whatsappReminders: boolean) => [
@@ -38,13 +40,13 @@ const questionsFor = (whatsappReminders: boolean) => [
   {
     group: "Precio y prueba",
     question: "¿Cuánto cuesta?",
-    answer: `$${SITE.monthlyPrice} por mes, más o menos lo que cobrás un turno. Hay un solo plan, con todo incluido. Los primeros ${SITE.founder.spots} profesionales tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
+    answer: `Hay tres planes: Free ($0), Básico ($${SITE.prices.basico} por mes) y Pro ($${SITE.prices.pro} por mes). Todos toman turnos sin límite y traen el asistente (${PLAN_LIMITS.free.copilot} consultas por mes en Free); los pagos suman mensajes, más consultas, fotos y, en Pro, la seña. Los primeros ${SITE.founder.spots} profesionales tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
   },
   {
     group: "Precio y prueba",
     question: "¿Qué pasa cuando termina la prueba?",
     answer:
-      "Tus datos quedan. Tenés 10 días de gracia; después el panel pasa a solo lectura y tu link no toma turnos nuevos. Los turnos que ya tenías se mantienen y tus clientes los pueden cancelar. Cuando pagás, sigue todo como estaba.",
+      "Tus datos quedan y seguís en el plan Free: tu link sigue tomando turnos, sin límite. Lo que suman los planes pagos vuelve cuando pasás a Básico o Pro.",
   },
   {
     group: "Precio y prueba",

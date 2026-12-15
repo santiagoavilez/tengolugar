@@ -1,7 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 
-import { isAccessExpired } from "@acme/db/access-rules";
+import { isAccessBlocked, planOf } from "@acme/db/access-rules";
 
+import type { WhatsAppBudgetPort } from "../../lib/whatsapp-budget";
 import type { BookingRepository } from "./booking.repository";
 import type { WhatsAppCancellationPort } from "./booking.service";
 import { localDate } from "../../lib/calendar-day";
@@ -16,6 +17,7 @@ export const createCancellationNotice =
     repository,
     sender,
     isDemoUser,
+    whatsappBudget,
     log,
   }: {
     repository: Pick<
@@ -26,6 +28,7 @@ export const createCancellationNotice =
     >;
     sender: WhatsAppCancellationPort | undefined;
     isDemoUser: (clerkUserId: string | null) => boolean;
+    whatsappBudget: WhatsAppBudgetPort;
     log: (message: string, error: unknown) => void;
   }) =>
   async (
@@ -55,7 +58,10 @@ export const createCancellationNotice =
         accountId,
         professionalId,
       );
-      if (!profile || isAccessExpired(profile, at)) return false;
+      if (!profile || isAccessBlocked(profile, at)) return false;
+      // A paid message from the plan's bucket; past it the professional's wa.me draft remains.
+      if (!(await whatsappBudget(accountId, planOf(profile, at), at)))
+        return false;
 
       const date = localDate(booking.startsAt, profile.timezone)
         .split("-")
