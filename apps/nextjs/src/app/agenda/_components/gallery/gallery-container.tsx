@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { PLAN_LIMITS } from "@acme/db/access-rules";
 import { toast } from "@acme/ui/toast";
 
 import { PageLoader } from "~/app/_components/page-loader";
@@ -11,7 +12,7 @@ import { AgendaNav } from "../agenda-nav";
 import { cloudName } from "../public-config";
 import { SettingsHeader } from "../settings/settings-header";
 import { useOnboardedAccount } from "../use-onboarded-account";
-import { GalleryGrid, MAX_PHOTOS } from "./gallery-grid";
+import { GalleryGrid } from "./gallery-grid";
 import { GalleryPicker } from "./gallery-picker";
 
 export function GalleryContainer() {
@@ -22,6 +23,8 @@ export function GalleryContainer() {
   const photos = useQuery(
     trpc.gallery.list.queryOptions(undefined, { enabled: !!me.data }),
   );
+
+  const maxPhotos = me.data ? PLAN_LIMITS[me.data.plan].galleryPhotos : 0;
 
   const refresh = () =>
     queryClient.invalidateQueries(trpc.gallery.pathFilter());
@@ -63,7 +66,7 @@ export function GalleryContainer() {
         <PageLoader />
       ) : (
         <>
-          {photos.data.length < MAX_PHOTOS && (
+          {photos.data.length < maxPhotos && (
             <GalleryPicker
               sign={() => signUpload.mutateAsync()}
               onUploaded={(publicId) => add.mutate({ publicId })}
@@ -72,6 +75,7 @@ export function GalleryContainer() {
           )}
           <GalleryGrid
             photos={photos.data}
+            max={maxPhotos}
             cloudName={cloudName}
             isRemoving={remove.isPending}
             onRemove={(photo) => remove.mutate({ id: photo.id })}

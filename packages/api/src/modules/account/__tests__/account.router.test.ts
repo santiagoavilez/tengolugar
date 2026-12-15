@@ -192,6 +192,7 @@ describe("account router", () => {
         holdMinutes: 30,
         savedMode: "off",
       },
+      "pro",
     );
   });
 

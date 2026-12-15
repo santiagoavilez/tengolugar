@@ -36,6 +36,7 @@ export const createGalleryRouter = () =>
           ctx.accountId,
           ctx.professionalId,
           input.publicId,
+          ctx.plan,
         ),
       ),
     remove: nonDemoProfessionalProcedure

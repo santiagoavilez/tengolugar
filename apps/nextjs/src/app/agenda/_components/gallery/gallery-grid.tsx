@@ -4,8 +4,6 @@ import { Button } from "@acme/ui/button";
 
 import { photoUrl } from "~/lib/cloudinary";
 
-export const MAX_PHOTOS = 12;
-
 export interface GalleryPhoto {
   id: string;
   publicId: string;
@@ -14,6 +12,8 @@ export interface GalleryPhoto {
 /** The barber's work photos: counter, 3-column grid and a delete button per photo. */
 export function GalleryGrid(props: {
   photos: readonly GalleryPhoto[];
+  /** The plan's photo limit (`PLAN_LIMITS`). */
+  max: number;
   cloudName?: string;
   onRemove: (photo: GalleryPhoto) => void;
   isRemoving: boolean;
@@ -28,7 +28,7 @@ export function GalleryGrid(props: {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        {props.photos.length} de {MAX_PHOTOS}
+        {props.photos.length} de {props.max}
       </p>
       <ul className="grid grid-cols-3 gap-2">
         {props.photos.map((photo) => (

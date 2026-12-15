@@ -10,7 +10,7 @@ describe("depositTerms", () => {
   };
 
   it("asks for the professional's amount to the professional's alias", () => {
-    expect(depositTerms({ professional })).toEqual({
+    expect(depositTerms({ professional, plan: "pro" })).toEqual({
       amount: 5000,
       alias: "ana.unas",
     });
@@ -20,22 +20,42 @@ describe("depositTerms", () => {
     expect(
       depositTerms({
         professional: { ...professional, depositMode: "off" },
+        plan: "pro",
       }),
     ).toBeNull();
   });
 
+  it.each(["basico", "free"] as const)(
+    "asks for nothing on %s: deposits are a Pro feature, bookings confirm on their own",
+    (plan) => {
+      expect(depositTerms({ professional, plan })).toBeNull();
+    },
+  );
+
   it("asks for nothing without an amount or without an alias", () => {
     expect(
-      depositTerms({ professional: { ...professional, depositAmount: null } }),
+      depositTerms({
+        professional: { ...professional, depositAmount: null },
+        plan: "pro",
+      }),
     ).toBeNull();
     expect(
-      depositTerms({ professional: { ...professional, depositAmount: 0 } }),
+      depositTerms({
+        professional: { ...professional, depositAmount: 0 },
+        plan: "pro",
+      }),
     ).toBeNull();
     expect(
-      depositTerms({ professional: { ...professional, transferAlias: null } }),
+      depositTerms({
+        professional: { ...professional, transferAlias: null },
+        plan: "pro",
+      }),
     ).toBeNull();
     expect(
-      depositTerms({ professional: { ...professional, transferAlias: "  " } }),
+      depositTerms({
+        professional: { ...professional, transferAlias: "  " },
+        plan: "pro",
+      }),
     ).toBeNull();
   });
 });

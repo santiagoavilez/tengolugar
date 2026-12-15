@@ -1,5 +1,8 @@
 import { TRPCError } from "@trpc/server";
 
+import type { Plan } from "@acme/db/access-rules";
+import { PLAN_LIMITS } from "@acme/db/access-rules";
+
 import type {
   PhotoDeletionsPort,
   PhotoUploadsPort,
@@ -7,9 +10,6 @@ import type {
 import type { GalleryRepository } from "./gallery.repository";
 import { uniqueViolation } from "../../lib/pg-errors";
 import { isUnderPrefix } from "../../lib/photo-upload";
-
-/** Most photos a barber keeps on the public page. */
-export const MAX_GALLERY_PHOTOS = 12;
 
 export const createGalleryService = (deps: {
   repository: GalleryRepository;
@@ -32,6 +32,7 @@ export const createGalleryService = (deps: {
     accountId: string,
     professionalId: string,
     publicId: string,
+    plan: Plan,
   ) => {
     // A photo must be one this user uploaded to the gallery: never someone else's.
     if (!isUnderPrefix(publicId, galleryPrefix(clerkUserId)))
@@ -39,12 +40,14 @@ export const createGalleryService = (deps: {
         code: "BAD_REQUEST",
         message: "La foto no es válida, subila de nuevo",
       });
-    // shortcut: count-then-insert lets two parallel uploads reach 13; harmless, add a lock if it ever matters.
+    // shortcut: count-then-insert lets two parallel uploads pass the limit by one; harmless, add a lock if it ever matters.
+    // A downgrade never deletes photos: past the limit only new ones are refused.
+    const max = PLAN_LIMITS[plan].galleryPhotos;
     const total = await repository.count(accountId, professionalId);
-    if (total >= MAX_GALLERY_PHOTOS)
+    if (total >= max)
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: `Llegaste al máximo de ${MAX_GALLERY_PHOTOS} fotos. Borrá una para subir otra.`,
+        message: `Llegaste al máximo de ${max} fotos de tu plan. Borrá una para subir otra.`,
       });
     try {
       return await repository.insert(accountId, professionalId, publicId);

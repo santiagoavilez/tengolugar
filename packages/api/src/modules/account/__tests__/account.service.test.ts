@@ -50,20 +50,62 @@ describe("account service", () => {
       deletions: {} as any,
       isDemoUser: (id) => id === "user_demo",
     });
-    const ctx = { account: { id: "a" }, professional: { id: "p" } };
+    const ctx = {
+      account: {
+        id: "a",
+        accessStatus: "active",
+        accessUntil: new Date("2999-01-01T00:00:00Z"),
+        plan: "basico",
+      },
+      professional: { id: "p" },
+    };
     repository.findContextByClerkUserId.mockResolvedValue(ctx);
 
-    expect(await service.me("user_demo")).toEqual({ ...ctx, isDemo: true });
-    expect(await service.me("user_1")).toEqual({ ...ctx, isDemo: false });
+    expect(await service.me("user_demo")).toEqual({
+      ...ctx,
+      isDemo: true,
+      plan: "basico",
+    });
+    expect(await service.me("user_1")).toEqual({
+      ...ctx,
+      isDemo: false,
+      plan: "basico",
+    });
+  });
+
+  it("me gives the plan whose limits apply: Free once the trial ended", async () => {
+    const { service, repository } = createTestService();
+    repository.findContextByClerkUserId.mockResolvedValue({
+      account: {
+        id: "a",
+        accessStatus: "trial",
+        accessUntil: new Date("2000-01-01T00:00:00Z"),
+        plan: "pro",
+      },
+      professional: { id: "p" },
+    });
+    expect(await service.me("user_1")).toMatchObject({ plan: "free" });
   });
 
   it("me returns the account and professional, or null before onboarding", async () => {
     const { service, repository } = createTestService();
-    const ctx = { account: { id: "a" }, professional: { id: "p" } };
+    const ctx = {
+      account: {
+        id: "a",
+        accessStatus: "active",
+        accessUntil: new Date("2999-01-01T00:00:00Z"),
+        plan: "basico",
+      },
+      professional: { id: "p" },
+    };
     repository.findContextByClerkUserId.mockResolvedValueOnce(ctx);
     repository.findContextByClerkUserId.mockResolvedValueOnce(null);
 
-    expect(await service.me("user_1")).toEqual({ ...ctx, isDemo: false });
+    expect(await service.me("user_1")).toEqual({
+      ...ctx,
+      isDemo: false,
+      plan: "basico",
+    });
     expect(await service.me("user_1")).toBeNull();
     expect(repository.findContextByClerkUserId).toHaveBeenCalledWith("user_1");
   });
@@ -165,13 +207,18 @@ describe("account service", () => {
     repository.updateDeposit.mockResolvedValueOnce("mode_changed");
 
     await expect(
-      service.updateDeposit("a", "p", {
-        depositMode: "off",
-        depositAmount: 5000,
-        transferAlias: "ana.unas",
-        holdMinutes: 30,
-        savedMode: "off",
-      }),
+      service.updateDeposit(
+        "a",
+        "p",
+        {
+          depositMode: "off",
+          depositAmount: 5000,
+          transferAlias: "ana.unas",
+          holdMinutes: 30,
+          savedMode: "off",
+        },
+        "pro",
+      ),
     ).rejects.toMatchObject({
       code: "CONFLICT",
       message:
@@ -191,13 +238,41 @@ describe("account service", () => {
     repository.updateDeposit.mockResolvedValueOnce({ saved: true });
     repository.updateDeposit.mockResolvedValueOnce(null);
 
-    expect(await service.updateDeposit("a", "p", settings)).toEqual({
+    expect(await service.updateDeposit("a", "p", settings, "pro")).toEqual({
       saved: true,
     });
     expect(repository.updateDeposit).toHaveBeenCalledWith("a", "p", settings);
     await expect(
-      service.updateDeposit("a", "p", settings),
+      service.updateDeposit("a", "p", settings, "pro"),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("updateDeposit refuses turning deposits on outside Pro, but always lets them be turned off", async () => {
+    const { service, repository } = createTestService();
+    const settings = {
+      depositMode: "transfer" as const,
+      depositAmount: 5000,
+      transferAlias: "ana.unas",
+      holdMinutes: 30,
+      savedMode: "off" as const,
+    };
+    await expect(
+      service.updateDeposit("a", "p", settings, "basico"),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message:
+        "La seña está incluida en el plan Pro. Escribinos por WhatsApp para cambiar de plan.",
+    });
+    expect(repository.updateDeposit).not.toHaveBeenCalled();
+
+    repository.updateDeposit.mockResolvedValueOnce({ saved: true });
+    await service.updateDeposit(
+      "a",
+      "p",
+      { ...settings, depositMode: "off", savedMode: "transfer" },
+      "free",
+    );
+    expect(repository.updateDeposit).toHaveBeenCalledTimes(1);
   });
 
   it("update throws NOT_FOUND when the row no longer exists", async () => {

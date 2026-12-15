@@ -498,7 +498,10 @@ export const createPublicBookingService = ({
       throw conflict("Ese horario ya no está disponible. Elegí otro.");
     }
     const current = now();
-    const terms = depositTerms(found);
+    const terms = depositTerms({
+      professional: found.professional,
+      plan: planOf(account, current),
+    });
     const locationName = account.locationName?.trim();
     const start = initialState(
       terms,

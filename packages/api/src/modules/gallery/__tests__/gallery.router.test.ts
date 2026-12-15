@@ -55,6 +55,7 @@ describe("gallery router", () => {
       "acc_1",
       "pro_1",
       "p",
+      "pro",
     );
     expect(mockService.remove).toHaveBeenCalledWith(
       "user_1",

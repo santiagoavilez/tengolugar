@@ -89,6 +89,7 @@ export const createBookingRouter = () =>
             accountId: ctx.accountId,
             professionalId: ctx.professionalId,
             userId: ctx.auth.userId,
+            plan: ctx.plan,
           },
           input.prompt,
         ),

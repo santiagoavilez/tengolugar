@@ -15,6 +15,7 @@ const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
 const access = (days: number, accessStatus = "trial") => ({
   accessStatus,
   accessUntil: daysFromNow(days),
+  plan: "basico",
 });
 const resolved = (days = 30, accessStatus = "trial") => ({
   accountId: "acc_1",
@@ -28,6 +29,7 @@ const router = createTRPCRouter({
     accountId: ctx.accountId,
     professionalId: ctx.professionalId,
   })),
+  plan: createProfessionalProcedure(resolve).query(({ ctx }) => ctx.plan),
   save: createProfessionalProcedure(resolve).mutation(() => "saved"),
   saveAnyway: createProfessionalProcedure(resolve, {
     allowExpired: true,
@@ -49,6 +51,15 @@ describe("professionalProcedure", () => {
 
     expect(resolve).toHaveBeenCalledWith("user_1", expect.anything());
     expect(result).toEqual({ accountId: "acc_1", professionalId: "pro_1" });
+  });
+
+  it.each([
+    ["a running trial", resolved(), "pro"],
+    ["paid access", resolved(30, "active"), "basico"],
+    ["a lapsed trial", resolved(-1), "free"],
+  ] as const)("puts the plan of %s in the context", async (_, found, plan) => {
+    resolve.mockResolvedValue(found);
+    expect(await as("user_1").plan()).toBe(plan);
   });
 
   it("records the accountId in the context's error tags", async () => {

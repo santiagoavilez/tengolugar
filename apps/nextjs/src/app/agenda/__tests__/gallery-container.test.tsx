@@ -91,7 +91,12 @@ const pick = () =>
 describe("gallery container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    api.me.mockResolvedValue({ account: {}, professional: {}, isDemo: false });
+    api.me.mockResolvedValue({
+      account: {},
+      professional: {},
+      isDemo: false,
+      plan: "pro",
+    });
     api.signUpload.mockResolvedValue(signed);
     api.uploadSigned.mockResolvedValue(signed.publicId);
   });
@@ -158,6 +163,19 @@ describe("gallery container", () => {
       expect(api.remove).toHaveBeenCalledWith({ id: "p0" }, expect.anything()),
     );
     expect(await screen.findByText("1 de 12")).toBeInTheDocument();
+  });
+
+  it("uses the plan's limit: Básico hides the upload control at 6", async () => {
+    api.me.mockResolvedValue({
+      account: {},
+      professional: {},
+      isDemo: false,
+      plan: "basico",
+    });
+    api.list.mockResolvedValue(photos(6));
+    wrap();
+    expect(await screen.findByText("6 de 6")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Agregar foto")).toBeNull();
   });
 
   it("hides the upload control at 12 photos", async () => {

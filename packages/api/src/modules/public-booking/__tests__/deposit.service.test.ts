@@ -35,6 +35,7 @@ const profile = (deposit: {
     province: null,
     accessStatus: "active",
     accessUntil: new Date("2026-12-31T00:00:00Z"),
+    plan: "pro",
   },
 });
 

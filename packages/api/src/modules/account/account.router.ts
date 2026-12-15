@@ -84,7 +84,12 @@ export const createAccountRouter = () =>
     updateDeposit: nonDemoProfessionalProcedure
       .input(UpdateDepositSchema)
       .mutation(({ ctx, input }) =>
-        service.updateDeposit(ctx.accountId, ctx.professionalId, input),
+        service.updateDeposit(
+          ctx.accountId,
+          ctx.professionalId,
+          input,
+          ctx.plan,
+        ),
       ),
     updateSettings: nonDemoProfessionalProcedure
       .input(UpdateAccountSettingsSchema)

@@ -144,7 +144,7 @@ it("keeps the generic error for the per-user rate limit", async () => {
 
 it("shows when the calls renew once the account hit its monthly cap", async () => {
   const limit =
-    "Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.";
+    "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.";
   askSchedule.mockRejectedValueOnce(
     Object.assign(new Error(limit), { data: { code: "TOO_MANY_REQUESTS" } }),
   );

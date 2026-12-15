@@ -7,6 +7,7 @@ const caller = {
   accountId: "account-a",
   professionalId: "professional-a",
   userId: "user-a",
+  plan: "pro" as const,
 };
 
 const usage = {
@@ -123,6 +124,30 @@ describe("agenda copilot service", () => {
     expect(select).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["basico", 80],
+    ["free", 0],
+  ] as const)(
+    "refuses a %s account at its %i calls of the month, with a message naming no number",
+    async (plan, cap) => {
+      const select = vi.fn();
+      const countCalls = vi.fn().mockResolvedValue(cap);
+      const { ask } = build({
+        selector: () => select,
+        usage: { record: vi.fn(), countCalls, resolve: vi.fn() },
+      });
+
+      await expect(
+        ask({ ...caller, plan }, "agenda mañana"),
+      ).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+        message:
+          "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.",
+      });
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses the 201st call of the UTC month before the model is called", async () => {
     const select = vi.fn().mockResolvedValue({
       calls: [{ name: "get_schedule", arguments: '{"date":"2026-03-11"}' }],
@@ -137,7 +162,7 @@ describe("agenda copilot service", () => {
     await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
       message:
-        "Llegaste a las 200 consultas del asistente de este mes. Se renuevan el 1.° del mes que viene.",
+        "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.",
     });
     expect(countCalls).toHaveBeenCalledExactlyOnceWith(
       "account-a",
