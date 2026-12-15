@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ChevronDownIcon } from "lucide-react";
 
+import { PLAN_LIMITS } from "@acme/db/access-rules";
+
 import { SITE } from "~/lib/site";
 
 const questionsFor = (whatsappReminders: boolean) => [
@@ -38,7 +40,7 @@ const questionsFor = (whatsappReminders: boolean) => [
   {
     group: "Precio y prueba",
     question: "¿Cuánto cuesta?",
-    answer: `Hay tres planes: Free ($0), Básico ($${SITE.prices.basico} por mes) y Pro ($${SITE.prices.pro} por mes). Todos toman turnos sin límite; los pagos suman mensajes, consultas al asistente, fotos y, en Pro, la seña. Los primeros ${SITE.founder.spots} profesionales tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
+    answer: `Hay tres planes: Free ($0), Básico ($${SITE.prices.basico} por mes) y Pro ($${SITE.prices.pro} por mes). Todos toman turnos sin límite y traen el asistente (${PLAN_LIMITS.free.copilot} consultas por mes en Free); los pagos suman mensajes, más consultas, fotos y, en Pro, la seña. Los primeros ${SITE.founder.spots} profesionales tienen el precio congelado por ${SITE.founder.frozenMonths} meses.`,
   },
   {
     group: "Precio y prueba",

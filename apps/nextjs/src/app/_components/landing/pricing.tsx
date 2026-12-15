@@ -68,7 +68,7 @@ export function Pricing(props: {
             <Plan
               name="Free"
               price="$0"
-              detail={`Turnos ilimitados desde tu link · ${PLAN_LIMITS.free.galleryPhotos} fotos`}
+              detail={`Turnos ilimitados desde tu link · ${PLAN_LIMITS.free.copilot} consultas al asistente por mes · ${PLAN_LIMITS.free.galleryPhotos} fotos`}
             />
             <Plan
               name="Básico"

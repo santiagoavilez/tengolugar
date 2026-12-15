@@ -126,7 +126,7 @@ describe("agenda copilot service", () => {
 
   it.each([
     ["basico", 80],
-    ["free", 0],
+    ["free", 15],
   ] as const)(
     "refuses a %s account at its %i calls of the month, with a message naming no number",
     async (plan, cap) => {
@@ -147,6 +147,23 @@ describe("agenda copilot service", () => {
       expect(select).not.toHaveBeenCalled();
     },
   );
+
+  it("lets a free account reach the model below its 15 calls a month (a taste of the assistant)", async () => {
+    const select = vi.fn().mockRejectedValue(new Error("model reached"));
+    const { ask } = build({
+      selector: () => select,
+      usage: {
+        record: vi.fn(),
+        countCalls: vi.fn().mockResolvedValue(14),
+        resolve: vi.fn(),
+      },
+    });
+
+    await expect(
+      ask({ ...caller, plan: "free" }, "agenda mañana"),
+    ).rejects.toThrow("No se pudo consultar el asistente.");
+    expect(select).toHaveBeenCalledOnce();
+  });
 
   it("refuses the 201st call of the UTC month before the model is called", async () => {
     const select = vi.fn().mockResolvedValue({

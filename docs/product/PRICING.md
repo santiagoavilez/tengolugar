@@ -9,7 +9,7 @@ Decided 2026-12-15. Feature doc: [`odd/tasks/plans.md`](../../odd/tasks/plans.md
 | Price (ARS/month)                               | 0         | 10,000     | 20,000     |
 | Bookings (manual and from the public link)      | Unlimited | Unlimited  | Unlimited  |
 | WhatsApp messages (one bucket, see below)       | 0         | 80         | 200        |
-| Agenda copilot calls                            | 0         | 80         | 200        |
+| Agenda copilot calls                            | 15        | 80         | 200        |
 | Gallery photos                                  | 3         | 6          | 12         |
 | Transfer deposits (seña)                        | No        | No         | Yes        |
 
@@ -28,11 +28,10 @@ Decided 2026-12-15. Feature doc: [`odd/tasks/plans.md`](../../odd/tasks/plans.md
 
 ## Worst-case cost per account
 
-WhatsApp costs about US$0.0299 per message (before card taxes) and a copilot call about 670 tokens. With the caps, the worst case is about US$2.9 per month on Básico and US$7.4 on Pro, below the price of either plan. Revisit the numbers with the first month of real usage (`/admin` shows WhatsApp and copilot per account).
+WhatsApp costs about US$0.0299 per message (before card taxes) and a copilot call about 670 tokens. With the caps, the worst case is about US$2.9 per month on Básico and US$7.4 on Pro, below the price of either plan. Free gets 15 copilot calls (no WhatsApp) so owners try the assistant and its real conversations feed the evals; anyone can open a Free account, so that cap bounds the cost per account. Revisit the numbers with the first month of real usage (`/admin` shows WhatsApp and copilot per account).
 
 ## Not done yet
 
 - Reverse WhatsApp verification (the client sends a prefilled message to the Tengo Lugar number) to give Free a verified booking without a paid message: its own slice.
-- Hiding the copilot on Free (today it shows and answers with the cap message).
 - The counts are not serialized: parallel sends can pass a limit by a few messages (`shortcut:` comments).
 - Automated subscriptions, invoices, coupons and proration are deferred ([PRC-001 and PRC-002](../audit/BACKLOG.md)).

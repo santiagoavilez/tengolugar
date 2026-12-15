@@ -58,7 +58,7 @@ export const planOf = (
 
 /** Monthly (UTC calendar month) and stored limits per plan: the one source of truth. */
 export const PLAN_LIMITS = {
-  free: { whatsapp: 0, copilot: 0, galleryPhotos: 3, deposits: false },
+  free: { whatsapp: 0, copilot: 15, galleryPhotos: 3, deposits: false },
   basico: { whatsapp: 80, copilot: 80, galleryPhotos: 6, deposits: false },
   pro: { whatsapp: 200, copilot: 200, galleryPhotos: 12, deposits: true },
 } as const satisfies Record<

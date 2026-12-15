@@ -109,7 +109,7 @@ describe("landing", () => {
     expect(pricing).toHaveTextContent(`Básico$${SITE.prices.basico} por mes`);
     expect(pricing).toHaveTextContent(`Pro$${SITE.prices.pro} por mes`);
     expect(pricing).toHaveTextContent(
-      "Turnos ilimitados desde tu link · 3 fotos",
+      "Turnos ilimitados desde tu link · 15 consultas al asistente por mes · 3 fotos",
     );
     expect(pricing).toHaveTextContent(
       "80 mensajes de WhatsApp y 80 consultas al asistente por mes · 6 fotos",
