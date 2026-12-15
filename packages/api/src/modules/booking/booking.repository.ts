@@ -124,6 +124,7 @@ export const createBookingRepository = (db: DbType) => {
         timezone: Account.timezone,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
         name: Professional.name,
         slug: Professional.slug,
       })

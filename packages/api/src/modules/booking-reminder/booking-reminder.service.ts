@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessBlocked } from "@acme/db/access-rules";
+import { isAccessBlocked, PLAN_LIMITS, planOf } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
@@ -45,7 +45,7 @@ export interface BookingReminderServiceDeps {
     | "listWhatsAppDue"
     | "claimWhatsApp"
     | "releaseWhatsApp"
-    | "countWhatsAppReminders"
+    | "countWhatsAppMessages"
   >;
   /** null = VAPID keys not configured: the feature is off. */
   sender: PushSenderPort | null;
@@ -62,8 +62,6 @@ const ACTIVE = ["confirmed", "pending_deposit"];
 const HOUR_MS = 60 * 60 * 1000;
 /** WhatsApp reminders claimed and sent at the same time. */
 const WHATSAPP_BATCH = 20;
-/** WhatsApp reminders per account and UTC month (the month /admin shows); the rest stay manual. */
-export const WHATSAPP_REMINDER_MONTHLY_CAP = 200;
 
 /** No reminder is sent from this local hour on, nor before the first one. */
 const SEND_UNTIL_HOUR = 21;
@@ -341,7 +339,8 @@ export const createBookingReminderService = ({
           return;
         }
         // Reserved before the await: a batch claims in parallel.
-        slot = takeSlot(r.accountId);
+        // The plan's monthly WhatsApp bucket (every template); past it, manual list.
+        slot = takeSlot(r.accountId, PLAN_LIMITS[planOf(r, current)].whatsapp);
         if (!slot) return;
         if (!(await repository.claimWhatsApp(r.bookingId, current))) {
           giveSlotBack(r.accountId);
@@ -403,16 +402,16 @@ export const createBookingReminderService = ({
     const nextMonth = new Date(month).setUTCMonth(current.getUTCMonth() + 1);
     const used = new Map(
       (
-        await repository.countWhatsAppReminders(
+        await repository.countWhatsAppMessages(
           [...new Set(rows.map((r) => r.accountId))],
           new Date(month),
           new Date(nextMonth),
         )
       ).map((c) => [c.accountId, c.sent]),
     );
-    const takeSlot = (accountId: string) => {
+    const takeSlot = (accountId: string, limit: number) => {
       const sent = used.get(accountId) ?? 0;
-      if (sent >= WHATSAPP_REMINDER_MONTHLY_CAP) return false;
+      if (sent >= limit) return false;
       used.set(accountId, sent + 1);
       return true;
     };

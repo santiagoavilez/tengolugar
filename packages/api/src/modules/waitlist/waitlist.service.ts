@@ -1,7 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 import { TRPCError } from "@trpc/server";
 
-import { isAccessBlocked } from "@acme/db/access-rules";
+import type { Plan } from "@acme/db/access-rules";
+import { isAccessBlocked, planOf } from "@acme/db/access-rules";
 
 import type { PushDevice, PushSenderPort } from "../../lib/web-push-sender";
 import type { WaitlistRepository } from "./waitlist.repository";
@@ -35,7 +36,7 @@ export interface WaitlistServiceDeps {
    * could rename another client's entry and redirect its push.
    */
   isPhoneProven: (
-    owner: { accountId: string; clerkUserId: string | null },
+    owner: { accountId: string; clerkUserId: string | null; plan: Plan },
     phone: string,
     proofToken?: string,
   ) => Promise<boolean>;
@@ -158,6 +159,7 @@ export const createWaitlistService = ({
     const owner = {
       accountId: profile.accountId,
       clerkUserId: profile.clerkUserId,
+      plan: planOf(profile, current),
     };
     if (!(await isPhoneProven(owner, input.clientPhone, input.proofToken)))
       // FORBIDDEN, not PRECONDITION_FAILED: that one already means "no push".

@@ -8,6 +8,7 @@ import {
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { WhatsAppBudgetPort } from "../../lib/whatsapp-budget";
 import type { WhatsAppBookingContext } from "../../lib/whatsapp-message-log";
 import type { WaitlistHooks } from "../waitlist/waitlist.service";
 import type { BookingData, BookingRepository } from "./booking.repository";
@@ -48,6 +49,8 @@ export interface BookingServiceDeps {
   waitlist?: WaitlistHooks;
   whatsappCancellation?: WhatsAppCancellationPort;
   isDemoUser?: (clerkUserId: string | null) => boolean;
+  /** The plan's monthly WhatsApp bucket the cancellation notice draws from. */
+  whatsappBudget?: WhatsAppBudgetPort;
   log?: (message: string, error: unknown) => void;
 }
 
@@ -172,6 +175,7 @@ export const createBookingService = ({
   waitlist = NO_WAITLIST,
   whatsappCancellation,
   isDemoUser = () => false,
+  whatsappBudget = () => Promise.resolve(true),
   log = (message, error) => console.error(message, error),
 }: BookingServiceDeps) => {
   const onCancelled = createProfessionalCancellationHook(waitlist);
@@ -179,6 +183,7 @@ export const createBookingService = ({
     repository,
     sender: whatsappCancellation,
     isDemoUser,
+    whatsappBudget,
     log,
   });
   // Overlap is decided by Postgres (EXCLUDE constraint), never by a pre-check.

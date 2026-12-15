@@ -106,6 +106,7 @@ describe("booking reminder repository: WhatsApp API (real Postgres)", () => {
         timezone: "America/Argentina/Buenos_Aires",
         accessStatus: "trial",
         accessUntil: expect.any(Date),
+        plan: "pro",
         professionalName: expect.any(String),
         professionalClerkUserId: pro.clerkUserId,
         professionalWhatsapp: pro.whatsapp,
@@ -239,7 +240,7 @@ describe("booking reminder repository: monthly WhatsApp reminder count", () => {
     ...over,
   });
 
-  it("counts only this month's reminders Meta accepted or may have delivered, per account", async () => {
+  it("counts this month's messages of every template Meta accepted or may have delivered, per account", async () => {
     const a = await seedAccount("a");
     const b = await seedAccount("b");
     const c = await seedAccount("c");
@@ -256,7 +257,7 @@ describe("booking reminder repository: monthly WhatsApp reminder count", () => {
         message({ accountId: c.id }),
       ]);
 
-    const counts = await repo().countWhatsAppReminders(
+    const counts = await repo().countWhatsAppMessages(
       [a.id, b.id],
       MONTH,
       NEXT,
@@ -265,10 +266,10 @@ describe("booking reminder repository: monthly WhatsApp reminder count", () => {
     expect(counts).toHaveLength(2);
     expect(counts).toEqual(
       expect.arrayContaining([
-        { accountId: a.id, sent: 2 },
+        { accountId: a.id, sent: 3 },
         { accountId: b.id, sent: 1 },
       ]),
     );
-    expect(await repo().countWhatsAppReminders([], MONTH, NEXT)).toEqual([]);
+    expect(await repo().countWhatsAppMessages([], MONTH, NEXT)).toEqual([]);
   });
 });

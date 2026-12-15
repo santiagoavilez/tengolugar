@@ -921,11 +921,13 @@ describe("booking service: cancellation notice", () => {
     slug: "estudio-centro",
     accessStatus: "active",
     accessUntil: new Date("2026-12-05T12:00:00Z"),
+    plan: "basico",
   };
 
   const setup = (
     row: Record<string, unknown> = {},
     account: Record<string, unknown> = {},
+    whatsappBudget = vi.fn().mockResolvedValue(true),
   ) => {
     const send = vi.fn().mockResolvedValue(true);
     const log = vi.fn();
@@ -933,6 +935,7 @@ describe("booking service: cancellation notice", () => {
     const { service, repository } = createTestService({
       whatsappCancellation: { send },
       isDemoUser,
+      whatsappBudget,
       log,
     });
     repository.findBooking.mockResolvedValue({ ...booking, ...row });
@@ -1042,6 +1045,18 @@ describe("booking service: cancellation notice", () => {
       expect(send).not.toHaveBeenCalled();
     }
     expect(demo.isDemoUser).toHaveBeenCalledWith("user_1");
+  });
+
+  it("still cancels but sends no notice once the plan's WhatsApp messages run out", async () => {
+    const whatsappBudget = vi.fn().mockResolvedValue(false);
+    const { service, repository, send } = setup({}, {}, whatsappBudget);
+    await expect(service.cancel("a", "p", "b1")).resolves.toMatchObject({
+      status: "cancelled",
+      noticeSent: false,
+    });
+    expect(whatsappBudget).toHaveBeenCalledWith("a", "basico", NOW);
+    expect(repository.claimCancellationNotice).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("sends once when two calls try to claim the notice", async () => {

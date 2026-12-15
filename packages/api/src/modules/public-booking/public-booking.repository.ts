@@ -110,6 +110,7 @@ export const createPublicBookingRepository = (
           province: Account.province,
           accessStatus: Account.accessStatus,
           accessUntil: Account.accessUntil,
+          plan: Account.plan,
         },
       })
       .from(Professional)

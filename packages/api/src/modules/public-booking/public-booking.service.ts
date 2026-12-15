@@ -5,9 +5,11 @@ import { TRPCError } from "@trpc/server";
 import {
   BOOKING_HORIZON_DAYS,
   isAccessBlocked,
+  planOf,
   ScheduleConflictError,
 } from "@acme/db";
 
+import type { WhatsAppBudgetPort } from "../../lib/whatsapp-budget";
 import type { DepositProofReaderPort } from "../deposit/deposit.service";
 import type { NoticeRecorder } from "../notification/notification.service";
 import type { BarberNotifier } from "../push/push.service";
@@ -74,6 +76,8 @@ export interface PublicBookingServiceDeps {
   isDemoUser?: (clerkUserId: string | null) => boolean;
   /** Feature flag: false books without the WhatsApp code (no number yet). */
   requirePhoneCode?: boolean;
+  /** The plan's monthly WhatsApp bucket: once empty, bookings need no paid code. */
+  whatsappBudget?: WhatsAppBudgetPort;
   depositProofs?: DepositProofStoragePort;
   readDepositProof?: DepositProofReaderPort["read"];
 }
@@ -156,11 +160,20 @@ export const createPublicBookingService = ({
   waitlist = NO_WAITLIST,
   isDemoUser = () => false,
   requirePhoneCode = true,
+  whatsappBudget = () => Promise.resolve(true),
   depositProofs,
   readDepositProof,
 }: PublicBookingServiceDeps) => {
-  const needsCode = (clerkUserId: string | null) =>
-    requirePhoneCode && !isDemoUser(clerkUserId);
+  // Each code is a paid message: none for the demo, none past the plan's bucket (S3).
+  const needsCode = async ({ professional, account }: Profile) => {
+    if (!requirePhoneCode || isDemoUser(professional.clerkUserId)) return false;
+    const current = now();
+    return whatsappBudget(
+      professional.accountId,
+      planOf(account, current),
+      current,
+    );
+  };
 
   // The booking is already committed: a failed or slow notice must never undo
   // it nor hold the visitor's answer past this budget (device lookup included).
@@ -303,7 +316,8 @@ export const createPublicBookingService = ({
 
   /** Everything a client sees about a barber. Explicit shape: no ids, no settings. */
   const profile = async (slug: string) => {
-    const { professional, account } = await requireProfile(slug);
+    const found = await requireProfile(slug);
+    const { professional, account } = found;
     const { accountId, id } = professional;
     const current = now();
     // One day past the look-ahead: an exception may cover the last opening.
@@ -334,7 +348,7 @@ export const createPublicBookingService = ({
       timezone: account.timezone,
       isDemo: isDemoUser(professional.clerkUserId),
       available: !isClosed({ professional, account }),
-      phoneCodeRequired: needsCode(professional.clerkUserId),
+      phoneCodeRequired: await needsCode(found),
       services,
       hours,
       photos: photos.map((p) => p.publicId),
@@ -404,8 +418,9 @@ export const createPublicBookingService = ({
   };
 
   const requestCode = async (input: { slug: string; clientPhone: string }) => {
-    const { professional } = await requireOpen(input.slug);
-    if (isDemoUser(professional.clerkUserId)) return { expiresAt: now() };
+    const found = await requireOpen(input.slug);
+    const { professional } = found;
+    if (!(await needsCode(found))) return { expiresAt: now() };
     return phoneVerification.requestCode(
       professional.accountId,
       input.clientPhone,
@@ -434,14 +449,15 @@ export const createPublicBookingService = ({
     proofToken?: string;
   }) => {
     const found = await requireOpen(input.slug);
+    const codeNeeded = await needsCode(found);
     const phoneProven =
-      needsCode(found.professional.clerkUserId) &&
+      codeNeeded &&
       (await phoneVerification.isVerified(
         found.professional.accountId,
         input.clientPhone,
         input.proofToken,
       ));
-    if (needsCode(found.professional.clerkUserId) && !phoneProven)
+    if (codeNeeded && !phoneProven)
       throw new TRPCError({
         code: "PRECONDITION_FAILED",
         message: "Verificá tu WhatsApp con un código antes de reservar.",

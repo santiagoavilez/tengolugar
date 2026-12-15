@@ -95,6 +95,7 @@ export const createBookingReminderRepository = (db: DbType) => {
         timezone: Account.timezone,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
         professionalName: Professional.name,
         serviceName: Service.name,
       })
@@ -223,6 +224,7 @@ export const createBookingReminderRepository = (db: DbType) => {
         timezone: Account.timezone,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
         professionalName: Professional.name,
         professionalClerkUserId: Professional.clerkUserId,
         professionalWhatsapp: Professional.whatsapp,
@@ -298,8 +300,8 @@ export const createBookingReminderRepository = (db: DbType) => {
       );
   };
 
-  /** Reminders Meta accepted or may have delivered, per account, in [from, to). */
-  const countWhatsAppReminders = async (
+  /** Messages of every template Meta accepted or may have delivered, per account, in [from, to): the plan's bucket. */
+  const countWhatsAppMessages = async (
     accountIds: string[],
     from: Date,
     to: Date,
@@ -311,7 +313,6 @@ export const createBookingReminderRepository = (db: DbType) => {
       .where(
         and(
           inArray(WhatsAppMessage.accountId, accountIds),
-          eq(WhatsAppMessage.template, WHATSAPP_REMINDER_TEMPLATE),
           inArray(WhatsAppMessage.outcome, ["sent", "unconfirmed"]),
           gte(WhatsAppMessage.createdAt, from),
           lt(WhatsAppMessage.createdAt, to),
@@ -336,7 +337,7 @@ export const createBookingReminderRepository = (db: DbType) => {
     listWhatsAppDue,
     claimWhatsApp,
     releaseWhatsApp,
-    countWhatsAppReminders,
+    countWhatsAppMessages,
   };
 };
 export type BookingReminderRepository = ReturnType<

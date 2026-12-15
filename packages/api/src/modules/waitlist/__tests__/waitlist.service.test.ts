@@ -19,6 +19,7 @@ const PROFILE = {
   clerkUserId: "user_1",
   accessStatus: "active",
   accessUntil: new Date("2999-01-01T00:00:00Z"),
+  plan: "pro",
 };
 const PRO = {
   name: "Santi",
@@ -26,6 +27,7 @@ const PRO = {
   timezone: BA,
   accessStatus: "active",
   accessUntil: new Date("2999-01-01T00:00:00Z"),
+  plan: "pro",
 };
 
 const createTestService = (withSender = true) => {
@@ -165,7 +167,7 @@ describe("waitlist service: join", () => {
       message: "Verificá tu WhatsApp con un código para anotarte.",
     });
     expect(isPhoneProven).toHaveBeenCalledWith(
-      { accountId: "acc_1", clerkUserId: "user_1" },
+      { accountId: "acc_1", clerkUserId: "user_1", plan: "pro" },
       "5492984123456",
       "t".repeat(43),
     );

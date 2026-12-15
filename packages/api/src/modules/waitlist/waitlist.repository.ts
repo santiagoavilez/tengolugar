@@ -46,6 +46,7 @@ export const createWaitlistRepository = (db: DbType) => {
         clerkUserId: Professional.clerkUserId,
         accessStatus: Account.accessStatus,
         accessUntil: Account.accessUntil,
+        plan: Account.plan,
       })
       .from(Professional)
       .innerJoin(Account, eq(Account.id, Professional.accountId))

@@ -15,6 +15,7 @@ import { db } from "@acme/db/client";
 
 import type { ClientRecordsPort } from "../clients/clients.service";
 import { isDemoUser } from "../../lib/demo";
+import { createWhatsAppBudget } from "../../lib/whatsapp-budget";
 import { createWhatsAppCancellationSender } from "../../lib/whatsapp-cancellation-sender";
 import {
   anyAccessProfessionalProcedure,
@@ -36,6 +37,9 @@ const repository = createBookingRepository(db);
 const booking = createBookingService({
   repository,
   waitlist: waitlistHooks,
+  whatsappBudget: createWhatsAppBudget(
+    createWhatsAppMessageRepository(db).countSent,
+  ),
   whatsappCancellation: createWhatsAppCancellationSender({
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
