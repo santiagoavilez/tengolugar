@@ -27,7 +27,6 @@ export interface WaitlistServiceDeps {
     | "markBooked"
     | "expireDue"
     | "isSlotTaken"
-    | "hasOpenEntryForPhone"
   >;
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
@@ -171,36 +170,33 @@ export const createWaitlistService = ({
         code: "FORBIDDEN",
         message: "Verificá tu WhatsApp con un código para anotarte.",
       });
-    if (
-      proof === "code_free" &&
-      (await repository.hasOpenEntryForPhone(
-        profile.accountId,
-        profile.professionalId,
-        input.clientPhone,
-      ))
-    )
-      throw new TRPCError({
-        code: "FORBIDDEN",
-        message: "Ya estás anotado en la lista de espera con este WhatsApp.",
-      });
     if (input.device && !sender)
       throw new TRPCError({
         code: "PRECONDITION_FAILED",
         message: "Los avisos al celular no están disponibles",
       });
-    await repository.upsertEntry({
-      accountId: profile.accountId,
-      professionalId: profile.professionalId,
-      clientName: input.clientName,
-      clientPhone: input.clientPhone,
-      preferredDate: date,
-      preferredBand: input.preferredBand,
-      device: input.device ?? null,
-      // The end of the chosen day, or a week when any day works.
-      expiresAt: date
-        ? localMidnight(addDays(date, 1), profile.timezone)
-        : new Date(current.getTime() + ANY_DAY_DAYS * 24 * HOUR_MS),
-    });
+    const written = await repository.upsertEntry(
+      {
+        accountId: profile.accountId,
+        professionalId: profile.professionalId,
+        clientName: input.clientName,
+        clientPhone: input.clientPhone,
+        preferredDate: date,
+        preferredBand: input.preferredBand,
+        device: input.device ?? null,
+        // The end of the chosen day, or a week when any day works.
+        expiresAt: date
+          ? localMidnight(addDays(date, 1), profile.timezone)
+          : new Date(current.getTime() + ANY_DAY_DAYS * 24 * HOUR_MS),
+      },
+      // Without a proof only a new entry may be opened, never someone's replaced.
+      { replace: proof === "proven" },
+    );
+    if (!written)
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Ya estás anotado en la lista de espera con este WhatsApp.",
+      });
     return { ok: true as const };
   };
 

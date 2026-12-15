@@ -318,6 +318,27 @@ describe("booking flow", () => {
     expect(screen.queryByText("Te mandamos un código por WhatsApp")).toBeNull();
   });
 
+  it("books on resend when the server no longer needs a code, instead of leaving the client on the code form", async () => {
+    localStorage.clear();
+    api.create.mockResolvedValue({ accessToken: "new-token" });
+    wrap();
+    await submitDetails();
+    expect(
+      await screen.findByText("Te mandamos un código por WhatsApp"),
+    ).toBeVisible();
+
+    // The plan's messages ran out while the client waited for the code.
+    api.requestCode.mockResolvedValue({ codeRequired: false });
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      clientName: "Juan",
+      clientPhone: "5492984111222",
+      proofToken: undefined,
+    });
+  });
+
   it("asks for a six-digit WhatsApp code before creating, resends and remembers the proof", async () => {
     localStorage.clear();
     api.create.mockResolvedValue({ accessToken: "new-token" });

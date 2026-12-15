@@ -34,7 +34,7 @@ const createTestService = (withSender = true) => {
   const repository = {
     findProfile: vi.fn(),
     findProfessional: vi.fn(),
-    upsertEntry: vi.fn(),
+    upsertEntry: vi.fn().mockResolvedValue({ id: "w_1" }),
     listOpen: vi.fn(),
     claimNotice: vi.fn(),
     releasePush: vi.fn(),
@@ -45,7 +45,6 @@ const createTestService = (withSender = true) => {
     markBooked: vi.fn(),
     expireDue: vi.fn(),
     isSlotTaken: vi.fn().mockResolvedValue(false),
-    hasOpenEntryForPhone: vi.fn().mockResolvedValue(false),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
@@ -81,17 +80,20 @@ describe("waitlist service: join", () => {
       device: DEVICE,
     });
 
-    expect(repository.upsertEntry).toHaveBeenCalledWith({
-      accountId: "acc_1",
-      professionalId: "pro_1",
-      clientName: "Ana",
-      clientPhone: "5492984123456",
-      preferredDate: "2026-11-12",
-      preferredBand: "afternoon",
-      device: DEVICE,
-      // Midnight starting the 13th in Buenos Aires.
-      expiresAt: new Date("2026-11-13T03:00:00Z"),
-    });
+    expect(repository.upsertEntry).toHaveBeenCalledWith(
+      {
+        accountId: "acc_1",
+        professionalId: "pro_1",
+        clientName: "Ana",
+        clientPhone: "5492984123456",
+        preferredDate: "2026-11-12",
+        preferredBand: "afternoon",
+        device: DEVICE,
+        // Midnight starting the 13th in Buenos Aires.
+        expiresAt: new Date("2026-11-13T03:00:00Z"),
+      },
+      { replace: true },
+    );
   });
 
   it("keeps an any-day entry for 7 days", async () => {
@@ -106,6 +108,7 @@ describe("waitlist service: join", () => {
         device: null,
         expiresAt: new Date(NOW.getTime() + 7 * 24 * HOUR),
       }),
+      { replace: true },
     );
   });
 
@@ -175,30 +178,29 @@ describe("waitlist service: join", () => {
     expect(repository.upsertEntry).not.toHaveBeenCalled();
   });
 
-  it("joins without a code (WhatsApp messages spent) only when that phone has no open entry to replace", async () => {
+  it("joins without a code (WhatsApp messages spent) only by inserting, never replacing an open entry", async () => {
     const { service, repository, phoneProof } = createTestService();
     repository.findProfile.mockResolvedValue(PROFILE);
     phoneProof.mockResolvedValue("code_free");
+    repository.upsertEntry.mockResolvedValue({ id: "w_1" });
 
     await expect(
       service.join({ ...join, preferredDate: null }),
     ).resolves.toEqual({ ok: true });
-    expect(repository.hasOpenEntryForPhone).toHaveBeenCalledWith(
-      "acc_1",
-      "pro_1",
-      "5492984123456",
+    // Insert-only in one statement: no read-then-write window to race.
+    expect(repository.upsertEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ clientPhone: "5492984123456" }),
+      { replace: false },
     );
-    expect(repository.upsertEntry).toHaveBeenCalledOnce();
 
-    repository.upsertEntry.mockClear();
-    repository.hasOpenEntryForPhone.mockResolvedValue(true);
+    // The phone already had an open entry: nothing was written.
+    repository.upsertEntry.mockResolvedValue(null);
     await expect(
       service.join({ ...join, preferredDate: null }),
     ).rejects.toMatchObject({
       code: "FORBIDDEN",
       message: "Ya estás anotado en la lista de espera con este WhatsApp.",
     });
-    expect(repository.upsertEntry).not.toHaveBeenCalled();
   });
 
   it("joins with a proven phone", async () => {
@@ -213,7 +215,11 @@ describe("waitlist service: join", () => {
       }),
     ).resolves.toEqual({ ok: true });
     expect(phoneProof).toHaveBeenCalledOnce();
-    expect(repository.hasOpenEntryForPhone).not.toHaveBeenCalled();
+    // A proven phone replaces its own entry (new name, preferences, device).
+    expect(repository.upsertEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ clientPhone: "5492984123456" }),
+      { replace: true },
+    );
     expect(repository.upsertEntry).toHaveBeenCalledOnce();
   });
 });

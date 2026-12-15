@@ -57,29 +57,25 @@ describe("waitlist repository (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
-  it("finds an open entry of a phone only within that account and barber", async () => {
-    const { accA, accB, proA, proB, entry } = await seed();
-    const phone = entry().clientPhone;
-    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
-      false,
-    );
+  it("insert-only (replace: false) never touches an open entry of that phone, but opens one when there is none", async () => {
+    const { proA, entry } = await seed();
+    const first = await repo().upsertEntry(entry(), { replace: false });
+    expect(first?.id).toBeDefined();
 
-    await repo().upsertEntry(entry());
-    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
-      true,
+    const again = await repo().upsertEntry(
+      entry({ clientName: "Otro", device: DEVICE }),
+      { replace: false },
     );
-    expect(await repo().hasOpenEntryForPhone(accB.id, proB.id, phone)).toBe(
-      false,
-    );
-    expect(await repo().hasOpenEntryForPhone(accA.id, proB.id, phone)).toBe(
-      false,
-    );
+    expect(again).toBeNull();
+    expect(await rowOf(first?.id ?? "")).toMatchObject({
+      clientName: "Ana",
+      endpoint: null,
+    });
 
-    // A booked entry is closed: no longer open.
-    await repo().markBooked(proA.id, phone);
-    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
-      false,
-    );
+    // Once that entry is closed, an insert-only join opens a new one.
+    await repo().markBooked(proA.id, entry().clientPhone);
+    const fresh = await repo().upsertEntry(entry(), { replace: false });
+    expect(fresh?.id).not.toBe(first?.id);
   });
 
   it("keeps one open entry per phone and barber: joining again replaces it", async () => {

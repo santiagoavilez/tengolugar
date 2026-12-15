@@ -80,7 +80,15 @@ export const createWaitlistRepository = (db: DbType) => {
   };
 
   /** One open entry per phone and barber: joining again replaces it. */
-  const upsertEntry = async (entry: NewWaitlistEntry) => {
+  /**
+   * Opens the phone's entry, or replaces its open one. `replace: false` only
+   * inserts (null when that phone already has an open entry), in one
+   * statement, so a code-free join can never overwrite someone's entry.
+   */
+  const upsertEntry = async (
+    entry: NewWaitlistEntry,
+    { replace }: { replace: boolean } = { replace: true },
+  ) => {
     const { device, ...data } = entry;
     const values = {
       ...data,
@@ -89,15 +97,22 @@ export const createWaitlistRepository = (db: DbType) => {
       p256dh: device?.p256dh ?? null,
       auth: device?.auth ?? null,
     };
-    const [row] = await db
-      .insert(WaitlistEntry)
-      .values(values)
-      .onConflictDoUpdate({
-        target: [WaitlistEntry.professionalId, WaitlistEntry.clientPhone],
-        targetWhere: sql`${WaitlistEntry.status} IN ('active', 'notified')`,
-        set: { ...values, updatedAt: new Date() },
-      })
-      .returning({ id: WaitlistEntry.id });
+    const conflict = {
+      target: [WaitlistEntry.professionalId, WaitlistEntry.clientPhone],
+      targetWhere: sql`${WaitlistEntry.status} IN ('active', 'notified')`,
+    };
+    const insert = db.insert(WaitlistEntry).values(values);
+    const [row] = await (
+      replace
+        ? insert.onConflictDoUpdate({
+            ...conflict,
+            set: { ...values, updatedAt: new Date() },
+          })
+        : insert.onConflictDoNothing({
+            target: conflict.target,
+            where: conflict.targetWhere,
+          })
+    ).returning({ id: WaitlistEntry.id });
     return row ?? null;
   };
 
@@ -300,27 +315,6 @@ export const createWaitlistRepository = (db: DbType) => {
         ),
       );
 
-  /** An open entry of that phone exists (joining would replace it). */
-  const hasOpenEntryForPhone = async (
-    accountId: string,
-    professionalId: string,
-    clientPhone: string,
-  ) => {
-    const [row] = await db
-      .select({ id: WaitlistEntry.id })
-      .from(WaitlistEntry)
-      .where(
-        and(
-          eq(WaitlistEntry.accountId, accountId),
-          eq(WaitlistEntry.professionalId, professionalId),
-          eq(WaitlistEntry.clientPhone, clientPhone),
-          inArray(WaitlistEntry.status, [...OPEN]),
-        ),
-      )
-      .limit(1);
-    return !!row;
-  };
-
   const findOpenEntry = async (
     accountId: string,
     professionalId: string,
@@ -392,7 +386,6 @@ export const createWaitlistRepository = (db: DbType) => {
     listNotices,
     listOpenWithoutPush,
     findOpenEntry,
-    hasOpenEntryForPhone,
     markBooked,
     expireDue,
   };
