@@ -29,7 +29,7 @@ Objective: replace the single plan with Free / Básico / Pro, bound the WhatsApp
 | T1 | S1, S2 | inline | done (unit + integration green) | daef31d (snapshot alone in 120add8) |
 | T2 | S3 | inline | done (unit + integration green) | see git log `feat(whatsapp)` |
 | T3 | S4, S5 | inline | done (unit + integration green) | see git log `feat(plans)` |
-| T4 | S6 | inline | pending | |
+| T4 | S6 | inline | done (unit + integration green) | see git log `feat(admin)` |
 | T5 | S7 | inline | pending | |
 
 Route evidence: units depend on T1 (the plan column and `planOf`), so no parallel writer reason holds.

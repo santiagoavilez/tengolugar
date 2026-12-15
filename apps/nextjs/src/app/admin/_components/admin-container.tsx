@@ -25,6 +25,7 @@ export function AdminContainer() {
     trpc.admin.reactivate.mutationOptions(options),
   );
   const setUntil = useMutation(trpc.admin.setUntil.mutationOptions(options));
+  const setPlan = useMutation(trpc.admin.setPlan.mutationOptions(options));
 
   if (accounts.isPending) return <PageLoader />;
   if (accounts.isError)
@@ -41,7 +42,8 @@ export function AdminContainer() {
         extend.isPending ||
         suspend.isPending ||
         reactivate.isPending ||
-        setUntil.isPending
+        setUntil.isPending ||
+        setPlan.isPending
       }
       onExtend={(accountId) => extend.mutate({ accountId })}
       onSuspend={(accountId) => suspend.mutate({ accountId })}
@@ -49,6 +51,7 @@ export function AdminContainer() {
       onSetUntil={(accountId, accessUntil) =>
         setUntil.mutate({ accountId, accessUntil })
       }
+      onSetPlan={(accountId, plan) => setPlan.mutate({ accountId, plan })}
     />
   );
 }

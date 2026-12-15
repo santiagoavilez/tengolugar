@@ -131,6 +131,10 @@ describe("admin repository", () => {
       .from(Account)
       .where(eq(Account.id, b.id));
     expect(other?.accessStatus).toBe("trial");
+    expect(await repo().updateAccess(a.id, { plan: "basico" })).toMatchObject({
+      plan: "basico",
+    });
+    expect(other?.plan).toBe("pro");
     expect(
       await repo().updateAccess("123e4567-e89b-42d3-a456-426614174000", {
         accessStatus: "active",

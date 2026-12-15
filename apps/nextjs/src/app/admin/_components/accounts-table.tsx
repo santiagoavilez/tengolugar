@@ -1,4 +1,6 @@
 import type { RouterOutputs } from "@acme/api";
+import type { PaidPlan } from "@acme/db/access-rules";
+import { PLAN_LABELS } from "@acme/db/access-rules";
 import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 
@@ -44,6 +46,7 @@ export function AccountsTable(props: {
   onSuspend: (accountId: string) => void;
   onReactivate: (accountId: string) => void;
   onSetUntil: (accountId: string, accessUntil: Date) => void;
+  onSetPlan: (accountId: string, plan: PaidPlan) => void;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -54,6 +57,7 @@ export function AccountsTable(props: {
             <th className="p-2">Contacto</th>
             <th className="p-2">Alta</th>
             <th className="p-2">Estado</th>
+            <th className="p-2">Plan</th>
             <th className="p-2">Vence</th>
             <th className="p-2">Días</th>
             <th className="p-2">Turnos 7 d</th>
@@ -95,6 +99,22 @@ export function AccountsTable(props: {
               </td>
               <td className="p-2">{shortDate.format(row.createdAt)}</td>
               <td className="p-2">{statusLabel(row)}</td>
+              <td className="space-y-1 p-2">
+                {/* In use now (trial = Pro, lapsed = Free); the select is what they pay for. */}
+                <div>En uso: {PLAN_LABELS[row.effectivePlan]}</div>
+                <select
+                  aria-label={`Plan pago (${row.name})`}
+                  value={row.plan}
+                  disabled={props.pending}
+                  onChange={(event) =>
+                    props.onSetPlan(row.id, event.target.value as PaidPlan)
+                  }
+                  className="rounded border bg-background p-1 text-xs"
+                >
+                  <option value="basico">{PLAN_LABELS.basico}</option>
+                  <option value="pro">{PLAN_LABELS.pro}</option>
+                </select>
+              </td>
               <td className="p-2">{shortDate.format(row.accessUntil)}</td>
               <td className="p-2">{row.daysLeft}</td>
               <td className="p-2">{row.bookings7d}</td>

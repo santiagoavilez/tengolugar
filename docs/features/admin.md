@@ -99,6 +99,7 @@ Rule anchors: `packages/api/src/modules/admin/admin.repository.ts:49`, `packages
 - Clerk enrichment is one Clerk user-list operation (`getUserList`) page with limit 500. There is no pagination beyond that shortcut.
 - Extend adds 30 days to greatest(database now, existing stored access end date (`accessUntil`)) and sets active in one UPDATE. Concurrent extensions both count.
 - Suspend changes status only. Reactivate sets active with unchanged expiry. Date-only admin action (`setUntil`) changes expiry only.
+- Plan: the "Plan" column shows the plan in use ("En uso: Free/Básico/Pro": a running trial is Pro, lapsed access is Free) and a "Plan pago" select (Básico or Pro, `admin.setPlan`) for what the account pays. Free is never set by hand. New accounts and the ones migrated by `0040` default to Pro (`odd/tasks/plans.md`).
 - Date display/input uses America/Argentina/Buenos_Aires. A selected date saves as 23:59:59 at UTC-03:00. UI disables all action controls while a mutation is pending.
 
 ## Edge cases and failure handling

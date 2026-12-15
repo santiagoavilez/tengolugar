@@ -667,6 +667,11 @@ export const AdminSetAccessUntilSchema = AdminAccountSchema.extend({
   accessUntil: z.date(),
 });
 
+/** The paid plan /admin sells; Free is derived from lapsed access, never set. */
+export const AdminSetPlanSchema = AdminAccountSchema.extend({
+  plan: z.enum(["basico", "pro"]),
+});
+
 export const SignupRequestPhoneCodeSchema = z.object({ whatsapp: WHATSAPP });
 export const SignupVerifyPhoneCodeSchema = SignupRequestPhoneCodeSchema.extend({
   code: PublicVerifyCodeSchema.shape.code,

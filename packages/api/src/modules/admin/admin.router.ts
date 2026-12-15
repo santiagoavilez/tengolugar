@@ -1,7 +1,11 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { createClerkClient } from "@clerk/backend";
 
-import { AdminAccountSchema, AdminSetAccessUntilSchema } from "@acme/db";
+import {
+  AdminAccountSchema,
+  AdminSetAccessUntilSchema,
+  AdminSetPlanSchema,
+} from "@acme/db";
 import { db } from "@acme/db/client";
 
 import type { ClerkUsersPort } from "./admin.service";
@@ -54,4 +58,7 @@ export const createAdminRouter = () =>
       .mutation(({ input }) =>
         admin.setUntil(input.accountId, input.accessUntil),
       ),
+    setPlan: adminProcedure
+      .input(AdminSetPlanSchema)
+      .mutation(({ input }) => admin.setPlan(input.accountId, input.plan)),
   }) satisfies TRPCRouterRecord;

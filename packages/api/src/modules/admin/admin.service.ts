@@ -1,7 +1,11 @@
 import { TRPCError } from "@trpc/server";
 
-import type { AccessStatus } from "@acme/db/access-rules";
-import { ACCESS_PERIOD_DAYS, getAccessState } from "@acme/db/access-rules";
+import type { AccessStatus, PaidPlan } from "@acme/db/access-rules";
+import {
+  ACCESS_PERIOD_DAYS,
+  getAccessState,
+  planOf,
+} from "@acme/db/access-rules";
 
 import type { AdminRepository } from "./admin.repository";
 
@@ -105,6 +109,7 @@ export const createAdminService = ({
       return {
         ...r,
         ...getAccessState(r, current),
+        effectivePlan: planOf(r, current),
         email: user?.email ?? null,
         lastActiveAt: user?.lastActiveAt ?? null,
         whatsappThisMonth:
@@ -128,7 +133,7 @@ export const createAdminService = ({
 
   const update = async (
     accountId: string,
-    data: { accessStatus?: AccessStatus; accessUntil?: Date },
+    data: { accessStatus?: AccessStatus; accessUntil?: Date; plan?: PaidPlan },
   ) => {
     const row = await repository.updateAccess(accountId, data);
     if (!row) throw notFound();
@@ -152,5 +157,7 @@ export const createAdminService = ({
       update(accountId, { accessStatus: "active" }),
     setUntil: (accountId: string, accessUntil: Date) =>
       update(accountId, { accessUntil }),
+    // Applies while access is active; a running trial stays Pro (`planOf`).
+    setPlan: (accountId: string, plan: PaidPlan) => update(accountId, { plan }),
   };
 };
