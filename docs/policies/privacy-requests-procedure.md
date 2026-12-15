@@ -123,13 +123,13 @@ The client's data is held on behalf of the business they booked with. Tell the b
   1. Delete the account's Cloudinary assets first (photos, gallery and every non-null `deposit_proof_public_id`) and clear its pending `photo_deletion` rows: those rows block the account deletion (`on delete restrict`).
   2. Delete the rows inside one transaction, children first, based on the demo reset order (`writeDemoAccount` in `packages/api/src/modules/demo/demo.repository.ts`): `phone_verification_code`, `phone_verification_proof`, `waitlist_notice`, `waitlist_entry`, `notification`, `push_subscription`, `professional_photo`, `client_note`, `booking_reminder`, `booking`, `schedule_exception`, `weekly_schedule`, `service`, `professional`, `photo_deletion`, then `account`. The demo reset omits `booking_reminder` (it cascades from `booking`) and `photo_deletion`. `whatsapp_message`, `agenda_copilot_usage` and `agenda_copilot_trace` go with the account (`on delete cascade`).
   3. Delete `signup_phone_code`, `signup_phone_proof` and the `rate_limit` row of their Clerk user, then the Clerk user (and the organization, for a shop).
-  4. `trial_phone`: see the open decision in section 7.
+  4. Keep the `trial_phone` row (owner decision, 2026-12-14): it holds only the phone and its claim date, so the same number cannot claim a second free trial. Tell the person it is kept and why.
 
 Before any destructive step, confirm that the last daily backup succeeded (section 8), so a mistake can be undone.
 
 ## 7. Open decisions (owner)
 
-- **`trial_phone` on account closure.** The row keeps the full phone so the same number cannot claim a second free trial. Keeping it after closure is an anti-abuse reason, not consent. Until decided, delete it when the person asks for deletion of their data and keep it on a plain account closure, and tell the person which one applied.
+- **`trial_phone` on account closure** (decided 2026-12-14): kept, also when the closure comes with a request to delete their data, to prevent abuse of the free trial. The legal review must confirm this anti-abuse basis and how long it can be kept.
 - **Pre-rotation backup archive.** The 27 backups made before the backup workflow moved to its private repository are kept offline by the owner, encrypted, outside the 30-day rotation. Decide how long they are kept; until then, every deletion in the request log must also be honored if one of them is ever restored.
 
 ## 8. Backups
