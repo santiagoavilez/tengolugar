@@ -130,11 +130,11 @@ Before any destructive step, confirm that the last daily backup succeeded (secti
 ## 7. Open decisions (owner)
 
 - **`trial_phone` on account closure** (decided 2026-12-14): kept, also when the closure comes with a request to delete their data, to prevent abuse of the free trial. The legal review must confirm this anti-abuse basis and how long it can be kept.
-- **Pre-rotation backup archive.** The 27 backups made before the backup workflow moved to its private repository are kept offline by the owner, encrypted, outside the 30-day rotation. Decide how long they are kept; until then, every deletion in the request log must also be honored if one of them is ever restored.
+- **Pre-rotation backup archive** (decided 2026-12-14): the 27 backups made before the backup workflow moved to its private repository (2026-11-16 to 2026-12-13) were deleted on 2026-12-14, after checking that the private repository holds a backup that restores. No backup copy is kept outside the 30-day rotation.
 
 ## 8. Backups
 
-Daily encrypted backups are kept 30 days in a private repository (`docs/production/OPERATIONS_RUNBOOK.md`, "Database backups"); the offline archive is in section 7. A restore can bring deleted data back: after any restore, re-apply every deletion recorded in the request log since the date of the restored dump. Backups do not cover Cloudinary or Clerk, so a deletion there cannot be undone.
+Daily encrypted backups are kept 30 days in a private repository (`docs/production/OPERATIONS_RUNBOOK.md`, "Database backups"); there is no other copy (section 7). A restore can bring deleted data back: after any restore, re-apply every deletion recorded in the request log since the date of the restored dump. Backups do not cover Cloudinary or Clerk, so a deletion there cannot be undone.
 
 ## 9. When to replace this procedure
 
