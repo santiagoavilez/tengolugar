@@ -103,7 +103,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### DB-003 — Reconcile the manual privacy procedure with now-stored data
 
-- **State / priority / effort:** TODO / P1 / M
+- **State / priority / effort:** IN REVIEW / P1 / M — procedure reconciled at migration `0039` with a paper dry run (2026-12-14, `docs/policies/privacy-requests-procedure.md` §10). Open: owner decisions on `trial_phone` after closure and the offline backup archive (§7); qualified legal review of deadlines and rights.
 - **Relevant files:** `docs/policies/{privacy-requests-procedure,data-retention-policy-draft}.md`, `packages/db/src/schema/`, `packages/api/src/modules/{deposit,whatsapp-message}/`
 - **Dependencies:** AUD-000, SEC-003; founder and qualified policy review before deletion/retention changes
 - **Risk:** Missed copies and restores can leave data undisposed; indiscriminate deletion can destroy financial/operational records.
