@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -146,7 +147,10 @@ describe("deposit proof container", () => {
     ).toBeVisible();
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(disposePreview).toHaveBeenCalledExactlyOnceWith(previewUrl);
+    // The preview is revoked in an effect cleanup, which can land after the success text.
+    await waitFor(() =>
+      expect(disposePreview).toHaveBeenCalledExactlyOnceWith(previewUrl),
+    );
     expect(refresh).toHaveBeenCalledOnce();
   });
 
