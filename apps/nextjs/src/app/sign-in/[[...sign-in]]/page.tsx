@@ -19,7 +19,7 @@ export default async function SignInPage(props: {
         </h1>
         {trial && (
           <p className="text-muted-foreground">
-            30 días gratis, sin tarjeta y sin permanencia.
+            14 días gratis, sin tarjeta y sin permanencia.
           </p>
         )}
         <div className="flex justify-center">

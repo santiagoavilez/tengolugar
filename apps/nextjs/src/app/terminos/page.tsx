@@ -54,11 +54,12 @@ export default function TermsPage() {
 
       <h2>Plan y pagos del profesional</h2>
       <p>
-        El uso de {SITE.name} por parte de los profesionales tiene un costo de $
-        {SITE.monthlyPrice} por mes, que se paga por transferencia o en
-        efectivo. Si un pago se atrasa más de 10 días, podemos suspender la
-        cuenta hasta que se regularice. Podemos actualizar el precio avisándote
-        con al menos 30 días de anticipación por WhatsApp o mail.
+        {SITE.name} tiene un plan Free sin costo y dos planes pagos para
+        profesionales: Básico, de ${SITE.prices.basico} por mes, y Pro, de $
+        {SITE.prices.pro} por mes, que se pagan por transferencia o en efectivo.
+        Si un pago se atrasa más de 10 días, la cuenta pasa al plan Free hasta
+        que se regularice. Podemos actualizar el precio avisándote con al menos
+        30 días de anticipación por WhatsApp o mail.
       </p>
 
       <h2>Avisos a clientes</h2>

@@ -26,8 +26,8 @@ const TITLE = WHATSAPP_REMINDERS
   ? `${SITE.name} · Agenda online con recordatorios por WhatsApp`
   : `${SITE.name} · Agenda online con recordatorios`;
 const DESCRIPTION = WHATSAPP_REMINDERS
-  ? "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 30 días gratis."
-  : "Tus clientes reservan solos desde tu link y reciben un recordatorio antes del turno. Para uñas, pestañas, peluquería y estética. 30 días gratis.";
+  ? "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 14 días gratis."
+  : "Tus clientes reservan solos desde tu link y reciben un recordatorio antes del turno. Para uñas, pestañas, peluquería y estética. 14 días gratis.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -160,7 +160,7 @@ export default function HomePage() {
         </section>
 
         <CostCalculator />
-        <Pricing features={FEATURES} />
+        <Pricing features={FEATURES} whatsappReminders={WHATSAPP_REMINDERS} />
         {TESTIMONIALS.length > 0 && <Testimonials items={TESTIMONIALS} />}
         <Faq whatsappReminders={WHATSAPP_REMINDERS} />
         <About />

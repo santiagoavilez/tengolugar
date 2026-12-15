@@ -84,7 +84,7 @@ describe("landing page", () => {
       "Tengo Lugar · Agenda online con recordatorios por WhatsApp",
     );
     expect(metadata.description).toBe(
-      "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 30 días gratis.",
+      "Tus clientes reservan solos desde tu link y reciben un recordatorio por WhatsApp. Para uñas, pestañas, peluquería y estética. 14 días gratis.",
     );
     expect(metadata.openGraph?.title).toBe(metadata.title);
     expect(metadata.openGraph?.description).toBe(metadata.description);

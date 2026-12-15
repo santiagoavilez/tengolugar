@@ -91,35 +91,50 @@ describe("landing", () => {
 
     expect(
       screen.getByText(
-        /el panel pasa a solo lectura y tu link no toma turnos nuevos/,
+        /seguís en el plan Free: tu link sigue tomando turnos, sin límite/,
       ),
     ).toBeInTheDocument();
   });
 
-  it("shows the same price from SITE in the pricing and the FAQ, with no list-price discount", () => {
+  it("shows the three plans from SITE in the pricing and the FAQ, with no list-price discount", () => {
     render(
       <>
-        <Pricing features={[]} />
+        <Pricing features={[]} whatsappReminders />
         <Faq whatsappReminders />
       </>,
     );
 
-    expect(screen.getByRole("region", { name: "Precio" })).toHaveTextContent(
-      `$${SITE.monthlyPrice} por mes`,
+    const pricing = screen.getByRole("region", { name: "Precio" });
+    expect(pricing).toHaveTextContent("Free$0");
+    expect(pricing).toHaveTextContent(`Básico$${SITE.prices.basico} por mes`);
+    expect(pricing).toHaveTextContent(`Pro$${SITE.prices.pro} por mes`);
+    expect(pricing).toHaveTextContent(
+      "Turnos ilimitados desde tu link · 3 fotos",
+    );
+    expect(pricing).toHaveTextContent(
+      "80 mensajes de WhatsApp y 80 consultas al asistente por mes · 6 fotos",
+    );
+    expect(pricing).toHaveTextContent(
+      "200 mensajes de WhatsApp y 200 consultas al asistente por mes · 12 fotos · cobro de seña",
+    );
+    expect(pricing).toHaveTextContent(
+      "14 días gratis con todo lo de Pro, sin tarjeta. Después seguís en Free si no elegís un plan.",
     );
     expect(
       screen.getByText(
-        new RegExp(
-          `\\$${SITE.monthlyPrice} por mes, más o menos lo que cobrás un turno`,
-        ),
+        `Hay tres planes: Free ($0), Básico ($${SITE.prices.basico} por mes) y Pro ($${SITE.prices.pro} por mes)`,
+        { exact: false },
       ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tus datos quedan y seguís en el plan Free/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/precio de lista/)).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
   });
 
   it("offers the founder price and the referral month, and the trial", () => {
-    render(<Pricing features={["Tu link de reservas"]} />);
+    render(<Pricing features={["Tu link de reservas"]} whatsappReminders />);
 
     const pricing = screen.getByRole("region", { name: "Precio" });
     expect(pricing).toHaveTextContent(
@@ -205,7 +220,7 @@ describe("hero", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("30 días gratis · Sin tarjeta"),
+      screen.getByText("14 días gratis · Sin tarjeta"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Crear mi agenda gratis" }),
@@ -318,9 +333,10 @@ describe("cost calculator", () => {
       target: { value: "15000" },
     });
 
+    // Básico ($10.000) pays for itself with one $15.000 turn.
     expect(screen.getByText("$300.000")).toBeInTheDocument();
     expect(
-      screen.getByText(/con 2 turnos extra ya se pagó/),
+      screen.getByText(/Básico cuesta .* con un turno extra ya se pagó/),
     ).toBeInTheDocument();
   });
 

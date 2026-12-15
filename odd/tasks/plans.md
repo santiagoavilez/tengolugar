@@ -30,7 +30,7 @@ Objective: replace the single plan with Free / Básico / Pro, bound the WhatsApp
 | T2 | S3 | inline | done (unit + integration green) | see git log `feat(whatsapp)` |
 | T3 | S4, S5 | inline | done (unit + integration green) | see git log `feat(plans)` |
 | T4 | S6 | inline | done (unit + integration green) | see git log `feat(admin)` |
-| T5 | S7 | inline | pending | |
+| T5 | S7 | inline | done (full gate green, TEST_SHIFT_DAYS 1/365) | see git log `feat(landing)` |
 
 Route evidence: units depend on T1 (the plan column and `planOf`), so no parallel writer reason holds.
 
@@ -41,3 +41,4 @@ Route evidence: units depend on T1 (the plan column and `planOf`), so no paralle
 - **L3 (2026-12-15, user):** "dale, dejemos 80 y 200, implementalo". Analysis: at US$ 0.0299 per message the uncapped booking code was the loss risk, so codes, reminders and notices share one bucket; reverse WhatsApp verification (inbound webhook) is deferred to its own slice.
 - **L4 (2026-12-15):** T1 done. Assumption: a number that already had its trial now starts on Free (trial ending at signup) instead of `suspended`, since Free is a real plan. `isAccessExpired` renamed `isAccessBlocked` (only suspended blocks). Native review assessed high (item 2, access guard). User on the consent prompt: "saca el snapshor de la migracion de la revision asi es mas acotada al codigo escrito a mano" → snapshot commit moved before T1; review base is the snapshot commit.
 - **L5 (2026-12-15):** T2 committed (4bc2a44, assess medium, under_budget, pending in slice). T3: `ctx.plan` added to `professionalProcedure`; `account.me` returns the effective `plan`. Known gap: on Free the copilot is still shown and answers with the cap message (0 calls); hiding it is a follow-up.
+- **L6 (2026-12-15):** T4 committed (6b0c475). T5: landing shows Free/Básico/Pro from `PLAN_LIMITS` and `SITE.prices`, 14-day trial everywhere, FAQ and terms say lapsed access falls to Free; `docs/product/PRICING.md` rewritten. Slice T2-T5 assessed medium, under_budget after T4. Next: push and PR are the user's call.

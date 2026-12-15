@@ -17,7 +17,7 @@ vi.mock("~/lib/site", async (importOriginal) => {
 describe("pricing founder spots", () => {
   it("hides the count while no founder spot is taken", () => {
     founder.spotsLeft = 10;
-    render(<Pricing features={[]} />);
+    render(<Pricing features={[]} whatsappReminders />);
 
     expect(screen.getByRole("region", { name: "Precio" })).toHaveTextContent(
       "Fundador (primeros 10 profesionales)",
@@ -25,9 +25,19 @@ describe("pricing founder spots", () => {
     expect(screen.queryByText(/Quedan/)).toBeNull();
   });
 
+  it("promises no WhatsApp messages while they are off", () => {
+    render(<Pricing features={[]} whatsappReminders={false} />);
+
+    const pricing = screen.getByRole("region", { name: "Precio" });
+    expect(pricing).toHaveTextContent(
+      "80 consultas al asistente por mes · 6 fotos",
+    );
+    expect(pricing).not.toHaveTextContent(/WhatsApp/);
+  });
+
   it("shows the spots left once one is taken", () => {
     founder.spotsLeft = 7;
-    render(<Pricing features={[]} />);
+    render(<Pricing features={[]} whatsappReminders />);
 
     expect(screen.getByRole("region", { name: "Precio" })).toHaveTextContent(
       "Quedan 7 lugares.",

@@ -155,7 +155,7 @@ Without `DEMO_CLERK_USER_ID` the demo is off: the cron does nothing and `/probar
 
 ## Access control and /admin
 
-Every account starts a 30-day trial (`account.access_until`, migration `0023`). Payments are cash or transfer, outside the app; you set the access by hand in `/admin`.
+Every account starts a 14-day trial with Pro limits (`account.access_until`, migration `0023`), then falls to the Free plan. Plans and limits: `docs/product/PRICING.md`. Payments are cash or transfer, outside the app; you set the access and the paid plan (Básico or Pro) by hand in `/admin`.
 
 1. Put your Clerk user id (Clerk Dashboard -> Users) in `.env`: `ADMIN_USER_IDS="user_..."` (comma separated for more than one). Unset = `/admin` is a 404 for everyone.
 2. Optional: `NEXT_PUBLIC_ACCESS_WHATSAPP="549..."`, the number the panel's banner links to (unset = `SITE.whatsapp`).

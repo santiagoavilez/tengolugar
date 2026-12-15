@@ -74,7 +74,7 @@ export function Hero(props: {
           style={{ "--rise-delay": "190ms" } as CSSProperties}
           className="landing-rise mt-2 text-sm text-white/75 md:mt-3"
         >
-          30 días gratis · Sin tarjeta
+          14 días gratis · Sin tarjeta
         </p>
         <Link
           href="/empezar"
