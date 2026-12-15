@@ -13,8 +13,10 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   notExists,
   or,
+  PhoneVerificationProof,
   Professional,
   Service,
   WhatsAppMessage,
@@ -197,6 +199,24 @@ export const createBookingReminderRepository = (db: DbType) => {
         ),
     );
 
+  // The client proved the phone when booking (a proof valid at `createdAt`).
+  // Without a code (the plan's messages were spent) the number may be a typo:
+  // the private link must never reach it, even after the bucket refills.
+  const phoneProvenAtBooking = () =>
+    exists(
+      db
+        .select({ id: PhoneVerificationProof.id })
+        .from(PhoneVerificationProof)
+        .where(
+          and(
+            eq(PhoneVerificationProof.accountId, Booking.accountId),
+            eq(PhoneVerificationProof.phone, Booking.clientPhone),
+            lte(PhoneVerificationProof.createdAt, Booking.createdAt),
+            gt(PhoneVerificationProof.expiresAt, Booking.createdAt),
+          ),
+        ),
+    );
+
   // A function: the repository must not touch `db` until a query runs.
   const noPushDevice = () =>
     notExists(
@@ -210,7 +230,8 @@ export const createBookingReminderRepository = (db: DbType) => {
    * Bookings in [from, to) the WhatsApp API may remind: the same rule as the
    * barber's manual list (active, not reminded, a phone, no push device)
    * plus the private link the template's button
-   * opens, so only bookings the client made themselves.
+   * opens, so only bookings the client made themselves, with a phone proven
+   * by a WhatsApp code when they booked.
    */
   const listWhatsAppDue = (from: Date, to: Date) =>
     db
@@ -262,6 +283,7 @@ export const createBookingReminderRepository = (db: DbType) => {
           lt(Booking.startsAt, to),
           noPushDevice(),
           noRefusedWhatsApp(),
+          phoneProvenAtBooking(),
         ),
       );
 

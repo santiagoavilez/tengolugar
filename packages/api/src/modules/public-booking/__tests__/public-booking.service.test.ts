@@ -584,7 +584,10 @@ describe("public booking service: create", () => {
       whatsappBudget,
     });
     expect((await service.profile("manuel")).phoneCodeRequired).toBe(false);
-    await service.requestCode({ slug: "manuel", clientPhone: "5492984123456" });
+    // The page loaded while messages were left: it must not wait for a code.
+    await expect(
+      service.requestCode({ slug: "manuel", clientPhone: "5492984123456" }),
+    ).resolves.toEqual({ codeRequired: false });
     await service.create(input);
     expect(whatsappBudget).toHaveBeenCalledWith("acc_1", "basico", NOW);
     expect(phoneVerification.requestCode).not.toHaveBeenCalled();
@@ -601,10 +604,43 @@ describe("public booking service: create", () => {
       whatsappBudget: vi.fn().mockResolvedValue(true),
     });
     expect((await service.profile("manuel")).phoneCodeRequired).toBe(true);
-    await service.requestCode({ slug: "manuel", clientPhone: "5492984123456" });
+    phoneVerification.requestCode.mockResolvedValue({ expiresAt: NOW });
+    await expect(
+      service.requestCode({ slug: "manuel", clientPhone: "5492984123456" }),
+    ).resolves.toEqual({ codeRequired: true, expiresAt: NOW });
     expect(phoneVerification.requestCode).toHaveBeenCalledWith(
       "acc_1",
       "5492984123456",
+    );
+  });
+
+  it("recovers a proven phone's own booking even after the last message was spent", async () => {
+    const { repository, phoneVerification } = createTestService();
+    phoneVerification.isVerified.mockResolvedValue(true);
+    const service = createPublicBookingService({
+      repository,
+      phoneVerification,
+      now: () => NOW,
+      whatsappBudget: vi.fn().mockResolvedValue(false),
+    });
+    const existing = {
+      accessToken: "existing-private-token",
+      startsAt: input.startsAt,
+      endsAt: z("14:00"),
+    };
+    // The first attempt committed; its response was lost.
+    repository.listBookings.mockResolvedValue([
+      { booking: { ...existing, status: "confirmed", holdExpiresAt: null } },
+    ]);
+    repository.findActiveSlotBooking.mockResolvedValue(existing);
+
+    await expect(
+      service.create({ ...input, proofToken: "valid" }),
+    ).resolves.toMatchObject({ accessToken: "existing-private-token" });
+    expect(phoneVerification.isVerified).toHaveBeenCalledWith(
+      "acc_1",
+      input.clientPhone,
+      "valid",
     );
   });
 

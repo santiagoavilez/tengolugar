@@ -45,18 +45,19 @@ const createTestService = (withSender = true) => {
     markBooked: vi.fn(),
     expireDue: vi.fn(),
     isSlotTaken: vi.fn().mockResolvedValue(false),
+    hasOpenEntryForPhone: vi.fn().mockResolvedValue(false),
   };
   const sender = { send: vi.fn() };
   const log = vi.fn();
-  const isPhoneProven = vi.fn().mockResolvedValue(true);
+  const phoneProof = vi.fn().mockResolvedValue("proven");
   const service = createWaitlistService({
     repository,
     sender: withSender ? sender : null,
-    isPhoneProven,
+    phoneProof,
     now: () => NOW,
     log,
   });
-  return { service, repository, sender, log, isPhoneProven };
+  return { service, repository, sender, log, phoneProof };
 };
 
 const join = {
@@ -152,9 +153,9 @@ describe("waitlist service: join", () => {
   });
 
   it("refuses a phone without a valid proof, so nobody can rename or redirect another client's entry", async () => {
-    const { service, repository, isPhoneProven } = createTestService();
+    const { service, repository, phoneProof } = createTestService();
     repository.findProfile.mockResolvedValue(PROFILE);
-    isPhoneProven.mockResolvedValue(false);
+    phoneProof.mockResolvedValue("missing");
 
     await expect(
       service.join({
@@ -166,7 +167,7 @@ describe("waitlist service: join", () => {
       code: "FORBIDDEN",
       message: "Verificá tu WhatsApp con un código para anotarte.",
     });
-    expect(isPhoneProven).toHaveBeenCalledWith(
+    expect(phoneProof).toHaveBeenCalledWith(
       { accountId: "acc_1", clerkUserId: "user_1", plan: "pro" },
       "5492984123456",
       "t".repeat(43),
@@ -174,8 +175,34 @@ describe("waitlist service: join", () => {
     expect(repository.upsertEntry).not.toHaveBeenCalled();
   });
 
+  it("joins without a code (WhatsApp messages spent) only when that phone has no open entry to replace", async () => {
+    const { service, repository, phoneProof } = createTestService();
+    repository.findProfile.mockResolvedValue(PROFILE);
+    phoneProof.mockResolvedValue("code_free");
+
+    await expect(
+      service.join({ ...join, preferredDate: null }),
+    ).resolves.toEqual({ ok: true });
+    expect(repository.hasOpenEntryForPhone).toHaveBeenCalledWith(
+      "acc_1",
+      "pro_1",
+      "5492984123456",
+    );
+    expect(repository.upsertEntry).toHaveBeenCalledOnce();
+
+    repository.upsertEntry.mockClear();
+    repository.hasOpenEntryForPhone.mockResolvedValue(true);
+    await expect(
+      service.join({ ...join, preferredDate: null }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Ya estás anotado en la lista de espera con este WhatsApp.",
+    });
+    expect(repository.upsertEntry).not.toHaveBeenCalled();
+  });
+
   it("joins with a proven phone", async () => {
-    const { service, repository, isPhoneProven } = createTestService();
+    const { service, repository, phoneProof } = createTestService();
     repository.findProfile.mockResolvedValue(PROFILE);
 
     await expect(
@@ -185,7 +212,8 @@ describe("waitlist service: join", () => {
         proofToken: "t".repeat(43),
       }),
     ).resolves.toEqual({ ok: true });
-    expect(isPhoneProven).toHaveBeenCalledOnce();
+    expect(phoneProof).toHaveBeenCalledOnce();
+    expect(repository.hasOpenEntryForPhone).not.toHaveBeenCalled();
     expect(repository.upsertEntry).toHaveBeenCalledOnce();
   });
 });

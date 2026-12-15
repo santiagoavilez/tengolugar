@@ -39,11 +39,15 @@ const whatsappBudget = createWhatsAppBudget(
 const waitlist = createWaitlistService({
   repository: createWaitlistRepository(db),
   sender: keys ? createWebPushSender(keys) : null,
-  isPhoneProven: async (owner, phone, proofToken) =>
-    !requirePhoneCode ||
-    isDemoUser(owner.clerkUserId) ||
-    !(await whatsappBudget(owner.accountId, owner.plan, new Date())) ||
-    phoneVerification.isVerified(owner.accountId, phone, proofToken),
+  phoneProof: async (owner, phone, proofToken) => {
+    if (!requirePhoneCode || isDemoUser(owner.clerkUserId)) return "proven";
+    if (await phoneVerification.isVerified(owner.accountId, phone, proofToken))
+      return "proven";
+    // No messages left: no code could be sent (the service still protects existing entries).
+    if (!(await whatsappBudget(owner.accountId, owner.plan, new Date())))
+      return "code_free";
+    return "missing";
+  },
 });
 
 /** Most a cancellation or a booking waits for the waitlist, like the barber's notice. */

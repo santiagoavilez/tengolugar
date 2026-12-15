@@ -142,6 +142,7 @@ describe("booking flow", () => {
       expiresAt: NOW.getTime() + 86_400_000,
     });
     api.requestCode.mockResolvedValue({
+      codeRequired: true,
       expiresAt: new Date(NOW.getTime() + 600_000),
     });
     api.verifyCode.mockResolvedValue({
@@ -301,6 +302,21 @@ describe("booking flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar turno" }));
   };
+
+  it("books straight away when the server says no code is needed anymore (messages ran out)", async () => {
+    localStorage.clear();
+    api.requestCode.mockResolvedValue({ codeRequired: false });
+    api.create.mockResolvedValue({ accessToken: "new-token" });
+    wrap();
+    await submitDetails();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      clientPhone: "5492984111222",
+      proofToken: undefined,
+    });
+    expect(screen.queryByText("Te mandamos un código por WhatsApp")).toBeNull();
+  });
 
   it("asks for a six-digit WhatsApp code before creating, resends and remembers the proof", async () => {
     localStorage.clear();

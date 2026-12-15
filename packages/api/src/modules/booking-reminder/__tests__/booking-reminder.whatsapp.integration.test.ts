@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { Booking, eq, WhatsAppMessage } from "@acme/db";
+import { Booking, eq, PhoneVerificationProof, WhatsAppMessage } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
@@ -36,9 +36,33 @@ const client = {
   createdAt: EARLY,
 };
 
+/** A WhatsApp proof of `phone` valid over [createdAt, expiresAt). */
+const seedProof = (
+  accountId: string,
+  phone: string,
+  createdAt: Date,
+  expiresAt: Date,
+) =>
+  testDb()
+    .insert(PhoneVerificationProof)
+    .values({
+      accountId,
+      phone,
+      tokenHash: `hash-${phone}-${createdAt.toISOString()}`,
+      createdAt,
+      expiresAt,
+    });
+
 const seed = async () => {
   const acc = await seedAccount("a");
   const pro = await seedProfessional(acc.id, "pro-a");
+  // The client proved the phone before booking (the code was required).
+  await seedProof(
+    acc.id,
+    client.clientPhone,
+    new Date("2026-03-01T00:00:00Z"),
+    new Date("2026-06-01T00:00:00Z"),
+  );
   const book = (token: string | null, h: number, over = {}) =>
     seedBooking(acc.id, pro.id, {
       startsAt: hour(h),
@@ -203,6 +227,43 @@ describe("booking reminder repository: one WhatsApp attempt per booking", () => 
     );
 
     expect(ids.sort()).toEqual([otherTemplate.id, fresh.id].sort());
+  });
+
+  it("skips a booking whose phone had no valid proof when it was booked (booked without a code)", async () => {
+    const { acc, book } = await seed();
+    const proven = await book("tok-proven", 13);
+    // Booked without a code (messages spent): a typo'd number must never get the link.
+    await book("tok-unproven", 14, { clientPhone: "5492984999999" });
+    // A proof that expired before the booking, or one issued only after it, proves nothing.
+    await seedProof(
+      acc.id,
+      "5492984888888",
+      new Date("2026-01-01T00:00:00Z"),
+      new Date("2026-03-01T00:00:00Z"),
+    );
+    await book("tok-expired-proof", 15, { clientPhone: "5492984888888" });
+    await seedProof(
+      acc.id,
+      "5492984777777",
+      new Date("2026-03-08T00:00:00Z"),
+      new Date("2026-06-01T00:00:00Z"),
+    );
+    await book("tok-later-proof", 16, { clientPhone: "5492984777777" });
+    // Another account's proof of that phone does not count either.
+    const other = await seedAccount("other");
+    await seedProof(
+      other.id,
+      "5492984666666",
+      new Date("2026-03-01T00:00:00Z"),
+      new Date("2026-06-01T00:00:00Z"),
+    );
+    await book("tok-foreign-proof", 17, { clientPhone: "5492984666666" });
+
+    const ids = (await repo().listWhatsAppDue(FROM, TO)).map(
+      (r) => r.bookingId,
+    );
+
+    expect(ids).toEqual([proven.id]);
   });
 
   it("refuses the claim of a run that listed the booking before another run's refusal", async () => {

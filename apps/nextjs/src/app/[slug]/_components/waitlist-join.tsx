@@ -236,16 +236,26 @@ export function WaitlistJoin(props: {
   };
 
   const askCode = async (values: WaitlistValues) => {
-    await requestCode.mutateAsync({
+    const sent = await requestCode.mutateAsync({
       slug: props.slug,
       clientPhone: values.clientPhone,
     });
+    // The plan's messages ran out since the page loaded: join without a code.
+    if (!sent.codeRequired) {
+      await submit(values, undefined, true);
+      return;
+    }
     setCodeFor(values);
   };
 
-  const submit = async (values: WaitlistValues, proofToken?: string) => {
+  /** `codeFree`: the server said no code is needed, so never ask for one again. */
+  const submit = async (
+    values: WaitlistValues,
+    proofToken?: string,
+    codeFree = false,
+  ) => {
     const token = proofToken ?? savedPhoneProof(props.slug, values.clientPhone);
-    if (props.phoneCodeRequired && !token) {
+    if (props.phoneCodeRequired && !token && !codeFree) {
       await askCode(values);
       return;
     }
@@ -280,6 +290,7 @@ export function WaitlistJoin(props: {
       // issued is never retried with another paid code; the error is shown.
       if (
         proofToken ||
+        codeFree ||
         !isTRPCClientError<AppRouter>(e) ||
         e.data?.code !== "FORBIDDEN"
       )

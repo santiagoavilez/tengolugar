@@ -27,19 +27,22 @@ export interface WaitlistServiceDeps {
     | "markBooked"
     | "expireDue"
     | "isSlotTaken"
+    | "hasOpenEntryForPhone"
   >;
   /** null = VAPID keys not configured: waiting clients are told by WhatsApp. */
   sender: PushSenderPort | null;
   /**
-   * Whether the client proved this WhatsApp (true when the barber needs no
-   * code). Joining replaces the entry of that phone, so without it anyone
-   * could rename another client's entry and redirect its push.
+   * Whether the client proved this WhatsApp: `proven` (a valid proof, or the
+   * barber needs no code), `code_free` (the plan's WhatsApp messages are spent,
+   * so no code could be sent) or `missing`. Joining replaces the entry of that
+   * phone, so without a proof anyone could rename another client's entry and
+   * redirect its push: `code_free` may only add a new entry.
    */
-  isPhoneProven: (
+  phoneProof: (
     owner: { accountId: string; clerkUserId: string | null; plan: Plan },
     phone: string,
     proofToken?: string,
-  ) => Promise<boolean>;
+  ) => Promise<"proven" | "code_free" | "missing">;
   now?: () => Date;
   log?: (message: string, error: unknown) => void;
 }
@@ -128,7 +131,7 @@ export const bookingLink = (slug: string, instant: Date, timeZone: string) =>
 export const createWaitlistService = ({
   repository,
   sender,
-  isPhoneProven,
+  phoneProof,
   now = () => new Date(),
   log = (message, error) => console.error(message, error),
 }: WaitlistServiceDeps) => {
@@ -161,11 +164,24 @@ export const createWaitlistService = ({
       clerkUserId: profile.clerkUserId,
       plan: planOf(profile, current),
     };
-    if (!(await isPhoneProven(owner, input.clientPhone, input.proofToken)))
+    const proof = await phoneProof(owner, input.clientPhone, input.proofToken);
+    if (proof === "missing")
       // FORBIDDEN, not PRECONDITION_FAILED: that one already means "no push".
       throw new TRPCError({
         code: "FORBIDDEN",
         message: "Verificá tu WhatsApp con un código para anotarte.",
+      });
+    if (
+      proof === "code_free" &&
+      (await repository.hasOpenEntryForPhone(
+        profile.accountId,
+        profile.professionalId,
+        input.clientPhone,
+      ))
+    )
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Ya estás anotado en la lista de espera con este WhatsApp.",
       });
     if (input.device && !sender)
       throw new TRPCError({

@@ -262,6 +262,14 @@ it("runs deposit events with WhatsApp enabled without sending a Cloud API messag
     clientPhone: "5492984222333",
   });
   expect(transport.whatsappCode).toHaveBeenCalledOnce();
+  // The WhatsApp reminder needs a phone proven when the booking was made.
+  await db.insert(PhoneVerificationProof).values({
+    accountId: account.id,
+    phone: clientPhone,
+    createdAt: at(-2900),
+    expiresAt: at(180),
+    tokenHash: "earlier-proof",
+  });
   await seedBooking(account.id, professional.id, {
     serviceId: service.id,
     startsAt: at(1740),

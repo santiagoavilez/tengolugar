@@ -57,6 +57,31 @@ describe("waitlist repository (real Postgres)", () => {
   afterAll(closeTestDb);
   beforeEach(truncateAll);
 
+  it("finds an open entry of a phone only within that account and barber", async () => {
+    const { accA, accB, proA, proB, entry } = await seed();
+    const phone = entry().clientPhone;
+    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
+      false,
+    );
+
+    await repo().upsertEntry(entry());
+    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
+      true,
+    );
+    expect(await repo().hasOpenEntryForPhone(accB.id, proB.id, phone)).toBe(
+      false,
+    );
+    expect(await repo().hasOpenEntryForPhone(accA.id, proB.id, phone)).toBe(
+      false,
+    );
+
+    // A booked entry is closed: no longer open.
+    await repo().markBooked(proA.id, phone);
+    expect(await repo().hasOpenEntryForPhone(accA.id, proA.id, phone)).toBe(
+      false,
+    );
+  });
+
   it("keeps one open entry per phone and barber: joining again replaces it", async () => {
     const { entry } = await seed();
     const first = await repo().upsertEntry(entry());

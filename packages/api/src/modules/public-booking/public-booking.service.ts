@@ -420,11 +420,14 @@ export const createPublicBookingService = ({
   const requestCode = async (input: { slug: string; clientPhone: string }) => {
     const found = await requireOpen(input.slug);
     const { professional } = found;
-    if (!(await needsCode(found))) return { expiresAt: now() };
-    return phoneVerification.requestCode(
+    // No code needed now (the messages may have run out since the page loaded):
+    // the page goes straight on instead of waiting for a code never sent.
+    if (!(await needsCode(found))) return { codeRequired: false as const };
+    const sent = await phoneVerification.requestCode(
       professional.accountId,
       input.clientPhone,
     );
+    return { codeRequired: true as const, ...sent };
   };
 
   const verifyCode = async (input: {
@@ -450,8 +453,10 @@ export const createPublicBookingService = ({
   }) => {
     const found = await requireOpen(input.slug);
     const codeNeeded = await needsCode(found);
+    // A supplied proof is checked even when no code is needed: recovering a
+    // committed booking (a lost response) still requires a proven phone.
     const phoneProven =
-      codeNeeded &&
+      (codeNeeded || !!input.proofToken) &&
       (await phoneVerification.isVerified(
         found.professional.accountId,
         input.clientPhone,

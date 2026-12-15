@@ -155,7 +155,10 @@ describe("waitlist join", () => {
   it("asks for the WhatsApp code first, then joins with the proof and keeps it", async () => {
     localStorage.clear();
     api.publicKey.mockResolvedValue("key");
-    api.requestCode.mockResolvedValue({ expiresAt: new Date() });
+    api.requestCode.mockResolvedValue({
+      codeRequired: true,
+      expiresAt: new Date(),
+    });
     api.verifyCode.mockResolvedValue({
       proofToken: PROOF,
       expiresAt: new Date(Date.now() + 86_400_000),
@@ -194,6 +197,53 @@ describe("waitlist join", () => {
     expect(localStorage.getItem("turno:phone-proofs")).toContain(PROOF);
   });
 
+  it("joins without a code when the server says none is needed anymore, and shows its refusal", async () => {
+    localStorage.clear();
+    api.publicKey.mockResolvedValue("key");
+    api.requestCode.mockResolvedValue({ codeRequired: false });
+    api.join.mockResolvedValue({ ok: true });
+    renderJoin();
+
+    expect(await screen.findByText(/Listo, te anotamos/)).toBeVisible();
+    expect(api.join).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientPhone: "5492984123456",
+        proofToken: undefined,
+      }),
+      expect.anything(),
+    );
+    expect(screen.queryByText("Te mandamos un código por WhatsApp")).toBeNull();
+  });
+
+  it("shows the refusal when a code-free join would replace an existing entry", async () => {
+    localStorage.clear();
+    api.publicKey.mockResolvedValue("key");
+    api.requestCode.mockResolvedValue({ codeRequired: false });
+    api.join.mockRejectedValue(
+      new TRPCClientError(
+        "Ya estás anotado en la lista de espera con este WhatsApp.",
+        {
+          result: {
+            error: {
+              code: -32003,
+              message:
+                "Ya estás anotado en la lista de espera con este WhatsApp.",
+              data: { code: "FORBIDDEN", httpStatus: 403 },
+            },
+          },
+        },
+      ),
+    );
+    renderJoin();
+
+    expect(
+      await screen.findByText(
+        "Ya estás anotado en la lista de espera con este WhatsApp.",
+      ),
+    ).toBeVisible();
+    expect(api.requestCode).toHaveBeenCalledTimes(1);
+  });
+
   it("joins without a code when this browser already proved the phone", async () => {
     localStorage.setItem(
       "turno:phone-proofs",
@@ -221,7 +271,10 @@ describe("waitlist join", () => {
   it("shows the error instead of sending another code when a fresh proof is refused", async () => {
     localStorage.clear();
     api.publicKey.mockResolvedValue("key");
-    api.requestCode.mockResolvedValue({ expiresAt: new Date() });
+    api.requestCode.mockResolvedValue({
+      codeRequired: true,
+      expiresAt: new Date(),
+    });
     api.verifyCode.mockResolvedValue({
       proofToken: PROOF,
       expiresAt: new Date(Date.now() + 86_400_000),

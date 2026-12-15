@@ -165,9 +165,10 @@ export function BookingFlow(props: {
 
   const requestCode = useMutation(
     trpc.publicBooking.requestCode.mutationOptions({
-      onSuccess: () => {
-        setCodeStep(true);
+      onSuccess: (result) => {
         setFailure(undefined);
+        // No code was sent: `askCode` books instead.
+        if (result.codeRequired) setCodeStep(true);
       },
       onError: (e) => setFailure({ message: errorMessage(e) }),
     }),
@@ -187,8 +188,8 @@ export function BookingFlow(props: {
         if (e.data?.code === "PRECONDITION_FAILED") {
           setVerifiedProof(null);
           forgetPhoneProof(profile.slug, input.clientPhone);
-          requestCode.mutate({
-            slug: profile.slug,
+          askCode({
+            clientName: input.clientName,
             clientPhone: input.clientPhone,
           });
           return;
@@ -204,6 +205,18 @@ export function BookingFlow(props: {
       },
     }),
   );
+
+  // The values come with the call: a state read here could be a render old.
+  const askCode = (values: ClientValues) =>
+    requestCode.mutate(
+      { slug: profile.slug, clientPhone: values.clientPhone },
+      {
+        // The plan's messages ran out since the page loaded: book without a code.
+        onSuccess: (result) => {
+          if (!result.codeRequired) createBooking(values);
+        },
+      },
+    );
 
   const createBooking = (values: ClientValues, proofToken?: string) => {
     if (!service || !slot) return;
@@ -257,7 +270,7 @@ export function BookingFlow(props: {
       createBooking(values, proof);
       return;
     }
-    requestCode.mutate({ slug: profile.slug, clientPhone: values.clientPhone });
+    askCode(values);
   };
 
   // From the slot itself: a refetch may drop it from the grid meanwhile.
@@ -350,10 +363,7 @@ export function BookingFlow(props: {
                   }}
                   onResend={() => {
                     setFailure(undefined);
-                    requestCode.mutate({
-                      slug: profile.slug,
-                      clientPhone: client.clientPhone,
-                    });
+                    askCode(client);
                   }}
                   onChangePhone={() => {
                     setCodeStep(false);

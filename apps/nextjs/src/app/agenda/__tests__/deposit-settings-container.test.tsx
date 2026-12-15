@@ -46,9 +46,11 @@ const me = (
     transferAlias: string | null;
   },
   holdMinutes = 30,
+  plan: "free" | "basico" | "pro" = "pro",
 ) => ({
   account: { timezone: "America/Argentina/Buenos_Aires", holdMinutes },
   professional: deposit,
+  plan,
 });
 
 const wrap = () =>
@@ -69,6 +71,39 @@ describe("deposit settings container", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.updateDeposit.mockResolvedValue({});
+  });
+
+  it("says deposits are paused outside Pro, keeping the saved terms", async () => {
+    api.me.mockResolvedValue(
+      me(
+        {
+          depositMode: "transfer",
+          depositAmount: 5000,
+          transferAlias: "ana.unas",
+        },
+        30,
+        "basico",
+      ),
+    );
+    wrap();
+
+    expect(
+      await screen.findByText(
+        "Tu plan no incluye seña: las reservas nuevas se confirman solas. Lo que guardaste queda para cuando pases a Pro, y las señas que ya estaban pendientes siguen igual.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Alias para transferencias")).toHaveValue(
+      "ana.unas",
+    );
+  });
+
+  it("shows no pause notice on Pro", async () => {
+    api.me.mockResolvedValue(
+      me({ depositMode: "off", depositAmount: null, transferAlias: null }),
+    );
+    wrap();
+    await depositSwitch();
+    expect(screen.queryByText(/Tu plan no incluye seña/)).toBeNull();
   });
 
   it("starts off: bookings confirm on their own and no terms are asked", async () => {

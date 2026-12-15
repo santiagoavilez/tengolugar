@@ -300,6 +300,27 @@ export const createWaitlistRepository = (db: DbType) => {
         ),
       );
 
+  /** An open entry of that phone exists (joining would replace it). */
+  const hasOpenEntryForPhone = async (
+    accountId: string,
+    professionalId: string,
+    clientPhone: string,
+  ) => {
+    const [row] = await db
+      .select({ id: WaitlistEntry.id })
+      .from(WaitlistEntry)
+      .where(
+        and(
+          eq(WaitlistEntry.accountId, accountId),
+          eq(WaitlistEntry.professionalId, professionalId),
+          eq(WaitlistEntry.clientPhone, clientPhone),
+          inArray(WaitlistEntry.status, [...OPEN]),
+        ),
+      )
+      .limit(1);
+    return !!row;
+  };
+
   const findOpenEntry = async (
     accountId: string,
     professionalId: string,
@@ -371,6 +392,7 @@ export const createWaitlistRepository = (db: DbType) => {
     listNotices,
     listOpenWithoutPush,
     findOpenEntry,
+    hasOpenEntryForPhone,
     markBooked,
     expireDue,
   };
