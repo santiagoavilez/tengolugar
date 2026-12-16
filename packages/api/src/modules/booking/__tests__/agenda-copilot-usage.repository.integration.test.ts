@@ -29,6 +29,14 @@ const usage = {
   createdAt: start,
 };
 
+// One million output tokens at the default 0.50 USD per million.
+const unpriced = {
+  promptTokens: 0,
+  cachedPromptTokens: 0,
+  completionTokens: 1_000_000,
+  costUsd: null,
+};
+
 describe("agenda copilot usage repository", () => {
   beforeAll(setupTestDb);
   afterAll(closeTestDb);
@@ -144,8 +152,9 @@ describe("agenda copilot usage repository", () => {
       .values([
         { ...mine, costUsd: 0.25 },
         { ...mine, costUsd: 0.5, outcome: "failed" },
-        // Recorded before costs: counts as a call, priced at zero.
-        { ...mine, costUsd: null },
+        // Written without a cost (before 0041, or by the previous deploy while
+        // it is still live): priced from its tokens at the default prices.
+        { ...mine, ...unpriced },
         { ...mine, costUsd: 9, createdAt: end },
         { ...mine, costUsd: 9, createdAt: new Date(start.getTime() - 1) },
         { ...mine, costUsd: 9, accountId: b.id },
@@ -155,7 +164,7 @@ describe("agenda copilot usage repository", () => {
     const { countCalls, costOf } = repo();
 
     expect(await countCalls(a.id, ana.id, start, end)).toBe(3);
-    expect(await costOf(a.id, ana.id, start, end)).toBeCloseTo(0.75, 8);
+    expect(await costOf(a.id, ana.id, start, end)).toBeCloseTo(1.25, 8);
     expect(await countCalls(a.id, ana.id, end, end)).toBe(0);
     expect(await costOf(b.id, ana.id, start, end)).toBeCloseTo(9, 8);
     expect(await costOf(a.id, beto.id, start, end)).toBe(0);
@@ -169,11 +178,11 @@ describe("agenda copilot usage repository", () => {
       .values([
         { ...usage, accountId: a.id, costUsd: 1.5 },
         { ...usage, accountId: b.id, costUsd: 2.25 },
-        { ...usage, accountId: b.id, costUsd: null },
+        { ...usage, accountId: b.id, ...unpriced },
         { ...usage, accountId: b.id, costUsd: 7, createdAt: end },
       ]);
 
-    expect(await repo().totalCost(start, end)).toBeCloseTo(3.75, 8);
+    expect(await repo().totalCost(start, end)).toBeCloseTo(4.25, 8);
     expect(await repo().totalCost(end, end)).toBe(0);
   });
 

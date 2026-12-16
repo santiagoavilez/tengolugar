@@ -180,14 +180,20 @@ export const createAgendaCopilotService = (deps: {
   ) {
     let select: SelectSchedule | undefined;
     let limits: CopilotLimits | undefined;
+    // Enabled but misconfigured: log which settings to check, without the cause.
     try {
       select = deps.selector();
-      limits = select && deps.limits();
     } catch {
-      // Enabled but misconfigured (for example a missing key or a malformed
-      // limit): log it without the cause.
       console.error(
         "Agenda copilot is misconfigured: check the LLM_* settings",
+      );
+      throw unavailable();
+    }
+    try {
+      limits = select && deps.limits();
+    } catch {
+      console.error(
+        "Agenda copilot limits are malformed: check the COPILOT_* and LLM_PRICE_* settings",
       );
       throw unavailable();
     }

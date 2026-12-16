@@ -11,9 +11,14 @@ import {
   sql,
 } from "@acme/db";
 
-// Rows recorded before costs (null) count as zero.
-const costSum =
-  sql<number>`coalesce(sum(${AgendaCopilotUsage.costUsd}), 0)`.mapWith(Number);
+const { promptTokens, cachedPromptTokens, completionTokens } =
+  AgendaCopilotUsage;
+const cached = sql`least(coalesce(${cachedPromptTokens}, 0), coalesce(${promptTokens}, 0))`;
+// A row without a cost (written before 0041, or by the previous deploy while
+// it is still live after migrating) is priced from its tokens at the default
+// prices, like migration 0042, so the caps never skip it.
+const rowCost = sql`coalesce(${AgendaCopilotUsage.costUsd}, ((coalesce(${promptTokens}, 0) - ${cached}) * 0.10 + ${cached} * 0.01 + coalesce(${completionTokens}, 0) * 0.50) / 1000000)`;
+const costSum = sql<number>`coalesce(sum(${rowCost}), 0)`.mapWith(Number);
 
 export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
   const record = async (entry: typeof AgendaCopilotUsage.$inferInsert) => {

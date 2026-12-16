@@ -154,6 +154,10 @@ describe("agenda copilot service", () => {
       code: "SERVICE_UNAVAILABLE",
     });
     expect(log).toHaveBeenCalledOnce();
+    // Points at the limit settings, never at the value that failed.
+    expect(log).toHaveBeenCalledWith(
+      "Agenda copilot limits are malformed: check the COPILOT_* and LLM_PRICE_* settings",
+    );
     expect(select).not.toHaveBeenCalled();
   });
 
