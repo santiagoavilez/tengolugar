@@ -27,6 +27,7 @@ function Harness(props: Omit<Props, "open" | "prompt" | "onPromptChange">) {
 }
 
 beforeEach(() => {
+  window.localStorage.setItem("copilot-spotlight-seen", "1");
   // jsdom does not implement it.
   Element.prototype.scrollIntoView = vi.fn();
 });
