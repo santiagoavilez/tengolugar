@@ -23,6 +23,7 @@ Branch: `feat/copilot-cost-cap` (from `main` at `482edcd`). Delivery: `ask-on-ri
 | T2 | S1, S8 | inline (migration: Risk item 1) | done (RED 3 failing; GREEN 6/6 integration) | `feat(db): ...` (migration) + snapshot commit; queries in `feat(copilot): cap spend...` |
 | T3 | S3, S4, S6, S7, S8 | inline | done (RED 9 failing; GREEN) | `feat(copilot): cap spend...` |
 | T4 | S5 | inline | done (RED 1 failing; GREEN) | `feat(copilot): cap spend...` |
+| T5 | S1, S3, S6, S8 | inline (migration: Risk item 1) | done (RED: 1 db integration, 6 api, 1 web, 1 admin, 2 lazy limits; GREEN) | `fix(copilot): ...` (review fixes) |
 
 ## Log
 
@@ -31,3 +32,6 @@ Branch: `feat/copilot-cost-cap` (from `main` at `482edcd`). Delivery: `ask-on-ri
 - L3 (2026-12-15): OpenAI reference checked: `cached_tokens` are "Cached tokens present in the prompt"; reasoning tokens "are still counted in the total completion tokens for purposes of billing". No double count.
 - L4 (2026-12-15): Decisions: the limits schema lives in `ai/llm-env.ts` so `apps/nextjs/src/env.ts` validates it at build without importing the OpenAI SDK; Buenos Aires is a fixed billing zone (the global budget cannot follow each account's zone); the landing drops call counts ("asistente incluido"), since the cap is the same cost on every plan; admin shows the month's cost.
 - L5 (2026-12-15): Gate: format, lint (0 errors), typecheck, `pnpm test` (db 187, api 1008, web 984, pr-guard 9), `pnpm test:integration` (40 + 223), api booking/admin with `TZ=UTC TEST_SHIFT_DAYS=1` and `365`. Authored lines about 790 (over the 400 heuristic, mostly tests and docs). Not done: build, a live call against the provider.
+- L6 (2026-12-15): Gentle AI review approved with 8 advisories (grouped G1-G4); Codex adversarial review "needs-attention" with five findings (C1-C5), all verified against the code.
+- L7 (2026-12-15, user): "Dale aplica de C1 a C5 y G1 a G3" and "Y que hay de los comentarios de la revisión de gentle-ai? Esos también resuelve los que valgan la pena". G1-G3 are those comments; G4 (calls aborted at the timeout are not recorded) stays a documented known gap: the provider's charge for an aborted call is unknown.
+- L8 (2026-12-15): T5 fixes. C1: `ModelCallFailedError` carries the usage of a billed reply the selector refuses (`finish_reason` `length`), recorded as `failed`. C2: migration `0042` prices older rows at the default prices. C3: `professional_id` is `ON DELETE SET NULL` (0041 regenerated; not applied anywhere yet). C4: rows carry `createdAt` = the instant checked. C5: admin's copilot month is the Buenos Aires one (`monthWindow`, `lib/calendar-day.ts`). G1: rate limit before the global sum, plus a `created_at` index. G2: the sheet shows `SERVICE_UNAVAILABLE` messages; the provider failure message is now «No se pudo consultar el asistente. La agenda sigue disponible.». G3: limits are read per call (`limits: () => copilotLimits(process.env)`), only while the copilot is on.

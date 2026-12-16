@@ -126,7 +126,7 @@ describe("admin service: list", () => {
     expect(log).toHaveBeenCalledWith("admin: could not read WhatsApp costs");
   });
 
-  it("lists copilot calls, tokens and cost per account for the current UTC month", async () => {
+  it("lists copilot calls, tokens and cost per account for the current Buenos Aires month", async () => {
     const { service, repository, users, listMonthlyCopilotUsage } =
       createTestService();
     repository.listAccounts.mockResolvedValue([ROW, { ...ROW, id: "acc_2" }]);
@@ -167,10 +167,11 @@ describe("admin service: list", () => {
         },
       },
     ]);
+    // The Buenos Aires month the copilot limits use, not the UTC one.
     expect(listMonthlyCopilotUsage).toHaveBeenCalledExactlyOnceWith(
       [ROW.id, "acc_2"],
-      new Date("2026-03-01T00:00:00Z"),
-      new Date("2026-04-01T00:00:00Z"),
+      new Date("2026-03-01T03:00:00Z"),
+      new Date("2026-04-01T03:00:00Z"),
     );
   });
 

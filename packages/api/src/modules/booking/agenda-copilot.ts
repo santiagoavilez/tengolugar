@@ -26,6 +26,13 @@ export interface ScheduleModelUsage {
   completionTokens: number | null;
 }
 
+/** The model call failed; `usage` is set when the provider billed it anyway. */
+export class ModelCallFailedError extends Error {
+  constructor(readonly usage?: ScheduleModelUsage) {
+    super("Schedule model unavailable");
+  }
+}
+
 export interface ScheduleSelection {
   calls: { name: string; arguments: string }[];
   tokens?: number;

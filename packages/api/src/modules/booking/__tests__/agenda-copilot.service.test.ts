@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ModelCallFailedError } from "../agenda-copilot";
 import { COPILOT_PROMPT_VERSION } from "../agenda-copilot-messages";
 import { createAgendaCopilotService } from "../agenda-copilot.service";
 
@@ -67,7 +68,7 @@ const build = (
       totalCost: vi.fn().mockResolvedValue(0),
       resolve: vi.fn().mockResolvedValue(undefined),
     },
-    limits,
+    limits: () => limits,
     now: () => new Date("2026-03-10T23:30:00Z"),
     day: vi.fn().mockResolvedValue({ bookings: [] }),
     services: vi.fn().mockResolvedValue([]),
@@ -81,11 +82,16 @@ describe("agenda copilot service", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("is not found while no selector is configured, before any other work", async () => {
-    const { deps, ask } = build({ selector: () => undefined });
+    const limits = vi.fn(() => {
+      throw new Error("COPILOT_DAILY_CALLS: expected a number");
+    });
+    const { deps, ask } = build({ selector: () => undefined, limits });
 
     await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+    // A malformed limit cannot break anything while the copilot is off.
+    expect(limits).not.toHaveBeenCalled();
     expect(deps.accounts.timezoneOf).not.toHaveBeenCalled();
     expect(deps.rateLimit).not.toHaveBeenCalled();
   });
@@ -134,6 +140,23 @@ describe("agenda copilot service", () => {
     expect(deps.rateLimit).not.toHaveBeenCalled();
   });
 
+  it("maps malformed spend limits to the generic unavailable error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const select = vi.fn();
+    const { ask } = build({
+      selector: () => select,
+      limits: () => {
+        throw new Error("COPILOT_DAILY_CALLS: expected a number");
+      },
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+    });
+    expect(log).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("is not found when the account has no timezone, without spending a rate-limit slot", async () => {
     const { deps, ask } = build({
       accounts: { timezoneOf: vi.fn().mockResolvedValue(undefined) },
@@ -175,7 +198,20 @@ describe("agenda copilot service", () => {
       new Date("2026-04-01T03:00:00Z"),
     );
     expect(select).not.toHaveBeenCalled();
-    expect(deps.rateLimit).not.toHaveBeenCalled();
+    expect(deps.rateLimit).toHaveBeenCalledOnce();
+  });
+
+  it("rate limits before reading the global budget, so a refused request costs no aggregate", async () => {
+    const usage = usageRows([]);
+    const { ask } = build({
+      usage,
+      rateLimit: vi.fn().mockRejectedValue({ code: "TOO_MANY_REQUESTS" }),
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(usage.totalCost).not.toHaveBeenCalled();
   });
 
   it("answers below the global budget", async () => {
@@ -284,7 +320,7 @@ describe("agenda copilot service", () => {
     ]);
     const tight = { ...limits, dailyCalls: 2 };
     await expect(
-      build({ usage, limits: tight }).ask(
+      build({ usage, limits: () => tight }).ask(
         { ...caller, professionalId: "x" },
         "agenda",
       ),
@@ -292,7 +328,7 @@ describe("agenda copilot service", () => {
 
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(
-      build({ usage, limits: { ...limits, monthlyBudgetUsd: 3 } }).ask(
+      build({ usage, limits: () => ({ ...limits, monthlyBudgetUsd: 3 }) }).ask(
         caller,
         "agenda",
       ),
@@ -329,6 +365,8 @@ describe("agenda copilot service", () => {
       // (1300 - 1024) * 0.10 + 1024 * 0.01 + 18 * 0.50 per million.
       costUsd: expect.closeTo(0.00004684, 12),
       outcome: "clarify",
+      // The instant the limits were checked against, not the insert time.
+      createdAt: new Date("2026-03-10T23:30:00Z"),
     });
   });
 
@@ -425,7 +463,8 @@ describe("agenda copilot service", () => {
       });
       await expect(ask(caller, "agenda")).rejects.toMatchObject({
         code: "SERVICE_UNAVAILABLE",
-        message: "No se pudo consultar el asistente.",
+        message:
+          "No se pudo consultar el asistente. La agenda sigue disponible.",
       });
       expect(deps.usage.record).not.toHaveBeenCalled();
     }
@@ -445,7 +484,7 @@ describe("agenda copilot service", () => {
     );
     expect(error).toMatchObject({
       code: "SERVICE_UNAVAILABLE",
-      message: "No se pudo consultar el asistente.",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
     });
     expect(String(error)).not.toContain("not json");
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
@@ -456,7 +495,27 @@ describe("agenda copilot service", () => {
       ...usage,
       costUsd: expect.closeTo(0.00004684, 12),
       outcome: "failed",
+      createdAt: new Date("2026-03-10T23:30:00Z"),
     });
+  });
+
+  it("records a failed call the provider billed, such as a reply cut at the output cap", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockRejectedValue(new ModelCallFailedError(usage)),
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
+    });
+    expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...usage,
+        costUsd: expect.closeTo(0.00004684, 12),
+        outcome: "failed",
+      }),
+    );
   });
 
   it("returns the id of the recorded usage row with a proposal, so its resolution can be reported", async () => {

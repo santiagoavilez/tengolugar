@@ -206,6 +206,7 @@ describe("agenda copilot procedure", () => {
       costUsd: expect.closeTo(0.00004684, 12),
       outcome: "schedule",
       tracked: true,
+      createdAt: expect.any(Date),
     });
   });
 
@@ -294,7 +295,7 @@ describe("agenda copilot procedure", () => {
       .catch((e: unknown) => e);
     expect(error).toMatchObject({
       code: "SERVICE_UNAVAILABLE",
-      message: "No se pudo consultar el asistente.",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
     });
     expect(String(error)).not.toContain("secret provider detail");
     expect(recordCopilotUsage).not.toHaveBeenCalled();

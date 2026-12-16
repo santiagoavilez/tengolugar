@@ -8,6 +8,7 @@ import {
 } from "@acme/db/access-rules";
 
 import type { AdminRepository } from "./admin.repository";
+import { BILLING_TIMEZONE, monthWindow } from "../../lib/calendar-day";
 
 const DAY_MS = 86_400_000;
 /** "Turnos de los últimos 7 días": bookings created in this window. */
@@ -77,8 +78,10 @@ export const createAdminService = ({
     const clerkIds = rows.flatMap((r) =>
       r.ownerClerkUserId ? [r.ownerClerkUserId] : [],
     );
-    // Both monthly metrics use UTC, not the tenant timezone.
+    // WhatsApp uses the UTC month; the copilot the Buenos Aires one its
+    // limits use, so the figure resets with the cap.
     const accountIds = rows.map((r) => r.id);
+    const copilotMonth = monthWindow(current, BILLING_TIMEZONE);
     const year = current.getUTCFullYear();
     const month = current.getUTCMonth();
     const from = new Date(Date.UTC(year, month, 1));
@@ -93,10 +96,12 @@ export const createAdminService = ({
         log("admin: could not read WhatsApp costs");
         return null;
       }),
-      listMonthlyCopilotUsage(accountIds, from, to).catch((error: unknown) => {
-        log("admin: could not read copilot usage", error);
-        return null;
-      }),
+      listMonthlyCopilotUsage(accountIds, ...copilotMonth).catch(
+        (error: unknown) => {
+          log("admin: could not read copilot usage", error);
+          return null;
+        },
+      ),
     ]);
     const byAccount =
       costs &&

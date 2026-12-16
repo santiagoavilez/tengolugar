@@ -11,8 +11,18 @@ import type {
 } from "./agenda-copilot";
 import type { TokenPrices } from "./agenda-copilot-cost";
 import type { TraceInput } from "./agenda-copilot-trace";
-import { addDays, localDate, localMidnight } from "../../lib/calendar-day";
-import { createAgendaCopilot, OFF_TOPIC } from "./agenda-copilot";
+import {
+  addDays,
+  BILLING_TIMEZONE,
+  localDate,
+  localMidnight,
+  monthWindow,
+} from "../../lib/calendar-day";
+import {
+  createAgendaCopilot,
+  ModelCallFailedError,
+  OFF_TOPIC,
+} from "./agenda-copilot";
 import { copilotCostUsd } from "./agenda-copilot-cost";
 import { COPILOT_PROMPT_VERSION } from "./agenda-copilot-messages";
 import { maskTrace } from "./agenda-copilot-trace";
@@ -20,7 +30,7 @@ import { maskTrace } from "./agenda-copilot-trace";
 const unavailable = () =>
   new TRPCError({
     code: "SERVICE_UNAVAILABLE",
-    message: "No se pudo consultar el asistente.",
+    message: "No se pudo consultar el asistente. La agenda sigue disponible.",
   });
 
 /** Past the global monthly budget the copilot is off for everyone. */
@@ -34,23 +44,15 @@ const budgetSpent = () =>
 const DAILY_LIMIT_MESSAGE =
   "Llegaste al máximo de consultas al asistente por hoy. Mañana podés seguir.";
 
-/** Months and days of every copilot limit, whatever the account's zone. */
-const BILLING_TIMEZONE = "America/Argentina/Buenos_Aires";
-
 /** The local calendar day and month that hold `now`, as [from, to) instants. */
 const billingWindows = (now: Date) => {
   const today = localDate(now, BILLING_TIMEZONE);
-  const [y = 0, m = 1] = today.split("-").map(Number);
-  const nextMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   return {
     day: [
       localMidnight(today, BILLING_TIMEZONE),
       localMidnight(addDays(today, 1), BILLING_TIMEZONE),
     ] as const,
-    month: [
-      localMidnight(`${today.slice(0, 8)}01`, BILLING_TIMEZONE),
-      localMidnight(nextMonth, BILLING_TIMEZONE),
-    ] as const,
+    month: monthWindow(now, BILLING_TIMEZONE),
   };
 };
 
@@ -80,6 +82,7 @@ interface UsagePort {
       professionalId: string;
       costUsd: number;
       outcome: CopilotOutcome;
+      createdAt: Date;
       tracked: boolean;
     },
   ) => Promise<void>;
@@ -158,7 +161,8 @@ export const createAgendaCopilotService = (deps: {
   accounts: { timezoneOf: (accountId: string) => Promise<string | undefined> };
   rateLimit: (userId: string) => Promise<void>;
   usage: UsagePort;
-  limits: CopilotLimits;
+  /** Read per call, only while the copilot is on; throws on a malformed value. */
+  limits: () => CopilotLimits;
   /** Undefined while traces are off (no secret configured). */
   traces?: TracesPort;
   day: Copilot["day"];
@@ -175,32 +179,34 @@ export const createAgendaCopilotService = (deps: {
     prompt: string,
   ) {
     let select: SelectSchedule | undefined;
+    let limits: CopilotLimits | undefined;
     try {
       select = deps.selector();
+      limits = select && deps.limits();
     } catch {
-      // Enabled but misconfigured (for example a missing key): log it without the cause.
+      // Enabled but misconfigured (for example a missing key or a malformed
+      // limit): log it without the cause.
       console.error(
         "Agenda copilot is misconfigured: check the LLM_* settings",
       );
       throw unavailable();
     }
-    if (!select) throw new TRPCError({ code: "NOT_FOUND" });
+    if (!select || !limits) throw new TRPCError({ code: "NOT_FOUND" });
     const timezone = await deps.accounts.timezoneOf(caller.accountId);
     if (!timezone) throw new TRPCError({ code: "NOT_FOUND" });
     const current = (deps.now ?? (() => new Date()))();
     const { day, month } = billingWindows(current);
+    // First, so a refused request reads no cross-account aggregate.
+    await deps.rateLimit(caller.userId);
     // Concurrent calls can each pass a check and overshoot a little: accepted.
-    if (
-      (await deps.usage.totalCost(...month)) >= deps.limits.monthlyBudgetUsd
-    ) {
+    if ((await deps.usage.totalCost(...month)) >= limits.monthlyBudgetUsd) {
       console.error("Agenda copilot: the global monthly budget is spent");
       throw budgetSpent();
     }
-    await deps.rateLimit(caller.userId);
     const { accountId, professionalId } = caller;
     if (
       (await deps.usage.countCalls(accountId, professionalId, ...day)) >=
-      deps.limits.dailyCalls
+      limits.dailyCalls
     )
       throw new TRPCError({
         code: "TOO_MANY_REQUESTS",
@@ -219,7 +225,10 @@ export const createAgendaCopilotService = (deps: {
     let usage: ScheduleModelUsage | undefined;
     let toolCalls: TraceInput["calls"] = [];
     const metered: SelectSchedule = async (...args) => {
-      const selection = await select(...args);
+      const selection = await select(...args).catch((error: unknown) => {
+        if (error instanceof ModelCallFailedError) usage = error.usage;
+        throw error;
+      });
       usage = selection.usage;
       toolCalls = selection.calls;
       return selection;
@@ -243,8 +252,11 @@ export const createAgendaCopilotService = (deps: {
             accountId: caller.accountId,
             professionalId: caller.professionalId,
             ...usage,
-            costUsd: copilotCostUsd(usage, deps.limits.prices),
+            costUsd: copilotCostUsd(usage, limits.prices),
             outcome,
+            // The limits checked this instant: a call that ends after midnight
+            // still counts in the day and month it was admitted in.
+            createdAt: current,
             // This code returns usageId, so its cards can report how they ended.
             tracked: true,
           }),

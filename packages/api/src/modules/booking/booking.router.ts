@@ -63,7 +63,7 @@ export const purgeCopilotTraces = () =>
 const agendaCopilot = createAgendaCopilotService({
   selector: configuredAgendaSelector,
   usage: createAgendaCopilotUsageRepository(db),
-  limits: copilotLimits(process.env),
+  limits: () => copilotLimits(process.env),
   traces: copilotTraceSecret
     ? {
         secret: copilotTraceSecret,

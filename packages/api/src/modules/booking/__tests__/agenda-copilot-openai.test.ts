@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ModelCallFailedError } from "../agenda-copilot";
 import {
   buildCopilotMessages,
   COPILOT_TOOLS,
@@ -310,6 +311,39 @@ describe("agenda copilot provider", () => {
     const request = fetchProvider.mock.calls[0]?.[1] as { body: string };
     expect(JSON.parse(request.body)).toMatchObject({
       max_completion_tokens: 1_500,
+    });
+  });
+
+  it("fails a reply cut at the output cap but keeps the tokens the provider billed", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          choices: [{ finish_reason: "length", message: { content: "" } }],
+          usage: {
+            prompt_tokens: 1300,
+            prompt_tokens_details: { cached_tokens: 1024 },
+            completion_tokens: 4000,
+          },
+        }),
+      ),
+    );
+
+    const error: unknown = await createOpenAISelector(config)(
+      "Agenda",
+      "2026-12-04",
+    ).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ModelCallFailedError);
+    expect(error).toMatchObject({
+      message: "Schedule model unavailable",
+      usage: {
+        model: "configured-model",
+        promptTokens: 1300,
+        cachedPromptTokens: 1024,
+        completionTokens: 4000,
+      },
     });
   });
 
