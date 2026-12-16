@@ -62,6 +62,19 @@ it("skips the spotlight after it has been seen", () => {
   expect(spotlight()).not.toBeInTheDocument();
 });
 
+it("pulses the launcher a few times after the agenda loads, never forever", () => {
+  window.localStorage.setItem(seenKey, "1");
+  render(<Harness onAsk={vi.fn()} />);
+
+  // jsdom has no layout, so the Tailwind classes are the observable contract.
+  const pulse = launcher().querySelector(".animate-ping");
+  expect(pulse).toHaveClass(
+    "[animation-delay:1s]",
+    "[animation-iteration-count:4]",
+    "motion-reduce:animate-none",
+  );
+});
+
 it("saves dismissal when tapping the backdrop", () => {
   render(<Harness onAsk={vi.fn()} />);
 

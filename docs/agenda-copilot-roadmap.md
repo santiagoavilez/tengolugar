@@ -18,7 +18,7 @@ The model only proposes. A separate confirmation step, validated on the server, 
 
 ## Launcher discovery
 
-The floating launcher pulses while the sheet is closed. The pill to its left cycles through the same three suggestions as the greeting: ask about tomorrow, start a booking, or start a day log. Reduced motion disables the pulse and keeps the first suggestion static.
+The floating launcher pulses four times, starting one second after it mounts (the agenda is usually still loading before that), then rests: a pulse that never stops gets annoying. The pill to its left cycles through the same three suggestions as the greeting: ask about tomorrow, start a booking, or start a day log. Reduced motion disables the pulse and keeps the first suggestion static.
 
 On the first visit, a spotlight dims the rest of the agenda and highlights the launcher. Dismissing the callout or opening the assistant stores `copilot-spotlight-seen` as `1` in localStorage. This is per device (browser storage), by design, not per account.
 
