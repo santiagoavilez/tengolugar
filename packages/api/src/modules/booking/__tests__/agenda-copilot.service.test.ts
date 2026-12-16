@@ -247,6 +247,18 @@ describe("agenda copilot service", () => {
     },
   );
 
+  it("caps a free professional at half a dollar, paid plans at one", async () => {
+    const usage = usageRows([{ at: "2026-03-05T12:00:00Z", costUsd: 0.5 }]);
+    const { ask } = build({ usage });
+
+    await expect(
+      ask({ ...caller, plan: "free" }, "agenda mañana"),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", message: CAP });
+    await expect(
+      ask({ ...caller, plan: "basico" }, "agenda mañana"),
+    ).resolves.toMatchObject({ kind: "schedule" });
+  });
+
   it("lets a free professional past 15 calls while under the cost cap", async () => {
     const usage = usageRows(
       Array.from({ length: 40 }, (_, i) => ({

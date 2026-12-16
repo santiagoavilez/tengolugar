@@ -61,7 +61,7 @@ export const planOf = (
  * month, copilot USD per professional per calendar month in Buenos Aires.
  */
 export const PLAN_LIMITS = {
-  free: { whatsapp: 0, copilotUsd: 1, galleryPhotos: 3, deposits: false },
+  free: { whatsapp: 0, copilotUsd: 0.5, galleryPhotos: 3, deposits: false },
   basico: { whatsapp: 80, copilotUsd: 1, galleryPhotos: 6, deposits: false },
   pro: { whatsapp: 200, copilotUsd: 1, galleryPhotos: 12, deposits: true },
 } as const satisfies Record<
