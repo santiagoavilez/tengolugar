@@ -292,8 +292,15 @@
     {
       "idx": 41,
       "version": "7",
-      "when": 1797383589523,
+      "when": 1797388947105,
       "tag": "0041_copilot_usage_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797388951282,
+      "tag": "0042_copilot_usage_cost_backfill",
       "breakpoints": true
     }
   ]

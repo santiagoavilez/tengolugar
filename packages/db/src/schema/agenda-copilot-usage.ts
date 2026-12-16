@@ -43,14 +43,17 @@ export const AgendaCopilotUsage = pgTable(
       .notNull()
       .references(() => Account.id, { onDelete: "cascade" }),
     // Null on rows recorded before the per-professional cost cap.
+    // Set null when the professional is deleted: the spend stays in the
+    // global monthly budget.
     professionalId: uuid().references(() => Professional.id, {
-      onDelete: "cascade",
+      onDelete: "set null",
     }),
     model: text().notNull(),
     promptTokens: integer(),
     cachedPromptTokens: integer(),
     completionTokens: integer(),
-    // USD at the configured prices when recorded; null on older rows.
+    // USD at the configured prices when recorded; migration 0042 priced the
+    // older rows at the default prices.
     costUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
     // Null on rows recorded before outcomes were tracked.
     outcome: agendaCopilotOutcome(),
@@ -69,5 +72,7 @@ export const AgendaCopilotUsage = pgTable(
       t.professionalId,
       t.createdAt,
     ),
+    // The global monthly budget sums every account's rows in a window.
+    index("agenda_copilot_usage_created_idx").on(t.createdAt),
   ],
 ).enableRLS();
