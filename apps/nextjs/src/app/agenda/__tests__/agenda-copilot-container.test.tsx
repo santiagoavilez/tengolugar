@@ -144,7 +144,7 @@ it("says to wait when the per-user hourly limit refuses the call", async () => {
 
 it("shows when the calls renew once the account hit its monthly cap", async () => {
   const limit =
-    "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.";
+    "Ya usaste el asistente incluido en tu plan este mes. Se renueva el 1.° del mes que viene.";
   askSchedule.mockRejectedValueOnce(
     Object.assign(new Error(limit), { data: { code: "TOO_MANY_REQUESTS" } }),
   );
@@ -156,6 +156,19 @@ it("shows when the calls renew once the account hit its monthly cap", async () =
   expect(
     screen.queryByText(/No se pudo consultar el asistente/),
   ).not.toBeInTheDocument();
+});
+
+it("says the assistant is off while the global monthly budget is spent", async () => {
+  const off =
+    "El asistente no está disponible por el momento. La agenda sigue funcionando.";
+  askSchedule.mockRejectedValueOnce(
+    Object.assign(new Error(off), { data: { code: "SERVICE_UNAVAILABLE" } }),
+  );
+  renderCopilot();
+
+  ask("agenda mañana");
+
+  expect(await screen.findByText(off)).toBeInTheDocument();
 });
 
 it("wires the askSchedule mutation and reports a lookup failure", async () => {

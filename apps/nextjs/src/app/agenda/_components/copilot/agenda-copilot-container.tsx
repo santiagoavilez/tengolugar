@@ -161,10 +161,12 @@ export function AgendaCopilotContainer() {
           if (answer.kind === "clarify") returnToField();
         },
         onError: (error) => {
-          // Both limits (hourly per user, monthly per plan) say when to retry;
-          // any other failure stays generic, since its text may be technical.
+          // The limits say when to retry and the spent global budget that the
+          // agenda still works; the API words both. Any other failure stays
+          // generic, since its text may be technical.
+          const code = error.data?.code;
           answerLast(
-            error.data?.code === "TOO_MANY_REQUESTS"
+            code === "TOO_MANY_REQUESTS" || code === "SERVICE_UNAVAILABLE"
               ? { kind: "failed", message: error.message }
               : { kind: "failed" },
           );

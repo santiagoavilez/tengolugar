@@ -109,13 +109,13 @@ describe("landing", () => {
     expect(pricing).toHaveTextContent(`Básico$${SITE.prices.basico} por mes`);
     expect(pricing).toHaveTextContent(`Pro$${SITE.prices.pro} por mes`);
     expect(pricing).toHaveTextContent(
-      "Turnos ilimitados desde tu link · 15 consultas al asistente por mes · 3 fotos",
+      "Turnos ilimitados desde tu link · asistente incluido · 3 fotos",
     );
     expect(pricing).toHaveTextContent(
-      "80 mensajes de WhatsApp y 80 consultas al asistente por mes · 6 fotos",
+      "80 mensajes de WhatsApp por mes · asistente incluido · 6 fotos",
     );
     expect(pricing).toHaveTextContent(
-      "200 mensajes de WhatsApp y 200 consultas al asistente por mes · 12 fotos · cobro de seña",
+      "200 mensajes de WhatsApp por mes · asistente incluido · 12 fotos · cobro de seña",
     );
     expect(pricing).toHaveTextContent(
       "14 días gratis con todo lo de Pro, sin tarjeta. Después seguís en Free si no elegís un plan.",
@@ -126,6 +126,11 @@ describe("landing", () => {
         { exact: false },
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Todos toman turnos sin límite y traen el asistente;/),
+    ).toBeInTheDocument();
+    // The copilot cap is a cost, the same on every plan: no call counts.
+    expect(screen.queryByText(/consultas al asistente/)).toBeNull();
     expect(
       screen.getByText(/Tus datos quedan y seguís en el plan Free/),
     ).toBeInTheDocument();

@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-nextjs";
 import { vercel } from "@t3-oss/env-nextjs/presets-zod";
 import { z } from "zod";
 
-import { blankAsUndefined, llmEnv } from "@acme/api/llm-env";
+import { blankAsUndefined, copilotLimitsEnv, llmEnv } from "@acme/api/llm-env";
 
 // Vercel production only (not previews or local builds): a missing value there
 // fails the build instead of a feature breaking silently in front of clients.
@@ -37,7 +37,12 @@ export const env = createEnv({
     LLM_BASE_URL: optionalWhenBlank(llmEnv.shape.LLM_BASE_URL),
     LLM_MODEL: optionalWhenBlank(llmEnv.shape.LLM_MODEL),
     LLM_REASONING_EFFORT: optionalWhenBlank(llmEnv.shape.LLM_REASONING_EFFORT),
+    LLM_MAX_OUTPUT_TOKENS: optionalWhenBlank(
+      llmEnv.shape.LLM_MAX_OUTPUT_TOKENS,
+    ),
     AGENDA_COPILOT_ENABLED: optionalWhenBlank(z.enum(["true", "false"])),
+    // Copilot prices (USD per 1M tokens) and spend limits; blank = defaults.
+    ...copilotLimitsEnv.shape,
     // Keys the client pseudonyms of copilot traces; unset = no traces stored.
     COPILOT_TRACE_SECRET: optionalWhenBlank(z.string().min(32)),
     VERCEL_DEPLOYMENT_ID: z.string().min(1).optional(),

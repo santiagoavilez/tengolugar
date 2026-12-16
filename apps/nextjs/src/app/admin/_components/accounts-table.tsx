@@ -20,6 +20,11 @@ const usdAmount = new Intl.NumberFormat("es-AR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+// A copilot call costs a fraction of a cent.
+const copilotUsd = new Intl.NumberFormat("es-AR", {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
 
 const STATUS = { trial: "Prueba", active: "Activo", suspended: "Suspendido" };
 const STATE = {
@@ -131,7 +136,7 @@ export function AccountsTable(props: {
               </td>
               <td className="whitespace-nowrap p-2">
                 {row.copilotThisMonth
-                  ? `${row.copilotThisMonth.calls} ${row.copilotThisMonth.calls === 1 ? "consulta" : "consultas"} · ${row.copilotThisMonth.unresolved} sin resolver · ${row.copilotThisMonth.discarded} de ${row.copilotThisMonth.cards} propuestas descartadas · ${row.copilotThisMonth.tokens} tokens`
+                  ? `${row.copilotThisMonth.calls} ${row.copilotThisMonth.calls === 1 ? "consulta" : "consultas"} · ${row.copilotThisMonth.unresolved} sin resolver · ${row.copilotThisMonth.discarded} de ${row.copilotThisMonth.cards} propuestas descartadas · ${row.copilotThisMonth.tokens} tokens · US$ ${copilotUsd.format(row.copilotThisMonth.costUsd)}`
                   : "—"}
               </td>
               <td className="p-2">

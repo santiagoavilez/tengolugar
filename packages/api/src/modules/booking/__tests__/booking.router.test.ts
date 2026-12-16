@@ -57,6 +57,8 @@ vi.mock("../agenda-copilot-usage.repository", () => ({
   createAgendaCopilotUsageRepository: vi.fn(() => ({
     record: recordCopilotUsage,
     countCalls: () => Promise.resolve(0),
+    costOf: () => Promise.resolve(0),
+    totalCost: () => Promise.resolve(0),
     resolve: resolveCopilotUsage,
   })),
 }));
@@ -199,8 +201,12 @@ describe("agenda copilot procedure", () => {
       promptTokens: 1300,
       cachedPromptTokens: 1024,
       completionTokens: 18,
+      professionalId: expect.any(String),
+      // Default prices: (1300 - 1024) * 0.10 + 1024 * 0.01 + 18 * 0.50 per million.
+      costUsd: expect.closeTo(0.00004684, 12),
       outcome: "schedule",
       tracked: true,
+      createdAt: expect.any(Date),
     });
   });
 
@@ -289,7 +295,7 @@ describe("agenda copilot procedure", () => {
       .catch((e: unknown) => e);
     expect(error).toMatchObject({
       code: "SERVICE_UNAVAILABLE",
-      message: "No se pudo consultar el asistente.",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
     });
     expect(String(error)).not.toContain("secret provider detail");
     expect(recordCopilotUsage).not.toHaveBeenCalled();

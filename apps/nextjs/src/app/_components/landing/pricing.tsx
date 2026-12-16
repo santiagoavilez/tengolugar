@@ -24,9 +24,10 @@ function BoardLine(props: { name: string; price: string }) {
 /** What a paid plan adds, from the same limits the API enforces. */
 const paidLine = (plan: "basico" | "pro", whatsapp: boolean) => {
   const limits = PLAN_LIMITS[plan];
+  // The copilot cap is a cost, the same on every plan: no count to promise.
   const messages = whatsapp
-    ? `${limits.whatsapp} mensajes de WhatsApp y ${limits.copilot} consultas al asistente por mes`
-    : `${limits.copilot} consultas al asistente por mes`;
+    ? `${limits.whatsapp} mensajes de WhatsApp por mes · asistente incluido`
+    : "asistente incluido";
   const deposit = limits.deposits ? " · cobro de seña" : "";
   return `${messages} · ${limits.galleryPhotos} fotos${deposit}`;
 };
@@ -68,7 +69,7 @@ export function Pricing(props: {
             <Plan
               name="Free"
               price="$0"
-              detail={`Turnos ilimitados desde tu link · ${PLAN_LIMITS.free.copilot} consultas al asistente por mes · ${PLAN_LIMITS.free.galleryPhotos} fotos`}
+              detail={`Turnos ilimitados desde tu link · asistente incluido · ${PLAN_LIMITS.free.galleryPhotos} fotos`}
             />
             <Plan
               name="Básico"

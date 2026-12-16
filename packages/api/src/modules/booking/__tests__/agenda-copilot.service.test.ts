@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ModelCallFailedError } from "../agenda-copilot";
 import { COPILOT_PROMPT_VERSION } from "../agenda-copilot-messages";
 import { createAgendaCopilotService } from "../agenda-copilot.service";
 
@@ -17,6 +18,37 @@ const usage = {
   completionTokens: 18,
 };
 
+// USD per million tokens, as configured by default.
+const limits = {
+  prices: { input: 0.1, cachedInput: 0.01, output: 0.5 },
+  dailyCalls: 50,
+  monthlyBudgetUsd: 20,
+};
+
+const CAP =
+  "Ya usaste el asistente incluido en tu plan este mes. Se renueva el 1.° del mes que viene.";
+const DAILY =
+  "Llegaste al máximo de consultas al asistente por hoy. Mañana podés seguir.";
+
+/** Usage rows in memory, so month and day windows are really applied. */
+const usageRows = (rows: { at: string; costUsd: number }[]) => {
+  const inRange = (from: Date, to: Date) =>
+    rows.filter(({ at }) => new Date(at) >= from && new Date(at) < to);
+  const sum = (from: Date, to: Date) =>
+    inRange(from, to).reduce((total, row) => total + row.costUsd, 0);
+  return {
+    record: vi.fn().mockResolvedValue(undefined),
+    resolve: vi.fn().mockResolvedValue(undefined),
+    countCalls: vi.fn((_a: string, _p: string, from: Date, to: Date) =>
+      Promise.resolve(inRange(from, to).length),
+    ),
+    costOf: vi.fn((_a: string, _p: string, from: Date, to: Date) =>
+      Promise.resolve(sum(from, to)),
+    ),
+    totalCost: vi.fn((from: Date, to: Date) => Promise.resolve(sum(from, to))),
+  };
+};
+
 const build = (
   overrides: Partial<Parameters<typeof createAgendaCopilotService>[0]> = {},
 ) => {
@@ -32,8 +64,11 @@ const build = (
     usage: {
       record: vi.fn().mockResolvedValue(undefined),
       countCalls: vi.fn().mockResolvedValue(0),
+      costOf: vi.fn().mockResolvedValue(0),
+      totalCost: vi.fn().mockResolvedValue(0),
       resolve: vi.fn().mockResolvedValue(undefined),
     },
+    limits: () => limits,
     now: () => new Date("2026-03-10T23:30:00Z"),
     day: vi.fn().mockResolvedValue({ bookings: [] }),
     services: vi.fn().mockResolvedValue([]),
@@ -47,11 +82,16 @@ describe("agenda copilot service", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("is not found while no selector is configured, before any other work", async () => {
-    const { deps, ask } = build({ selector: () => undefined });
+    const limits = vi.fn(() => {
+      throw new Error("COPILOT_DAILY_CALLS: expected a number");
+    });
+    const { deps, ask } = build({ selector: () => undefined, limits });
 
     await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+    // A malformed limit cannot break anything while the copilot is off.
+    expect(limits).not.toHaveBeenCalled();
     expect(deps.accounts.timezoneOf).not.toHaveBeenCalled();
     expect(deps.rateLimit).not.toHaveBeenCalled();
   });
@@ -100,6 +140,27 @@ describe("agenda copilot service", () => {
     expect(deps.rateLimit).not.toHaveBeenCalled();
   });
 
+  it("maps malformed spend limits to the generic unavailable error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const select = vi.fn();
+    const { ask } = build({
+      selector: () => select,
+      limits: () => {
+        throw new Error("COPILOT_DAILY_CALLS: expected a number");
+      },
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+    });
+    expect(log).toHaveBeenCalledOnce();
+    // Points at the limit settings, never at the value that failed.
+    expect(log).toHaveBeenCalledWith(
+      "Agenda copilot limits are malformed: check the COPILOT_* and LLM_PRICE_* settings",
+    );
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("is not found when the account has no timezone, without spending a rate-limit slot", async () => {
     const { deps, ask } = build({
       accounts: { timezoneOf: vi.fn().mockResolvedValue(undefined) },
@@ -124,75 +185,170 @@ describe("agenda copilot service", () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["basico", 80],
-    ["free", 15],
-  ] as const)(
-    "refuses a %s account at its %i calls of the month, with a message naming no number",
-    async (plan, cap) => {
-      const select = vi.fn();
-      const countCalls = vi.fn().mockResolvedValue(cap);
-      const { ask } = build({
-        selector: () => select,
-        usage: { record: vi.fn(), countCalls, resolve: vi.fn() },
-      });
+  it("turns the copilot off for everyone once the global monthly budget is spent", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const select = vi.fn();
+    const usage = usageRows([{ at: "2026-03-02T12:00:00Z", costUsd: 20 }]);
+    const { deps, ask } = build({ selector: () => select, usage });
 
-      await expect(
-        ask({ ...caller, plan }, "agenda mañana"),
-      ).rejects.toMatchObject({
-        code: "TOO_MANY_REQUESTS",
-        message:
-          "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.",
-      });
-      expect(select).not.toHaveBeenCalled();
-    },
-  );
-
-  it("lets a free account reach the model below its 15 calls a month (a taste of the assistant)", async () => {
-    const select = vi.fn().mockRejectedValue(new Error("model reached"));
-    const { ask } = build({
-      selector: () => select,
-      usage: {
-        record: vi.fn(),
-        countCalls: vi.fn().mockResolvedValue(14),
-        resolve: vi.fn(),
-      },
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message:
+        "El asistente no está disponible por el momento. La agenda sigue funcionando.",
     });
-
-    await expect(
-      ask({ ...caller, plan: "free" }, "agenda mañana"),
-    ).rejects.toThrow("No se pudo consultar el asistente.");
-    expect(select).toHaveBeenCalledOnce();
+    // The calendar month in Buenos Aires (UTC-3).
+    expect(usage.totalCost).toHaveBeenCalledExactlyOnceWith(
+      new Date("2026-03-01T03:00:00Z"),
+      new Date("2026-04-01T03:00:00Z"),
+    );
+    expect(select).not.toHaveBeenCalled();
+    expect(deps.rateLimit).toHaveBeenCalledOnce();
   });
 
-  it("refuses the 201st call of the UTC month before the model is called", async () => {
-    const select = vi.fn().mockResolvedValue({
-      calls: [{ name: "get_schedule", arguments: '{"date":"2026-03-11"}' }],
-    });
-    const countCalls = vi.fn().mockResolvedValue(200);
-    const record = vi.fn();
+  it("rate limits before reading the global budget, so a refused request costs no aggregate", async () => {
+    const usage = usageRows([]);
     const { ask } = build({
-      selector: () => select,
-      usage: { record, countCalls, resolve: vi.fn() },
+      usage,
+      rateLimit: vi.fn().mockRejectedValue({ code: "TOO_MANY_REQUESTS" }),
     });
 
     await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
-      message:
-        "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.",
     });
-    expect(countCalls).toHaveBeenCalledExactlyOnceWith(
-      "account-a",
-      new Date("2026-03-01T00:00:00Z"),
-      new Date("2026-04-01T00:00:00Z"),
-    );
-    expect(select).not.toHaveBeenCalled();
-    expect(record).not.toHaveBeenCalled();
+    expect(usage.totalCost).not.toHaveBeenCalled();
+  });
 
-    countCalls.mockResolvedValue(199);
+  it("answers below the global budget", async () => {
+    const usage = {
+      ...usageRows([{ at: "2026-03-02T12:00:00Z", costUsd: 19.99 }]),
+      // Spent by other professionals.
+      costOf: vi.fn().mockResolvedValue(0),
+    };
+    const { ask } = build({ usage });
+
     await expect(ask(caller, "agenda mañana")).resolves.toMatchObject({
       kind: "schedule",
     });
+  });
+
+  it.each(["free", "basico", "pro"] as const)(
+    "refuses a %s professional who spent the plan's monthly cost, before the model",
+    async (plan) => {
+      const select = vi.fn();
+      const usage = usageRows([{ at: "2026-03-05T12:00:00Z", costUsd: 1 }]);
+      const { ask } = build({ selector: () => select, usage });
+
+      await expect(
+        ask({ ...caller, plan }, "agenda mañana"),
+      ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", message: CAP });
+      expect(usage.costOf).toHaveBeenCalledWith(
+        "account-a",
+        "professional-a",
+        new Date("2026-03-01T03:00:00Z"),
+        new Date("2026-04-01T03:00:00Z"),
+      );
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
+  it("caps a free professional at half a dollar, paid plans at one", async () => {
+    const usage = usageRows([{ at: "2026-03-05T12:00:00Z", costUsd: 0.5 }]);
+    const { ask } = build({ usage });
+
+    await expect(
+      ask({ ...caller, plan: "free" }, "agenda mañana"),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", message: CAP });
+    await expect(
+      ask({ ...caller, plan: "basico" }, "agenda mañana"),
+    ).resolves.toMatchObject({ kind: "schedule" });
+  });
+
+  it("lets a free professional past 15 calls while under the cost cap", async () => {
+    const usage = usageRows(
+      Array.from({ length: 40 }, (_, i) => ({
+        at: `2026-03-0${1 + (i % 9)}T12:00:00Z`,
+        costUsd: 0.001,
+      })),
+    );
+    const { ask } = build({ usage });
+
+    await expect(
+      ask({ ...caller, plan: "free" }, "agenda mañana"),
+    ).resolves.toMatchObject({ kind: "schedule" });
+  });
+
+  it("starts a new monthly cost on the 1st in Buenos Aires, not in UTC", async () => {
+    const usage = usageRows([{ at: "2026-03-20T12:00:00Z", costUsd: 1 }]);
+    // 23:30 of March 31st in Buenos Aires: still March.
+    const march = build({ usage, now: () => new Date("2026-04-01T02:30:00Z") });
+    await expect(march.ask(caller, "agenda mañana")).rejects.toMatchObject({
+      message: CAP,
+    });
+
+    // 00:30 of April 1st in Buenos Aires.
+    const april = build({ usage, now: () => new Date("2026-04-01T03:30:00Z") });
+    await expect(april.ask(caller, "agenda mañana")).resolves.toMatchObject({
+      kind: "schedule",
+    });
+  });
+
+  it("refuses the 51st call of the day in Buenos Aires and allows the 50th", async () => {
+    const select = vi.fn().mockResolvedValue({
+      calls: [{ name: "get_schedule", arguments: '{"date":"2026-03-11"}' }],
+    });
+    // now is 20:30 of March 10th in Buenos Aires.
+    const today = Array.from({ length: 50 }, () => ({
+      at: "2026-03-10T12:00:00Z",
+      costUsd: 0,
+    }));
+    const usage = usageRows([
+      ...today,
+      // The previous day in Buenos Aires, though March 10th in UTC.
+      { at: "2026-03-10T02:59:00Z", costUsd: 0 },
+    ]);
+    const { ask } = build({ selector: () => select, usage });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+      message: DAILY,
+    });
+    expect(usage.countCalls).toHaveBeenCalledExactlyOnceWith(
+      "account-a",
+      "professional-a",
+      new Date("2026-03-10T03:00:00Z"),
+      new Date("2026-03-11T03:00:00Z"),
+    );
+    expect(select).not.toHaveBeenCalled();
+
+    const underLimit = usageRows(today.slice(1));
+    await expect(
+      build({ selector: () => select, usage: underLimit }).ask(
+        caller,
+        "agenda mañana",
+      ),
+    ).resolves.toMatchObject({ kind: "schedule" });
+  });
+
+  it("follows the configured daily limit and global budget", async () => {
+    const usage = usageRows([
+      { at: "2026-03-10T12:00:00Z", costUsd: 3 },
+      { at: "2026-03-10T13:00:00Z", costUsd: 0 },
+    ]);
+    const tight = { ...limits, dailyCalls: 2 };
+    await expect(
+      build({ usage, limits: () => tight }).ask(
+        { ...caller, professionalId: "x" },
+        "agenda",
+      ),
+    ).rejects.toMatchObject({ message: DAILY });
+
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(
+      build({ usage, limits: () => ({ ...limits, monthlyBudgetUsd: 3 }) }).ask(
+        caller,
+        "agenda",
+      ),
+    ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   });
 
   it("reads the caller's tenant for the selected day", async () => {
@@ -219,9 +375,14 @@ describe("agenda copilot service", () => {
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       id: expect.any(String),
       accountId: caller.accountId,
+      professionalId: caller.professionalId,
       tracked: true,
       ...usage,
+      // (1300 - 1024) * 0.10 + 1024 * 0.01 + 18 * 0.50 per million.
+      costUsd: expect.closeTo(0.00004684, 12),
       outcome: "clarify",
+      // The instant the limits were checked against, not the insert time.
+      createdAt: new Date("2026-03-10T23:30:00Z"),
     });
   });
 
@@ -270,11 +431,7 @@ describe("agenda copilot service", () => {
     const record = vi.fn().mockRejectedValue(failure);
     const { ask } = build({
       selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
-      usage: {
-        record,
-        countCalls: vi.fn().mockResolvedValue(0),
-        resolve: vi.fn(),
-      },
+      usage: { ...usageRows([]), record },
     });
 
     await expect(ask(caller, "agenda")).resolves.toEqual({ kind: "clarify" });
@@ -294,9 +451,8 @@ describe("agenda copilot service", () => {
       const { ask } = build({
         selector: () => vi.fn().mockResolvedValue({ calls: [], usage }),
         usage: {
+          ...usageRows([]),
           record: () => new Promise<void>(() => undefined),
-          countCalls: vi.fn().mockResolvedValue(0),
-          resolve: vi.fn(),
         },
       });
 
@@ -323,7 +479,8 @@ describe("agenda copilot service", () => {
       });
       await expect(ask(caller, "agenda")).rejects.toMatchObject({
         code: "SERVICE_UNAVAILABLE",
-        message: "No se pudo consultar el asistente.",
+        message:
+          "No se pudo consultar el asistente. La agenda sigue disponible.",
       });
       expect(deps.usage.record).not.toHaveBeenCalled();
     }
@@ -343,16 +500,38 @@ describe("agenda copilot service", () => {
     );
     expect(error).toMatchObject({
       code: "SERVICE_UNAVAILABLE",
-      message: "No se pudo consultar el asistente.",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
     });
     expect(String(error)).not.toContain("not json");
     expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith({
       id: expect.any(String),
       accountId: caller.accountId,
+      professionalId: caller.professionalId,
       tracked: true,
       ...usage,
+      costUsd: expect.closeTo(0.00004684, 12),
       outcome: "failed",
+      createdAt: new Date("2026-03-10T23:30:00Z"),
     });
+  });
+
+  it("records a failed call the provider billed, such as a reply cut at the output cap", async () => {
+    const { ask, deps } = build({
+      selector: () =>
+        vi.fn().mockRejectedValue(new ModelCallFailedError(usage)),
+    });
+
+    await expect(ask(caller, "agenda mañana")).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "No se pudo consultar el asistente. La agenda sigue disponible.",
+    });
+    expect(deps.usage.record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...usage,
+        costUsd: expect.closeTo(0.00004684, 12),
+        outcome: "failed",
+      }),
+    );
   });
 
   it("returns the id of the recorded usage row with a proposal, so its resolution can be reported", async () => {
