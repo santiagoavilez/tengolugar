@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -10,6 +11,7 @@ import {
 
 import { createdAt, id } from "./_common";
 import { Account } from "./account";
+import { Professional } from "./catalog";
 
 /** What the professional got back; "clarify", "off_topic" and "failed" were not resolved. */
 export const agendaCopilotOutcome = pgEnum("agenda_copilot_outcome", [
@@ -40,10 +42,16 @@ export const AgendaCopilotUsage = pgTable(
     accountId: uuid()
       .notNull()
       .references(() => Account.id, { onDelete: "cascade" }),
+    // Null on rows recorded before the per-professional cost cap.
+    professionalId: uuid().references(() => Professional.id, {
+      onDelete: "cascade",
+    }),
     model: text().notNull(),
     promptTokens: integer(),
     cachedPromptTokens: integer(),
     completionTokens: integer(),
+    // USD at the configured prices when recorded; null on older rows.
+    costUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
     // Null on rows recorded before outcomes were tracked.
     outcome: agendaCopilotOutcome(),
     resolution: agendaCopilotResolution(),
@@ -55,6 +63,10 @@ export const AgendaCopilotUsage = pgTable(
   (t) => [
     index("agenda_copilot_usage_account_created_idx").on(
       t.accountId,
+      t.createdAt,
+    ),
+    index("agenda_copilot_usage_professional_created_idx").on(
+      t.professionalId,
       t.createdAt,
     ),
   ],
