@@ -16,6 +16,12 @@ The model only proposes. A separate confirmation step, validated on the server, 
 | 3     | A collapsible chat panel (like the Supabase assistant or Mercado Pago's "Mago"), with suggested actions and the conversation of the session. **Done, local preview: the conversation lasts while the page is open (owner decision, 2026-12-07) and only the last card can be confirmed.**                                                                                                          | The container/presentational split already isolates the UI from the API. Memory between questions changes what the model receives and needs its own evals. |
 | 4     | Pilot with one professional, then wider rollout, behind a per-account flag with a model budget and rate limits.                                                                                                                                                                                                                                                                                    | Needs its own readiness check; the local-only flag is not production clearance.                                                                            |
 
+## Launcher discovery
+
+The floating launcher pulses while the sheet is closed. The pill to its left cycles through the same three suggestions as the greeting: ask about tomorrow, start a booking, or start a day log. Reduced motion disables the pulse and keeps the first suggestion static.
+
+On the first visit, a spotlight dims the rest of the agenda and highlights the launcher. Dismissing the callout or opening the assistant stores `copilot-spotlight-seen` as `1` in localStorage. This is per device (browser storage), by design, not per account.
+
 ## Rules that stay fixed
 
 - Account and professional come from the session, never from the prompt or a tool argument.

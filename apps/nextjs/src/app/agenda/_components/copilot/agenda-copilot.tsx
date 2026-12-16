@@ -4,11 +4,16 @@ import type { ComponentProps } from "react";
 import { useRef } from "react";
 import { SparklesIcon, SquarePenIcon } from "lucide-react";
 
+import { cn } from "@acme/ui";
 import { Sheet, SheetContent, SheetTitle } from "@acme/ui/sheet";
 
+import type { CopilotSuggestion } from "./copilot-greeting";
 import { CopilotConversation } from "./copilot-conversation";
 import { CopilotForm } from "./copilot-form";
 import { CopilotGreeting } from "./copilot-greeting";
+import { CopilotPhrasePill } from "./copilot-phrase-pill";
+import { CopilotSpotlight } from "./copilot-spotlight";
+import { useCopilotSpotlight } from "./use-copilot-spotlight";
 
 /** The floating star and the panel it opens: title, conversation, field. */
 export function AgendaCopilot({
@@ -30,6 +35,8 @@ export function AgendaCopilot({
 }) {
   const launcher = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const spotlight = useCopilotSpotlight();
+  const spotlightActive = spotlight.visible && !open;
   const last = exchanges.at(-1);
   const answering = last !== undefined && !last.answer;
   const busy = answering || proposalActions.pending;
@@ -37,20 +44,57 @@ export function AgendaCopilot({
     if (prompt.trim() === "") onPromptChange(opening);
     field.current?.focus();
   };
+  const selectSuggestion = (suggestion: CopilotSuggestion) => {
+    if ("opening" in suggestion) startWith(suggestion.opening);
+    else onAsk(suggestion.label);
+  };
+  const openPanel = () => {
+    if (spotlightActive) spotlight.dismiss();
+    onOpenChange(true);
+  };
 
   return (
     <>
       {/* Stacked above "Instalar app" (bottom 5rem, h-11), which shares the edge. */}
-      <button
-        ref={launcher}
-        type="button"
-        aria-label="Abrir asistente"
-        aria-haspopup="dialog"
-        onClick={() => onOpenChange(true)}
-        className="fixed bottom-[calc(8.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      <CopilotSpotlight
+        active={spotlightActive}
+        launcherRef={launcher}
+        onDismiss={() => {
+          spotlight.dismiss();
+          launcher.current?.focus();
+        }}
       >
-        <SparklesIcon aria-hidden className="size-6" />
-      </button>
+        {!open && !spotlightActive && (
+          <CopilotPhrasePill
+            disabled={busy}
+            onSelect={(suggestion) => {
+              openPanel();
+              selectSuggestion(suggestion);
+            }}
+          />
+        )}
+        <button
+          ref={launcher}
+          type="button"
+          aria-label="Abrir asistente"
+          aria-haspopup="dialog"
+          onClick={openPanel}
+          className={cn(
+            "pointer-events-auto relative flex size-14 shrink-0 items-center justify-center bg-primary text-primary-foreground focus-visible:outline-none",
+            spotlightActive
+              ? "rounded-2xl shadow-[0_0_0_9999px_rgb(0_0_0/0.6)] ring-4 ring-yellow-400 focus-visible:ring-offset-2"
+              : "rounded-full shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          )}
+        >
+          {!open && !spotlightActive && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 animate-ping rounded-full border-2 border-primary motion-reduce:animate-none"
+            />
+          )}
+          <SparklesIcon aria-hidden className="size-6" />
+        </button>
+      </CopilotSpotlight>
 
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
@@ -95,11 +139,7 @@ export function AgendaCopilot({
                 proposalActions={proposalActions}
               />
             ) : (
-              <CopilotGreeting
-                onAsk={onAsk}
-                onStartBooking={() => startWith("Agendame a ")}
-                onStartDayLog={() => startWith("Hoy hice ")}
-              />
+              <CopilotGreeting onSelect={selectSuggestion} />
             )}
           </div>
 
