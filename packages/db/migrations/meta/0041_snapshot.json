@@ -1,5 +1,5 @@
 {
-  "id": "29ff55c0-5555-4ae5-919a-9f2f3a7a0a5f",
+  "id": "7345b4c9-e715-4464-add0-d6c7fe4c18b9",
   "prevId": "8b16bbb1-2b5d-44c9-ad85-207baba7a836",
   "version": "7",
   "dialect": "postgresql",
@@ -2568,6 +2568,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "agenda_copilot_usage_created_idx": {
+          "name": "agenda_copilot_usage_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2586,7 +2601,7 @@
           "tableTo": "professional",
           "columnsFrom": ["professional_id"],
           "columnsTo": ["id"],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
