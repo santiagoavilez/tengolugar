@@ -127,19 +127,19 @@ function renderDraft() {
   return screen.findByRole("button", { name: "Confirmar" });
 }
 
-it("keeps the generic error for the per-user rate limit", async () => {
+it("says to wait when the per-user hourly limit refuses the call", async () => {
+  const tooMany = "Demasiados intentos. Probá de nuevo más tarde.";
   askSchedule.mockRejectedValueOnce(
-    Object.assign(new Error("Demasiados intentos. Probá de nuevo más tarde."), {
-      data: { code: "TOO_MANY_REQUESTS" },
-    }),
+    Object.assign(new Error(tooMany), { data: { code: "TOO_MANY_REQUESTS" } }),
   );
   renderCopilot();
 
   ask("agenda mañana");
 
+  expect(await screen.findByText(tooMany)).toBeInTheDocument();
   expect(
-    await screen.findByText(/No se pudo consultar el asistente/),
-  ).toBeInTheDocument();
+    screen.queryByText(/No se pudo consultar el asistente/),
+  ).not.toBeInTheDocument();
 });
 
 it("shows when the calls renew once the account hit its monthly cap", async () => {

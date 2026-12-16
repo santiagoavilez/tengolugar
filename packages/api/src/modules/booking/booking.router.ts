@@ -70,7 +70,7 @@ const agendaCopilot = createAgendaCopilotService({
       (await repository.findAccount(accountId))?.timezone,
   },
   rateLimit: (userId) =>
-    checkUserRateLimit({ name: "agendaCopilot", limit: 8 }, userId),
+    checkUserRateLimit({ name: "agendaCopilot", limit: 20 }, userId),
   day: booking.day,
   services: repository.listActiveServicesWithUses,
 });
