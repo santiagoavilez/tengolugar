@@ -89,10 +89,10 @@ export function AgendaCopilot({
           {!open && !spotlightActive && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-0 animate-ping rounded-full border-2 border-primary [animation-iteration-count:3] motion-reduce:animate-none"
+              className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-primary [animation-delay:1s] [animation-iteration-count:4] motion-reduce:animate-none"
             />
           )}
-          <SparklesIcon aria-hidden className="size-6" />
+          <SparklesIcon aria-hidden className="relative size-6" />
         </button>
       </CopilotSpotlight>
 
