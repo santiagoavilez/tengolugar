@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
-import { COPILOT_CAP_MESSAGE } from "@acme/db";
 import { toast } from "@acme/ui/toast";
 
 import type {
@@ -162,10 +161,11 @@ export function AgendaCopilotContainer() {
           if (answer.kind === "clarify") returnToField();
         },
         onError: (error) => {
-          // The monthly cap says when calls renew; any other failure stays generic.
+          // Both limits (hourly per user, monthly per plan) say when to retry;
+          // any other failure stays generic, since its text may be technical.
           answerLast(
-            error.message === COPILOT_CAP_MESSAGE
-              ? { kind: "failed", message: COPILOT_CAP_MESSAGE }
+            error.data?.code === "TOO_MANY_REQUESTS"
+              ? { kind: "failed", message: error.message }
               : { kind: "failed" },
           );
           returnToField();
