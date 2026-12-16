@@ -11,6 +11,8 @@ const config = {
   baseURL: "https://llm.example.test/v1",
   model: "configured-model",
   reasoningEffort: "low" as const,
+  // Unset: the cap follows the reasoning effort.
+  maxOutputTokens: undefined,
 };
 
 describe("agenda copilot provider", () => {
@@ -290,6 +292,26 @@ describe("agenda copilot provider", () => {
       });
     },
   );
+
+  it("caps the output at LLM_MAX_OUTPUT_TOKENS when it is set", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const fetchProvider = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ choices: [{ finish_reason: "stop", message: {} }] }),
+      );
+    vi.stubGlobal("fetch", fetchProvider);
+
+    await createOpenAISelector({ ...config, maxOutputTokens: 1_500 })(
+      "Agenda",
+      "2026-12-04",
+    );
+
+    const request = fetchProvider.mock.calls[0]?.[1] as { body: string };
+    expect(JSON.parse(request.body)).toMatchObject({
+      max_completion_tokens: 1_500,
+    });
+  });
 
   it.each([6000, 6001])(
     "enforces the tool argument cap for %i characters",

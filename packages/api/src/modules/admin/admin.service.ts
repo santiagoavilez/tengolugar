@@ -45,6 +45,8 @@ export interface AdminServiceDeps {
       calls: number;
       unresolved: number;
       tokens: number;
+      /** USD at the prices configured when each call was recorded. */
+      costUsd: number;
       /** Proposals and day logs, and how many the professional discarded or corrected. */
       cards: number;
       discarded: number;
@@ -124,6 +126,7 @@ export const createAdminService = ({
             calls: 0,
             unresolved: 0,
             tokens: 0,
+            costUsd: 0,
             cards: 0,
             discarded: 0,
           }),

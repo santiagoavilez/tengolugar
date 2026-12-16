@@ -1,0 +1,33 @@
+# Copilot monthly cost cap per professional
+
+Objective: replace the Free plan's 15 copilot calls a month with a cost cap per professional, a daily call limit and a global monthly budget, so early users meet no friction and spend stays bounded.
+Branch: `feat/copilot-cost-cap` (from `main` at `482edcd`). Delivery: `ask-on-risk`, one PR. Test runner: Vitest (`pnpm test`, `pnpm test:integration`).
+
+## Specs
+
+- S1. Usage record per call: "Registro de uso por consulta" with "user_id, created_at, model, input_tokens, cached_tokens, output_tokens y cost_usd", tokens from the API's `usage`, no message content. Approved change (L2): extend the existing `agenda_copilot_usage` (which already stores model and the three token counts) with `professional_id` and `cost_usd` instead of a new table.
+- S2. Cost: prices per 1M tokens in config, "input 0.10, cached input 0.01, output 0.50"; "cost = (input - cached) * p_in + cached * p_cached + output * p_out". Verified in the OpenAI reference: `cached_tokens` are "Cached tokens present in the prompt" (a subset of `prompt_tokens`) and reasoning tokens "are still counted in the total completion tokens for purposes of billing".
+- S3. Monthly cap per professional: "Por defecto 1 USD, configurable por plan", summing `cost_usd` of the current calendar month in `America/Argentina/Buenos_Aires`; over it, block the call with a friendly Spanish message.
+- S4. Daily limit: "Máximo 50 consultas por usuario por día (configurable)".
+- S5. Per-call guardrails: `max_output_tokens` configurable. Approved change (L2): no tool-iteration limit, since each question is one model call with no tool loop.
+- S6. Kill switch: env monthly total budget, default 20 USD; over it the copilot is disabled for everyone.
+- S7. Remove the 15-call limit of the Free plan.
+- S8. Concurrent calls may overshoot a little (no locking). A failed usage write never breaks the answer and is logged.
+- Tests: cost with and without cached tokens; monthly cap block and reset on a new month; daily limit; kill switch.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| -- | ----- | ----- | ------ | ------ |
+| T1 | S2 | inline | done (RED: module missing; GREEN 3/3) | `feat(copilot): cap spend...` |
+| T2 | S1, S8 | inline (migration: Risk item 1) | done (RED 3 failing; GREEN 6/6 integration) | `feat(db): ...` (migration) + snapshot commit; queries in `feat(copilot): cap spend...` |
+| T3 | S3, S4, S6, S7, S8 | inline | done (RED 9 failing; GREEN) | `feat(copilot): cap spend...` |
+| T4 | S5 | inline | done (RED 1 failing; GREEN) | `feat(copilot): cap spend...` |
+
+## Log
+
+- L1 (2026-12-15, user): "Tarea: tope de costo mensual por usuario para el copiloto" with the requirements above (S1-S8 quote them).
+- L2 (2026-12-15, user): "Apruebo el plan de agregarle las columnas a la tabla y no agregar un límite de iteraciones de herramientas".
+- L3 (2026-12-15): OpenAI reference checked: `cached_tokens` are "Cached tokens present in the prompt"; reasoning tokens "are still counted in the total completion tokens for purposes of billing". No double count.
+- L4 (2026-12-15): Decisions: the limits schema lives in `ai/llm-env.ts` so `apps/nextjs/src/env.ts` validates it at build without importing the OpenAI SDK; Buenos Aires is a fixed billing zone (the global budget cannot follow each account's zone); the landing drops call counts ("asistente incluido"), since the cap is the same cost on every plan; admin shows the month's cost.
+- L5 (2026-12-15): Gate: format, lint (0 errors), typecheck, `pnpm test` (db 187, api 1008, web 984, pr-guard 9), `pnpm test:integration` (40 + 223), api booking/admin with `TZ=UTC TEST_SHIFT_DAYS=1` and `365`. Authored lines about 790 (over the 400 heuristic, mostly tests and docs). Not done: build, a live call against the provider.

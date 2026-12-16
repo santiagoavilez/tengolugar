@@ -7,8 +7,8 @@ import { buildCopilotMessages, COPILOT_TOOLS } from "./agenda-copilot-messages";
 
 // Reasoning tokens count against the cap: a thinking model needs room left to
 // emit the tool call, or the reply ends with finish_reason "length".
-const maxOutputTokens = (effort: LlmConfig["reasoningEffort"]) =>
-  effort === "none" ? 2_000 : 4_000;
+const maxOutputTokens = (config: LlmConfig) =>
+  config.maxOutputTokens ?? (config.reasoningEffort === "none" ? 2_000 : 4_000);
 
 const tokenCount = z.number().int().nonnegative().optional();
 const reply = z.object({
@@ -56,7 +56,7 @@ export function createOpenAISelector(config: LlmConfig): SelectSchedule {
             model: config.model,
             reasoning_effort: config.reasoningEffort,
             store: false,
-            max_completion_tokens: maxOutputTokens(config.reasoningEffort),
+            max_completion_tokens: maxOutputTokens(config),
             parallel_tool_calls: false,
             tools: COPILOT_TOOLS,
             messages: buildCopilotMessages({

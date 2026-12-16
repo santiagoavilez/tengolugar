@@ -23,6 +23,7 @@ const ROW: AdminAccount = {
     calls: 2,
     unresolved: 1,
     tokens: 1650,
+    costUsd: 0.0123,
     cards: 2,
     discarded: 1,
   },
@@ -62,7 +63,7 @@ describe("AccountsTable", () => {
     expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
   });
 
-  it("shows monthly copilot calls and tokens next to WhatsApp, without a cost", () => {
+  it("shows monthly copilot calls, tokens and cost next to WhatsApp", () => {
     renderTable();
 
     const whatsapp = screen.getByRole("columnheader", {
@@ -74,7 +75,7 @@ describe("AccountsTable", () => {
     expect(whatsapp.nextElementSibling).toBe(copilot);
     expect(
       screen.getByRole("cell", {
-        name: "2 consultas · 1 sin resolver · 1 de 2 propuestas descartadas · 1650 tokens",
+        name: "2 consultas · 1 sin resolver · 1 de 2 propuestas descartadas · 1650 tokens · US$ 0,0123",
       }),
     ).toBeInTheDocument();
   });
@@ -86,6 +87,7 @@ describe("AccountsTable", () => {
         calls: 0,
         unresolved: 0,
         tokens: 0,
+        costUsd: 0,
         cards: 0,
         discarded: 0,
       },
@@ -93,7 +95,7 @@ describe("AccountsTable", () => {
 
     expect(
       screen.getByRole("cell", {
-        name: "0 consultas · 0 sin resolver · 0 de 0 propuestas descartadas · 0 tokens",
+        name: "0 consultas · 0 sin resolver · 0 de 0 propuestas descartadas · 0 tokens · US$ 0,0000",
       }),
     ).toBeInTheDocument();
   });

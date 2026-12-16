@@ -9,13 +9,13 @@ Decided 2026-12-15. Feature doc: [`odd/tasks/plans.md`](../../odd/tasks/plans.md
 | Price (ARS/month)                               | 0         | 10,000     | 20,000     |
 | Bookings (manual and from the public link)      | Unlimited | Unlimited  | Unlimited  |
 | WhatsApp messages (one bucket, see below)       | 0         | 80         | 200        |
-| Agenda copilot calls                            | 15        | 80         | 200        |
+| Agenda copilot (USD per professional, month)    | 1         | 1          | 1          |
 | Gallery photos                                  | 3         | 6          | 12         |
 | Transfer deposits (seña)                        | No        | No         | Yes        |
 
 - **WhatsApp bucket:** booking codes, waitlist codes, automatic reminders and professional cancellation notices all draw from the same monthly count (`whatsapp-message.repository` `countSent`: sent and unconfirmed attempts). Once it is spent: the public page books without a code (like the demo), reminders stay in the professional's manual WhatsApp list, and a cancellation still cancels but sends no notice. Nothing is lost. Without a code a phone is unproven, so: a booking made then never gets the automatic WhatsApp reminder (its private link could reach a typo'd number), and a code-free waitlist join cannot replace someone's open entry.
 - **Accepted limits:** two sends at the same moment can pass the cap by a message or two (the count is not serialized). Changing the professional's own WhatsApp in the profile still sends a paid code on any plan (rate-limited per user and per phone).
-- **Copilot:** past the cap the assistant answers «Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.»; the rest of the agenda keeps working.
+- **Copilot:** a cost cap instead of a call count (since 2026-12-15, `odd/tasks/copilot-cost-cap.md`): 1 USD per professional per Buenos Aires calendar month, at most 50 calls a day, and a global monthly budget (default 20 USD) that turns it off for everyone. Past the cap the assistant answers «Ya usaste el asistente incluido en tu plan este mes. Se renueva el 1.° del mes que viene.»; the rest of the agenda keeps working. Details: `docs/agenda-copilot-local.md`, "Spend limits".
 - **Gallery:** past the limit new photos are refused; a downgrade never deletes photos.
 - **Deposits:** outside Pro they cannot be turned on, and new bookings confirm on their own; stored settings are kept for when the account returns to Pro.
 
@@ -28,7 +28,7 @@ Decided 2026-12-15. Feature doc: [`odd/tasks/plans.md`](../../odd/tasks/plans.md
 
 ## Worst-case cost per account
 
-WhatsApp costs about US$0.0299 per message (before card taxes) and a copilot call about 670 tokens. With the caps, the worst case is about US$2.9 per month on Básico and US$7.4 on Pro, below the price of either plan. Free gets 15 copilot calls (no WhatsApp) so owners try the assistant and its real conversations feed the evals; anyone can open a Free account, so that cap bounds the cost per account. Revisit the numbers with the first month of real usage (`/admin` shows WhatsApp and copilot per account).
+WhatsApp costs about US$0.0299 per message (before card taxes) and a copilot call about 670 tokens. With the caps (80 or 200 messages, plus 1 USD of copilot per professional), the worst case is about US$3.4 per month on Básico and US$7.0 on Pro, below the price of either plan. Free gets the same copilot cost cap (no WhatsApp) so owners try the assistant and its real conversations feed the evals; anyone can open a Free account, so the per-professional cap and the global budget bound the cost. Revisit the numbers with the first month of real usage (`/admin` shows WhatsApp and copilot per account).
 
 ## Not done yet
 

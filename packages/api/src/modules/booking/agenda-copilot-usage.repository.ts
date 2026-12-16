@@ -11,6 +11,10 @@ import {
   sql,
 } from "@acme/db";
 
+// Rows recorded before costs (null) count as zero.
+const costSum =
+  sql<number>`coalesce(sum(${AgendaCopilotUsage.costUsd}), 0)`.mapWith(Number);
+
 export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
   const record = async (entry: typeof AgendaCopilotUsage.$inferInsert) => {
     await db.insert(AgendaCopilotUsage).values(entry);
@@ -46,6 +50,7 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
           sql<number>`coalesce(sum(${AgendaCopilotUsage.promptTokens}), 0) + coalesce(sum(${AgendaCopilotUsage.completionTokens}), 0)`.mapWith(
             Number,
           ),
+        costUsd: costSum,
       })
       .from(AgendaCopilotUsage)
       .where(
@@ -58,18 +63,61 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
       .groupBy(AgendaCopilotUsage.accountId);
   };
 
-  const countCalls = async (accountId: string, from: Date, to: Date) => {
+  /** One professional's rows in [from, to), within its account. */
+  const ofProfessional = (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ) =>
+    and(
+      eq(AgendaCopilotUsage.accountId, accountId),
+      eq(AgendaCopilotUsage.professionalId, professionalId),
+      gte(AgendaCopilotUsage.createdAt, from),
+      lt(AgendaCopilotUsage.createdAt, to),
+    );
+
+  const countCalls = async (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ) => {
     const [row] = await db
       .select({ calls: count() })
       .from(AgendaCopilotUsage)
+      .where(ofProfessional(accountId, professionalId, from, to));
+    return row?.calls ?? 0;
+  };
+
+  const costOf = async (
+    accountId: string,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ) => {
+    const [row] = await db
+      .select({ costUsd: costSum })
+      .from(AgendaCopilotUsage)
+      .where(ofProfessional(accountId, professionalId, from, to));
+    return row?.costUsd ?? 0;
+  };
+
+  /**
+   * Cost of every account in [from, to), for the global monthly budget: the
+   * one cross-account read here, on purpose (a single number, no rows).
+   */
+  const totalCost = async (from: Date, to: Date) => {
+    const [row] = await db
+      .select({ costUsd: costSum })
+      .from(AgendaCopilotUsage)
       .where(
         and(
-          eq(AgendaCopilotUsage.accountId, accountId),
           gte(AgendaCopilotUsage.createdAt, from),
           lt(AgendaCopilotUsage.createdAt, to),
         ),
       );
-    return row?.calls ?? 0;
+    return row?.costUsd ?? 0;
   };
 
   /** First resolution wins, and only on the account's own card rows. */
@@ -93,5 +141,5 @@ export const createAgendaCopilotUsageRepository = (db: typeof DbClient) => {
       );
   };
 
-  return { record, listMonthlyUsage, countCalls, resolve };
+  return { record, listMonthlyUsage, countCalls, costOf, totalCost, resolve };
 };

@@ -56,16 +56,19 @@ export const planOf = (
   return account.accessStatus === "trial" ? "pro" : account.plan;
 };
 
-/** Monthly (UTC calendar month) and stored limits per plan: the one source of truth. */
+/**
+ * Limits per plan, the one source of truth: WhatsApp messages per UTC calendar
+ * month, copilot USD per professional per calendar month in Buenos Aires.
+ */
 export const PLAN_LIMITS = {
-  free: { whatsapp: 0, copilot: 15, galleryPhotos: 3, deposits: false },
-  basico: { whatsapp: 80, copilot: 80, galleryPhotos: 6, deposits: false },
-  pro: { whatsapp: 200, copilot: 200, galleryPhotos: 12, deposits: true },
+  free: { whatsapp: 0, copilotUsd: 1, galleryPhotos: 3, deposits: false },
+  basico: { whatsapp: 80, copilotUsd: 1, galleryPhotos: 6, deposits: false },
+  pro: { whatsapp: 200, copilotUsd: 1, galleryPhotos: 12, deposits: true },
 } as const satisfies Record<
   Plan,
   {
     whatsapp: number;
-    copilot: number;
+    copilotUsd: number;
     galleryPhotos: number;
     deposits: boolean;
   }

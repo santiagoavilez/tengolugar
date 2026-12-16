@@ -29,9 +29,7 @@ describe("pricing founder spots", () => {
     render(<Pricing features={[]} whatsappReminders={false} />);
 
     const pricing = screen.getByRole("region", { name: "Precio" });
-    expect(pricing).toHaveTextContent(
-      "80 consultas al asistente por mes · 6 fotos",
-    );
+    expect(pricing).toHaveTextContent("asistente incluido · 6 fotos");
     expect(pricing).not.toHaveTextContent(/WhatsApp/);
   });
 

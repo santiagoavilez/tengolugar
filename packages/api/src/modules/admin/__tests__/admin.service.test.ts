@@ -89,6 +89,7 @@ describe("admin service: list", () => {
         calls: 0,
         unresolved: 0,
         tokens: 0,
+        costUsd: 0,
         cards: 0,
         discarded: 0,
       },
@@ -125,7 +126,7 @@ describe("admin service: list", () => {
     expect(log).toHaveBeenCalledWith("admin: could not read WhatsApp costs");
   });
 
-  it("lists copilot calls and tokens per account for the current UTC month", async () => {
+  it("lists copilot calls, tokens and cost per account for the current UTC month", async () => {
     const { service, repository, users, listMonthlyCopilotUsage } =
       createTestService();
     repository.listAccounts.mockResolvedValue([ROW, { ...ROW, id: "acc_2" }]);
@@ -136,6 +137,7 @@ describe("admin service: list", () => {
         calls: 2,
         unresolved: 1,
         tokens: 1650,
+        costUsd: 0.0123,
         cards: 2,
         discarded: 1,
       },
@@ -148,6 +150,7 @@ describe("admin service: list", () => {
           calls: 2,
           unresolved: 1,
           tokens: 1650,
+          costUsd: 0.0123,
           cards: 2,
           discarded: 1,
         },
@@ -158,6 +161,7 @@ describe("admin service: list", () => {
           calls: 0,
           unresolved: 0,
           tokens: 0,
+          costUsd: 0,
           cards: 0,
           discarded: 0,
         },

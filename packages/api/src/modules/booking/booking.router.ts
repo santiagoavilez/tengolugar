@@ -25,7 +25,11 @@ import {
 import { checkUserRateLimit } from "../rate-limit/rate-limit.procedure";
 import { waitlistHooks } from "../waitlist/waitlist.router";
 import { createWhatsAppMessageRepository } from "../whatsapp-message/whatsapp-message.repository";
-import { configuredAgendaSelector, traceSecret } from "./agenda-copilot-config";
+import {
+  configuredAgendaSelector,
+  copilotLimits,
+  traceSecret,
+} from "./agenda-copilot-config";
 import { TRACE_RETENTION_MS } from "./agenda-copilot-trace";
 import { createAgendaCopilotTraceRepository } from "./agenda-copilot-trace.repository";
 import { createAgendaCopilotUsageRepository } from "./agenda-copilot-usage.repository";
@@ -59,6 +63,7 @@ export const purgeCopilotTraces = () =>
 const agendaCopilot = createAgendaCopilotService({
   selector: configuredAgendaSelector,
   usage: createAgendaCopilotUsageRepository(db),
+  limits: copilotLimits(process.env),
   traces: copilotTraceSecret
     ? {
         secret: copilotTraceSecret,

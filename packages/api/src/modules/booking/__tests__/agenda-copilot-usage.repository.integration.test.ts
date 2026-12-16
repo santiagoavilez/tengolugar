@@ -4,6 +4,7 @@ import { AgendaCopilotUsage } from "@acme/db";
 import {
   closeTestDb,
   seedAccount,
+  seedProfessional,
   setupTestDb,
   testDb,
   truncateAll,
@@ -35,21 +36,28 @@ describe("agenda copilot usage repository", () => {
 
   it("stores only model metrics with the owning account and a timestamp", async () => {
     const { id } = await seedAccount();
+    const professional = await seedProfessional(id);
     const metrics = {
       model: usage.model,
       promptTokens: usage.promptTokens,
       cachedPromptTokens: usage.cachedPromptTokens,
       completionTokens: usage.completionTokens,
+      costUsd: 0.00001325,
       outcome: "schedule" as const,
     };
 
-    await repo().record({ ...metrics, accountId: id });
+    await repo().record({
+      ...metrics,
+      accountId: id,
+      professionalId: professional.id,
+    });
 
     const rows = await testDb().select().from(AgendaCopilotUsage);
     expect(rows).toEqual([
       {
         id: expect.any(String),
         accountId: id,
+        professionalId: professional.id,
         ...metrics,
         resolution: null,
         // The database default: only a writer that returns usageId sets it.
@@ -64,11 +72,17 @@ describe("agenda copilot usage repository", () => {
     const b = await seedAccount("beto");
     const c = await seedAccount("cami");
     const { record, listMonthlyUsage } = repo();
-    await record({ ...usage, accountId: a.id, outcome: "schedule" });
+    await record({
+      ...usage,
+      accountId: a.id,
+      outcome: "schedule",
+      costUsd: 0.0002,
+    });
     await record({
       ...usage,
       accountId: a.id,
       outcome: "off_topic",
+      costUsd: 0.0001,
       createdAt: new Date(end.getTime() - 1),
       promptTokens: null,
       cachedPromptTokens: null,
@@ -100,6 +114,7 @@ describe("agenda copilot usage repository", () => {
           calls: 2,
           unresolved: 1,
           tokens: 125,
+          costUsd: expect.closeTo(0.0003, 10),
           cards: 0,
           discarded: 0,
         },
@@ -108,6 +123,7 @@ describe("agenda copilot usage repository", () => {
           calls: 1,
           unresolved: 1,
           tokens: 0,
+          costUsd: 0,
           cards: 0,
           discarded: 0,
         },
@@ -116,21 +132,49 @@ describe("agenda copilot usage repository", () => {
     expect(await listMonthlyUsage([], start, end)).toEqual([]);
   });
 
-  it("counts one account's calls in [from, to) for the monthly cap", async () => {
+  it("counts and prices one professional's calls in [from, to), within its account", async () => {
+    const a = await seedAccount("a");
+    const b = await seedAccount("b");
+    const ana = await seedProfessional(a.id, "ana");
+    const otro = await seedProfessional(a.id, "otro");
+    const beto = await seedProfessional(b.id, "beto");
+    const mine = { ...usage, accountId: a.id, professionalId: ana.id };
+    await testDb()
+      .insert(AgendaCopilotUsage)
+      .values([
+        { ...mine, costUsd: 0.25 },
+        { ...mine, costUsd: 0.5, outcome: "failed" },
+        // Recorded before costs: counts as a call, priced at zero.
+        { ...mine, costUsd: null },
+        { ...mine, costUsd: 9, createdAt: end },
+        { ...mine, costUsd: 9, createdAt: new Date(start.getTime() - 1) },
+        { ...mine, costUsd: 9, accountId: b.id },
+        { ...usage, accountId: a.id, professionalId: otro.id, costUsd: 9 },
+        { ...usage, accountId: b.id, professionalId: beto.id, costUsd: 9 },
+      ]);
+    const { countCalls, costOf } = repo();
+
+    expect(await countCalls(a.id, ana.id, start, end)).toBe(3);
+    expect(await costOf(a.id, ana.id, start, end)).toBeCloseTo(0.75, 8);
+    expect(await countCalls(a.id, ana.id, end, end)).toBe(0);
+    expect(await costOf(b.id, ana.id, start, end)).toBeCloseTo(9, 8);
+    expect(await costOf(a.id, beto.id, start, end)).toBe(0);
+  });
+
+  it("adds every account's cost in [from, to) for the global budget", async () => {
     const a = await seedAccount("a");
     const b = await seedAccount("b");
     await testDb()
       .insert(AgendaCopilotUsage)
       .values([
-        { ...usage, accountId: a.id },
-        { ...usage, accountId: a.id, outcome: "failed" },
-        { ...usage, accountId: a.id, createdAt: end },
-        { ...usage, accountId: a.id, createdAt: new Date(start.getTime() - 1) },
-        { ...usage, accountId: b.id },
+        { ...usage, accountId: a.id, costUsd: 1.5 },
+        { ...usage, accountId: b.id, costUsd: 2.25 },
+        { ...usage, accountId: b.id, costUsd: null },
+        { ...usage, accountId: b.id, costUsd: 7, createdAt: end },
       ]);
 
-    expect(await repo().countCalls(a.id, start, end)).toBe(2);
-    expect(await repo().countCalls(b.id, end, end)).toBe(0);
+    expect(await repo().totalCost(start, end)).toBeCloseTo(3.75, 8);
+    expect(await repo().totalCost(end, end)).toBe(0);
   });
 
   it("counts the cards of the month and those the professional discarded or corrected", async () => {

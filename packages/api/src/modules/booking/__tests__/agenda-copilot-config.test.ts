@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   configuredAgendaSelector,
+  copilotLimits,
   isAgendaCopilotEnabled,
   traceSecret,
 } from "../agenda-copilot-config";
@@ -53,5 +54,42 @@ describe("copilot trace secret", () => {
     expect(traceSecret({})).toBeUndefined();
     expect(traceSecret({ COPILOT_TRACE_SECRET: "  " })).toBeUndefined();
     expect(traceSecret({ COPILOT_TRACE_SECRET: "a-secret" })).toBe("a-secret");
+  });
+});
+
+describe("copilot limits", () => {
+  it("defaults to the launch prices, 50 calls a day and 20 USD a month", () => {
+    expect(copilotLimits({})).toEqual({
+      prices: { input: 0.1, cachedInput: 0.01, output: 0.5 },
+      dailyCalls: 50,
+      monthlyBudgetUsd: 20,
+    });
+    // A blank dashboard entry counts as not set.
+    expect(copilotLimits({ COPILOT_DAILY_CALLS: "" }).dailyCalls).toBe(50);
+  });
+
+  it("reads every value from the environment", () => {
+    expect(
+      copilotLimits({
+        LLM_PRICE_INPUT_PER_MTOK: "0.2",
+        LLM_PRICE_CACHED_INPUT_PER_MTOK: "0.02",
+        LLM_PRICE_OUTPUT_PER_MTOK: "0.8",
+        COPILOT_DAILY_CALLS: "10",
+        COPILOT_MONTHLY_BUDGET_USD: "5.5",
+      }),
+    ).toEqual({
+      prices: { input: 0.2, cachedInput: 0.02, output: 0.8 },
+      dailyCalls: 10,
+      monthlyBudgetUsd: 5.5,
+    });
+  });
+
+  it.each([
+    { COPILOT_DAILY_CALLS: "1.5" },
+    { COPILOT_DAILY_CALLS: "-1" },
+    { COPILOT_MONTHLY_BUDGET_USD: "veinte" },
+    { LLM_PRICE_OUTPUT_PER_MTOK: "-0.5" },
+  ])("refuses an invalid value: %o", (env) => {
+    expect(() => copilotLimits(env)).toThrow();
   });
 });

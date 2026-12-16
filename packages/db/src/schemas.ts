@@ -525,9 +525,9 @@ export const ResolveCopilotAnswerSchema = z
   })
   .strict();
 
-/** Past the plan's copilot calls this UTC month (`PLAN_LIMITS`); the API enforces it, the sheet shows the message. */
+/** Past the plan's copilot cost this month (`PLAN_LIMITS.copilotUsd`); the API enforces it, the sheet shows the message. */
 export const COPILOT_CAP_MESSAGE =
-  "Llegaste al límite de consultas del asistente de tu plan este mes. Se renuevan el 1.° del mes que viene.";
+  "Ya usaste el asistente incluido en tu plan este mes. Se renueva el 1.° del mes que viene.";
 
 /** A week of free times; `weekStart` must be a Monday (checked by the service). */
 export const PublicWeekSlotsSchema = PublicProfileSchema.extend({

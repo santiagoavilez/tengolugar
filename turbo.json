@@ -15,10 +15,16 @@
       "persistent": false,
       "passThroughEnv": [
         "AGENDA_COPILOT_ENABLED",
+        "COPILOT_DAILY_CALLS",
+        "COPILOT_MONTHLY_BUDGET_USD",
         "COPILOT_TRACE_SECRET",
         "LLM_API_KEY",
         "LLM_BASE_URL",
+        "LLM_MAX_OUTPUT_TOKENS",
         "LLM_MODEL",
+        "LLM_PRICE_CACHED_INPUT_PER_MTOK",
+        "LLM_PRICE_INPUT_PER_MTOK",
+        "LLM_PRICE_OUTPUT_PER_MTOK",
         "LLM_REASONING_EFFORT"
       ]
     },
@@ -51,6 +57,7 @@
         "AGENDA_COPILOT_LIVE_EVAL",
         "LLM_API_KEY",
         "LLM_BASE_URL",
+        "LLM_MAX_OUTPUT_TOKENS",
         "LLM_MODEL",
         "LLM_REASONING_EFFORT"
       ]
