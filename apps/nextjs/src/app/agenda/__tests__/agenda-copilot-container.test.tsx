@@ -379,7 +379,10 @@ it("keeps earlier questions and answers above the new one, across a reopen", asy
     "agendame a Ana",
     "¿A qué hora?",
   ])
-    expect(screen.getByText(text)).toBeInTheDocument();
+    // The clarified question is also back in the field (a textarea's text).
+    expect(
+      screen.getByText(text, { ignore: "textarea, script, style" }),
+    ).toBeInTheDocument();
 });
 
 it("keeps only the last card active and confirms that one", async () => {

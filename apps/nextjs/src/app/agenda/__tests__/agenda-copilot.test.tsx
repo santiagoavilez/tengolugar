@@ -72,6 +72,27 @@ it("sends the trimmed question and ignores a blank one", () => {
   );
 });
 
+it("sends with Enter and keeps Shift+Enter for a new line", () => {
+  const onAsk = renderCopilot();
+  const field = screen.getByLabelText("Consulta sobre la agenda");
+  expect(field.tagName).toBe("TEXTAREA");
+  fireEvent.change(field, { target: { value: "Hoy hice dos cortes" } });
+
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+  expect(onAsk).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith("Hoy hice dos cortes");
+});
+
+it("does not send while the keyboard is still composing a word", () => {
+  const onAsk = renderCopilot();
+  const field = screen.getByLabelText("Consulta sobre la agenda");
+  fireEvent.change(field, { target: { value: "Hoy hice" } });
+  fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+  expect(onAsk).not.toHaveBeenCalled();
+});
+
 it("does not send a second question while one is pending", () => {
   const onAsk = renderAnswer(undefined);
   ask("otra consulta");

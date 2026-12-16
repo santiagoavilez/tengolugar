@@ -29,7 +29,7 @@ export function AgendaCopilot({
   onRestart: () => void;
 }) {
   const launcher = useRef<HTMLButtonElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const last = exchanges.at(-1);
   const answering = last !== undefined && !last.answer;
   const busy = answering || proposalActions.pending;
