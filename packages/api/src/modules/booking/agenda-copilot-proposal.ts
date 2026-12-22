@@ -201,9 +201,23 @@ export function isEveryClientListed(
   clientNames: readonly string[],
   serviceNames: readonly string[],
 ) {
-  const listed = new Set([...clientNames, ...serviceNames].flatMap(wordsOf));
+  const clients = new Set(clientNames.flatMap(wordsOf));
+  const services = new Set(serviceNames.flatMap(wordsOf));
+  // "2 cortes" names the service "Corte"; a plural client name is still a leftover.
+  const singular = (word: string) =>
+    word.endsWith("es")
+      ? [word.slice(0, -1), word.slice(0, -2)]
+      : word.endsWith("s")
+        ? [word.slice(0, -1)]
+        : [];
+  const isService = (word: string) =>
+    services.has(word) || singular(word).some((form) => services.has(form));
   return wordsOf(prompt).every(
-    (word) => listed.has(word) || NOT_A_CLIENT.has(word) || /^\d/.test(word),
+    (word) =>
+      clients.has(word) ||
+      isService(word) ||
+      NOT_A_CLIENT.has(word) ||
+      /^\d/.test(word),
   );
 }
 
