@@ -31,7 +31,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### SEC-001 — Scan intended publication scope without disclosing secrets
 
-- **State / priority / effort:** REVIEW / P0 / M
+- **State / priority / effort:** DONE / P0 / M (owner dispositions 2026-12-22)
 - **Relevant files:** `Tracked/untracked publish candidates`, `intended refs and artifacts`, `.gitignore`, `.env.example`, `.github/workflows/`
 - **Dependencies:** AUD-000; scanner and exact publication scope for full closure
 - **Risk:** Filename-only checks miss embedded values, renamed files and binary assets; remediation and publication need separate authorization.
@@ -41,6 +41,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence (2026-12-14):** Owner decided to publish this repository with its existing history. [Gitleaks 8.30.1](SECRET_SCAN.md#gitleaks-2026-12-14) found no credential: 6 findings over 395 local commits (5 on `origin/main`), all placeholders or test fixtures, recorded in `.gitleaksignore`. Remaining: owner review of the email-like and phone-like history rows, images and release/CI artifacts.
 - **Evidence (2026-12-14, owner and artifacts):** Owner approved keeping the public contact email and landing WhatsApp in history; other contact-like values and every image in `origin/main` are synthetic or demo ([details](SECRET_SCAN.md#owner-dispositions-and-artifact-review-2026-12-14)). **Release blocker:** `db-backup.yml` keeps encrypted production dumps as Actions artifacts, downloadable by anyone once the repository is public; backups must move elsewhere and the retained artifacts be deleted before the visibility change.
 - **Evidence (2026-12-14, backups moved):** The backup workflow now runs in the private repository `tengolugar-backups` (first run green) and `db-backup.yml` was removed from this repository; see the [runbook](../production/OPERATIONS_RUNBOOK.md#database-backups-supabase-free). The 27 retained `db-backup-*` artifacts were saved by the owner offline and deleted here (0 artifacts left). Not reviewed: old backup run logs (they print dump size and row counts).
+
+- **Owner dispositions (2026-12-22):** The `apps/nextjs/playwright.config.ts` candidates are test fixtures, as the [scan](SECRET_SCAN.md) recorded; gitleaks reports no leaks. The email-like matches in commit messages `8b05af64962d`, `2f81afb99cda` and `576220b00724` are all `support@github.com` (public). Every other PII-like row is in ignored, unpublished files (`.env`, `.playwright-mcp/`, `.cache/`, `.turbo/` logs). Nothing to rewrite or rotate.
 
 <a id="ten-001"></a>
 
@@ -104,7 +106,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### DB-003 — Reconcile the manual privacy procedure with now-stored data
 
-- **State / priority / effort:** IN REVIEW / P1 / M — procedure reconciled at migration `0039` with a paper dry run (2026-12-14, `docs/policies/privacy-requests-procedure.md` §10). Owner decisions (2026-12-14): `trial_phone` kept on closure; the offline backup archive deleted. Open: qualified legal review of deadlines and rights.
+- **State / priority / effort:** DONE / P1 / M — legal review approved by the owner's lawyer (owner statement, 2026-12-22); procedure reconciled at migration `0039` with a paper dry run (2026-12-14, `docs/policies/privacy-requests-procedure.md` §10). Owner decisions (2026-12-14): `trial_phone` kept on closure; the offline backup archive deleted. Legal review of deadlines and rights: approved (2026-12-22).
 - **Relevant files:** `docs/policies/{privacy-requests-procedure,data-retention-policy-draft}.md`, `packages/db/src/schema/`, `packages/api/src/modules/{deposit,whatsapp-message}/`
 - **Dependencies:** AUD-000, SEC-003; founder and qualified policy review before deletion/retention changes
 - **Risk:** Missed copies and restores can leave data undisposed; indiscriminate deletion can destroy financial/operational records.
@@ -189,6 +191,8 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Acceptance:** Clear inherited and third-party material, record license/scope approval, confirm all P0 gates and explicit visibility approval. Do not assume AGPL-3.0 selected.
 - **Validation:** git ls-files -- 'LICENSE*' 'COPYING*' 'NOTICE*' 'SECURITY.md'; redacted rights inventory review.
 - **Evidence (2026-12-14):** Owner chose AGPL-3.0-only ([ADR 0010](../adr/0010-managed-saas-open-source-model.md#decision-2026-12-14)). Added `LICENSE`, `NOTICE` (create-t3-turbo MIT, Plus Jakarta Sans OFL-1.1), `apps/nextjs/assets/fonts/OFL.txt`, the license field in every `package.json` and a README section that keeps the brand outside the license. Production dependency licenses reviewed locally; none vendored. Remaining for OSS-001: release scope and explicit visibility approval.
+
+- **Release scope (2026-12-22, proposed):** Changing visibility publishes every ref, the full history, PRs, issues and retained Actions logs, not only `main`. Remote refs: `main`, no tags, and six branches. `feat/plans` (#121), `feat/copilot-pulse-once` (#125) and `docs/oss-002-reader-entry-points` (#127) are squash-merged, so their commits show as ahead of `main` but add nothing: delete them before the visibility change. The three `dependabot/*` branches back open PRs #71, #114 and #118 and can stay. Proposed scope: `main` with its full history as is (SEC-001 done). Not reviewed: PR and issue comments, and the logs of past Actions runs (the old `db-backup.yml` runs uploaded encrypted artifacts, already deleted). Remaining: owner approval of this scope and the explicit visibility change (Settings, Danger Zone), then enable private vulnerability reporting (OSS-002).
 
 <a id="oss-002"></a>
 
