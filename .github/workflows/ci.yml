@@ -1,13 +1,13 @@
 name: CI
 
-# Cost policy (private repo, GitHub Free = 2000 Actions minutes/month):
-# CI runs only where it protects something — PRs into `main`. A merge to
-# `main` does not re-run it: deploy.yml migrates and deploys. PRs between feature branches (slices of a feature-branch chain) do
-# not run CI; every slice is checked locally before pushing
-# (`pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-# and `pnpm test:integration`). The PR that brings the feature into `main`
-# runs the full suite over the whole feature. `workflow_dispatch` lets you run
-# it on any branch by hand.
+# Runs on PRs into `main` (the required `ci` check of the `protect-main`
+# ruleset), in the merge queue and by hand (`workflow_dispatch`). A merge to
+# `main` does not re-run it: deploy.yml migrates and deploys. PRs between
+# feature branches (slices of a feature-branch chain) do not run CI; every
+# slice is checked locally before pushing (`pnpm format && pnpm lint &&
+# pnpm typecheck && pnpm test && pnpm build` and `pnpm test:integration`).
+# The PR that brings the feature into `main` runs the full suite over the
+# whole feature.
 on:
   pull_request:
     branches: ["main"]
@@ -28,27 +28,12 @@ permissions:
   contents: read
 
 jobs:
-  # One job on purpose: every separate job pays checkout + setup + install and
-  # is billed rounded up to the minute. Quality steps keep running after one
-  # fails, so no signal is lost to ordering.
-  ci:
+  # Four jobs in parallel (the repository is public, so Actions minutes are
+  # free): each pays checkout + install (~40 s), and the run takes as long as
+  # the slowest one instead of the sum. Inside a job, steps keep running after
+  # one fails, so no signal is lost to ordering.
+  quality:
     runs-on: ubuntu-latest
-    # Real Postgres for the integration suites (actual migrations, the
-    # double-booking EXCLUDE constraint, concurrent inserts).
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: turno_barberia_test
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d turno_barberia_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -76,21 +61,78 @@ jobs:
         if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         run: pnpm typecheck
 
+      # Repository rule: production source changes must ship with a test
+      # change AND a documentation change. On the PR into `main` it sees the
+      # whole feature.
+      - name: PR guard (tests and docs accompany source changes)
+        if: ${{ !cancelled() && steps.env.conclusion == 'success' && github.event_name == 'pull_request' }}
+        run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Copy env
+        shell: bash
+        run: cp .env.example .env
+
       - name: Unit tests
-        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         run: pnpm test
 
-      # The same unit tests one year ahead: a test that mixes a fixed date with
-      # the real clock (a "time bomb") fails here instead of on the day it
-      # breaks. The day-before warning lives in `time-travel.yml`.
+  # The same unit tests one year ahead: a test that mixes a fixed date with
+  # the real clock (a "time bomb") fails here instead of on the day it breaks.
+  # The day-before warning lives in `time-travel.yml`.
+  unit-shifted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Copy env
+        shell: bash
+        run: cp .env.example .env
+
       - name: Unit tests, clock one year ahead
-        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         env:
           TEST_SHIFT_DAYS: 365
         run: pnpm test
 
+  integration-build:
+    runs-on: ubuntu-latest
+    # Real Postgres for the integration suites (actual migrations, the
+    # double-booking EXCLUDE constraint, concurrent inserts).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: turno_barberia_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d turno_barberia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Copy env
+        id: env
+        shell: bash
+        run: cp .env.example .env
+
       - name: Integration tests (DB and API)
-        if: ${{ !cancelled() && steps.env.conclusion == 'success' }}
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/turno_barberia_test
         run: pnpm test:integration
@@ -108,9 +150,20 @@ jobs:
           NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ci-placeholder
         run: pnpm build
 
-      # Repository rule: production source changes must ship with a test
-      # change AND a documentation change. On the PR into `main` it sees the
-      # whole feature.
-      - name: PR guard (tests and docs accompany source changes)
-        if: ${{ !cancelled() && steps.env.conclusion == 'success' && github.event_name == 'pull_request' }}
-        run: pnpm --filter @acme/pr-guard check ${{ github.base_ref }}
+  # The `protect-main` ruleset requires a check named exactly `ci`: this job
+  # keeps that name and passes only when every job above passed. `always()`
+  # makes it report a failure (instead of being skipped) when one of them
+  # fails or is cancelled.
+  ci:
+    if: ${{ always() }}
+    needs: [quality, unit, unit-shifted, integration-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every CI job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done

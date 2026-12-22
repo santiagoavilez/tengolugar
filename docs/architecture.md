@@ -102,7 +102,7 @@ Clerk provides identity and organizations. Roles apply to shop accounts only (in
 
 ## Quality gate
 
-CI (`.github/workflows/ci.yml`) runs only on PRs into `main`, pushes to `main` and by hand (`workflow_dispatch`): one `ci` job (format, lint, lint:ws, typecheck, unit tests, integration tests on a Postgres service, build, and the pr-guard step on PRs) and `migrate` (push to `main`, after `ci`). PRs between feature branches don't run CI to save Actions minutes; each slice is checked locally before pushing. Rule and rationale: root `CLAUDE.md`.
+CI (`.github/workflows/ci.yml`) runs on PRs into `main`, in the merge queue and by hand (`workflow_dispatch`), as four parallel jobs: `quality` (format, lint, lint:ws, typecheck and the pr-guard step on PRs), `unit`, `unit-shifted` (the unit tests one year ahead) and `integration-build` (integration tests on a Postgres service, then build). A final `ci` job passes only when all four pass; it is the check the `protect-main` ruleset requires, so keep its name. A push to `main` runs `deploy.yml` (migrations, then the Vercel deploy), not CI. PRs between feature branches don't run CI; each slice is checked locally before pushing. Rule and rationale: root `CLAUDE.md`.
 
 ## Status
 
