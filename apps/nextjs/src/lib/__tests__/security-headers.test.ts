@@ -51,16 +51,16 @@ describe("securityHeaders", () => {
     );
   });
 
-  it("enforces only frame-ancestors; the full policy is report-only", () => {
-    expect(header("Content-Security-Policy")).toBe("frame-ancestors 'none'");
-    const policy = header("Content-Security-Policy-Report-Only");
+  it("enforces the full policy, with no report-only copy", () => {
+    expect(header("Content-Security-Policy-Report-Only")).toBeUndefined();
+    const policy = header("Content-Security-Policy");
     expect(directive(policy, "default-src")).toBe("default-src 'self'");
     expect(directive(policy, "frame-ancestors")).toBe("frame-ancestors 'none'");
     expect(directive(policy, "object-src")).toBe("object-src 'none'");
   });
 
   it("allows the origins the app loads from: Clerk, Cloudinary, Maps, Sentry", () => {
-    const policy = header("Content-Security-Policy-Report-Only");
+    const policy = header("Content-Security-Policy");
     expect(directive(policy, "script-src")).toContain(
       "https://clerk.example.com",
     );
@@ -89,7 +89,7 @@ describe("securityHeaders", () => {
   });
 
   it("allows what Google Maps reported (WebAssembly labels, styles, data: workers) and the photo fetch", () => {
-    const policy = header("Content-Security-Policy-Report-Only");
+    const policy = header("Content-Security-Policy");
     expect(directive(policy, "script-src")).toContain("'wasm-unsafe-eval'");
     expect(directive(policy, "connect-src")).toContain("https://*.gstatic.com");
     expect(directive(policy, "connect-src")).toContain("data:");
@@ -102,28 +102,20 @@ describe("securityHeaders", () => {
   });
 
   it("reports violations to Sentry outside development only", () => {
-    expect(
-      directive(header("Content-Security-Policy-Report-Only"), "report-uri"),
-    ).toBe(
+    expect(directive(header("Content-Security-Policy"), "report-uri")).toBe(
       "report-uri https://o42.ingest.us.sentry.io/api/7/security/?sentry_key=abc123",
     );
     expect(
-      directive(
-        header("Content-Security-Policy-Report-Only", true),
-        "report-uri",
-      ),
+      directive(header("Content-Security-Policy", true), "report-uri"),
     ).toBeUndefined();
   });
 
   it("adds 'unsafe-eval' in development only (Next's dev runtime needs it)", () => {
     expect(
-      directive(header("Content-Security-Policy-Report-Only"), "script-src"),
+      directive(header("Content-Security-Policy"), "script-src"),
     ).not.toContain("'unsafe-eval'");
     expect(
-      directive(
-        header("Content-Security-Policy-Report-Only", true),
-        "script-src",
-      ),
+      directive(header("Content-Security-Policy", true), "script-src"),
     ).toContain("'unsafe-eval'");
   });
 
@@ -131,7 +123,7 @@ describe("securityHeaders", () => {
     const policy = securityHeaders({
       clerkPublishableKey: publishableKey,
       dev: false,
-    }).find((h) => h.key === "Content-Security-Policy-Report-Only")?.value;
+    }).find((h) => h.key === "Content-Security-Policy")?.value;
 
     expect(directive(policy, "report-uri")).toBeUndefined();
     expect(policy).not.toContain("sentry");

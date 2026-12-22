@@ -3,9 +3,9 @@
  * so it must stay free of `~/` imports and of `process.env`: the config passes
  * the values in).
  *
- * The full Content-Security-Policy ships report-only first: violations go to
- * Sentry and nothing is blocked until the reports show the list is complete.
- * Only `frame-ancestors 'none'` is enforced, which X-Frame-Options already did.
+ * The Content-Security-Policy is enforced (it ran report-only from 2026-11 to
+ * 2026-12-22 until the Sentry reports showed the list is complete) and still
+ * reports violations to Sentry, so a missing origin shows up there.
  */
 
 /** Frontend API host encoded in a Clerk publishable key (`pk_<env>_<base64(host$)>`). */
@@ -68,9 +68,5 @@ export const securityHeaders = (options: SecurityHeadersOptions) => [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
   },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-  {
-    key: "Content-Security-Policy-Report-Only",
-    value: contentSecurityPolicy(options),
-  },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy(options) },
 ];
