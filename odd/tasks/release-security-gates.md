@@ -1,6 +1,6 @@
 # Release security gates (SEC-002, TEN-001, BOOK-001)
 
-Objective: clear the three P0 security gates of the [open-source readiness checklist](../../docs/audit/OPEN_SOURCE_READINESS.md) before the source goes public.
+Objective: clear the three P0 security gates of the [open-source readiness checklist](../../docs/audit/OPEN_SOURCE_READINESS.md) before the source goes public. **Closed 2026-12-22:** all tasks done; the repository is public.
 Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`pnpm test`, `pnpm test:integration` with `pnpm db:test:up`).
 
 ## Specs
@@ -13,12 +13,12 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 
 ## Tasks
 
-| ID  | Specs  | Route  | Status                                 | Commit  |
-| --- | ------ | ------ | -------------------------------------- | ------- |
-| T1  | S1     | inline | done (gate green, review approved)     | 061a3e7 |
-| T2  | S3, S4 | inline | done (owner sign-off 2026-12-14)       | see L4  |
-| T3  | S5     | inline | done (owner sign-off 2026-12-14)       | see L5  |
-| T4  | S2     | inline | done; CSP enforced                       | see L8, L10 |
+| ID  | Specs  | Route  | Status                             | Commit      |
+| --- | ------ | ------ | ---------------------------------- | ----------- |
+| T1  | S1     | inline | done (gate green, review approved) | 061a3e7     |
+| T2  | S3, S4 | inline | done (owner sign-off 2026-12-14)   | see L4      |
+| T3  | S5     | inline | done (owner sign-off 2026-12-14)   | see L5      |
+| T4  | S2     | inline | done; CSP enforced                 | see L8, L10 |
 
 ## Log
 
@@ -32,3 +32,4 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 - **L8 (2026-12-14, user):** "Arranca con el paso 2." Boundary dispositions recorded in [docs/audit/sessions/2026-12-14-01.md](../../docs/audit/sessions/2026-12-14-01.md); all accepted except the CSP, which stays a release blocker until enforced (after about a week of clean reports from 2026-12-14). `deposit-proof-middleware.test.ts` renamed to `middleware.test.ts` and extended to pin the whole public list; green, red under a mutation that opens `/agenda`. No source change.
 - **L9 (2026-12-14, user):** "Las apruebo." Owner sign-off for TEN-001, BOOK-001 and the PostCSS `8.4.31` acceptance; both items moved to DONE in `docs/audit/BACKLOG.md`.
 - **L10 (2026-12-22, user):** "leé los reportes de CSP en Sentry", then "arma el pr". 14 days, 105 reports, 4 issues: the Maps ones stopped on 2026-12-12; only Instagram's injected Facebook script remains, kept blocked. RED (5 failing) then GREEN in `security-headers.test.ts`; the full policy is now `Content-Security-Policy` with its `report-uri`. Branch `fix/sec-002-enforce-csp`.
+- **L11 (2026-12-22, user):** "ya hice los 4 pasos" (merged branches deleted, visibility changed to public, private vulnerability reporting enabled), then renamed the repository to `tengolugar`. Feature closed.
