@@ -80,7 +80,7 @@ These are schema-only additions, not measured speedups. No production access or 
 
 ## Security headers
 
-Every route sends the headers from `apps/nextjs/src/lib/security-headers.ts`. HSTS, Permissions-Policy and `frame-ancestors 'none'` are enforced. The full Content-Security-Policy (Clerk, Cloudinary, Google Maps, Sentry) is **report-only**: browsers report violations to Sentry (they show up as CSP issues in the `tengo-lugar` project) and block nothing.
+Every route sends the headers from `apps/nextjs/src/lib/security-headers.ts`. HSTS, Permissions-Policy and the full Content-Security-Policy (Clerk, Cloudinary, Google Maps, Sentry) are **enforced** since 2026-12-22. Browsers block anything outside the policy and still report it to Sentry (CSP issues in the `tengo-lugar` project), so a missing origin shows up there.
 
 Checked locally on 2026-11-16 (production build): the landing, `/demo` with the map and the signed-in agenda load without violations. Not exercised: a photo upload (`api.cloudinary.com`) and the Cloudflare sign-in challenge.
 
@@ -96,10 +96,11 @@ Reports reviewed on 2026-12-13 (90 days, 10 issues, [SEC-002](../audit/BACKLOG.m
 | `vercel.live` script and frame, a preview `manifest`                      | preview deployments only                                    | kept blocked in production                                                                             |
 | `connect` to `tengolugar.com` (8, 2026-11-18 only), one `frame-ancestors` | a past deployment / a framing attempt                       | no change                                                                                              |
 
+Reports reviewed on 2026-12-22 before enforcing (14 days, 105 reports, 4 issues): the three Maps issues (TENGO-LUGAR-5, -7, -4) stopped on 2026-12-12, once their allowances were live; only TENGO-LUGAR-H (Instagram's injected Facebook script, on public booking pages) kept coming and stays blocked.
+
 `script-src` keeps `'unsafe-inline'` (Next's bootstrap scripts carry no nonce), so enforcing the policy blocks third-party origins and framing but not an inline script injection; nonces are separate work.
 
-To enforce it:
+After the deploy that enforces it, and after any change to the policy:
 
-1. Let production run about two weeks and read the CSP reports in Sentry. Each real report means a missing origin: add it to the policy (and its test).
-2. When reports are only noise (browser extensions), rename the `Content-Security-Policy-Report-Only` header to `Content-Security-Policy` in `security-headers.ts` (merge it with the enforced `frame-ancestors` one) and deploy.
-3. Check sign-in, a public booking page with its map, a photo upload and the agenda right after the deploy. If something breaks, promote the previous deployment (see Deploy).
+1. Check sign-in, a public booking page with its map, a photo upload and the agenda. If something breaks, promote the previous deployment (see Deploy).
+2. Read new CSP issues in Sentry. A report from the app's own code means a missing origin, and that feature is now broken: add the origin to the policy (and its test) and deploy. Reports from extensions or in-app browsers stay blocked.

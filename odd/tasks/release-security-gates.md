@@ -18,7 +18,7 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 | T1  | S1     | inline | done (gate green, review approved)     | 061a3e7 |
 | T2  | S3, S4 | inline | done (owner sign-off 2026-12-14)       | see L4  |
 | T3  | S5     | inline | done (owner sign-off 2026-12-14)       | see L5  |
-| T4  | S2     | inline | dispositions done; CSP enforce pending | see L8  |
+| T4  | S2     | inline | done; CSP enforced                       | see L8, L10 |
 
 ## Log
 
@@ -31,3 +31,4 @@ Branch: `chore/release-security-gates`. Delivery: ask-on-risk. Runner: Vitest (`
 - **L7 (2026-12-13, user):** "Corre el e2e". Full run on the rebased branch: 42 passed, 2 failed. (a) The anonymous-routes test expected the cron summary without `copilotTracesPurged`, a key #113 added without updating the e2e; fixed here, it then passed three times. (b) "a visitor books ... the visitor cancels" fails intermittently on a browser console error `Error: Connection closed.` in `<ReservationPage>` (an RSC stream cut, server logs `ECONNRESET`): 1 of 3 desktop runs with Next.js 15.5.29 and 1 of 6 runs with 15.5.28, so it predates this branch. It is the dev-only Turbopack stream cut already diagnosed on 2026-12-10 (the run uses `next dev`); the guard ignored it only as a `pageerror`, and React's error boundary also logs it as a console error. The guard now ignores that exact message on both channels. The next three runs passed (21/21) without it occurring, so the filter itself was not exercised.
 - **L8 (2026-12-14, user):** "Arranca con el paso 2." Boundary dispositions recorded in [docs/audit/sessions/2026-12-14-01.md](../../docs/audit/sessions/2026-12-14-01.md); all accepted except the CSP, which stays a release blocker until enforced (after about a week of clean reports from 2026-12-14). `deposit-proof-middleware.test.ts` renamed to `middleware.test.ts` and extended to pin the whole public list; green, red under a mutation that opens `/agenda`. No source change.
 - **L9 (2026-12-14, user):** "Las apruebo." Owner sign-off for TEN-001, BOOK-001 and the PostCSS `8.4.31` acceptance; both items moved to DONE in `docs/audit/BACKLOG.md`.
+- **L10 (2026-12-22, user):** "leé los reportes de CSP en Sentry", then "arma el pr". 14 days, 105 reports, 4 issues: the Maps ones stopped on 2026-12-12; only Instagram's injected Facebook script remains, kept blocked. RED (5 failing) then GREEN in `security-headers.test.ts`; the full policy is now `Content-Security-Policy` with its `report-uri`. Branch `fix/sec-002-enforce-csp`.
