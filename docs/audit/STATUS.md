@@ -1,6 +1,6 @@
 # Phase 0 status — non-browser baseline recorded
 
-**Updated:** 2026-12-14 · **Baseline:** `main` at `df06c77` (PR #116, deployed) · **Active implementation:** [release-security-gates](../../odd/tasks/release-security-gates.md) on `chore/sec-002-boundary-dispositions`.
+**Updated:** 2026-12-22 · **Baseline:** `main` (repository public, CSP enforced in PR #126) · **Active implementation:** none for the release; [release-security-gates](../../odd/tasks/release-security-gates.md) is closed.
 
 The original static audit covered individual onboarding, booking and agenda, manual deposit receipts, and notification paths at `4d216eb`. See [inventory](INVENTORY.md), [findings](FINDINGS.md) and the [initial session log](sessions/2026-12-03-01.md). Local and CI checks do not establish deployment settings, live behavior or commercial claims.
 
@@ -13,7 +13,7 @@ The original static audit covered individual onboarding, booking and agenda, man
 - **TEN-001:** DONE with owner sign-off (2026-12-14): 52 boundaries, 0 GAP, two NEEDS-DECISION owned by TEN-002 and BOOK-003; see [the inventory](TENANT_ISOLATION.md).
 - **SEC-003 evidence:** Synthetic tests and source changes now cover token placeholders, phone/email scrubbing, retained breadcrumbs, and exception-safe notification-failure logs. Tests and runtime validation remain pending with Claude.
 - **SEC-001:** DONE with owner dispositions (2026-12-22): the Playwright candidates are test fixtures and no published file holds personal data; see [the backlog](BACKLOG.md#sec-001).
-- **Release blockers:** The [publication checklist](OPEN_SOURCE_READINESS.md) needs the owner's approval of the [proposed release scope](BACKLOG.md#oss-001), deleting three merged branches, and the visibility change; then enabling GitHub private vulnerability reporting.
-- **Decisions pending:** Founder confirms tier/copy/usage policy, retention and receipt disposition, shop permission authority, license and release scope. Provider changes, billing, production migrations and rollout are not authorized.
+- **Open source:** DONE. The repository is public since 2026-12-22 as `santiagoavilez/tengolugar` (renamed from `turno-barberia`), with private vulnerability reporting enabled; every gate of the [publication checklist](OPEN_SOURCE_READINESS.md) is cleared.
+- **Decisions pending:** Founder confirms tier/copy/usage policy, retention and receipt disposition, shop permission authority. Provider changes, billing, production migrations and rollout are not authorized.
 
 [BACKLOG.md](BACKLOG.md) owns individual task states. The [roadmap](ROADMAP.md) explains sequencing, not approvals.

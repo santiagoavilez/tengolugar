@@ -183,7 +183,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### OSS-001 — Approve code and asset rights, license and release scope
 
-- **State / priority / effort:** BLOCKED / P0 / M
+- **State / priority / effort:** DONE / P0 / M (repository public since 2026-12-22)
 - **Relevant files:** `package.json`, `docs/adr/`, `docs/audit/OPEN_SOURCE_READINESS.md`, `assets/fixtures and copied modules`
 - **Dependencies:** Founder/qualified rights review and SEC-001 for release gate
 - **Owner statement (2026-12-06):** the founder is the sole owner of Fulbbo; no contract was ever signed, and the former partners left the project. Fulbbo provenance is therefore not a legal blocker for relicensing. Remaining rights work: third-party code, assets, fonts and logos, and the T3 template MIT notice.
@@ -195,12 +195,13 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Release scope (2026-12-22, proposed):** Changing visibility publishes every ref, the full history, PRs, issues and retained Actions logs, not only `main`. Remote refs: `main`, no tags, and six branches. `feat/plans` (#121), `feat/copilot-pulse-once` (#125) and `docs/oss-002-reader-entry-points` (#127) are squash-merged, so their commits show as ahead of `main` but add nothing: delete them before the visibility change. The three `dependabot/*` branches back open PRs #71, #114 and #118 and can stay. Proposed scope: `main` with its full history as is (SEC-001 done). Remaining: owner approval of this scope and the explicit visibility change (Settings, Danger Zone), then enable private vulnerability reporting (OSS-002).
 
 - **Evidence (2026-12-22, PR refs, comments and Actions logs):** GitHub keeps `refs/pull/*/head` after a branch is deleted and publishes them with the repository: a mirror clone reaches 668 commits against 363 in an ordinary clone. Gitleaks over all of them, with `.gitleaksignore`, finds 3 more matches, all placeholders: two Clerk test keys whose host decodes to `clerk.example.com` and the e2e `E2E_CRON_SECRET`; database URLs point at `localhost` or the fake `u:p` examples. The only real emails are the owner's public contact and its `+demo` alias, both already accepted. 128 PR and issue bodies and 118 comments (vercel, dependabot and GitGuardian bots, and the owner) hold no secret, phone or booking token; GitGuardian's alert on PR #4 resolved itself, and its commits hold only local test database URLs. 328 of the 329 Actions run logs: GitHub masked every secret; gitleaks only matches the CI's `clerk.example.com` placeholder; no phone or email. The 27 old backup runs log row counts (accounts, bookings), never row data. No artifacts remain.
+- **Done (2026-12-22, owner):** Scope approved as proposed: the merged branches were deleted, the repository was made public with `main` and its full history, then renamed to `tengolugar` (the old URL redirects). Private vulnerability reporting is enabled (checked with the GitHub API).
 
 <a id="oss-002"></a>
 
 ### OSS-002 — Prepare release-safe contributor docs and private reporting
 
-- **State / priority / effort:** REVIEW / P1 / M — only enabling private vulnerability reporting after the visibility change remains
+- **State / priority / effort:** DONE / P1 / M
 - **Relevant files:** `README.md`, `CONTRIBUTING.md`, `.env.example`, `.github/`, `proposed SECURITY.md`
 - **Dependencies:** QA-001 for reproducibility; OSS-001 for release; SEC-001 for artifact clearance
 - **Risk:** Example and demo artifacts may reveal PII or hidden setup assumptions; publishing is not implied.
@@ -208,6 +209,7 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 - **Evidence (2026-12-14):** Root [`SECURITY.md`](../../SECURITY.md) added: GitHub private vulnerability reporting (preferred) and the public contact email, response goals, scope and testing rules; linked from `CONTRIBUTING.md`. GitHub only offers private vulnerability reporting on public repositories: enable it in Settings → Code security right after the visibility change. Remaining: reader entry points and templates.
 - **Evidence (2026-12-14, fresh setup):** A clean clone of `docs/security-policy` with `.env.example` copied as is: `pnpm install` (55 s), format, lint, typecheck, test pass; `build` failed on the blank `NEXT_PUBLIC_SENTRY_DSN`, fixed in `0af1de9` (blank = Sentry off, with a test), then passed. `pnpm db:test:up && pnpm test:integration`: 259 tests (db 40, api 219). `pnpm dev:local` served `/`, `/sign-in` and `/api/version` (200); `/agenda` redirects to the placeholder Clerk domain, as expected without keys. What works without provider accounts is documented in [CONTRIBUTING](../../CONTRIBUTING.md#fresh-setup-no-provider-accounts). Not run: e2e (needs Clerk test users) and a signed-in walkthrough.
 - **Evidence (2026-12-22, reader entry points):** `README.md` opens with what the product is, beta status and limitations, a provider-accounts table and setup; `README.es.md` is the Spanish entry point. The internal handoff paragraph and the owner's personal demo email were removed from the README; "Pending on the project owner" became "Production deployment". Issue templates: `.github/ISSUE_TEMPLATE/` (bug report with a no-personal-data notice, feature request, and `config.yml` with blank issues off and a link to the security policy). The demo seed is synthetic (fictional `54911555001xx` phones, invented names). Remaining: enable private vulnerability reporting after the visibility change; update the security link in `config.yml` if the repository is renamed.
+- **Done (2026-12-22):** Private vulnerability reporting enabled after the visibility change; the issue template's security link points at the renamed repository (#130).
 
 <a id="ten-002"></a>
 
