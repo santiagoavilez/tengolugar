@@ -1,0 +1,40 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste real customer names, phone numbers, booking links (`/reserva/...`) or secrets. Security issues go through SECURITY.md, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. pnpm dev:local
+        2. Open ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Local run (pnpm dev:local)
+        - tengolugar.com
+        - Tests or tooling
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Environment and logs
+      description: Browser or OS, commit, and the relevant log lines with personal data removed.

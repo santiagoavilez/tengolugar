@@ -194,14 +194,14 @@ Start with [AUD-000](#aud-000), then [SEC-003](#sec-003). See [FINDINGS.md](FIND
 
 ### OSS-002 — Prepare release-safe contributor docs and private reporting
 
-- **State / priority / effort:** TODO / P1 / M
+- **State / priority / effort:** REVIEW / P1 / M — only enabling private vulnerability reporting after the visibility change remains
 - **Relevant files:** `README.md`, `CONTRIBUTING.md`, `.env.example`, `.github/`, `proposed SECURITY.md`
 - **Dependencies:** QA-001 for reproducibility; OSS-001 for release; SEC-001 for artifact clearance
 - **Risk:** Example and demo artifacts may reveal PII or hidden setup assumptions; publishing is not implied.
 - **Acceptance:** Fresh test-only setup; English/Spanish reader entry points, provider requirements and beta limitations, synthetic demo, contribution templates and confirmed private disclosure channel.
 - **Evidence (2026-12-14):** Root [`SECURITY.md`](../../SECURITY.md) added: GitHub private vulnerability reporting (preferred) and the public contact email, response goals, scope and testing rules; linked from `CONTRIBUTING.md`. GitHub only offers private vulnerability reporting on public repositories: enable it in Settings → Code security right after the visibility change. Remaining: reader entry points and templates.
 - **Evidence (2026-12-14, fresh setup):** A clean clone of `docs/security-policy` with `.env.example` copied as is: `pnpm install` (55 s), format, lint, typecheck, test pass; `build` failed on the blank `NEXT_PUBLIC_SENTRY_DSN`, fixed in `0af1de9` (blank = Sentry off, with a test), then passed. `pnpm db:test:up && pnpm test:integration`: 259 tests (db 40, api 219). `pnpm dev:local` served `/`, `/sign-in` and `/api/version` (200); `/agenda` redirects to the placeholder Clerk domain, as expected without keys. What works without provider accounts is documented in [CONTRIBUTING](../../CONTRIBUTING.md#fresh-setup-no-provider-accounts). Not run: e2e (needs Clerk test users) and a signed-in walkthrough.
-- **Validation:** git diff --check; fresh-checkout review using approved VALIDATION.md rows.
+- **Evidence (2026-12-22, reader entry points):** `README.md` opens with what the product is, beta status and limitations, a provider-accounts table and setup; `README.es.md` is the Spanish entry point. The internal handoff paragraph and the owner's personal demo email were removed from the README; "Pending on the project owner" became "Production deployment". Issue templates: `.github/ISSUE_TEMPLATE/` (bug report with a no-personal-data notice, feature request, and `config.yml` with blank issues off and a link to the security policy). The demo seed is synthetic (fictional `54911555001xx` phones, invented names). Remaining: enable private vulnerability reporting after the visibility change; update the security link in `config.yml` if the repository is renamed.
 
 <a id="ten-002"></a>
 

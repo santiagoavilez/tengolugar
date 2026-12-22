@@ -1,12 +1,38 @@
 # Tengo Lugar
 
-Multi-trade appointment scheduling for businesses with staff (nail studios, hair salons, beauty centers, massage, barbershops...). Owners manage staff, services and availability, professionals manage their own agenda, customers book slots. Independent professionals who work by appointment (manicurists first) too.
+[Leer en castellano](README.es.md)
 
-Stack: Next.js 15, React 19, tRPC 11, Drizzle + PostgreSQL (Supabase), Clerk, Turbo + pnpm, Vitest. See [CLAUDE.md](CLAUDE.md) and [docs/](docs/README.md).
+Appointment scheduling for businesses that work strictly by advance booking: nail studios, hair salons, beauty centers, massage, barbershops, and independent professionals (manicurists first). Owners manage staff, services and availability, professionals manage their own agenda, and customers book a free slot from a public link. It runs as a managed service at [tengolugar.com](https://tengolugar.com); this repository is its full source.
+
+Stack: Next.js 15, React 19, tRPC 11, Drizzle + PostgreSQL (Supabase), Clerk, Turbo + pnpm, Vitest. Start with the [ten-minute tour](docs/start-here.md), then [CLAUDE.md](CLAUDE.md) (architecture and rules) and [docs/](docs/README.md).
+
+## Status and limitations (beta)
+
+- Built for the Argentine market: the UI, messages and WhatsApp templates are in Spanish (Argentina), and accounts use the Argentina time zone.
+- Payments happen outside the app (cash or transfer). The paid plan and access period are set by hand in `/admin`.
+- Sign-in is Google only, through Clerk.
+- Self-hosting is not a supported product ([ADR 0010](docs/adr/0010-managed-saas-open-source-model.md)): you can run everything locally, but a production deployment needs your own provider accounts (below) and the operations in the [runbook](docs/production/OPERATIONS_RUNBOOK.md).
+- Expect breaking changes: there are no versioned releases yet.
+
+## Provider accounts
+
+None is needed for the tests, the local gate or the public pages ([CONTRIBUTING](CONTRIBUTING.md#fresh-setup-no-provider-accounts)). Each one turns on part of the app; free tiers are enough to develop.
+
+| Provider                      | Turns on                                                   | Required in production                 |
+| ----------------------------- | ---------------------------------------------------------- | -------------------------------------- |
+| Clerk                         | Sign-in, the `/agenda` panel, shop organizations           | yes                                    |
+| PostgreSQL (Supabase in prod) | Everything; Docker locally                                 | yes                                    |
+| Cloudinary                    | Profile and gallery photos, deposit receipts               | yes                                    |
+| Meta WhatsApp Cloud API       | Booking codes and day-before reminders                     | only with `WHATSAPP_BOOKING_CODE=true` |
+| Google Maps                   | The map on public pages                                    | no                                     |
+| Web Push (VAPID keys)         | Push notices for professionals and clients                 | no                                     |
+| Sentry                        | Error tracking and CSP reports                             | no                                     |
+| OpenAI-compatible LLM API     | The agenda copilot ([setup](docs/agenda-copilot-local.md)) | no                                     |
+| Vercel                        | Hosting and cron jobs                                      | the deploy workflow assumes it         |
 
 ## Setup
 
-Requirements: Node >= 22.14 (`.nvmrc`), pnpm 10.6.3.
+Requirements: Node >= 22.14 (`.nvmrc`), pnpm 10.6.3, Docker.
 
 ```bash
 pnpm install
@@ -14,7 +40,7 @@ cp .env.example .env        # placeholders run the tests and public pages
 pnpm dev:local              # local Postgres in Docker + http://localhost:3000
 ```
 
-What works without provider accounts, and what each one adds: [CONTRIBUTING.md](CONTRIBUTING.md#fresh-setup-no-provider-accounts).
+What works without provider accounts, and what each one adds: [CONTRIBUTING.md](CONTRIBUTING.md#fresh-setup-no-provider-accounts). Bugs and ideas: open an issue. Vulnerabilities: [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Run locally
 
@@ -54,7 +80,7 @@ The same flag turns on the automatic day-before reminder: the daily cron (`/api/
 
 Try it locally: book on a non-demo `/{slug}`, enter name and WhatsApp, copy the logged code, verify it, then book again with the same phone to exercise the saved proof. Resend replaces the old code. Limits are ten code requests per IP per fixed hour and three delivered codes per account/phone per rolling hour, plus thirty verification attempts per IP per fixed hour.
 
-**This change still needs parent checks and migration generation: parent: run pnpm db:generate.** Commit the generated SQL/metadata before deployment and apply migrations before serving the new API. Existing booking e2e use seeded hashed proofs rather than paid Meta sends; the parent runs unit/integration/e2e checks outside the restricted execution session.
+Booking e2e tests use seeded hashed proofs rather than paid Meta sends.
 
 ## E2E
 
@@ -163,21 +189,16 @@ Every account starts a 14-day trial with Pro limits (`account.access_until`, mig
 
 To see the read-only state: "Suspender" your own test account, then open `/agenda` (red banner; saving anything answers "Tu cuenta está en solo lectura") and its public page `/{slug}` ("Agenda no disponible por el momento"). "Reactivar" undoes it. The rules and the list of what stays allowed are in `packages/api/CLAUDE.md`, "Access control". In production, set `ADMIN_USER_IDS` in Vercel too.
 
-## Pending on the project owner (cannot be done from code)
+## Production deployment
 
-- Obtain WhatsApp Business API approval for automatic reminders and the MVP-required booking confirmation code; see [ADR 0006](docs/adr/0006-mvp-for-independent-barbers.md).
-- Decide the project name and buy the domain (blocks Clerk production).
-- Create a Clerk application: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on); turn off "Create first organization automatically". Put the keys in `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
-- Create the production Cloudinary credentials (see above) with `CLOUDINARY_FOLDER=prod`.
-- Generate the VAPID keys for push (see above) and set them in Vercel.
-- Set `CRON_SECRET` in Vercel (Production) for the client reminder cron (see "Client reminder").
-- Create the Sentry account and set `NEXT_PUBLIC_SENTRY_DSN` (plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` for source maps) in Vercel (see "Error tracking").
-- Create the GitHub secret `VERCEL_TOKEN` so the deploy workflow waits for the Vercel build and fails when it fails ([docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md), "Deploy").
-- Create the GitHub secret `BACKUP_PASSPHRASE` (and keep a copy outside GitHub) for the daily database backup; procedure in [docs/production/OPERATIONS_RUNBOOK.md](docs/production/OPERATIONS_RUNBOOK.md).
-- A production deploy (`VERCEL_ENV=production`) fails its build unless `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` are set, plus `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` when `WHATSAPP_BOOKING_CODE=true` (`apps/nextjs/src/env.ts`). Previews and local builds keep them optional.
-- Create a Supabase project and set `POSTGRES_URL` (transaction pooler, port 6543). Enable `btree_gist` in Phase 1.
-- Live demo in production: today there is no Clerk production instance (no domain yet), so the demo only works with the development instance. Once the domain is bought and the production instance exists, create the demo user there (e.g. `santiagoavilezdev+demo@gmail.com`, "Vicky Ferreyra"), set its id as `DEMO_CLERK_USER_ID` in Vercel (Production) and redeploy. Until then `/probar` in production answers "La demo no está disponible" and `/demo` is a 404 (see "Live demo").
-- Create the Vercel project and the GitHub repository, then add a branch ruleset on `main` requiring the `ci` check. Rulesets and required checks on a **private** repo need GitHub Pro or Team; on GitHub Free they only apply to public repos.
+What a new production environment needs, beyond the provider accounts above (details in the [runbook](docs/production/OPERATIONS_RUNBOOK.md)):
+
+- A Clerk production instance: Google login only, Organizations enabled with **Membership optional** (Personal Accounts on), "Create first organization automatically" off.
+- A Supabase project: `POSTGRES_URL` is the transaction pooler (port 6543).
+- In Vercel: `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, the Cloudinary variables with `CLOUDINARY_FOLDER=prod`, the VAPID keys and the Sentry variables. A production build (`VERCEL_ENV=production`) fails unless `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` are set, plus `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` when `WHATSAPP_BOOKING_CODE=true` (`apps/nextjs/src/env.ts`). Previews and local builds keep them optional.
+- Meta approval of the WhatsApp templates (`booking_code`, `booking_reminder_v2`) before turning on `WHATSAPP_BOOKING_CODE`.
+- The live demo: a demo user in the production Clerk instance, its id as `DEMO_CLERK_USER_ID` (see "Live demo").
+- GitHub secrets `VERCEL_TOKEN` (the deploy workflow waits for the Vercel build) and `BACKUP_PASSPHRASE` (daily database backup, keep a copy outside GitHub), and a ruleset on `main` requiring the `ci` check.
 
 ## Rule
 
