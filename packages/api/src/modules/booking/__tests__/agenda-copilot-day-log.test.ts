@@ -336,6 +336,62 @@ describe("agenda copilot day log adversarial cases", () => {
     ).resolves.toMatchObject({ kind: "day_log", date });
   });
 
+  it("asks when the model drops a client the request names", async () => {
+    await expect(
+      log("Hoy hice a Juan a las 10 y a Pedro a las 11", "2026-11-02", [
+        row("Juan", "10:00"),
+      ]),
+    ).resolves.toEqual({ kind: "clarify", question: ASK_ENTRIES });
+  });
+
+  // From production traces (2026-12-16): a plural service word was left over and asked.
+  it.each([
+    [
+      "the model's service",
+      "Hoy hice 2 cortes más a Juan a las 10 y a Pedro a las 17",
+      "corte",
+    ],
+    [
+      "the catalog's service",
+      "Hoy hice 2 cortes con Juan a las 8 y otro con Pedro a las 9 am",
+      null,
+    ],
+  ])(
+    "reads a plural service word as %s, not a dropped client",
+    async (_, prompt, serviceName) => {
+      await expect(
+        log(prompt, "2026-11-02", [
+          {
+            clientName: "Juan",
+            time: prompt.includes("a las 8") ? "08:00" : "10:00",
+            serviceName,
+          },
+          {
+            clientName: "Pedro",
+            time: prompt.includes("a las 9") ? "09:00" : "17:00",
+            serviceName,
+          },
+        ]),
+      ).resolves.toMatchObject({
+        kind: "day_log",
+        rows: [
+          { clientName: "Juan", serviceId: "cut" },
+          { clientName: "Pedro", serviceId: "cut" },
+        ],
+      });
+    },
+  );
+
+  it("still asks for a plural word that is not a service", async () => {
+    await expect(
+      log(
+        "Hoy hice 2 Martinez a Juan a las 10 y a Pedro a las 11",
+        "2026-11-02",
+        [row("Juan", "10:00"), row("Pedro", "11:00")],
+      ),
+    ).resolves.toEqual({ kind: "clarify", question: ASK_ENTRIES });
+  });
+
   it("leaves an unknown service to the picker instead of asking", async () => {
     await expect(
       log("Ayer hice masaje a Juan a las 10", "2026-11-01", [
