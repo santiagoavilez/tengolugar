@@ -24,7 +24,7 @@ pnpm --filter @acme/pr-guard test
 pnpm --filter @acme/pr-guard check main   # run against a local base branch (needs origin/main)
 ```
 
-CI runs it in the `pr-guard` job (pull requests only, `fetch-depth: 0`).
+CI runs it as a step of the `quality` job (pull requests only, `fetch-depth: 0`); the required `ci` check fails when it does.
 
 ## Conventions
 
